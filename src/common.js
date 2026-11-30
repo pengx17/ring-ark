@@ -1,7 +1,7 @@
 import * as T from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
-export const R = 235, W = 112, HW = W / 2, EYE = 1.72, PI = Math.PI, TAU = 2 * PI, WATER = -0.9, Z_SUN = -10;
+export const R = 235, W = 108, HW = W / 2, EYE = 1.72, PI = Math.PI, TAU = 2 * PI, WATER = -0.9, Z_SUN = -4;
 export const { sin, cos, abs, max, min, sqrt, floor, exp, atan2, hypot, tan } = Math;
 
 export function rng(seed) {
@@ -64,8 +64,9 @@ export const U = {
   uTime: { value: 0 },
   uSunPower: { value: 1.0 },
   uCamIn: { value: 1.0 },
-  uFogDay: { value: new T.Color(0.16, 0.30, 0.34) },
-  uFogNight: { value: new T.Color(0.015, 0.045, 0.06) },
+  // Luminous jade-celadon mountain mist (matching v2_b_int.jpg & v2_b_ext.jpg!)
+  uFogDay: { value: new T.Color(0.28, 0.50, 0.48) },
+  uFogNight: { value: new T.Color(0.02, 0.055, 0.075) },
 };
 
 const FPARS = `
@@ -86,26 +87,25 @@ const LIGHT = o => `#include <lights_fragment_end>
   float in_ = insideF(vWp);
   float dk_ = mix(1., uSunPower, in_);
   vec3 upW_ = normalize(vec3(-vWp.xy, 0.) + vec3(1e-4, 0., 0.));
-  vec3 upV_ = normalize((viewMatrix * vec4(upW_, 0.)).xyz);
+  vec3 upV_ = normalize((viewMatrix * vec4(upW_, 0.)).xyz + vec3(1e-4));
   float hm_ = .5 + .5 * dot(normal, upV_);
-  vec3 hemiC_ = mix(vec3(.14, .28, .32), vec3(.62, .76, .74), hm_);
-  reflectedLight.indirectDiffuse *= mix(vec3(.24, .28, .34), hemiC_ * mix(.22, 1.0, dk_), in_);
-  reflectedLight.indirectSpecular *= mix(.35, mix(.18, 1.0, dk_), in_);
+  vec3 hemiC_ = mix(vec3(.18, .36, .36), vec3(.78, .92, .84), hm_);
+  reflectedLight.indirectDiffuse *= mix(vec3(.32, .34, .36), hemiC_ * mix(.22, 1.05, dk_), in_);
+  reflectedLight.indirectSpecular *= mix(.42, mix(.18, 1.0, dk_), in_);
 
-  // Radial illumination from the central artificial sun across the ENTIRE 360-degree interior ring.
-  // Near the camera, Three.js directional shadow map handles crisp shadows; far across the ring (overhead),
-  // blend smoothly to true radial central-sun shading so the opposite side of the ring glows with depth.
+  // Radial central-Armillary-Sun illumination for both the overhead opposite ring AND viewing the luminous ringworld from deep space through the transparent glass!
   float camD_ = length(vWp - cameraPosition);
-  float farBlend_ = in_ * smoothstep(95., 185., camD_);
+  float radBlend_ = in_ * max(smoothstep(95., 185., camD_), 1. - uCamIn);
   vec3 toSunW_ = normalize(uSunPos - vWp + vec3(1e-4));
   vec3 nW_ = normalize(vWn + vec3(0., 1e-4, 0.));
   float ndlR_ = max(0., dot(nW_, toSunW_));
-  float wrapR_ = max(0., (dot(nW_, toSunW_) + .25) / 1.25);
-  vec3 sunWarm_ = mix(vec3(.75, .88, .82), vec3(1.12, 1.02, .86), uSunPower);
+  float wrapR_ = max(0., (dot(nW_, toSunW_) + .32) / 1.32);
+  vec3 sunWarm_ = mix(vec3(.65, .86, .84), vec3(1.18, 1.08, .88), uSunPower);
+  float radBoost_ = mix(1.55, 1.25, uCamIn);
   reflectedLight.directDiffuse = mix(
     reflectedLight.directDiffuse,
-    diffuseColor.rgb * sunWarm_ * (ndlR_ * 1.15 + wrapR_ * .28) * uSunPower * 1.15,
-    farBlend_
+    diffuseColor.rgb * sunWarm_ * (ndlR_ * 1.25 + wrapR_ * .42) * uSunPower * radBoost_,
+    radBlend_
   );
   ${o.light || ''}
 }`;
@@ -115,22 +115,23 @@ const FOG = o => `
   float inFrag_ = insideF(vWp);
   float dist_ = vFogDepth;
   float hgm_ = ${(R).toFixed(1)} - length(vWp.xy);
-  // Crisp canyon haze that gives the opposite side of the 470m ring a luminous atmospheric veil
+  // Soft shan-shui ink-wash celadon mist inside the ring (keeps exterior space view crystal-clear!)
   float baseF_ = 1. - exp(-fogDensity * fogDensity * dist_ * dist_);
-  float valleyMist_ = (1. - exp(-dist_ * .0055)) * smoothstep(26., -2., hgm_) * .34 * inFrag_;
-  float highVeil_ = (1. - exp(-max(0., dist_ - 130.) * .0024)) * .52 * inFrag_;
+  float valleyMist_ = (1. - exp(-dist_ * .005)) * smoothstep(28., -2., hgm_) * .32 * inFrag_;
+  float highVeil_ = (1. - exp(-max(0., dist_ - 135.) * .0022)) * .48 * inFrag_;
   float swirl_ = .82 + .36 * vn_(vWp * .018 + vec3(uTime * .012, 0., uTime * .008));
-  float ff_ = 1. - (1. - baseF_) * (1. - clamp((valleyMist_ + highVeil_) * swirl_, 0., .76) * ${o.noMist ? '.32' : '1.'});
+  float ff_ = 1. - (1. - baseF_) * (1. - clamp((valleyMist_ + highVeil_) * swirl_, 0., .72) * ${o.noMist ? '.3' : '1.'});
   vec3 fogBase_ = mix(uFogNight, uFogDay, uSunPower);
-  // Warm scatter halo around the central artificial sun
   vec3 viewD_ = normalize(vWp - cameraPosition + vec3(1e-4));
   vec3 sunDirC_ = normalize(uSunPos - cameraPosition + vec3(1e-4));
   float sg_ = pow(max(dot(viewD_, sunDirC_), 1e-4), 5.) * uSunPower * uCamIn;
-  vec3 fogCol_ = fogBase_ + vec3(.38, .44, .34) * sg_ * .75;
-  gl_FragColor.rgb = mix(gl_FragColor.rgb, fogCol_, ff_ * inFrag_ * uCamIn);
+  vec3 fogCol_ = fogBase_ + vec3(.48, .44, .28) * sg_ * .7;
+  // Subtle interior misty glow even when viewed from outside through the transparent glass!
+  float extGlow_ = (1. - uCamIn) * inFrag_ * smoothstep(140., 460., dist_) * .24;
+  gl_FragColor.rgb = mix(gl_FragColor.rgb, fogCol_, clamp(ff_ * inFrag_ * uCamIn + extGlow_, 0., .82));
 #endif`;
 
-const NIGHT = `float nk_ = mix(1.0, .58, smoothstep(.2, .95, uSunPower));`;
+const NIGHT = `float nk_ = mix(1.15, .72, smoothstep(.2, .95, uSunPower));`;
 
 export function patch(m, o = {}) {
   m.onBeforeCompile = s => {
@@ -146,7 +147,7 @@ export function patch(m, o = {}) {
           wn_ = mat3(instanceMatrix) * wn_;
         #endif
         vWp = (modelMatrix * wp_).xyz;
-        vWn = normalize(mat3(modelMatrix) * wn_);`);
+        vWn = normalize(mat3(modelMatrix) * wn_ + vec3(0., 1e-4, 0.));`);
     let f = FPARS + (o.fpars || '') + s.fragmentShader;
     if (o.fdefs) f = f.replace('void main() {', o.fdefs + '\nvoid main() {');
     f = f
@@ -155,7 +156,7 @@ export function patch(m, o = {}) {
     if (o.diffuse) f = f.replace('#include <map_fragment>', '#include <map_fragment>\n' + o.diffuse);
     if (o.macro) {
       f = f
-        .replace('#include <map_fragment>', '#include <map_fragment>\n float mc_ = vn_(vWp * .35) * .6 + vn_(vWp * 1.6) * .4; diffuseColor.rgb *= ' + (o.macro === true ? '.80 + .40 * mc_' : o.macro) + ';')
+        .replace('#include <map_fragment>', '#include <map_fragment>\n float mc_ = vn_(vWp * .35) * .6 + vn_(vWp * 1.6) * .4; diffuseColor.rgb *= ' + (o.macro === true ? '.82 + .36 * mc_' : o.macro) + ';')
         .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n roughnessFactor = clamp(roughnessFactor * (.84 + .32 * mc_), 0., 1.);');
     }
     if (o.night) {
@@ -171,7 +172,7 @@ export function patch(m, o = {}) {
 export const TRANSLUCENT = `
   { vec3 lDirV_ = normalize((viewMatrix * vec4(normalize(uSunPos - vWp + vec3(1e-4)), 0.)).xyz + vec3(1e-4));
     float back_ = pow(clamp(dot(-normalize(vViewPosition + vec3(1e-4)), lDirV_ + normal * .35), 1e-4, 1.), 2.8);
-    reflectedLight.directDiffuse += diffuseColor.rgb * vec3(.75, .62, .30) * back_ * .85 * dk_; }`;
+    reflectedLight.directDiffuse += diffuseColor.rgb * vec3(.52, .78, .44) * back_ * .85 * dk_; }`;
 
 export const SWAY = k => `
   #ifdef USE_INSTANCING

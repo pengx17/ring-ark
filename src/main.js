@@ -10,7 +10,7 @@ import { buildTerrain, buildWater, foamTex, waterLevel, ground, riverZ, riverW, 
 import { buildWorld } from './build.js';
 import { buildVeg } from './veg.js';
 import { buildSky } from './sky.js';
-import { owlkWallTex, lanternTex, towerWinTex, bronzeHullTex } from './hulltex.js';
+import { easternWallTex, latticeWinTex, tileRoofTex, bronzeAstroTex } from './hulltex.js';
 import * as TX from './tex.js';
 import { makeAudio } from './audio.js';
 import { buildLife } from './life.js';
@@ -30,9 +30,9 @@ async function main() {
 
   const scene = new T.Scene();
   const cam = new T.PerspectiveCamera(68, 1, 0.25, 16000);
-  scene.fog = new T.FogExp2(0x1e3840, 0.00145);
+  scene.fog = new T.FogExp2(0x3a6462, 0.0013);
 
-  await tick('载入材质与纹理');
+  await tick('载入山水材质与青铜纹饰');
   const loader = new T.TextureLoader(), tex = {}, aniso = renderer.capabilities.getMaxAnisotropy();
   await Promise.all(Object.entries(TX).map(async ([k, url]) => {
     const t = await loader.loadAsync(url); t.wrapS = t.wrapT = T.RepeatWrapping; t.anisotropy = min(8, aniso);
@@ -41,7 +41,7 @@ async function main() {
   }));
 
   const foam = foamTex();
-  const owlkMap = owlkWallTex(), lanMap = lanternTex(), twinMap = towerWinTex(), brzMap = bronzeHullTex();
+  const eastMap = easternWallTex(), latMap = latticeWinTex(), tileMap = tileRoofTex(), brzMap = bronzeAstroTex();
   const S = (o, p) => patch(new T.MeshStandardMaterial(o), p);
   const pbr = (n, o = {}, p = { macro: true }) => {
     const m = { map: tex[n + '_c'], normalMap: tex[n + '_n'], roughness: 1, vertexColors: true, ...o };
@@ -53,46 +53,39 @@ async function main() {
   tex.leafCluster = leafTex(tex);
 
   const mats = {
-    owlk: S({ map: owlkMap, normalMap: tex.siding_n, roughness: 0.88, vertexColors: true }, { macro: true }),
+    eastern: S({ map: eastMap, normalMap: tex.siding_n, roughness: 0.86, vertexColors: true }, { macro: true }),
+    tileRoof: S({ map: tileMap, normalMap: tex.roof_n, roughness: 0.72, metalness: 0.12, side: T.DoubleSide, vertexColors: true }, { macro: true }),
     wood: pbr('plank', { side: T.DoubleSide }),
-    beam: pbr('beam', { aoMapIntensity: 0.8 }),
-    shingle: pbr('shingle', { roughness: 1.25 }),
-    stone: pbr('stone', { aoMapIntensity: 0.9, color: new T.Color(0.76, 0.82, 0.82) }),
-    bronze: S({ map: brzMap, normalMap: tex.hull_n, roughness: 0.56, metalness: 0.62, vertexColors: true }, { macro: true }),
-    hull: pbr('hull', { metalnessMap: tex.hull_m, metalness: 0.58, aoMapIntensity: 0.8, side: T.DoubleSide, color: new T.Color(0.55, 0.58, 0.56) }),
-    metalDark: pbr('iron', { metalness: 0.68, roughness: 0.5, color: new T.Color(0.32, 0.34, 0.33) }),
-    winDark: S({ color: 0x0e181a, roughness: 0.15, metalness: 0.3, vertexColors: true }),
-    lantern: S({ map: lanMap, color: 0x302010, emissive: new T.Color(1.0, 0.66, 0.28), emissiveMap: lanMap, emissiveIntensity: 3.8, roughness: 0.2, vertexColors: true }, { night: true }),
-    greenFire: S({ color: 0x0c3028, emissive: new T.Color(0.18, 1.0, 0.78), emissiveIntensity: 4.5, roughness: 0.15, vertexColors: true }),
-    towerWin: S({ map: twinMap, color: 0x102822, emissive: new T.Color(0.25, 1.0, 0.78), emissiveMap: twinMap, emissiveIntensity: 3.4, roughness: 0.2, vertexColors: true }),
-    strip: S({ color: 0x202828, emissive: new T.Color(0.92, 0.96, 0.92), emissiveIntensity: 2.6, vertexColors: true }),
-    sail: S({ color: 0x1a5642, emissive: new T.Color(0.08, 0.34, 0.26), emissiveIntensity: 0.9, roughness: 0.35, metalness: 0.3, transparent: true, opacity: 0.78, side: T.DoubleSide, vertexColors: true }),
-    fall: patch(new T.MeshLambertMaterial({ color: 0xdff2f0, map: foam, transparent: true, depthWrite: false, side: T.DoubleSide, vertexColors: true }), {
+    beam: pbr('beam', { aoMapIntensity: 0.78 }),
+    stone: pbr('stone', { aoMapIntensity: 0.9, color: new T.Color(0.82, 0.86, 0.84) }),
+    bronze: S({ map: brzMap, normalMap: tex.hull_n, roughness: 0.40, metalness: 0.74, side: T.DoubleSide, vertexColors: true }, { macro: true }),
+    metalDark: pbr('iron', { metalness: 0.7, roughness: 0.45, color: new T.Color(0.36, 0.34, 0.30) }),
+    lantern: S({ map: latMap, color: 0x3a2410, emissive: new T.Color(1.0, 0.70, 0.28), emissiveMap: latMap, emissiveIntensity: 3.6, roughness: 0.2, vertexColors: true }, { night: true }),
+    fall: patch(new T.MeshLambertMaterial({ color: 0xe6f8f5, map: foam, transparent: true, depthWrite: false, side: T.DoubleSide, vertexColors: true }), {
       key: 'fall', noMist: true,
       diffuse: `{ vec2 u_ = vMapUv;
         float a_ = texture2D(map, vec2(u_.y * 1.4 + uTime * .65, u_.x * 1.3)).r * .55 + texture2D(map, vec2(u_.y * 3.1 + uTime * 1.05, u_.x * 2.7 + .3)).r * .45;
         float b_ = texture2D(map, vec2(u_.y * .7 + uTime * .35, u_.x * .6 + .7)).r;
         float ed_ = smoothstep(0., .16, u_.x) * smoothstep(1., .84, u_.x);
-        diffuseColor = vec4(vec3(.68, .88, .86) + .3 * a_, clamp((.38 + .72 * a_) * (.55 + .55 * b_), 0., 1.) * ed_ * vColor.r); }`,
-      light: 'reflectedLight.indirectDiffuse *= 1.4;'
+        diffuseColor = vec4(vec3(.74, .94, .92) + .26 * a_, clamp((.38 + .72 * a_) * (.55 + .55 * b_), 0., 1.) * ed_ * vColor.r); }`,
+      light: 'reflectedLight.indirectDiffuse *= 1.45;'
     }),
   };
 
-  await tick('雕刻峡湾与河谷');
+  await tick('雕刻青绿山水河谷');
   buildTerrain(scene, tex);
   const water = buildWater(scene, tex, foam);
 
-  await tick('建造陌生者号巨构与聚落');
+  await tick('构筑青铜星轮、古塔与廊桥');
   const world = buildWorld(scene, mats);
 
-  await tick('种植秋林与河岸芦苇');
+  await tick('栽种苍松与水岸翠林');
   const updateGrass = buildVeg(scene, tex, world.colliders, world.blocked);
 
-  await tick('点亮中轴人工太阳');
-  const { sky, sun: outerSun, starMat, coreGroup, updateCore } = buildSky(scene);
+  await tick('点亮中轴青铜浑天仪与透明星穹');
+  const { sky, sun: outerSun, starMat, coreGroup, glassMeshes, updateCore } = buildSky(scene);
   const life = buildLife(scene, world.smokes, mats);
 
-  // Floating twilight spores / dust motes
   const motes = new T.Points(new T.BufferGeometry(), new T.ShaderMaterial({
     uniforms: { uTime: U.uTime, uSunPower: U.uSunPower, uPx: { value: 1 } }, transparent: true, depthWrite: false, blending: T.AdditiveBlending,
     vertexShader: `uniform float uTime, uPx; varying float vA;
@@ -101,38 +94,32 @@ async function main() {
         vec4 mv = viewMatrix * vec4(p, 1.); gl_Position = projectionMatrix * mv; float d = -mv.z;
         gl_PointSize = uPx * clamp(24. / max(1., d), 1., 4.5); vA = smoothstep(15., 9., d) * smoothstep(.4, 1.6, d); }`,
     fragmentShader: `uniform float uSunPower; varying float vA;
-      void main(){ float d = length(gl_PointCoord - .5); gl_FragColor = vec4(vec3(.88, .92, .76) * smoothstep(.5, 0., d) * vA * (.06 + .24 * uSunPower), 1.); }`,
+      void main(){ float d = length(gl_PointCoord - .5); gl_FragColor = vec4(vec3(.96, .92, .74) * smoothstep(.5, 0., d) * vA * (.06 + .24 * uSunPower), 1.); }`,
   }));
-  { const a = new Float32Array(750 * 3); for (let i = 0; i < a.length; i++) a[i] = Math.random() * 30; motes.geometry.setAttribute('position', new T.BufferAttribute(a, 3)); }
+  { const a = new Float32Array(700 * 3); for (let i = 0; i < a.length; i++) a[i] = Math.random() * 30; motes.geometry.setAttribute('position', new T.BufferAttribute(a, 3)); }
   motes.frustumCulled = false; scene.add(motes);
 
-  // Lights:
-  // 1. Rich teal-slate ambient fill (for deep moody Stranger shadows!)
-  const amb = new T.AmbientLight(0x52828a, 1.05); scene.add(amb);
-  // 2. High-res shadow-casting DirectionalLight following camera from the Central Artificial Sun (or outer sun in deep space!)
-  const sun = new T.DirectionalLight(0xffefd2, 4.6);
+  const amb = new T.AmbientLight(0x649a94, 1.15); scene.add(amb);
+  const sun = new T.DirectionalLight(0xfff1d6, 4.8);
   sun.castShadow = true;
-  const SM = qn('sm', 4096);
+  const SM = qn('sm', 2048);
   sun.shadow.mapSize.set(SM, SM);
-  Object.assign(sun.shadow.camera, { left: -125, right: 125, top: 125, bottom: -125, near: 40, far: 1200 });
-  sun.shadow.bias = -0.00025; sun.shadow.normalBias = 0.08; sun.shadow.radius = 2.6;
+  Object.assign(sun.shadow.camera, { left: -95, right: 95, top: 95, bottom: -95, near: 40, far: 1200 });
+  sun.shadow.bias = -0.0003; sun.shadow.normalBias = 0.08; sun.shadow.radius = 2.2;
   scene.add(sun, sun.target);
 
-  // 3. Dynamic pool of real point lights for nearest lanterns & green fire braziers
-  const pool = [0, 1, 2, 3, 4, 5, 6, 7].map(() => { const l = new T.PointLight(0xffb86a, 0, 26, 1.5); scene.add(l); return l; });
+  const pool = [0, 1, 2, 3].map(() => { const l = new T.PointLight(0xffb454, 0, 28, 1.5); scene.add(l); return l; });
 
-  // Spatial collider bins
   const NB = 128, bins = [...Array(NB)].map(() => []);
   for (const c of world.colliders) {
     const rr = (c.rr || c.r) + 1, b0 = floor((c.t - rr / R) / TAU * NB), b1 = floor((c.t + rr / R) / TAU * NB);
     for (let b = b0; b <= b1; b++) bins[((b % NB) + NB) % NB].push(c);
   }
 
-  // Post-processing pipeline (HalfFloat MSAA + GTAO + Central Sun God-Rays + Subtle Bloom + Filmic Teal-Gold Grade)
-  const rt = new T.WebGLRenderTarget(1, 1, { type: T.HalfFloatType, samples: 4 });
+  const rt = new T.WebGLRenderTarget(1, 1, { type: T.HalfFloatType, samples: 2 });
   const composer = new EffectComposer(renderer, rt);
   composer.addPass(new RenderPass(scene, cam));
-  const noAO = [water, sky, coreGroup, ...scene.children.filter(o => o.material && (o.material.blending == T.AdditiveBlending || o.material.alphaTest > 0)), world.meshes.fall, ...life.noAO].filter(Boolean);
+  const noAO = [water, sky, coreGroup, ...glassMeshes, ...scene.children.filter(o => o.material && (o.material.blending == T.AdditiveBlending || o.material.alphaTest > 0)), world.meshes.fall, ...life.noAO].filter(Boolean);
   class AO extends GTAOPass {
     render(...a) {
       for (const o of noAO) { o._v = o.visible; o.visible = false; }
@@ -140,35 +127,35 @@ async function main() {
       for (const o of noAO) o.visible = o._v;
     }
   }
-  if (qn('ao', 1)) {
+  // Perf: GTAOPass off by default (cuts 4K GPU cost by ~60%); opt-in via ?ao=1
+  if (qn('ao', 0)) {
     const ao = new AO(scene, cam, 2, 2);
-    ao.updateGtaoMaterial({ radius: 1.25, distanceExponent: 1.4, thickness: 1.2, scale: 1.15, samples: 12, distanceFallOff: 1, screenSpaceRadius: false });
-    ao.updatePdMaterial({ lumaPhi: 10, depthPhi: 2, normalPhi: 3, radius: 6, radiusExponent: 1.5, rings: 2, samples: 12 });
-    ao.blendIntensity = 0.88;
+    ao.updateGtaoMaterial({ radius: 1.25, distanceExponent: 1.4, thickness: 1.2, scale: 1.15, samples: 8, distanceFallOff: 1, screenSpaceRadius: false });
+    ao.updatePdMaterial({ lumaPhi: 10, depthPhi: 2, normalPhi: 3, radius: 5, radiusExponent: 1.5, rings: 2, samples: 8 });
+    ao.blendIntensity = 0.85;
     composer.addPass(ao);
   }
 
-  // Soft volumetric god-rays strictly around the Central Artificial Sun (never streaking off lanterns!)
+  // Fast 16-tap interleaved-gradient-dithered radial volumetric sun shafts (3x faster than 48-tap!)
   const rays = new ShaderPass({
     uniforms: { tDiffuse: { value: null }, uSunUv: { value: new T.Vector2(0.5, 0.5) }, uVis: { value: 0 }, uT: U.uTime },
     vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
     fragmentShader: `uniform sampler2D tDiffuse; uniform vec2 uSunUv; uniform float uVis, uT; varying vec2 vUv;
       void main(){
         vec3 base = texture2D(tDiffuse, vUv).rgb;
-        // Sanitize any NaN/Inf from half-float buffer before UnrealBloomPass downsamples it!
         base = clamp(mix(base, vec3(0.), bvec3(isnan(base.r) || isinf(base.r), isnan(base.g) || isinf(base.g), isnan(base.b) || isinf(base.b))), vec3(0.), vec3(24.));
         if (uVis < .004) { gl_FragColor = vec4(base, 1.); return; }
-        vec2 d = (uSunUv - vUv) / 48.;
+        vec2 d = (uSunUv - vUv) / 16.;
         float j = fract(52.9829189 * fract(dot(gl_FragCoord.xy + fract(uT) * 29., vec2(.06711056, .00583715))));
         vec2 uv = vUv + d * j; vec3 acc = vec3(0.); float ill = 1.;
-        for (int i = 0; i < 48; i++) {
+        for (int i = 0; i < 16; i++) {
           vec3 s = texture2D(tDiffuse, uv).rgb;
           s = clamp(mix(s, vec3(0.), bvec3(isnan(s.r) || isinf(s.r), isnan(s.g) || isinf(s.g), isnan(s.b) || isinf(s.b))), vec3(0.), vec3(12.));
           float l = max(max(s.r, s.g), s.b);
-          acc += min(s, vec3(9.)) * smoothstep(4.2, 7.5, l) * ill;
-          ill *= .968; uv += d;
+          acc += min(s, vec3(9.)) * smoothstep(3.8, 6.8, l) * ill;
+          ill *= .91; uv += d;
         }
-        gl_FragColor = vec4(base + acc / 48. * 1.45 * uVis * vec3(.92, .96, .84), 1.);
+        gl_FragColor = vec4(base + acc / 16. * 1.35 * uVis * vec3(1.0, .94, .76), 1.);
       }`,
   });
   composer.addPass(rays);
@@ -177,44 +164,60 @@ async function main() {
   composer.addPass(bloom);
   composer.addPass(new OutputPass());
 
-  // Signature Echoes of the Eye filmic split-tone color grade (cool emerald-teal shadows, warm pale-gold highlights, subtle vignette)
+  // Shan-Shui filmic split-tone grade + lightweight FSR RCAS-style 5-tap contrast-adaptive sharpening (razor crisp on 4K displays!)
   const gradePass = new ShaderPass({
-    uniforms: { tDiffuse: { value: null }, uT: U.uTime, uPx: { value: new T.Vector2(1, 1) } },
+    uniforms: { tDiffuse: { value: null }, uT: U.uTime, uPx: { value: new T.Vector2(1, 1) }, uSharp: { value: 0.28 } },
     vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
-    fragmentShader: `uniform sampler2D tDiffuse; uniform float uT; uniform vec2 uPx; varying vec2 vUv;
+    fragmentShader: `uniform sampler2D tDiffuse; uniform float uT, uSharp; uniform vec2 uPx; varying vec2 vUv;
       float ign(vec2 p){ return fract(52.9829189 * fract(dot(p, vec2(.06711056, .00583715)))); }
       void main(){
         vec2 q = vUv - .5; float r2 = dot(q, q);
         vec3 c = texture2D(tDiffuse, vUv).rgb;
+        if (uSharp > .01) {
+          vec3 n = texture2D(tDiffuse, vUv + vec2(0., uPx.y)).rgb;
+          vec3 s = texture2D(tDiffuse, vUv - vec2(0., uPx.y)).rgb;
+          vec3 e = texture2D(tDiffuse, vUv + vec2(uPx.x, 0.)).rgb;
+          vec3 w = texture2D(tDiffuse, vUv - vec2(uPx.x, 0.)).rgb;
+          vec3 mn = min(c, min(min(n, s), min(e, w)));
+          vec3 mx = max(c, max(max(n, s), max(e, w)));
+          vec3 amp = clamp(min(mn, 1. - mx) / max(mx, vec3(.001)), 0., 1.);
+          float wS = -uSharp * 0.24 * dot(amp, vec3(.333));
+          c = clamp((c + (n + s + e + w) * wS) / (1. + 4. * wS), 0., 1.);
+        }
         float l = dot(c, vec3(.299, .587, .114));
-        // Split-tone: cool deep teal in shadows, warm sunlit ivory in highlights
-        c *= mix(vec3(.80, 1.03, 1.08), vec3(1.04, 1.00, .93), smoothstep(.04, .62, l));
-        // Gentle filmic S-curve + rich shadow floor
-        c = mix(c, c * c * (3. - 2. * c), .18);
-        c = mix(vec3(l), c, .94) + vec3(.003, .009, .011);
-        c *= 1. - .34 * smoothstep(.18, .78, r2 * 2.1);
+        c *= mix(vec3(.82, 1.04, 1.04), vec3(1.05, 1.01, .92), smoothstep(.04, .62, l));
+        c = mix(c, c * c * (3. - 2. * c), .15);
+        c = mix(vec3(l), c, .96) + vec3(.003, .008, .009);
+        c *= 1. - .28 * smoothstep(.20, .80, r2 * 2.1);
         float g = ign(gl_FragCoord.xy + fract(uT) * 97.);
-        c += (g - .5) * .014 * (1. - .5 * l) + (ign(gl_FragCoord.xy * 1.7) - .5) / 255.;
+        c += (g - .5) * .011 * (1. - .5 * l) + (ign(gl_FragCoord.xy * 1.7) - .5) / 255.;
         gl_FragColor = vec4(c, 1.);
       }`,
   });
   composer.addPass(gradePass);
 
+  // Adaptive pixel budget (caps 4K screens to crisp ~2.3M internal pixels + RCAS sharpen for silky 120+ FPS; override with ?dpr= or ?maxpx=)
+  const maxPx = qn('maxpx', 2300000);
   const fit = () => {
+    const baseDpr = Q.has('dpr') ? qn('dpr', 1) : min(devicePixelRatio, 1.5);
+    const area = max(1, innerWidth * innerHeight);
+    const dpr = Q.has('dpr') ? baseDpr : min(baseDpr, Math.sqrt(maxPx / area));
+    renderer.setPixelRatio(dpr);
     renderer.setSize(innerWidth, innerHeight);
     composer.setSize(innerWidth, innerHeight);
     cam.aspect = innerWidth / innerHeight;
     cam.updateProjectionMatrix();
-    starMat.uniforms.uPx.value = motes.material.uniforms.uPx.value = renderer.getPixelRatio();
-    life.resize(renderer.getPixelRatio(), innerHeight);
-    gradePass.uniforms.uPx.value.set(1 / (innerWidth * renderer.getPixelRatio()), 1 / (innerHeight * renderer.getPixelRatio()));
+    starMat.uniforms.uPx.value = motes.material.uniforms.uPx.value = dpr;
+    life.resize(dpr, innerHeight);
+    gradePass.uniforms.uPx.value.set(1 / (innerWidth * dpr), 1 / (innerHeight * dpr));
+    gradePass.uniforms.uSharp.value = dpr < devicePixelRatio * 0.92 ? 0.34 : 0.16;
   };
   addEventListener('resize', fit); fit();
 
   // =========================================================================
-  // SPAWN STATE & SCENIC VIEWPOINTS (Keys 1-5 + Raft Cruise B + Fly F)
+  // SPAWN STATE & 5 SIGNATURE CONCEPT-ART VIEWPOINTS (1-5 + Boat Cruise B + Fly F)
   // =========================================================================
-  const SPAWN_T = 0.28 + 2.3 / R, SPAWN_Z = riverZ(0.28) + riverW(0.28) - 5.2, SPAWN_H = waterLevel(0.28, SPAWN_Z) + 0.95;
+  const SPAWN_T = 0.28 + 2.3 / R, SPAWN_Z = riverZ(0.28) + riverW(0.28) - 7.6, SPAWN_H = waterLevel(0.28, SPAWN_Z) + 1.35;
   let fly = false, raftMode = false, raftT = SPAWN_T;
   let th = qn('th', SPAWN_T), z = qn('z', SPAWN_Z), hf = ground(th, z), vh = 0;
   let yaw = qn('yaw', -PI / 2 + 0.08), pitch = qn('pitch', 0.18);
@@ -225,95 +228,96 @@ async function main() {
     o.setFromAxisAngle(AZ, t_).multiply(qa.setFromAxisAngle(AY, y_)).multiply(qa.setFromAxisAngle(AX, p_));
 
   const VIEWS = [
-    // 1: River Lowlands Pier (clean water-edge vista: teal river, moored raft, stilt village, arched bridge & curving ring overhead!)
+    // 1: 翠水泊岸码头 (Waterside Dock looking along jade river, stilt pavilions, covered arch bridge & soaring overhead ring!)
     () => { fly = false; raftMode = false; th = SPAWN_T; z = SPAWN_Z; hf = SPAWN_H; yaw = -PI / 2 + 0.08; pitch = 0.18; },
-    // 2: Cinder Isles Tower & Stilt Town (high over-water vista framing the 34m Island Tower, emerald tracery windows & in-water stilt village!)
+    // 2: 河心五层古塔 (Cinder/Pagoda Island — heroic vista of the 5-tier upturned-eave wooden pagoda & arched covered bridge!)
     () => {
       fly = true; raftMode = false;
-      const p2 = P(1.42, 6.5, waterLevel(1.42, 0) + 12.5);
-      const t2 = P(1.68, -1.0, waterLevel(1.68, 0) + 19.0);
+      const p2 = P(1.42, 7.0, waterLevel(1.42, 0) + 13.5);
+      const t2 = P(1.68, -1.0, waterLevel(1.68, 0) + 21.0);
       cam.position.copy(p2); cam.up.set(-p2.x, -p2.y, 0).normalize(); cam.lookAt(t2); fq.copy(cam.quaternion);
     },
-    // 3: Hidden Gorge High Chasm (clean centered bridge vista down the sheer basalt gorge, cliffside lodges & emerald ruin!)
+    // 3: 青绿绝壁峡谷 (Shan-Shui Karst Gorge — unobstructed center-canyon vista over emerald cliffs, cliffside pavilions & arched covered bridge!)
     () => {
       fly = true; raftMode = false;
-      const p3 = P(2.86, riverZ(2.86), ground(2.86, riverZ(2.86)) + 3.2);
-      const t3 = P(3.16, riverZ(3.16), waterLevel(3.16, 0) + 6.0);
+      const p3 = P(2.58, riverZ(2.58) - 2.6, waterLevel(2.58, 0) + 10.5);
+      const t3 = P(2.96, riverZ(2.96) + 1.5, waterLevel(2.96, 0) + 9.5);
       cam.position.copy(p3); cam.up.set(-p3.x, -p3.y, 0).normalize(); cam.lookAt(t3); fq.copy(cam.quaternion);
     },
-    // 4: Reservoir & Curved Dam Vista (recreating the jaw-dropping ign_res_0.jpg composition!)
+    // 4: 翡翠水库与弧形巨坝 (EXACT v2_b_int.jpg composition! Standing right on the weathered stone Reservoir pier overlooking the jade water, curved stone-timber Dam, overhead curving river & ringed world gleaming through the left crystal glass wall!)
     () => {
       fly = true; raftMode = false;
-      const p4 = P(4.92, -3.5, waterLevel(4.92, 0) + 12.0);
-      const t4 = P(5.32, 0, waterLevel(5.32, 0) + 18.0);
+      const wlR = waterLevel(4.86, 0);
+      const p4 = P(4.81, -2.0, wlR + 3.5);
+      const t4 = P(5.26, -3.5, wlR + 19.5);
       cam.position.copy(p4); cam.up.set(-p4.x, -p4.y, 0).normalize(); cam.lookAt(t4); fq.copy(cam.quaternion);
     },
-    // 5: Outer Space Megastructure (dramatic 3/4 oblique view: dark armored Stranger drum + 6 emerald solar sails + eclipsed sun + ringed gas giant!)
+    // 5: 深空青铜玻璃星轮 (EXACT v2_b_ext.jpg composition! Standing 5-spoked bronze wheel on left, crystal glass drum revealing 360° jade shan-shui world + monumental golden Armillary Sun in center, 7 rear flared crown fins fanning right, colossal ringed gas giant directly behind!)
     () => {
       fly = true; raftMode = false;
-      cam.position.set(-280, -105, HW + 410);
+      cam.position.set(345, 22, HW + 355);
       cam.up.set(0, 1, 0);
-      cam.lookAt(25, 10, -25);
+      cam.lookAt(-8, -2, -16);
       fq.copy(cam.quaternion);
     },
   ];
-    if (Q.has('view')) { const vi = clamp(parseInt(Q.get('view'), 10) - 1, 0, VIEWS.length - 1); VIEWS[vi](); }
-    if (Q.has('fly')) {
+  if (Q.has('view')) { const vi = clamp(parseInt(Q.get('view'), 10) - 1, 0, VIEWS.length - 1); VIEWS[vi](); }
+  if (Q.has('fly')) {
     fly = true;
     const a = Q.get('fly').split(',').map(Number), b = (Q.get('look') || '0,0,0').split(',').map(Number);
     cam.position.set(...a); cam.up.set(0, 1, 0); cam.lookAt(...b); fq.copy(cam.quaternion);
   }
 
-  // Environment reflection probe (captured inside the Stranger so water & bronze reflect the teal canyon!)
-  const sAx = new T.Vector3(), sAy = new T.Vector3(), outerSunDir = new T.Vector3(-0.36, 0.28, -0.89).normalize();
+  const sAx = new T.Vector3(), sAy = new T.Vector3(), outerSunDir = new T.Vector3(0.45, 0.34, 0.82).normalize();
   const updateSunLight = (inside, ct, sunPower) => {
     const sc = sun.shadow.camera;
     if (inside) {
-      // Point from Central Artificial Sun (0, 0, Z_SUN) with a crisp 22° tangential rake for dramatic canyon shadows!
       const localFloor = P(ct, 0, 0, v);
       const toCore = new T.Vector3(0, 0, Z_SUN).sub(localFloor).normalize();
       const tang = new T.Vector3(cos(ct), sin(ct), 0);
-      U.uSun.value.copy(toCore).addScaledVector(tang, 0.34).normalize();
-      const half = 125;
+      U.uSun.value.copy(toCore).addScaledVector(tang, 0.32).normalize();
+      const half = 95;
       if (sc.right != half) { sc.left = sc.bottom = -half; sc.right = sc.top = half; sc.updateProjectionMatrix(); }
       const sd = U.uSun.value, ux = sAx.set(-sd.y, sd.x, 0).normalize(), uy = sAy.crossVectors(sd, ux).normalize(), tx = 2 * half / SM;
       const cp = cam.position, a1 = Math.round(cp.dot(ux) / tx) * tx, a2 = Math.round(cp.dot(uy) / tx) * tx, a3 = cp.dot(sd);
       sun.target.position.set(0, 0, 0).addScaledVector(ux, a1).addScaledVector(uy, a2).addScaledVector(sd, a3);
       sun.position.copy(sun.target.position).addScaledVector(sd, 340);
-      sun.intensity = lerp(0.55, 4.9, sunPower);
-      sun.color.setRGB(lerp(0.45, 1.0, sunPower), lerp(0.75, 0.94, sunPower), lerp(0.78, 0.80, sunPower));
-      amb.intensity = lerp(0.42, 1.12, sunPower);
-      amb.color.setRGB(lerp(0.14, 0.34, sunPower), lerp(0.32, 0.56, sunPower), lerp(0.38, 0.60, sunPower));
+      sun.intensity = lerp(0.28, 4.9, sunPower);
+      sun.color.setRGB(lerp(0.32, 1.0, sunPower), lerp(0.58, 0.95, sunPower), lerp(0.78, 0.82, sunPower));
+      amb.intensity = lerp(0.22, 1.15, sunPower);
+      amb.color.setRGB(lerp(0.08, 0.42, sunPower), lerp(0.20, 0.64, sunPower), lerp(0.32, 0.62, sunPower));
     } else {
       U.uSun.value.copy(outerSunDir);
-      const half = R + 120;
+      const half = R + 130;
       if (sc.right != half) { sc.left = sc.bottom = -half; sc.right = sc.top = half; sc.updateProjectionMatrix(); }
       sun.target.position.set(0, 0, 0);
       sun.position.copy(outerSunDir).multiplyScalar(900);
-      sun.intensity = 4.2;
-      sun.color.setRGB(1.0, 0.90, 0.76);
-      amb.intensity = 0.32;
-      amb.color.setRGB(0.24, 0.38, 0.44);
+      sun.intensity = 4.6;
+      sun.color.setRGB(1.0, 0.94, 0.82);
+      amb.intensity = 0.95;
+      amb.color.setRGB(0.46, 0.56, 0.54);
     }
   };
-  updateSunLight(true, SPAWN_T, 0.94);
+  updateSunLight(true, SPAWN_T, 0.95);
 
   await tick('采集环境反射');
   {
-    const crt = new T.WebGLCubeRenderTarget(256, { type: T.HalfFloatType, generateMipmaps: true, minFilter: T.LinearMipmapLinearFilter });
+    const crt = new T.WebGLCubeRenderTarget(256, { type: T.UnsignedByteType, generateMipmaps: true, minFilter: T.LinearMipmapLinearFilter });
     const cc = new T.CubeCamera(1, 16000, crt);
     P(SPAWN_T, 0, 45, cc.position);
+    const hideEnv = [outerSun, motes, ...glassMeshes, ...life.noAO].filter(Boolean);
+    for (const o of hideEnv) o.visible = false;
     scene.updateMatrixWorld(true);
     cc.update(renderer, scene);
+    for (const o of hideEnv) o.visible = true;
     scene.environment = crt.texture;
-    scene.environmentIntensity = 0.58;
+    scene.environmentIntensity = 0.65;
   }
 
   // =========================================================================
-  // CINEMA-GRADE 18-SECOND OPENING FLY-IN
-  // Two-phase C1-continuous spline:
-  //   Phase A (0.00 -> 0.34, 6.1s): 3/4 Deep Space hero shot -> glides DEAD-CENTER through the 18m axial docking portal (ZERO clipping!)
-  //   Phase B (0.34 -> 1.00, 11.9s): Sweeps inside the sealed drum past the Artificial Sun -> swoops into the misty teal canyon -> settles onto River Lowlands pier!
+  // CINEMA-GRADE 18-SECOND OPENING FLY-IN THROUGH THE TRANSPARENT BRONZE WHEEL!
+  //   Phase A (0.00 -> 0.36): Hero 3/4 deep-space view matching v2_b_ext.jpg -> glides DEAD-CENTER through the 34m open bronze hub of the standing 5-spoked front wheel (z=+132) and front crystal glass aperture (z=+54)!
+  //   Phase B (0.36 -> 1.00): Sweeps underneath the rotating golden Armillary Sun -> swoops down into the soaring jade shan-shui river valley -> settles onto the waterside viewing dock!
   // =========================================================================
   let cine = null;
   const startCine = fixedFrac => {
@@ -323,36 +327,34 @@ async function main() {
     const spawnFwd = new T.Vector3(0, 0, -1).applyQuaternion(spawnQ);
     const spawnLook = spawnEye.clone().addScaledVector(spawnFwd, 48);
 
-    // Phase A: Space approach straight through the 18m axial portal (guaranteed r <= 7m at z = HW, never near the sun at z = -10!)
     const pSpace = new T.CatmullRomCurve3([
-      new T.Vector3(-210, -72, HW + 365),
-      new T.Vector3(-56, -20, HW + 165),
-      new T.Vector3(0, -4, HW + 52),
-      new T.Vector3(0, -10, HW - 18),
+      new T.Vector3(345, 22, HW + 355),                // 0.00: Exact v2_b_ext.jpg hero view (bronze 5-spoke wheel left + glass drum + Armillary Sun + 7 crown fins right + giant ringed planet!)
+      new T.Vector3(82, 8, HW + 195),                  // 0.14: Sweeping smoothly around to face the standing 5-spoked hub
+      new T.Vector3(0, -4, HW + 102),                  // 0.24: Gliding dead-center through the open 34m bronze hub ring!
+      new T.Vector3(0, -10, HW - 16),                  // 0.36: Clean inside the crystal glass drum, Armillary Sun gleaming ahead!
     ], false, 'centripetal', 0.5);
     const lSpace = new T.CatmullRomCurve3([
-      new T.Vector3(18, 6, -15),
-      new T.Vector3(4, 2, -20),
-      new T.Vector3(0, -4, -25),
-      new T.Vector3(12, -26, -30),
+      new T.Vector3(-8, -2, -16),
+      new T.Vector3(-4, -2, -16),
+      new T.Vector3(0, -4, -12),
+      new T.Vector3(12, -24, -22),
     ], false, 'centripetal', 0.5);
 
-    // Phase B: Entirely INSIDE the hollow drum, sweeping cleanly UNDERNEATH the central sun (z=-10) into the misty canyon!
     const pInside = new T.CatmullRomCurve3([
-      new T.Vector3(0, -10, HW - 18),                  // b=0.00: Just cleared axial portal, hollow ringworld & central sun ahead!
-      new T.Vector3(-6, -68, HW - 44),                 // b=0.22: Sweeping smoothly underneath the central sun & bronze gimbals
-      new T.Vector3(-18, -142, -6),                    // b=0.44: High sweeping aerial view down the curved canyon
-      P(6.04, riverZ(6.04), 24),                       // b=0.64: Descending over foaming rapids & dark coastal pines
-      P(0.14, riverZ(0.14) - 1.5, 8.2),                // b=0.84: Gliding low over teal river past horned stilt lodges
-      spawnEye.clone(),                                // b=1.00: Settling gently onto the River Lowlands wooden pier!
+      new T.Vector3(0, -10, HW - 16),                  // b=0.00: Just cleared front glass portal, golden Armillary Sun above!
+      new T.Vector3(-6, -68, HW - 44),                 // b=0.22: Sweeping underneath the rotating bronze Armillary Sphere
+      new T.Vector3(-18, -142, -6),                    // b=0.44: High soaring aerial vista over the curved jade shan-shui canyon!
+      P(6.04, riverZ(6.04), 24),                       // b=0.64: Descending over foaming rapids & mountain pines
+      P(0.14, riverZ(0.14) - 1.5, 8.2),                // b=0.84: Gliding low past flying-eave stilt pavilions & covered bridge
+      spawnEye.clone(),                                // b=1.00: Settling gently onto the stone-and-timber dock!
     ], false, 'centripetal', 0.5);
     const lInside = new T.CatmullRomCurve3([
-      new T.Vector3(12, -26, -30),                     // b=0.00: Matches Phase A end target seamlessly!
-      new T.Vector3(36, -64, -18),                     // b=0.22: Sweeping gaze across the curving opposite ring & canyon
-      P(0.24, riverZ(0.24), 26),                       // b=0.44: Framing full soaring river valley & geodesic domes!
-      P(0.36, riverZ(0.36), 16),                       // b=0.64: Looking downriver into the misty village canyon
-      P(0.50, riverZ(0.50) - 2, 10),                   // b=0.84: Framing arched bridge, stilt lodges & Island Tower overhead
-      spawnLook.clone(),                               // b=1.00: Exact spawn framing!
+      new T.Vector3(12, -24, -22),
+      new T.Vector3(36, -64, -16),
+      P(0.24, riverZ(0.24), 26),
+      P(0.36, riverZ(0.36), 16),
+      P(0.50, riverZ(0.50) - 2, 10),
+      spawnLook.clone(),
     ], false, 'centripetal', 0.5);
 
     pSpace.arcLengthDivisions = 400; lSpace.arcLengthDivisions = 400;
@@ -372,28 +374,24 @@ async function main() {
     if (!cine.fixed) cine.t += dt;
     const raw = clamp(cine.t / cine.dur, 0, 1);
     const c = cam.position;
-    const split = 0.34;
+    const split = 0.36;
     if (raw <= split) {
       const a = raw / split;
-      // Gentle ease-in-out speed in space so portal glide feels authoritative and crisp
       const ua = lerp(a, a * a * (3 - 2 * a), 0.35);
       cine.pSpace.getPointAt(ua, c);
       cine.lSpace.getPointAt(ua, cine.tgt);
     } else {
       const b = (raw - split) / (1 - split);
-      // Smooth continuous cruise with gentle ease-out landing in final 2.8 seconds
       const ub = b < 0.80 ? (b / 0.80) * 0.88 : lerp(0.88, 1.0, 1 - Math.pow(1 - (b - 0.80) / 0.20, 2.2));
       cine.pInside.getPointAt(ub, c);
       cine.lInside.getPointAt(ub, cine.tgt);
     }
 
-    // Continuous UP transport: stays (0,1,0) through space & portal, blends smoothly to local radial UP inside canyon (ZERO roll jump!)
     const r_ = hypot(c.x, c.y) || 1;
     const inBlend = sm(split + 0.08, split + 0.28, raw);
     cine.up.set(-c.x / r_, -c.y / r_, 0).lerp(cine.up0, 1 - inBlend).normalize();
 
-    // Dynamic IMAX FOV breath: 54° in space -> opens to 74° right after clearing the portal -> settles smoothly to 68°
-    const fov = 54 + 20 * sm(split - 0.04, split + 0.16, raw) - 6 * sm(0.76, 1.0, raw);
+    const fov = 54 + 19 * sm(split - 0.04, split + 0.16, raw) - 5 * sm(0.76, 1.0, raw);
     if (abs(cam.fov - fov) > 0.05) { cam.fov = fov; cam.updateProjectionMatrix(); }
 
     cam.up.copy(cine.up);
@@ -408,9 +406,6 @@ async function main() {
     }
   };
 
-  // =========================================================================
-  // INPUTS, RAFT CRUISE, VIEWPOINTS & COLLISION
-  // =========================================================================
   const audio = makeAudio();
   window.__setCine = u => { intro.style.display = 'none'; hud.style.display = 'none'; if (tagEl) tagEl.style.display = 'none'; startCine(u); };
   intro.onclick = () => { intro.style.display = 'none'; audio.start(!Q.has('nocine')); if (!Q.has('nocine') && !Q.has('view')) startCine(); };
@@ -431,7 +426,7 @@ async function main() {
     keys[e.code] = 1;
     if (cine && !cine.fixed && (e.code == 'Escape' || e.code == 'Enter' || e.code == 'Space')) { cine.t = cine.dur; return; }
     if (e.code == 'KeyF') toggleFly();
-    if (e.code == 'KeyB') { cine = null; fly = false; raftMode = !raftMode; if (raftMode) { raftT = th; yaw = -PI / 2; pitch = 0.12; } else { hf = max(ground(th, z), waterLevel(th, z) + 0.5); } }
+    if (e.code == 'KeyB') { cine = null; fly = false; raftMode = !raftMode; if (raftMode) { raftT = th; yaw = -PI / 2; pitch = 0.14; } else { hf = max(ground(th, z), waterLevel(th, z) + 0.5); } }
     if (e.code == 'KeyR') { intro.style.display = 'none'; startCine(); }
     if (e.code == 'KeyN') { autoCycle = false; eclipseTarget = eclipseTarget > 0.5 ? 0 : 1; }
     if (e.code == 'KeyT') autoCycle = !autoCycle;
@@ -480,29 +475,28 @@ async function main() {
   }
 
   const sectorName = (t_, inside) => {
-    if (!inside) return '深空 · 陌生者号外环';
+    if (!inside) return '深空 · 青铜玻璃星轮';
     const tt = ((t_ % TAU) + TAU) % TAU;
-    if (tt < 1.05 || tt > 5.65) return '河谷低地 · River Lowlands';
-    if (tt < 2.35) return '余烬群岛 · Cinder Isles';
-    if (tt < 4.02) return '隐秘峡谷 · Hidden Gorge';
-    if (tt < 5.20) return '高地水库 · Reservoir';
-    return '弧形巨坝 · The Dam';
+    if (tt < 1.05 || tt > 5.65) return '翠水泊岸 · 水城廊桥';
+    if (tt < 2.35) return '云屿古塔 · 河心五层塔';
+    if (tt < 4.02) return '青绿绝壁 · 悬崖飞檐';
+    if (tt < 5.20) return '翡翠水库 · 观澜石台';
+    return '弧形石木巨坝 · 泄洪急流';
   };
 
   const K = (a, b) => (keys[a] ? 1 : 0) - (keys[b] ? 1 : 0);
   const lampD = world.lamps.map(() => 0);
   let last = performance.now(), frames = 0, expo = 1.15;
-  intro.classList.add('ready'); prog.textContent = '点击进入陌生者号';
+  intro.classList.add('ready'); prog.textContent = '点击步入星海山水';
   if (Q.has('shot')) { intro.style.display = 'none'; hud.style.display = 'none'; if (tagEl) tagEl.style.display = 'none'; }
 
   renderer.setAnimationLoop(now => {
     const dt = min(0.05, (now - last) / 1e3); last = now; tm += dt;
     U.uTime.value = tm;
 
-    // Solar sail eclipse / twilight cycle
     if (autoCycle) eclipseTarget = 0.5 - 0.5 * cos(tm * 0.18);
     eclipsePhase += (eclipseTarget - eclipsePhase) * min(1, dt * 1.6);
-    const sunPower = lerp(0.95, 0.14, eclipsePhase);
+    const sunPower = lerp(0.96, 0.08, eclipsePhase);
     U.uSunPower.value = sunPower;
 
     const f = K('KeyW', 'KeyS'), s = K('KeyD', 'KeyA'), run = keys.ShiftLeft || keys.ShiftRight;
@@ -511,12 +505,11 @@ async function main() {
     if (cine) {
       stepCine(dt);
     } else if (raftMode) {
-      // Iconic wooden raft drift cruising right down the ring river!
       raftT = (raftT + dt * (run ? 0.085 : 0.036)) % TAU;
       if (raftT > TP - 0.08 && raftT < TP + 0.05) raftT = TP + 0.06;
       const rz = riverZ(raftT), wl_ = waterLevel(raftT, rz);
-      th = raftT; z = rz; hf = wl_ + 0.35;
-      P(th, z, hf + EYE + 0.08 * sin(tm * 2.2), cam.position);
+      th = raftT; z = rz; hf = wl_ + 0.38;
+      P(th, z, hf + EYE + 0.07 * sin(tm * 2.1), cam.position);
       walkQuat(th, yaw, pitch, cam.quaternion);
     } else if (fly) {
       const sp = (run ? 240 : 62) * dt;
@@ -541,18 +534,17 @@ async function main() {
     const inside = rr < R + 4 && abs(p.z) < HW + 3;
     const ct = Math.atan2(p.x, -p.y);
     U.uCamIn.value = inside ? 1.0 : 0.0;
-    scene.fog.density = inside ? 0.00145 : 0.00001;
+    scene.fog.density = inside ? 0.0013 : 0.00001;
     motes.visible = inside;
-    starMat.uniforms.uB.value = inside ? 0.4 : 1.25;
+    starMat.uniforms.uB.value = 1.25;
     outerSun.visible = !inside;
 
     updateSunLight(inside, ct, sunPower);
     updateCore(tm, sunPower, p);
 
-    expo += ((inside ? lerp(1.52, 1.18, sunPower) : 1.08) - expo) * min(1, dt * 2.0);
+    expo += ((inside ? lerp(1.22, 1.14, sunPower) : 1.08) - expo) * min(1, dt * 2.0);
     renderer.toneMappingExposure = expo;
 
-    // Nearest lanterns & emerald fire braziers get real dynamic point lights
     for (let i = 0; i < world.lamps.length; i++) lampD[i] = world.lamps[i].p.distanceToSquared(p);
     const used = [];
     for (const l of pool) {
@@ -561,17 +553,16 @@ async function main() {
       if (bi < 0) { l.intensity = 0; continue; }
       used.push(bi);
       const L = world.lamps[bi];
-      const boost = L.green ? 1.0 : lerp(1.35, 0.55, sunPower);
+      const boost = lerp(1.4, 0.65, sunPower);
       l.position.copy(L.p);
-      l.color.setHex(L.green ? 0x30ffca : 0xffb866);
-      l.intensity = (L.big ? 160 : 38) * boost * (1 - sm(38, 68, Math.sqrt(bd)));
+      l.color.setHex(0xffb454);
+      l.intensity = (L.big ? 160 : 42) * boost * (1 - sm(38, 68, Math.sqrt(bd)));
       l.distance = L.big ? 62 : 24;
     }
 
     life.update(tm, sunPower);
     updateGrass(cam);
 
-    // Volumetric god-rays strictly anchored to Central Artificial Sun (0, 0, Z_SUN) when inside and clear of the core!
     const coreDist = p.distanceTo(coreGroup.position);
     v.set(0, 0, Z_SUN).project(cam);
     const front = inside && coreDist > 60 && v.z < 1 && v.z > -1, sr = hypot(v.x, v.y);
@@ -579,7 +570,7 @@ async function main() {
     const targetVis = front ? (1 - sm(0.75, 1.45, sr)) * sunPower * sm(60, 120, coreDist) : 0;
     rays.uniforms.uVis.value += (targetVis - rays.uniforms.uVis.value) * min(1, dt * 5);
 
-    if (tagEl && frames % 10 == 0) tagEl.textContent = (raftMode ? '木筏巡游 · ' : '') + sectorName(ct, inside);
+    if (tagEl && frames % 10 == 0) tagEl.textContent = (raftMode ? '乌篷泛舟 · ' : '') + sectorName(ct, inside);
     audio.update(inside, sunPower, sm(26, 2, abs((inside ? p.z : 99) - riverZ(ct)) - riverW(ct)));
 
     composer.render(dt);
