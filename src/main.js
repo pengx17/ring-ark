@@ -187,7 +187,7 @@ async function main() {
   const bloom = new UnrealBloomPass(new T.Vector2(1, 1), 0.16, 0.55, 1.2); composer.addPass(bloom);
   composer.addPass(new OutputPass());
   composer.addPass(new ShaderPass({
-    uniforms: { tDiffuse: { value: null }, uT: U.uTime, uPx: { value: new T.Vector2(1, 1) }, uInk: { value: qn('ink', 0) }, uLk: { value: qn('grade', 0.12) } },
+    uniforms: { tDiffuse: { value: null }, uT: U.uTime, uPx: { value: new T.Vector2(1, 1) }, uInk: { value: qn('ink', 0) }, uLk: { value: qn('grade', 0.35) } },
     vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
     fragmentShader: `uniform sampler2D tDiffuse; uniform float uT, uInk, uLk; uniform vec2 uPx; varying vec2 vUv;
       float lum(vec2 o){ return dot(texture2D(tDiffuse, vUv + o * uPx).rgb, vec3(.299, .587, .114)); }
@@ -320,7 +320,7 @@ async function main() {
   // ---- fly-in: from space, past the hub, down into the valley
   let cine = null;
   const walkQuat = o => o.setFromAxisAngle(AZ, th).multiply(qa.setFromAxisAngle(AY, yaw)).multiply(qa.setFromAxisAngle(AX, pitch));
-  let last = performance.now(), frames = 0, expo = 1;
+  let last = performance.now(), frames = 0, expo = 1; const EXK = qn('ex', 1), FOGK = qn('fogk', 1);
   const INK = qn('ink', 0), inkFog = new T.Color(0.86, 0.86, 0.8);
   const fogD0 = U.uFogDay.value.clone(), fogN0 = U.uFogNight.value.clone(), fogUW = new T.Color(0.03, 0.2, 0.19), fogUWn = new T.Color(0.004, 0.02, 0.025), fogB = new T.Color(0.32, 0.5, 0.36), fogMp = new T.Color(0.6, 0.68, 0.7), fogA = new T.Color(0.74, 0.8, 0.88), fogF = new T.Color(0.7, 0.72, 0.56), fogMs = new T.Color(0.5, 0.56, 0.5); let wasUnder = false;
   // touch: left half of the screen is a movement stick, right half drags the view
@@ -469,13 +469,13 @@ async function main() {
       const fd = U.uFogDay.value.copy(fogD0), wB = biome(ct, 'bamboo'), wMp = biome(ct, 'maple'), wA = biome(ct, 'alpine'), wF = biome(ct, 'meadow'), wMs = biome(ct, 'marsh');
       fd.lerp(fogB, wB).lerp(fogMp, wMp).lerp(fogA, wA).lerp(fogF, wF).lerp(fogMs, wMs);
       U.uAlp.value = wA;
-      if (inside) scene.fog.density = 0.0017 * (1 + 0.4 * wA + 0.9 * wMs + 0.15 * wB - 0.35 * wF + 0.7 * wMp) * (1 + 1.3 * INK);
+      if (inside) scene.fog.density = FOGK * 0.0017 * (1 + 0.4 * wA + 0.9 * wMs + 0.15 * wB - 0.35 * wF + 0.7 * wMp) * (1 + 1.3 * INK);
       if (INK) fd.lerp(inkFog, 0.75 * INK);
     }
     motes.visible = inside;
     scene.environmentRotation.z = phi - phi0;
-    expo += ((inside ? lerp(1.4, 1.28, camDay) : 1.0) - expo) * min(1, dt * 1.5);
-    renderer.toneMappingExposure = expo;
+    expo += ((inside ? lerp(1.4, 1.2, camDay) : 1.0) - expo) * min(1, dt * 1.5);
+    renderer.toneMappingExposure = expo * EXK;
     starMat.uniforms.uB.value = inside ? lerp(1.3, 0.9, camDay) : 1.2;
     // nearest lamps get real lights
     for (let i = 0; i < world.lamps.length; i++) lampD[i] = world.lamps[i].p.distanceToSquared(p);
