@@ -24,19 +24,19 @@ export function buildLife(scene, smokes) {
   { const a = new Float32Array(500 * 3); for (let i = 0; i < a.length; i++) a[i] = Math.random() * 44; fl.geometry.setAttribute('position', new T.BufferAttribute(a, 3)); }
   fl.frustumCulled = false; scene.add(fl);
   // ---- chimney smoke
-  const NP = 14, n = smokes.length * NP, pos = new Float32Array(n * 3), up = new Float32Array(n * 3), ph = new Float32Array(n);
-  smokes.forEach((s, i) => { const u = s.p.clone().set(-sin(s.t), cos(s.t), 0); for (let k = 0; k < NP; k++) { const j = i * NP + k; pos.set([s.p.x, s.p.y, s.p.z], j * 3); up.set([u.x, u.y, u.z], j * 3); ph[j] = k / NP + r() * 0.05 + i * 0.37; } });
-  const sg = new T.BufferGeometry(); sg.setAttribute('position', new T.BufferAttribute(pos, 3)); sg.setAttribute('aUp', new T.BufferAttribute(up, 3)); sg.setAttribute('aPh', new T.BufferAttribute(ph, 1));
+  const NP = 14, n = smokes.length * NP, pos = new Float32Array(n * 3), up = new Float32Array(n * 3), ph = new Float32Array(n), kd = new Float32Array(n);
+  smokes.forEach((s, i) => { const u = s.p.clone().set(-sin(s.t), cos(s.t), 0); for (let k = 0; k < NP; k++) { const j = i * NP + k; pos.set([s.p.x, s.p.y, s.p.z], j * 3); up.set([u.x, u.y, u.z], j * 3); ph[j] = k / NP + r() * 0.05 + i * 0.37; kd[j] = s.mist ? 1 : 0; } });
+  const sg = new T.BufferGeometry(); sg.setAttribute('position', new T.BufferAttribute(pos, 3)); sg.setAttribute('aUp', new T.BufferAttribute(up, 3)); sg.setAttribute('aPh', new T.BufferAttribute(ph, 1)); sg.setAttribute('aK', new T.BufferAttribute(kd, 1));
   const sc = document.createElement('canvas'); sc.width = sc.height = 64; { const x = sc.getContext('2d'), g = x.createRadialGradient(32, 32, 0, 32, 32, 32); g.addColorStop(0, 'rgba(255,255,255,.55)'); g.addColorStop(0.5, 'rgba(255,255,255,.22)'); g.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = g; x.fillRect(0, 0, 64, 64); }
   const smoke = new T.Points(sg, new T.ShaderMaterial({
     uniforms: { uTime: U.uTime, uSun: U.uSun, uPx: { value: 1 }, uH: { value: 900 }, tMap: { value: new T.CanvasTexture(sc) } }, transparent: true, depthWrite: false,
-    vertexShader: `attribute vec3 aUp; attribute float aPh; uniform float uTime, uPx, uH; uniform vec3 uSun; varying float vA, vL;
-      void main(){ float a = fract(uTime * .07 + aPh); vec3 side = normalize(cross(aUp, vec3(0., 0., 1.)));
-        vec3 p = position + aUp * (a * 9.) + side * (a * a * 5. + sin(a * 9. + aPh * 40.) * .35) + vec3(0., 0., 1.) * a * 1.5;
+    vertexShader: `attribute vec3 aUp; attribute float aPh, aK; varying float vK; uniform float uTime, uPx, uH; uniform vec3 uSun; varying float vA, vL;
+      void main(){ vK = aK; float a = fract(uTime * mix(.07, .16, aK) + aPh); vec3 side = normalize(cross(aUp, vec3(0., 0., 1.)));
+        vec3 p = position + aUp * (a * mix(9., 5., aK)) + side * (a * a * 5. * (1. - aK) + sin(a * 9. + aPh * 40.) * mix(.35, 1.6, aK)) + vec3(0., 0., 1.) * a * mix(1.5, 5., aK);
         vec4 mv = viewMatrix * vec4(p, 1.); gl_Position = projectionMatrix * mv;
-        gl_PointSize = uPx * uH * (.5 + 2.4 * a) / max(1., -mv.z); vA = smoothstep(0., .08, a) * (1. - a) * (1. - a);
+        gl_PointSize = uPx * uH * (.5 + 2.4 * a) * (1. + 2.2 * aK) / max(1., -mv.z); vA = smoothstep(0., .08, a) * (1. - a) * (1. - a);
         vL = mix(.06, 1., smoothstep(-.08, .3, dot(aUp, uSun))); }`,
-    fragmentShader: `uniform sampler2D tMap; varying float vA, vL; void main(){ gl_FragColor = vec4(vec3(.55, .56, .58) * vL, texture2D(tMap, gl_PointCoord).a * vA * .8); }`,
+    fragmentShader: `uniform sampler2D tMap; varying float vA, vL, vK; void main(){ gl_FragColor = vec4(mix(vec3(.55, .56, .58), vec3(.95, .97, 1.), vK) * vL, texture2D(tMap, gl_PointCoord).a * vA * .8); }`,
   }));
   smoke.frustumCulled = false; smoke.renderOrder = 4; scene.add(smoke);
   return {

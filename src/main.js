@@ -6,7 +6,7 @@ import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { R, HW, EYE, PI, TAU, WATER, ALPHA, sin, cos, abs, max, min, hypot, floor, sm, lerp, clamp, wrap, P, AX, AY, AZ, U, patch } from './common.js';
-import { buildTerrain, buildWater, ground, sites, pathZ, riverZ, riverW } from './terrain.js';
+import { buildTerrain, buildWater, foamTex, ground, sites, pathZ, riverZ, riverW } from './terrain.js';
 import { buildWorld } from './build.js';
 import { buildVeg } from './veg.js';
 import { buildSky } from './sky.js';
@@ -35,6 +35,7 @@ async function main() {
     if (k.endsWith('_c')) t.colorSpace = T.SRGBColorSpace; tex[k] = t;
   }));
 
+  const foam = foamTex();
   const S = (o, p) => patch(new T.MeshStandardMaterial(o), p);
   const pbr = (n, o = {}, p = { macro: true }) => { const m = { map: tex[n + '_c'], normalMap: tex[n + '_n'], roughness: 1, vertexColors: true, ...o }; if (tex[n + '_r']) m.roughnessMap = tex[n + '_r']; if (tex[n + '_a']) { m.aoMap = tex[n + '_a']; m.aoMapIntensity = o.aoMapIntensity ?? 0.85; } return S(m, p); };
   for (const k of ['c', 'n', 'r', 'a']) tex['stone_' + k].repeat.set(1, 2);
@@ -49,11 +50,12 @@ async function main() {
     shingle: pbr('shingle', { roughness: 1.3 }),
     stone: pbr('stone', { aoMapIntensity: 0.9, color: new T.Color(0.8, 0.8, 0.76) }),
     paint: S({ roughness: 0.6, vertexColors: true, side: T.DoubleSide }),
-    fall: patch(new T.MeshLambertMaterial({ color: 0xd8ecf2, transparent: true, depthWrite: false, side: T.DoubleSide, vertexColors: true }), { key: 'fall',
-      diffuse: `{ float hg_ = ${R.toFixed(1)} - length(vWp.xy), la_ = atan(vWp.x, -vWp.y) * ${R.toFixed(1)};
-        float n_ = vn_(vec3(la_ * 2.6, hg_ * .5 + uTime * 3.2, vWp.z * .4)) * .55 + vn_(vec3(la_ * 7., hg_ * 1.3 + uTime * 5.5, 2.)) * .45;
-        diffuseColor.a *= smoothstep(.22, .62, n_) * .9; diffuseColor.rgb *= .75 + .5 * n_; }`,
-      light: 'reflectedLight.indirectDiffuse *= 1.6;' }),
+    fall: patch(new T.MeshLambertMaterial({ color: 0xe4f1f4, map: foam, transparent: true, depthWrite: false, side: T.DoubleSide, vertexColors: true }), { key: 'fall', noMist: true,
+      diffuse: `{ vec2 u_ = vMapUv; float a_ = texture2D(map, vec2(u_.y * 1.4 + uTime * .55, u_.x * 1.3)).r * .55 + texture2D(map, vec2(u_.y * 3.1 + uTime * .95, u_.x * 2.7 + .3)).r * .45;
+        float b_ = texture2D(map, vec2(u_.y * .7 + uTime * .32, u_.x * .6 + .7)).r;
+        float ed_ = smoothstep(0., .14, u_.x) * smoothstep(1., .86, u_.x);
+        diffuseColor = vec4(vec3(.72, .84, .88) + .28 * a_, clamp((.35 + .75 * a_) * (.55 + .6 * b_), 0., 1.) * ed_ * vColor.r); }`,
+      light: 'reflectedLight.indirectDiffuse *= 1.5;' }),
     cloth: S({ normalMap: tex.plaster_n, roughness: 0.95, vertexColors: true, side: T.DoubleSide }),
     metal: pbr('hull', { metalnessMap: tex.hull_m, metalness: 0.55, aoMapIntensity: 0.75, color: new T.Color(0.8, 0.83, 0.87) }),
     hull: pbr('hull', { metalnessMap: tex.hull_m, metalness: 0.45, aoMapIntensity: 0.75, side: T.DoubleSide, color: new T.Color(0.8, 0.83, 0.87) }),
@@ -70,7 +72,7 @@ async function main() {
 
   await tick('生成地形');
   buildTerrain(scene, tex);
-  const water = buildWater(scene);
+  const water = buildWater(scene, tex, foam);
   await tick('建造村落与船体');
   const world = buildWorld(scene, mats);
   if (world.meshes.glass) world.meshes.glass.renderOrder = 3;

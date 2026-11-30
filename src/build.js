@@ -300,6 +300,7 @@ export function buildWorld(scene, mats) {
     B.box('stone', 5, 1.8, 4.4, 0, 0.6, 0, { tile: 2.6 }).box('siding', 4.6, 2.6, 4, 0, 2.8, 0, { c: [0.9, 0.88, 0.85], tile: 2.4 });
     for (const s of [-1, 1]) B.box('shingle', 5.6, 0.1, 3.3, 0, 4.9, s * 1.25, { rx: s * 0.75, tile: 2 }).box('wood', 5.5, 0.07, 3.2, 0, 4.82, s * 1.25, { rx: s * 0.75, c: DARK });
     B.box('wood', 0.25, 0.25, 3.2, 0, 0.9 + (WATER + 1.5 - hh), -3.3, { c: DARK });
+    for (const sx of [-1, 1]) B.tri('siding', [sx * 2.3, 4.1, -2], [sx * 2.3, 4.1, 2], [sx * 2.3, 5.95, 0], { c: [0.9, 0.88, 0.85], tile: 2.4 });
     addRect(t, hz, 2.8, 2.5, 0);
   }
 
@@ -313,7 +314,8 @@ export function buildWorld(scene, mats) {
     const g = new T.PlaneGeometry(5, FH + 1.6, 6, 30), p = g.attributes.position;
     for (let i = 0; i < p.count; i++) { const dr = (FH + 1.6) / 2 - p.getY(i), x = p.getX(i); p.setZ(i, 4.2 + 1.5 * Math.sqrt(max(0, dr)) * 0.35 + 0.25 * cos(x * 1.2)); p.setX(i, x * (1 + dr * 0.012)); }
     g.computeVertexNormals(); B.add('fall', g, 0, (FH + 1.6) / 2 + WATER, 0);
-    const fo = new T.SphereGeometry(1, 12, 8); fo.scale(4.2, 1.0, 3.2); B.add('fall', fo, 0, WATER + 0.2, 6.3);
+    const fo = new T.SphereGeometry(1, 16, 10); fo.scale(4.4, 1.1, 3.4); B.add('fall', fo, 0, WATER + 0.15, 6.4, { c: [0.75, 0.75, 0.75] });
+    for (let k = 0; k < 4; k++) smokes.push({ p: new T.Vector3((k - 1.5) * 1.6, WATER + 0.8, 6.4).applyMatrix4(B.base), t, mist: 1 });
   }
 
   // ---- spoke stations

@@ -78,7 +78,7 @@ export function buildVeg(scene, tex, colliders, blocked) {
     if (!(near || mt || r() < 0.06) || blocked(t, z, 1.5) || abs(z - pathZ(t)) < 2) continue;
     const [s, sd] = siteDist(t, z); if (sd < s.r) continue;
     const sc = (mt ? 0.6 + r() * 2.2 : 0.3 + r() * 0.9);
-    rocks[floor(r() * 3)].list.push(frame(t, z, h - 0.15 * sc, r() * TAU, sc).clone());
+    rocks[floor(r() * 3)].list.push(frame(t, z, h - (mt ? 0.55 : 0.15) * sc, r() * TAU, sc).clone());
     if (sc > 1) colliders.push({ t, z, r: sc * 0.8 });
   }
   const inst = (g, m, list, shadow = true) => {

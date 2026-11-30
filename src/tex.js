@@ -44,3 +44,5 @@ export { default as stone_a } from '../tex/stone_a.webp';
 export { default as stone_c } from '../tex/stone_c.webp';
 export { default as stone_n } from '../tex/stone_n.webp';
 export { default as stone_r } from '../tex/stone_r.webp';
+export { default as water1_n } from '../tex/water1_n.webp';
+export { default as water2_n } from '../tex/water2_n.webp';

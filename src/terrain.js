@@ -131,40 +131,37 @@ export function buildTerrain(scene, tex) {
   return mesh;
 }
 
-function waterNormal() {
-  const n = 256, c = document.createElement('canvas'); c.width = c.height = n;
-  const x = c.getContext('2d'), im = x.createImageData(n, n), hgt = new Float32Array(n * n), waves = [];
-  let seed = 5; const r = () => (seed = seed * 16807 % 2147483647) / 2147483647;
-  for (let k = 0; k < 28; k++) { const fx = Math.round((r() * 2 - 1) * 9), fy = Math.round((r() * 2 - 1) * 9); waves.push([fx, fy, r() * TAU, 1 / (1 + hypot(fx, fy))]); }
-  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { let h = 0; for (const [fx, fy, p, a] of waves) h += a * sin(TAU * (fx * i + fy * j) / n + p); hgt[j * n + i] = h; }
+// streaky foam: fbm stretched along u, tileable
+export function foamTex() {
+  const n = 512, c = document.createElement('canvas'); c.width = c.height = n; const x = c.getContext('2d'), im = x.createImageData(n, n), d = im.data;
   for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
-    const dx = hgt[j * n + (i + 1) % n] - hgt[j * n + (i + n - 1) % n], dy = hgt[((j + 1) % n) * n + i] - hgt[((j + n - 1) % n) * n + i];
-    const l = hypot(dx * 1.5, dy * 1.5, 1), o = (j * n + i) * 4;
-    im.data[o] = 127.5 - 127.5 * dx * 1.5 / l; im.data[o + 1] = 127.5 - 127.5 * dy * 1.5 / l; im.data[o + 2] = 127.5 + 127.5 / l; im.data[o + 3] = 255;
+    const a = i / n * TAU, b = j / n * TAU, X = cos(a) * 0.9, Y = sin(a) * 0.9, Z = cos(b) * 5, W2 = sin(b) * 5;
+    const f = fbm(X + W2 * 0.31, Y + Z * 0.27, Z * 0.6 + W2 * 0.5 + X, 5) + 0.35 * fbm(X * 4 + 3, Y * 4 + W2, Z * 2, 3);
+    const v = sm(0.02, 0.32, f) * 255, k = (j * n + i) * 4; d[k] = d[k + 1] = d[k + 2] = v; d[k + 3] = 255;
   }
   x.putImageData(im, 0, 0);
   const t = new T.CanvasTexture(c); t.wrapS = t.wrapT = T.RepeatWrapping; t.anisotropy = 8;
   return t;
 }
 
-export function buildWater(scene) {
-  const n = NT / 2, m = 28, pos = [], uv = [], col = [], dep = [], idx = [], v = new T.Vector3();
-  const push = (t, z, u, w) => {
+export function buildWater(scene, tex, foam) {
+  const n = NT / 2, m = 28, pos = [], uv = [], col = [], dep = [], flow = [], idx = [], v = new T.Vector3();
+  const push = (t, z, u, w, fl) => {
     P(t, z, WATER, v); pos.push(v.x, v.y, v.z); uv.push(u, w);
-    const d = WATER - terrain(t, z), ab = 1 - Math.exp(-max(d, 0) * 1.15);
-    dep.push(d);
-    col.push(lerp(0.1, 0.012, ab), lerp(0.17, 0.035, ab), lerp(0.15, 0.05, ab), d < -0.02 ? 0 : sm(-0.02, 0.4, d) * lerp(0.5, 0.94, ab));
+    const d = WATER - terrain(t, z), ab = 1 - Math.exp(-max(d, 0) * 0.9);
+    dep.push(d); flow.push(fl);
+    col.push(lerp(0.075, 0.008, ab), lerp(0.17, 0.04, ab), lerp(0.15, 0.055, ab), d < -0.02 ? 0 : sm(-0.02, 0.9, d) * lerp(0.35, 0.9, ab));
   };
   for (let i = 0; i <= n; i++) for (let j = 0; j <= m; j++) {
-    const t = i / n * TAU, w = riverW(t) + 3.5;
-    push(t, riverZ(t) + (j / m * 2 - 1) * w, i / n * 272, (j / m * 2 - 1) * w / 6);
+    const t = i / n * TAU, w0 = riverW(t), w = w0 + 3.5, q = j / m * 2 - 1;
+    push(t, riverZ(t) + q * w, i / n * 272, q * w / 6, (0.25 + 1.5 / w0) * (1 - 0.75 * q * q));
     if (i < n && j < m) { const a = i * (m + 1) + j, c = a + m + 1; idx.push(a, a + 1, c, a + 1, c + 1, c); }
   }
-  for (const f of falls) { // tributaries running from the wall outlets down the gorges
+  for (const f of falls) {
     const base = pos.length / 3, z1 = riverZ(f.t), nz = Math.ceil((z1 + HW) / 0.8), mm = 10;
     for (let i = 0; i <= nz; i++) for (let j = 0; j <= mm; j++) {
-      const z = -HW + 0.3 + (z1 + HW - 0.3) * i / nz, off = fallC(f, z) + (j / mm * 2 - 1) * 6.5;
-      push(f.t + off / R, z, z / 6, off / 6);
+      const z = -HW + 0.3 + (z1 + HW - 0.3) * i / nz, q = j / mm * 2 - 1, off = fallC(f, z) + q * 6.5;
+      push(f.t + off / R, z, z / 6, off / 6, 1.5 * (1 - 0.6 * q * q) * (1 + 1.2 * sm(-HW + 14, -HW, z)));
       if (i < nz && j < mm) { const a = base + i * (mm + 1) + j, c = a + mm + 1; idx.push(a, c, a + 1, a + 1, c, c + 1); }
     }
   }
@@ -173,21 +170,32 @@ export function buildWater(scene) {
   g.setAttribute('uv', new T.Float32BufferAttribute(uv, 2));
   g.setAttribute('color', new T.Float32BufferAttribute(col, 4));
   g.setAttribute('aDepth', new T.Float32BufferAttribute(dep, 1));
+  g.setAttribute('aFlow', new T.Float32BufferAttribute(flow, 1));
   g.setIndex(idx); g.computeVertexNormals();
-  const mat = patch(new T.MeshStandardMaterial({ vertexColors: true, transparent: true, roughness: 0.05, metalness: 0, normalMap: waterNormal(), normalScale: new T.Vector2(0.3, 0.3), depthWrite: false, envMapIntensity: 0.7 }), {
-    key: 'water',
-    vpars: 'attribute float aDepth; varying float vDp;\n', vert: 'vDp = aDepth;', fpars: 'varying float vDp;\n',
-    diffuse: `{ float fm_ = 1. - smoothstep(.0, .3, vDp); float fn_ = vn_(vWp * 2.3 + vec3(uTime * .3, uTime * .22, uTime * .17)) * .6 + vn_(vWp * 6.1 - uTime * .4) * .4;
-      float foam_ = fm_ * smoothstep(.42, .66, fn_ + fm_ * .22) * step(-.02, vDp);
-      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.78, .84, .84), foam_ * .85); diffuseColor.a = max(diffuseColor.a, foam_ * .9); }`,
-    light: `{ float fr_ = .03 + .97 * pow(1. - max(dot(normal, geometryViewDir), 0.), 5.);
+  const mat = patch(new T.MeshStandardMaterial({ vertexColors: true, transparent: true, roughness: 0.04, metalness: 0, normalMap: tex.water1_n, normalScale: new T.Vector2(0.55, 0.55), depthWrite: false, envMapIntensity: 0.9 }), {
+    key: 'water', noMist: true,
+    uniforms: { tN2: { value: tex.water2_n }, tFoam: { value: foam } },
+    vpars: 'attribute float aDepth, aFlow; varying float vDp, vFl;\n', vert: 'vDp = aDepth; vFl = aFlow;',
+    fpars: 'varying float vDp, vFl; uniform sampler2D tN2, tFoam;\n',
+    fdefs: `
+      // two-phase advection along the stream (u), so the surface really travels instead of sliding in place
+      vec4 flowS(sampler2D s, vec2 uv, float sc, float sp){
+        float p0 = fract(uTime * .11 * sp), p1 = fract(uTime * .11 * sp + .5); vec2 fl = vec2(vFl * 2.4, 0.);
+        return mix(texture2D(s, uv * sc - fl * p0), texture2D(s, uv * sc + vec2(.37, .61) - fl * p1), abs(2. * p0 - 1.));
+      }
+      vec4 waterN(vec2 uv){ return flowS(normalMap, uv, .55, 1.) * .5 + flowS(tN2, uv, 1.7, 1.35) * .5; }`,
+    diffuse: `{ float edge_ = 1. - smoothstep(.0, .32, vDp);
+      float st_ = flowS(tFoam, vMapUvW, 1.1, 1.2).r * .6 + flowS(tFoam, vMapUvW, 2.9, 1.6).r * .4;
+      float foam_ = clamp(edge_ * smoothstep(.2, .55, st_ + edge_ * .35) + smoothstep(.9, 2.6, vFl) * smoothstep(.45, .8, st_) * .8, 0., 1.) * step(-.02, vDp);
+      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.8, .86, .86), foam_ * .9); diffuseColor.a = max(diffuseColor.a, foam_ * .92); }`,
+    light: `{ float fr_ = .025 + .975 * pow(1. - max(dot(normal, geometryViewDir), 0.), 5.);
       vec3 rw_ = normalize((vec4(reflect(-geometryViewDir, normal), 0.) * viewMatrix).xyz); float hh_ = max(dot(rw_, vec3(normalize(-vWp.xy), 0.)), 0.);
-      vec3 skyR_ = mix(vec3(.012, .018, .035), mix(vec3(.55, .68, .86), vec3(.18, .32, .62), smoothstep(0., .6, hh_)), dk_);
-      skyR_ += vec3(1., .8, .55) * pow(max(dot(rw_, uSun), 0.), 180.) * 6. * smoothstep(0., .1, e_);
-      reflectedLight.indirectSpecular += skyR_ * fr_ * .75; diffuseColor.a = mix(diffuseColor.a, 1., fr_ * .92) * step(.004, diffuseColor.a); }`,
+      vec3 skyR_ = mix(vec3(.012, .018, .035), mix(vec3(.5, .64, .84), vec3(.14, .28, .6), smoothstep(0., .55, hh_)), dk_);
+      skyR_ += vec3(1., .8, .55) * (pow(max(dot(rw_, uSun), 0.), 260.) * 9. + pow(max(dot(rw_, uSun), 0.), 24.) * .35) * smoothstep(0., .1, e_);
+      reflectedLight.indirectSpecular += skyR_ * fr_ * .8; diffuseColor.a = mix(diffuseColor.a, 1., fr_ * .95) * step(.004, diffuseColor.a); }`,
     frag: s => {
-      s.fragmentShader = s.fragmentShader.replace('#include <normal_fragment_maps>', T.ShaderChunk.normal_fragment_maps.replaceAll('texture2D( normalMap, vNormalMapUv )',
-        '(texture2D(normalMap, vNormalMapUv + vec2(uTime * .035, uTime * .012)) * .4 + texture2D(normalMap, vNormalMapUv * 1.9 + vec2(uTime * .06, -uTime * .02)) * .3 + texture2D(normalMap, vNormalMapUv * 4.8 + vec2(-uTime * .05, uTime * .07)) * .3)'));
+      s.vertexShader = s.vertexShader.replace('void main() {', 'varying vec2 vMapUvW;\nvoid main() {\n vMapUvW = uv;');
+      s.fragmentShader = ('varying vec2 vMapUvW;\n' + s.fragmentShader).replace('#include <normal_fragment_maps>', T.ShaderChunk.normal_fragment_maps.replaceAll('texture2D( normalMap, vNormalMapUv )', 'waterN( vNormalMapUv )'));
     },
   });
   const mesh = new T.Mesh(g, mat); mesh.receiveShadow = true; mesh.renderOrder = 2; scene.add(mesh);
