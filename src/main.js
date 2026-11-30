@@ -123,8 +123,8 @@ async function main() {
   }));
   air.frustumCulled = false; air.renderOrder = -5; scene.add(air);
   // lights
-  const amb = new T.AmbientLight(0xc8d4e6, 1.35); scene.add(amb);
-  const sun = new T.DirectionalLight(0xfff0dc, 5.4); sun.castShadow = true;
+  const amb = new T.AmbientLight(0xc8d4e6, 0.95); scene.add(amb);
+  const sun = new T.DirectionalLight(0xfff0dc, 6.2); sun.castShadow = true;
   const SM = qn('sm', LOW ? 1024 : 4096); sun.shadow.mapSize.set(SM, SM);
   Object.assign(sun.shadow.camera, { left: -150, right: 150, top: 150, bottom: -150, near: 50, far: 1500 });
   sun.shadow.bias = -0.0002; sun.shadow.normalBias = 0.07; sun.shadow.radius = 2.5;
@@ -162,7 +162,7 @@ async function main() {
       }`,
   });
   if (!LOW) composer.addPass(rays);
-  const bloom = new UnrealBloomPass(new T.Vector2(1, 1), 0.06, 0.75, 0.0); composer.addPass(bloom);
+  const bloom = new UnrealBloomPass(new T.Vector2(1, 1), 0.16, 0.55, 1.2); composer.addPass(bloom);
   composer.addPass(new OutputPass());
   composer.addPass(new ShaderPass({
     uniforms: { tDiffuse: { value: null }, uT: U.uTime, uPx: { value: new T.Vector2(1, 1) }, uInk: { value: qn('ink', 0) } },
@@ -179,7 +179,7 @@ async function main() {
         float l = dot(c, vec3(.299, .587, .114));
         c *= mix(vec3(.82, .98, 1.12), vec3(1.02, 1., .97), smoothstep(.03, .55, l));
         c = mix(c, c * c * (3. - 2. * c), .14);
-        c = mix(vec3(l), c, .97) + vec3(.006, .0085, .012);
+        c = mix(vec3(l), c, .97);
         c *= 1. - .3 * smoothstep(.15, .75, r2 * 2.2);
         float g = ign(gl_FragCoord.xy);
         if (uInk > 0.) { // ink-and-wash: soft tonal bands on paper, brushed contour lines, colour kept only as a faint tint with red and jade accents
@@ -419,7 +419,7 @@ async function main() {
     }
     motes.visible = inside;
     scene.environmentRotation.z = phi - phi0;
-    expo += ((inside ? lerp(1.75, 1.3, camDay) : 1.0) - expo) * min(1, dt * 1.5);
+    expo += ((inside ? lerp(1.7, 1.28, camDay) : 1.0) - expo) * min(1, dt * 1.5);
     renderer.toneMappingExposure = expo;
     starMat.uniforms.uB.value = inside ? lerp(1.3, 0.9, camDay) : 1.2;
     // nearest lamps get real lights

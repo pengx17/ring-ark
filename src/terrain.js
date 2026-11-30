@@ -274,7 +274,7 @@ export function buildWater(scene, tex, foam) {
   g.setAttribute('aDepth', new T.Float32BufferAttribute(dep, 1));
   g.setAttribute('aFlow', new T.Float32BufferAttribute(flow, 1));
   g.setIndex(idx); g.computeVertexNormals();
-  const mat = patch(new T.MeshStandardMaterial({ vertexColors: true, transparent: true, roughness: 0.04, metalness: 0, side: T.DoubleSide, normalMap: tex.water1_n, normalScale: new T.Vector2(0.55, 0.55), depthWrite: false, envMapIntensity: 0.9 }), {
+  const mat = patch(new T.MeshStandardMaterial({ vertexColors: true, transparent: true, roughness: 0.04, metalness: 0, side: T.DoubleSide, normalMap: tex.water1_n, normalScale: new T.Vector2(0.55, 0.55), depthWrite: false, envMapIntensity: 0.2 }), {
     key: 'water', noMist: true,
     uniforms: { tN2: { value: tex.water2_n }, tFoam: { value: foam } },
     vpars: 'attribute float aDepth, aFlow; varying float vDp, vFl;\n', vert: 'vDp = aDepth; vFl = aFlow; { float tb_ = clamp(aFlow - .7, 0., 2.6), la_ = atan(position.x, -position.y) * 260.; transformed += normalize(vec3(-position.xy, 0.)) * (.028 * sin(la_ * .45 + position.z * .6 + uTime * 1.1) + .02 * sin(position.z * .9 - la_ * .3 + uTime * .8)) * smoothstep(.2, 1.2, aDepth); transformed += normalize(vec3(-position.xy, 0.)) * tb_ * (.09 * sin(la_ * .9 - uTime * 4.6) + .06 * sin(la_ * 1.7 + position.z * 1.3 - uTime * 6.8) + .05 * sin(position.z * 2.1 + la_ * .5 + uTime * 3.7)); }',

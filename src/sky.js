@@ -63,7 +63,7 @@ export function buildSky(scene) {
   const atmo = new T.Mesh(new T.SphereGeometry(PR * 1.045, 64, 40), new T.ShaderMaterial({
     uniforms: { uSun: U.uSun }, side: T.BackSide, transparent: true, blending: T.AdditiveBlending, depthWrite: false,
     vertexShader: 'varying vec3 vN, vV; void main(){ vN = normalize(mat3(modelMatrix) * normal); vec4 wp = modelMatrix * vec4(position, 1.); vV = normalize(cameraPosition - wp.xyz); gl_Position = projectionMatrix * viewMatrix * wp; }',
-    fragmentShader: 'uniform vec3 uSun; varying vec3 vN, vV; void main(){ float d = abs(dot(normalize(vN), normalize(vV))); float f = smoothstep(0., .3, d) * (1. - smoothstep(.3, .34, d) * .0); float l = smoothstep(-.25, .5, dot(normalize(vN), uSun)); gl_FragColor = vec4(vec3(.35, .6, 1.) * f * l * .9, 1.); }',
+    fragmentShader: 'uniform vec3 uSun; varying vec3 vN, vV; void main(){ float d = abs(dot(normalize(vN), normalize(vV))); float f = smoothstep(0., .28, d) * pow(1. - d, 2.2) * 2.4; float l = smoothstep(-.25, .5, dot(normalize(vN), uSun)); gl_FragColor = vec4(vec3(.35, .6, 1.) * f * l * .9, 1.); }',
   }));
   atmo.position.copy(planet.position); sky.add(atmo);
   const rc = document.createElement('canvas'); rc.width = 512; rc.height = 4;

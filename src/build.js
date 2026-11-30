@@ -329,19 +329,7 @@ export function buildWorld(scene, mats) {
     addRect(t, hz, 2.8, 2.5, 0);
   }
 
-  // ---- outlets in the solid wall: water falls into the gorges
-  for (const f of falls) {
-    const FH = 34, t = f.t + fallC(f, -HW + 2) / R, LV = WATER;
-    B.at(frame(t, -HW, 0));
-    B.box('hull', 9, 7, 3.4, 0, FH + 1.5, 1.7, { tile: 6, c: [0.6, 0.6, 0.6] }).box('metalDark', 5.6, 0.5, 4.4, 0, FH - 0.2, 2.2).box('metalDark', 0.5, 3, 4.4, -2.8, FH + 1.3, 2.2).box('metalDark', 0.5, 3, 4.4, 2.8, FH + 1.3, 2.2);
-    for (const sx of [-1, 1]) B.box('hull', 1.2, FH, 1.4, sx * 4.6, FH / 2, 0.7, { tile: 6, c: [0.5, 0.5, 0.52] });
-    B.box('strip', 0.2, 0.2, 0.2, -3.6, FH + 4.4, 3.4).box('strip', 0.2, 0.2, 0.2, 3.6, FH + 4.4, 3.4);
-    const g = new T.PlaneGeometry(5, FH + 1.6, 6, 30), p = g.attributes.position;
-    for (let i = 0; i < p.count; i++) { const dr = (FH + 1.6) / 2 - p.getY(i), x = p.getX(i); p.setZ(i, 4.2 + 1.5 * Math.sqrt(max(0, dr)) * 0.35 + 0.25 * cos(x * 1.2)); p.setX(i, x * (1 + dr * 0.012)); }
-    g.computeVertexNormals(); g.scale(1, (FH + 1.6 - (LV - WATER)) / (FH + 1.6), 1); B.add('fall', g.clone(), 0.4, (FH + 1.6 - (LV - WATER)) / 2 + LV - 0.4, 0.5, { c: [0.55, 0.55, 0.55] }); B.add('fall', g, 0, (FH + 1.6 - (LV - WATER)) / 2 + LV, 0);
-    const fo = new T.SphereGeometry(1, 16, 10); fo.scale(4.4, 1.1, 3.4); B.add('fall', fo, 0, LV + 0.15, 6.4, { c: [0.75, 0.75, 0.75] });
-    for (let k = 0; k < 4; k++) smokes.push({ p: new T.Vector3((k - 1.5) * 1.6, LV + 0.8, 6.4).applyMatrix4(B.base), t, mist: 1 });
-  }
+  // (the wall outlets were removed with the solid wall: the side streams now simply rise in the mountains)
 
   // ---- the dam across the main river and the pump station that lifts water back into the reservoir
   {
@@ -510,7 +498,7 @@ export function buildWorld(scene, mats) {
       if (dep < 0.35 || nz < (q >= 0.5 && q < 0.85 ? -0.1 : 0.12) || blocked(t, z, 0.5)) continue;
       if (dep < 1.6 && noise(x * 0.05 + 7, y * 0.05, z * 0.05) > 0) { // lotus stands in the shallows
         lotusL.push(frame(t, z, wl - 0.12 + rl() * 0.25, rl() * TAU, 0.8 + rl() * 0.8).clone()); if (rl() < 0.22) lotusF.push(frame(t + 0.4 / R, z + 0.3, wl, rl() * TAU, 0.9 + rl() * 0.5).clone());
-      } else { pads.push(frame(t, z, wl + 0.02, rl() * TAU, 0.6 + rl() * 0.9).clone()); if (rl() < 0.1) lilies.push(frame(t, z, wl + 0.03, rl() * TAU, 0.8 + rl() * 0.5).clone()); }
+      } else { pads.push(frame(t, z, wl + 0.065, rl() * TAU, 0.6 + rl() * 0.9).clone()); if (rl() < 0.1) lilies.push(frame(t, z, wl + 0.075, rl() * TAU, 0.8 + rl() * 0.5).clone()); }
     }
     const leafMat = patch(new T.MeshStandardMaterial({ map: vein, roughness: 0.55, side: T.DoubleSide }), { key: 'lilypad' }), flMat = patch(new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.6, side: T.DoubleSide }), { key: 'lotus', light: 'reflectedLight.indirectDiffuse *= 1.3;' });
     const mk = (g, mat, list, sh) => { if (!list.length) return; const im = new T.InstancedMesh(g, mat, list.length); list.forEach((mm, i) => im.setMatrixAt(i, mm)); im.receiveShadow = true; im.castShadow = !!sh; im.renderOrder = 3; scene.add(im); };

@@ -48,14 +48,14 @@ export function pavilion(B, r, w, d, tiers, lamps) {
   for (let i = 0; i <= nx; i++) for (const sz of [-1, 1]) cols.push([-w / 2 + i * w / nx, sz * d / 2]);
   for (let j = 1; j < nz; j++) for (const sx of [-1, 1]) cols.push([sx * w / 2, -d / 2 + j * d / nz]);
   for (const [x, z] of cols) { B.cyl('beam', 0.17, 0.19, ch, x, py + ch / 2, z, { seg: 10, c: RED }); B.cyl('stone', 0.28, 0.32, 0.22, x, py + 0.11, z, { seg: 10 }); B.box('beam', 0.6, 0.2, 0.6, x, cy - 0.1, z, { c: DARKW }).box('beam', 0.9, 0.16, 0.26, x, cy + 0.08, z, { c: DARKW }).box('beam', 0.26, 0.16, 0.9, x, cy + 0.08, z, { c: DARKW }); }
-  for (const s of [-1, 1]) B.box('beam', w + 0.5, 0.3, 0.24, 0, cy - 0.32, s * d / 2, { c: DARKW, grain: 1 }).box('beam', 0.24, 0.3, d + 0.5, s * w / 2, cy - 0.32, 0, { c: DARKW, grain: 1 }).box('beam', w + 0.3, 0.16, 0.16, 0, py + 0.95, s * d / 2, { c: RED }).box('beam', 0.16, 0.16, d + 0.3, s * w / 2, py + 0.95, 0, { c: RED });
+  for (const s of [-1, 1]) B.box('beam', w + 0.5, 0.3, 0.24, 0, cy - 0.32, s * d / 2, { c: DARKW, grain: 1 }).box('beam', 0.24, 0.3, d + 0.5, s * w / 2, cy - 0.32, 0, { c: DARKW, grain: 1 }).box('beam', 0.16, 0.16, d + 0.3, s * w / 2, py + 0.95, 0, { c: RED });
   // infill walls set back from the colonnade
   const wi = 0.28, door = floor(nx / 2);
   B.box('plaster', w - 2 * wi, ch - 0.5, d - 2 * wi, 0, py + (ch - 0.5) / 2, 0, { c: [0.9, 0.88, 0.82], tile: 3.5 });
   for (let i = 0; i < nx; i++) {
     const x = -w / 2 + (i + 0.5) * w / nx, bw = w / nx - 0.7;
     if (i == door) { for (const s of [-1, 1]) B.box('wood', bw / 2 - 0.03, 2.3, 0.08, x + s * bw / 4, py + 1.2, d / 2 - wi + 0.05, { c: [0.95, 0.42, 0.3], grain: 1, tile: 1.6 }); B.box('beam', bw + 0.3, 0.2, 0.16, x, py + 2.45, d / 2 - wi + 0.06, { c: DARKW }); }
-    else lattice(B, r, x, py + 1.75, d / 2 - wi + 0.03, 0, bw, 1.5);
+    else { lattice(B, r, x, py + 1.75, d / 2 - wi + 0.03, 0, bw, 1.5); B.box('beam', w / nx, 0.16, 0.16, x, py + 0.95, d / 2, { c: RED }); }
     if (r() < 0.8) lattice(B, r, x, py + 1.75, -d / 2 + wi - 0.03, PI, bw, 1.5);
   }
   for (let j = 0; j < nz; j++) for (const s of [-1, 1]) if (r() < 0.8) lattice(B, r, s * (w / 2 - wi + 0.03), py + 1.75, -d / 2 + (j + 0.5) * d / nz, s * PI / 2, d / nz - 0.8, 1.5);
@@ -66,7 +66,7 @@ export function pavilion(B, r, w, d, tiers, lamps) {
   if (tiers < 2) roofOn(B, cy + 0.1, w / 2 + ov, d / 2 + ov, max(0.4, w / 2 - d / 2 * 0.7), rise, 0.85);
   else {
     roofOn(B, cy + 0.1, w / 2 + ov, d / 2 + ov, w / 2 - 0.6, rise * 0.55, 0.85);
-    const w2 = w * 0.62, d2 = d * 0.6, y2 = cy + rise * 0.3, h2 = 2.5;
+    const w2 = w * 0.62, d2 = d * 0.6, y2 = cy + rise * 0.55 * (1 - d2 / d) + 0.25, h2 = 2.5; // sits on the lower roof, never pokes through its soffit
     B.box('plaster', w2, h2, d2, 0, y2 + h2 / 2, 0, { c: [0.9, 0.88, 0.82], tile: 3.5 });
     for (const sx of [-1, 1]) for (const sz of [-1, 1]) B.cyl('beam', 0.14, 0.14, h2, sx * w2 / 2, y2 + h2 / 2, sz * d2 / 2, { seg: 8, c: RED });
     for (const s of [-1, 1]) { B.box('beam', w2 + 0.4, 0.24, 0.2, 0, y2 + h2 - 0.1, s * d2 / 2, { c: DARKW }).box('beam', 0.2, 0.24, d2 + 0.4, s * w2 / 2, y2 + h2 - 0.1, 0, { c: DARKW }); lattice(B, r, 0, y2 + 1.35, s * (d2 / 2 + 0.03), s > 0 ? 0 : PI, w2 - 1, 1.1); lattice(B, r, s * (w2 / 2 + 0.03), y2 + 1.35, 0, s * PI / 2, d2 - 0.9, 1.1); }

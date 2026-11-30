@@ -45,7 +45,7 @@ export function buildVeg(scene, tex, colliders, blocked, MD) {
   const bushMat = patch(new T.MeshStandardMaterial({ map: lt, ...fol }), { key: 'bush', vert: SWAY('.006'), light: TRANSLUCENT });
   const rockMat = patch(new T.MeshStandardMaterial({ map: tex.rock_c, roughness: 0.95, flatShading: true, color: 0xb5b0a8 }));
 
-  const kinds = [pineGeo(1), pineGeo(2), pineGeo(3), leafGeo(11), leafGeo(12), leafGeo(13), leafGeo(14), leafGeo(15, 0, 1), leafGeo(16, 0, 1), leafGeo(17, 0, 2)].map(g => ({ ...g, list: [] }));
+  const kinds = [[pineGeo, 1], [pineGeo, 2], [pineGeo, 3], [leafGeo, 11], [leafGeo, 12], [leafGeo, 13], [leafGeo, 14], [leafGeo, 15, 0, 1], [leafGeo, 16, 0, 1], [leafGeo, 17, 0, 2]].map(([fn, sd, bu, rd_]) => fn == pineGeo ? { ...fn(sd), lo: fn(sd, 1).leaf, list: [] } : { ...fn(sd, bu, rd_), lo: fn(sd, bu, rd_, 1).leaf, list: [] });
   const bushes = [leafGeo(21, 1), MD.fern_02, MD.fern_02, MD.shrub_03, MD.shrub_sorrel_01].map(g => ({ leaf: g.leaf || g.geo, mat: g.mat, list: [] }));
   const rocks = [MD.rock_07, MD.rock_09, MD.rock_moss_set_01, MD.rock_moss_set_02, MD.stone_01].map(g => ({ leaf: g.geo, mat: g.mat, list: [] }));
   const stp = (t, z, d = 1.2) => abs(terrain(t + d / R, z) - terrain(t - d / R, z)) + abs(terrain(t, z + d) - terrain(t, z - d));
@@ -59,7 +59,7 @@ export function buildVeg(scene, tex, colliders, blocked, MD) {
     const t = r() * TAU, z = (r() * 2 - 1) * (HW - 1.5);
     if (grassMask(t, z) < 0.3 || blocked(t, z, 4.2)) continue;
     const [s, sd] = siteDist(t, z); if (sd < s.r * (s.k == 'v' ? 1.0 : 1.05)) continue;
-    if (abs(z - pathZ(t)) < 3.2) continue;
+    if (abs(z - pathZ(t)) < 6.5) continue; // keep a clear corridor so branches never hang in the walker's face
     const x = R * cos(t), y = R * sin(t), f = fbm(x * 0.022 + 11, y * 0.022, z * 0.022, 3), m = sm(-4, -HW + 6, z), h = terrain(t, z);
     const bB = biome(t, 'bamboo'), bMp = biome(t, 'maple'), bA = biome(t, 'alpine'), bMs = biome(t, 'marsh'), bF = biome(t, 'meadow');
     const dens = (1 - 0.45 * bA * sm(30, 8, abs(z - pathZ(t)))) * max(0.5 + 0.2 * bMp, sm(-0.05, 0.2, f) * 0.9) * sm(3, 9, abs(z - pathZ(t))) * (1 - 0.55 * bB) * (1 - 0.93 * bMs) * (1 - bF * sm(-HW + 2, -HW + 10, z));
@@ -78,7 +78,7 @@ export function buildVeg(scene, tex, colliders, blocked, MD) {
     if (grassMask(t, z) < 0.5 || abs(z - pathZ(t)) < 2.2 || blocked(t, z, 1.2)) continue;
     const [s, sd] = siteDist(t, z); if (sd < s.r * 0.55) continue;
     const x = R * cos(t), y = R * sin(t); if (fbm(x * 0.03 + 5, y * 0.03, z * 0.03, 3) < -0.05 && r() < 0.8) continue;
-    bushes[floor(r() * 5)].list.push(frame(t, z, terrain(t, z) - 0.1, r() * TAU, 0.7 + r() * 0.8).clone());
+    { const bi = floor(r() * 5); bushes[bi].list.push(frame(t, z, terrain(t, z) - 0.1, r() * TAU, (0.7 + r() * 0.8) * (bi == 4 ? 0.35 : 1)).clone()); }
   }
   for (let i = 0; i < 2200; i++) {
     const t = r() * TAU, z = (r() * 2 - 1) * (HW - 1), h = terrain(t, z), d = abs(z - riverZ(t)) - riverW(t);
@@ -151,7 +151,8 @@ export function buildVeg(scene, tex, colliders, blocked, MD) {
     for (const mm of list) { const e = mm.elements; bk[((floor(Math.atan2(e[12], -e[13]) / TAU * NK) % NK) + NK) % NK].push(mm); }
     for (const b of bk) { if (!b.length) continue; const x = new T.InstancedMesh(g, m, b.length); b.forEach((mm, i) => x.setMatrixAt(i, mm)); x.castShadow = shadow; x.receiveShadow = true; scene.add(x); if (near) nearMeshes.push({ m: x, t: (bk.indexOf(b) + 0.5) / NK * TAU, d: near }); }
   };
-  for (const k of kinds) { inst(k.leaf, k.pine ? pineMat : leafMat, k.list, !LOW); inst(k.trunk, barkMat, k.list); }
+  // two levels of detail per sector: full crowns near the walker, a few large cards beyond
+  for (const k of kinds) { inst(k.leaf, k.pine ? pineMat : leafMat, k.list, !LOW, LOW ? 60 : 95); inst(k.lo, k.pine ? pineMat : leafMat, k.list, false, -(LOW ? 60 : 95)); inst(k.trunk, barkMat, k.list); }
   for (const k of bushes) inst(k.leaf, k.mat || bushMat, k.list, false, 120);
   for (const k of rocks) inst(k.leaf, k.mat, k.list, true, 230);
   { // bamboo groves along the path and around the villages
@@ -234,7 +235,7 @@ export function buildVeg(scene, tex, colliders, blocked, MD) {
   }
   return Object.assign(cam => {
     const p = cam.position, rr = hypot(p.x, p.y), out = rr > R + 8 || abs(p.z) > HW + 40, ct = Math.atan2(p.x, -p.y);
-    for (const n of nearMeshes) n.m.visible = !out && abs(wrap(n.t - ct)) * R < n.d + 35;
+    for (const n of nearMeshes) { const ad = abs(wrap(n.t - ct)) * R; n.m.visible = n.d > 0 ? !out && ad < n.d + 35 : out || ad >= -n.d + 35; }
     for (const s of sectors) { const vis = !out && abs(wrap(s.t - ct)) * R < 54; for (const m of s.meshes) m.visible = vis; }
   }, { sectors });
 }
