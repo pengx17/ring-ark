@@ -186,8 +186,9 @@ export function buildVeg(scene, tex, colliders, blocked, MD) {
     inst(cg, culmMat, groves, !LOW, LOW ? 150 : 260); inst(lg, leafB, groves, false, LOW ? 150 : 260);
   }
   { // fallen logs and stumps
-    const logs = [], stumps = [], lg = new T.CylinderGeometry(0.24, 0.3, 5.5, 9, 1), sg = new T.CylinderGeometry(0.34, 0.46, 0.6, 9, 1);
-    lg.rotateZ(PI / 2); lg.translate(0, 0.2, 0); sg.translate(0, 0.25, 0);
+    const logs = [], stumps = [], lg = new T.CylinderGeometry(0.24, 0.3, 5.5, 9, 1), sg = new T.LatheGeometry([[0.62, -0.25], [0.5, -0.05], [0.4, 0.1], [0.35, 0.3], [0.33, 0.52], [0.3, 0.56], [0, 0.6]].map(q => new T.Vector2(q[0], q[1])), 14);
+    { const p = sg.attributes.position; for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i), a = Math.atan2(z, x), k = 1 + (0.1 + 0.3 * max(0, 0.3 - y)) * sin(a * 5 + 1) + 0.06 * sin(a * 9); p.setXYZ(i, x * k, y + (y > 0.5 ? 0.04 * sin(a * 3) : 0), z * k); } sg.computeVertexNormals(); }
+    lg.rotateZ(PI / 2); lg.translate(0, 0.2, 0); 
     for (const g of [lg, sg]) { const uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setY(i, uv.getY(i) * 2.5); }
     for (let i = 0; i < 2600; i++) {
       const t = r() * TAU, z = (r() * 2 - 1) * (HW - 3);
@@ -195,7 +196,7 @@ export function buildVeg(scene, tex, colliders, blocked, MD) {
       const [s, sd] = siteDist(t, z); if (sd < s.r * 1.1) continue;
       const x = R * cos(t), y = R * sin(t); if (fbm(x * 0.022 + 11, y * 0.022, z * 0.022, 3) < 0.02 && z > -10) continue;
       if (steep(t, z, 1.5) > 1.2) continue;
-      if (r() < 0.45) { logs.push(frame(t, z, terrain(t, z) - 0.15, r() * TAU, 2 + r() * 1.6).clone()); } else stumps.push(frame(t, z, terrain(t, z), r() * TAU, 0.7 + r() * 0.8).clone());
+      if (r() < 0.45) { logs.push(frame(t, z, terrain(t, z) - 0.15, r() * TAU, 2 + r() * 1.6).clone()); } else stumps.push(frame(t, z, terrain(t, z), r() * TAU, 0.55 + r() * 0.5).clone());
     }
     const stat = patch(new T.MeshStandardMaterial({ map: tex.bark_c, normalMap: tex.bark_n, roughness: 0.95, color: 0x7a6c5e }), { macro: true });
     inst(MD.dead_tree_trunk.geo, MD.dead_tree_trunk.mat, logs, true, 150); inst(sg, stat, stumps, true, 150);

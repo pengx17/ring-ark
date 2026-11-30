@@ -137,15 +137,23 @@ function house(B, r, w, d, fl) {
   return { annex, chim: [cx, top + ch + 0.45, cz] };
 }
 
+// garden lantern post: stone plinth, chamfered timber post, lattice lantern under a small hipped tile roof
+const lampRoof = eastRoof(0.36, 0.36, 0, 0.2, 0.07, 3);
 function lamp(B, lamps, t, z, yaw) {
-  const h = terrain(t, z);
-  B.at(frame(t, z, h, yaw));
-  B.cyl('metalDark', 0.05, 0.08, 3.3, 0, 1.65, 0, { seg: 6 }).cyl('metalDark', 0.14, 0.16, 0.3, 0, 0.15, 0, { seg: 6 });
-  B.box('metalDark', 0.04, 0.04, 0.7, 0, 3.25, 0.3).box('metalDark', 0.34, 0.05, 0.34, 0, 3.12, 0.62).box('metalDark', 0.1, 0.1, 0.1, 0, 3.2, 0.62);
-  B.box('lampGlow', 0.24, 0.34, 0.24, 0, 2.92, 0.62);
-  for (const sx of [-1, 1]) for (const sz of [-1, 1]) B.box('metalDark', 0.025, 0.36, 0.025, sx * 0.13, 2.92, 0.62 + sz * 0.13);
-  const p = new T.Vector3(0, 2.9, 0.62).applyMatrix4(B.base);
-  lamps.push({ p, t, g: P(t, z + 0.62 * cos(yaw), h + 0.12) });
+  const h = terrain(t, z), W = [0.5, 0.42, 0.36];
+  B.at(frame(t, z, h - 0.05, yaw));
+  B.box('slab', 0.44, 0.22, 0.44, 0, 0.11, 0, { tile: 5 }).box('slab', 0.32, 0.12, 0.32, 0, 0.28, 0, { tile: 5, c: [1, 1, 0.98] });
+  B.box('beam', 0.12, 1.75, 0.12, 0, 1.2, 0, { c: W, grain: 1, tile: 1.4 });
+  B.box('beam', 0.34, 0.05, 0.34, 0, 2.08, 0, { c: W }).box('beam', 0.2, 0.06, 0.2, 0, 2.03, 0, { c: W });
+  for (const a of [0, PI / 2, PI, -PI / 2]) { B.push(0, 1.92, 0, a); B.box('beam', 0.035, 0.035, 0.2, 0, 0, 0.1, { rx: -0.8, c: W }); B.pop(); }
+  B.box('lampGlow', 0.25, 0.38, 0.25, 0, 2.3, 0);
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) B.box('beam', 0.03, 0.4, 0.03, sx * 0.135, 2.3, sz * 0.135, { c: W });
+  for (const a of [0, PI / 2, PI, -PI / 2]) { B.push(0, 2.3, 0, a); B.box('beam', 0.27, 0.018, 0.012, 0, 0.07, 0.132, { c: W }).box('beam', 0.27, 0.018, 0.012, 0, -0.1, 0.132, { c: W }).box('beam', 0.016, 0.38, 0.012, 0.045, 0, 0.132, { c: W }).box('beam', 0.016, 0.38, 0.012, -0.045, 0, 0.132, { c: W }); B.pop(); }
+  B.box('beam', 0.33, 0.04, 0.33, 0, 2.51, 0, { c: W });
+  B.add('roof', lampRoof.top.clone(), 0, 2.53, 0, { c: [0.7, 0.72, 0.76] }); B.add('beam', lampRoof.under.clone(), 0, 2.52, 0, { c: W });
+  B.add('roof', new T.SphereGeometry(0.045, 8, 6), 0, 2.77, 0, { c: [0.6, 0.62, 0.66] });
+  const p = new T.Vector3(0, 2.3, 0).applyMatrix4(B.base);
+  lamps.push({ p, t, g: P(t, z, h + 0.12) });
 }
 
 export function buildWorld(scene, mats) {
@@ -233,11 +241,14 @@ export function buildWorld(scene, mats) {
       const on = noise(x * 0.025, y * 0.025, 3.3) > 0.02 && !sites.some(s => hypot(wrap(t - s.t) * R, z - s.z) < s.r * 1.05) && !bridges.some(b => abs(wrap(t - b.t)) * R < 3);
       const h = terrain(t, z);
       if (on) {
-        B.at(frame(t, z, h)); B.box('wood', 0.11, 1.15, 0.11, 0, 0.5, 0, { c: [0.8, 0.72, 0.6], tile: 1 });
+        const BM = [1.5, 1.35, 0.8], BM2 = [1.15, 1.2, 0.7];
+        B.at(frame(t, z, h)); B.cyl('wood', 0.045, 0.05, 1.2, 0, 0.5, 0, { seg: 7, c: BM2, tile: 1 }); for (const y of [0.42, 0.86, 1.06]) B.cyl('wood', 0.054, 0.054, 0.025, 0, y, 0, { seg: 7, c: [0.5, 0.5, 0.3] });
         if (prev) {
-          const ds = (t - prev.t) * R, dz = z - prev.z, len = hypot(ds, dz), mt = (t + prev.t) / 2, mz = (z + prev.z) / 2, mh = (h + prev.h) / 2;
+          const ds = (t - prev.t) * R, dz = z - prev.z, len = hypot(ds, dz), mt = (t + prev.t) / 2, mz = (z + prev.z) / 2, mh = (h + prev.h) / 2, sl = Math.atan2(h - prev.h, len);
           B.at(frame(mt, mz, mh, Math.atan2(ds, dz)));
-          B.box('wood', 0.05, 0.11, len, 0, 0.92, 0, { c: [0.8, 0.72, 0.6], tile: 1, rx: -Math.atan2(h - prev.h, len) }).box('wood', 0.05, 0.11, len, 0, 0.5, 0, { c: [0.8, 0.72, 0.6], tile: 1, rx: -Math.atan2(h - prev.h, len) });
+          for (const y of [0.9, 0.22]) B.cyl('wood', 0.028, 0.028, len + 0.2, 0.05, y, 0, { seg: 6, rx: PI / 2 - sl, c: BM, tile: 1 });
+          const nb = 5, bw = len / nb, dl = hypot(bw, 0.68) + 0.14, da = Math.atan2(0.68, bw);
+          for (let k = 0; k < nb; k++) for (const s of [-1, 1]) B.cyl('wood', 0.017, 0.02, dl, s * 0.022, 0.56 + ((k + 0.5) / nb - 0.5) * (h - prev.h), (k + 0.5 - nb / 2) * bw, { seg: 5, rx: PI / 2 - s * da - sl, c: s > 0 ? BM : BM2, tile: 1 });
         }
         prev = { t, z, h };
       } else prev = null;
@@ -483,8 +494,8 @@ export function buildWorld(scene, mats) {
       x.strokeStyle = 'rgba(190,220,150,.55)'; for (let k = 0; k < 22; k++) { const a = k / 22 * TAU; x.lineWidth = k % 2 ? 1 : 1.8; x.beginPath(); x.moveTo(128, 128); x.lineTo(128 + cos(a) * 126, 128 + sin(a) * 126); x.stroke(); }
       const t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace; return t; })();
     const disc = (rad, cup, notch) => { // radial fan with uv from the centre; cup lifts the rim, notch cuts a wedge
-      const seg = 12, rings = 2, pos = [], uv = [], idx = [], a0 = notch, a1 = TAU - notch;
-      for (let k = 0; k <= rings; k++) for (let s = 0; s <= seg; s++) { const u = k / rings, a = lerp(a0, a1, s / seg), rr = rad * u * (1 + 0.05 * sin(a * 7)); pos.push(cos(a) * rr, cup * u * u + 0.02 * sin(a * 5) * u, sin(a) * rr); uv.push(0.5 + cos(a) * u * 0.5, 0.5 + sin(a) * u * 0.5); if (k < rings && s < seg) { const p = k * (seg + 1) + s, q = p + seg + 1; idx.push(p, q, p + 1, p + 1, q, q + 1); } }
+      const seg = 26, rings = 2, pos = [], uv = [], idx = [], a0 = notch, a1 = TAU - notch;
+      for (let k = 0; k <= rings; k++) for (let s = 0; s <= seg; s++) { const u = k / rings, a = lerp(a0, a1, s / seg), rr = rad * u * (1 + 0.04 * sin(a * 3 + 1)); pos.push(cos(a) * rr, cup * u * u + 0.02 * sin(a * 5) * u, sin(a) * rr); uv.push(0.5 + cos(a) * u * 0.5, 0.5 + sin(a) * u * 0.5); if (k < rings && s < seg) { const p = k * (seg + 1) + s, q = p + seg + 1; idx.push(p, q, p + 1, p + 1, q, q + 1); } }
       const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new T.Float32BufferAttribute(uv, 2)); g.setIndex(idx); g.computeVertexNormals(); return g; };
     const petal = (len, wid, curl) => { const nu = 5, nv = 2, pos = [], col = [], idx = [];
       for (let i = 0; i <= nu; i++) for (let jv = 0; jv <= nv; jv++) { const u = i / nu, v = jv / nv * 2 - 1, w = wid * Math.pow(sin(PI * min(1, u * 0.92 + 0.06)), 0.7) * (1 - 0.25 * u); pos.push(v * w, len * u * (1 - curl * 0.25 * u) + 0.0, len * curl * u * u + 0.35 * w * v * v); const k = Math.pow(u, 1.3); col.push(lerp(1.0, 0.98, k), lerp(0.93, 0.42, k), lerp(0.9, 0.62, k)); if (i < nu && jv < nv) { const p = i * (nv + 1) + jv, q = p + nv + 1; idx.push(p, q, p + 1, p + 1, q, q + 1); } }

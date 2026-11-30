@@ -43,9 +43,12 @@ async function main() {
   const S = (o, p) => patch(new T.MeshStandardMaterial(o), p);
   const pbr = (n, o = {}, p = { macro: true }) => { const m = { map: tex[n + '_c'], normalMap: tex[n + '_n'], roughness: 1, vertexColors: true, ...o }; if (tex[n + '_r']) m.roughnessMap = tex[n + '_r']; if (tex[n + '_a']) { m.aoMap = tex[n + '_a']; m.aoMapIntensity = o.aoMapIntensity ?? 0.85; } return S(m, p); };
   for (const k of ['c', 'n', 'r', 'a']) tex['stone_' + k].repeat.set(1, 2);
+  for (const k of ['c', 'n', 'r']) tex['slab_' + k].repeat.set(1, 2);
   const mats = {
     ivy: S({ map: (tex.leafCluster = leafTex(tex)), alphaTest: 0.42, alphaToCoverage: true, vertexColors: true, roughness: 0.8, side: T.DoubleSide }),
     plaster: pbr('plaster', { aoMapIntensity: 0.7 }),
+    lime: pbr('lime', { normalScale: new T.Vector2(0.6, 0.6) }, {}),
+    slab: pbr('slab', { color: new T.Color(1.15, 1.15, 1.12) }),
     wood: pbr('plank', { side: T.DoubleSide }),
     beam: pbr('beam', { aoMapIntensity: 0.75 }),
     siding: pbr('siding'),
