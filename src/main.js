@@ -281,7 +281,7 @@ async function main() {
     // approach the spoked front wheel off-axis, thread its hub, pass the armillary, drop through the gate ring to the lake
     const ua = new T.Vector3(-sin(3.13), cos(3.13), 0), p0 = new T.Vector3(0, 0, 1150).addScaledVector(ua, -520).applyAxisAngle(ua, 0.5);
     const thN = ((th % TAU) + TAU) % TAU, T0 = 3.13, T1 = thN - 0.02, avg = (f, t, w) => { let a = 0; for (let k = -4; k <= 4; k++) a += f(t + k * w / 4); return a / 9; };
-    const hgt = t => waterLevel(t, 0) + lerp(40, 3.6, sm(T0, 3.27, t)) + 9.5 * Math.exp(-(((t - 3.5) / 0.04) ** 2)) + 1.2 * sm(3.56, 3.7, t);
+    const hgt = t => waterLevel(t, 0) + lerp(lerp(40, 16, sm(T0, 3.22, t)), 6.5, sm(3.33, 3.46, t)) + 12 * Math.exp(-(((t - 3.5) / 0.045) ** 2)); // glide high over the lake for the wide view, then come down for the dam and the pools
     const A = [p0, new T.Vector3(0, 0, HW + 330).addScaledVector(ua, -60), new T.Vector3(0, 0, HW + 52), new T.Vector3(0, 0, HW - 4), new T.Vector3(0, 0, 24).addScaledVector(ua, -46), P(T0, 14, R - 120), P(T0 + 0.02, 6, 78)], Bp = [];
     for (let t = T0; t < T1; t += 0.02) {
       const k = sm(T1 - 0.2, T1, t);
@@ -306,7 +306,7 @@ async function main() {
     cine.up.set(-c.x / r, -c.y / r, 0).lerp(cine.up0, 1 - k).normalize();
     // look far ahead along the route and flatten most of the pitch, so climbs and drops do not swing the view
     cine.tv.lerp(cine.tg, 1 - sm(cine.uA * 0.55, cine.uA * 1.02, u));
-    v.copy(cine.tv).sub(c); v.addScaledVector(cine.up, -0.7 * v.dot(cine.up) * sm(cine.uA * 0.8, cine.uA * 1.05, u));
+    v.copy(cine.tv).sub(c); v.addScaledVector(cine.up, -0.45 * v.dot(cine.up) * sm(cine.uA * 0.8, cine.uA * 1.05, u));
     // aim is low-pass filtered so the view swings gently even where the route bends hard
     cineObj.position.copy(c); cineObj.up.copy(cine.up); cineObj.lookAt(cine.tv.copy(c).add(v)); cineObj.quaternion.slerp(cine.q1, sm(0.955, 1, u));
     if (!cine.init || dt <= 0) { cam.quaternion.copy(cineObj.quaternion); cine.init = dt > 0; } else cam.quaternion.slerp(cineObj.quaternion, 1 - Math.exp(-dt / 1.1));

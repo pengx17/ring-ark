@@ -74,13 +74,13 @@ function roots(rad, n, seed) {
 }
 export function pineGeo(seed, lo) {
   // Norway spruce: narrow cone, branches droop then lift at the tip, each bough crossed by a hanging curtain
-  const r = rng(seed), H = 13 + r() * 8, parts = [], n = lo ? 6 : LOW ? 12 : 17, hue = r();
+  const r = rng(seed), H = 13 + r() * 8, parts = [], n = lo ? 7 : LOW ? 12 : 17, hue = r();
   for (let i = 0; i < n; i++) {
     const f = i / (n - 1), len = lerp(3.4 + r() * 0.6, 0.6, Math.pow(f, 0.75)), y = lerp(H * 0.14, H * 0.94, f), k = Math.round(lerp(lo ? 6 : 11, lo ? 4 : 6, f)), a0 = r() * TAU;
     for (let j = 0; j < k; j++) {
       const a = a0 + j / k * TAU + (r() - 0.5) * 0.4, L = len * (0.8 + 0.4 * r()), tilt = lerp(-0.42, 0.3, f) + (r() - 0.5) * 0.2, yy = y + (r() - 0.5) * 0.5;
-      for (let c = 0; c < 2; c++) {
-        const g = card(L, L * (c ? 0.75 : 1.35) * (lo ? 1.6 : 1), L * lerp(0.3, 0.08, f) * (c ? 1.4 : 1), 2);
+      for (let c = 0; c < (lo ? 1 : 2); c++) {
+        const g = card(L, L * (c ? 0.75 : 1.35) * (lo ? 2.0 : 1), L * lerp(0.3, 0.08, f) * (c ? 1.4 : 1), lo ? 1 : 2);
         M.compose(V.set(0, yy, 0), Q.setFromAxisAngle(AY_, a).multiply(Q2.setFromAxisAngle(AZ_, tilt)).multiply(Q2.setFromAxisAngle(AX, c ? PI / 2 : (r() - 0.5) * 0.4)), ONE);
         g.applyMatrix4(M); parts.push(g);
       }
@@ -88,7 +88,7 @@ export function pineGeo(seed, lo) {
   }
   for (let j = 0; j < 3; j++) { const g = card(2.4, 1.2, 0, 2); M.compose(V.set(0, H - 1.7, 0), Q.setFromAxisAngle(AY_, j * PI / 3).multiply(Q2.setFromAxisAngle(AZ_, PI / 2)), ONE); g.applyMatrix4(M); parts.push(g); }
   { // a soft inner cone of foliage so the crown reads as a solid mass, not a pole with fins
-    const core = new T.ConeGeometry(1.25, H * 0.84, 9, 4, true); core.translate(0, H * 0.56, 0); const uv = core.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * 3, 0.25 + uv.getY(i) * 0.6); parts.push(core); }
+    const core = new T.ConeGeometry(lo ? 1.9 : 1.25, H * 0.84, lo ? 6 : 9, lo ? 1 : 4, true); core.translate(0, H * 0.56, 0); const uv = core.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * 3, 0.25 + uv.getY(i) * 0.6); parts.push(core); }
   const g = merge(parts), p = g.attributes.position, nr = g.attributes.normal;
   for (let i = 0; i < p.count; i++) { const x = p.getX(i), z = p.getZ(i), l = hypot(x * 0.5, 1, z * 0.5); nr.setXYZ(i, x * 0.5 / l, 1 / l, z * 0.5 / l); }
   colorize(g, (v, c) => {
@@ -103,15 +103,15 @@ export function pineGeo(seed, lo) {
 const AY_ = new T.Vector3(0, 1, 0), AZ_ = new T.Vector3(0, 0, 1);
 
 export function leafGeo(seed, bush, red, lo) {
-  const r = rng(seed), H = bush ? 0.15 : 3.6 + r() * 2.2, cr = bush ? 0.75 + r() * 0.35 : 2.4 + r() * 1.1, parts = [], cy = H + cr * (bush ? 0.55 : 0.75), n = bush ? 9 : lo ? 12 : LOW ? 26 : 48, hue = r();
+  const r = rng(seed), H = bush ? 0.15 : 3.6 + r() * 2.2, cr = bush ? 0.75 + r() * 0.35 : 2.4 + r() * 1.1, parts = [], cy = H + cr * (bush ? 0.55 : 0.75), n = bush ? 9 : lo ? 11 : LOW ? 26 : 48, hue = r();
   const dirs = [];
   for (let i = 0; i < n; i++) {
     const a = i * 2.39996 + r() * 0.5, yy = lerp(bush ? 0.05 : -0.35, 1, (i + 0.5) / n), rr = Math.sqrt(max(0, 1 - yy * yy));
     const d = new T.Vector3(cos(a) * rr, yy, sin(a) * rr).normalize(); dirs.push(d);
-    const L = cr * (0.9 + 0.45 * r()) * (lo ? 1.5 : 1), o = d.clone().multiplyScalar(cr * (0.12 + 0.3 * r())); o.y = o.y * 0.8 + cy;
+    const L = cr * (0.9 + 0.45 * r()) * (lo ? 1.8 : 1), o = d.clone().multiplyScalar(cr * (0.12 + 0.3 * r())); o.y = o.y * 0.8 + cy;
     Q.setFromUnitVectors(AX, d);
     for (let k = 0; k < 2; k++) {
-      const g = card(L, L * 0.95, L * 0.12 * (r() - 0.2));
+      const g = card(L, L * 0.95, L * 0.12 * (r() - 0.2), lo ? 1 : 2);
       M.compose(o, Q2.copy(Q).multiply(new T.Quaternion().setFromAxisAngle(AX, k * PI / 2 + r() * 0.6)), ONE);
       g.applyMatrix4(M); parts.push(g);
     }

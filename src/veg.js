@@ -103,7 +103,7 @@ export function buildVeg(scene, tex, colliders, blocked, MD) {
   { // Zhangjiajie: free-standing sandstone columns, real geometry with strata and ledges, pines on their tops
     // after photographs of the Wulingyuan pillars: squarish in plan, cut by vertical joints, built of horizontal beds that step
     // in and out as ledges, pale cream-ochre rock with dark weathering streaks, broken irregular summits, green on every ledge
-    const mkCol = seed => { const rr = rng(seed * 13 + 1), NA = 20, pos = [], col = [], uv = [], idx = [], rings = [];
+    const mkCol = seed => { const rr = rng(seed * 13 + 1), NA = 12, pos = [], col = [], uv = [], idx = [], rings = [];
       const joints = [...Array(3)].map(() => rr() * TAU), sq = 0.25 + rr() * 0.3, ph = rr() * TAU;
       const plan = a => { const c = cos(a + ph), s = sin(a + ph), se = Math.pow(Math.pow(abs(c), 5) + Math.pow(abs(s) * (1 + sq), 5), -1 / 5); let k = se; for (const jn of joints) { const d = abs(wrap(a - jn)); k *= 1 - 0.22 * sm(0.22, 0, d); } return k * (1 + 0.1 * noise(c * 2 + seed, 3, s * 2)); };
       let y = 0, k = 0, ox = 0, oz = 0; const slabs = [];
@@ -152,7 +152,7 @@ export function buildVeg(scene, tex, colliders, blocked, MD) {
     for (const b of bk) { if (!b.length) continue; const x = new T.InstancedMesh(g, m, b.length); b.forEach((mm, i) => x.setMatrixAt(i, mm)); x.castShadow = shadow; x.receiveShadow = true; scene.add(x); if (near) nearMeshes.push({ m: x, t: (bk.indexOf(b) + 0.5) / NK * TAU, d: near }); }
   };
   // two levels of detail per sector: full crowns near the walker, a few large cards beyond
-  for (const k of kinds) { const D = LOW ? 40 : 62; inst(k.leaf, k.pine ? pineMat : leafMat, k.list, !LOW, D); inst(k.lo, k.pine ? pineMat : leafMat, k.list, false, -D); inst(k.trunk, barkMat, k.list, true, D); inst(k.trunkLo, barkMat, k.list, false, -D); }
+  for (const k of kinds) { const D = LOW ? 34 : 55; inst(k.leaf, k.pine ? pineMat : leafMat, k.list, !LOW, D); inst(k.lo, k.pine ? pineMat : leafMat, k.list, false, -D); inst(k.trunk, barkMat, k.list, true, D); inst(k.trunkLo, barkMat, k.list, false, -D); }
   for (const k of bushes) inst(k.leaf, k.mat || bushMat, k.list, false, 120);
   for (const k of rocks) inst(k.leaf, k.mat, k.list, true, 230);
   { // bamboo groves along the path and around the villages
