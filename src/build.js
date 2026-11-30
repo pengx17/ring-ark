@@ -1,6 +1,6 @@
 import * as T from 'three';
 import { R, HW, W, PI, TAU, WATER, sin, cos, abs, max, min, hypot, floor, tan, sm, lerp, wrap, noise, rng, P, frame, patch, Builder } from './common.js';
-import { terrain, sites, bridges, decks, falls, fallC, DAM, RES, DAMZ, riverZ, riverW, pathZ } from './terrain.js';
+import { terrain, sites, bridges, decks, falls, fallC, LIFT, TP, TD, waterLevel, riverZ, riverW, pathZ } from './terrain.js';
 
 const DARK = [0.32, 0.25, 0.2], pick = (r, a) => a[floor(r() * a.length)];
 const WALLS = [[0.84, 0.8, 0.73], [0.78, 0.74, 0.66], [0.8, 0.79, 0.76], [0.74, 0.7, 0.64], [0.76, 0.77, 0.74]];
@@ -257,12 +257,12 @@ export function buildWorld(scene, mats) {
     deck(b.t, z0, z1, 1.3, terrain(b.t, z0) + 0.05, terrain(b.t, z1) + 0.05, 0.75, true);
   }
   {
-    const t = PI + 0.03, sh = riverZ(t) + riverW(t) + 1.2;
-    deck(t, sh - 11, sh + 1.5, 1.1, WATER + 0.55, WATER + 0.55, 0, false);
-    deck(t + 3.6 / R, sh - 11, sh - 8.6, 2.6, WATER + 0.55, WATER + 0.55, 0, false);
+    const t = 3.28, sh = riverZ(t) + riverW(t) + 1.2, LKW = waterLevel(t, 0);
+    deck(t, sh - 11, sh + 1.5, 1.1, LKW + 0.55, LKW + 0.55, 0, false);
+    deck(t + 3.6 / R, sh - 11, sh - 8.6, 2.6, LKW + 0.55, LKW + 0.55, 0, false);
     for (let i = 0; i < 3; i++) { // boats
       const bt = t + (i == 2 ? 6 : -2.4 + i * 0.3) / R, bz = sh - 4 - i * 3.2 - (i == 2 ? 2 : 0);
-      B.at(frame(bt, bz, WATER - 0.05, 0.2 + i * 0.5 + (i == 2 ? 1 : 0)));
+      B.at(frame(bt, bz, LKW - 0.05, 0.2 + i * 0.5 + (i == 2 ? 1 : 0)));
       const g = new T.SphereGeometry(1, 14, 7, 0, TAU, PI / 2, PI / 2); g.scale(0.72, 0.55, 2.0);
       B.add('paint', g, 0, 0.32, 0, { c: pick(r, [[0.3, 0.5, 0.7], [0.9, 0.86, 0.75], [0.7, 0.25, 0.2]]) });
       B.box('wood', 1.3, 0.05, 0.3, 0, 0.2, 0.2).box('wood', 1.1, 0.05, 0.3, 0, 0.2, -0.9).box('wood', 0.06, 0.06, 2.4, 0.5, 0.36, 0.3, { ry: 0.25, c: DARK });
@@ -306,7 +306,7 @@ export function buildWorld(scene, mats) {
 
   // ---- outlets in the solid wall: water falls into the gorges
   for (const f of falls) {
-    const FH = 34, t = f.t + fallC(f, -HW + 2) / R, LV = f.dam ? RES : WATER;
+    const FH = 34, t = f.t + fallC(f, -HW + 2) / R, LV = WATER;
     B.at(frame(t, -HW, 0));
     B.box('hull', 9, 7, 3.4, 0, FH + 1.5, 1.7, { tile: 6, c: [0.6, 0.6, 0.6] }).box('metalDark', 5.6, 0.5, 4.4, 0, FH - 0.2, 2.2).box('metalDark', 0.5, 3, 4.4, -2.8, FH + 1.3, 2.2).box('metalDark', 0.5, 3, 4.4, 2.8, FH + 1.3, 2.2);
     for (const sx of [-1, 1]) B.box('hull', 1.2, FH, 1.4, sx * 4.6, FH / 2, 0.7, { tile: 6, c: [0.5, 0.5, 0.52] });
@@ -318,39 +318,57 @@ export function buildWorld(scene, mats) {
     for (let k = 0; k < 4; k++) smokes.push({ p: new T.Vector3((k - 1.5) * 1.6, LV + 0.8, 6.4).applyMatrix4(B.base), t, mist: 1 });
   }
 
-  // ---- gorge dam: holds the reservoir fed by the wall outlet, spills into the stream below
+  // ---- the dam across the main river and the pump station that lifts water back into the reservoir
   {
-    const tc = DAM.t + fallC(DAM, DAMZ) / R, top = RES + 1.8, bot = WATER - 2.2, H = top - bot;
-    let L0 = 60, L1 = 60; for (let s = 4; s < 60; s++) if (terrain(tc - s / R, DAMZ) > top + 0.6) { L0 = s; break; } for (let s = 4; s < 60; s++) if (terrain(tc + s / R, DAMZ) > top + 0.6) { L1 = s; break; }
-    const span = L0 + L1 + 6, mid = (L1 - L0) / 2, xs = -mid, t0 = tc + mid / R, G = 4;
-    B.at(frame(t0, DAMZ, 0));
+    const RES = WATER + LIFT, zc = riverZ(TD), w = riverW(TD), top = RES + 1.3, bot = WATER - 2.4, H = top - bot, G = 4.5;
+    let L0 = w + 18, L1 = w + 18; for (let s = w + 3; s < w + 18; s++) if (terrain(TD - 0.012, zc - s) > top - 0.2) { L0 = s; break; } for (let s = w + 3; s < w + 18; s++) if (terrain(TD - 0.012, zc + s) > top - 0.2) { L1 = s; break; }
+    const span = L0 + L1 + 8, mid = (L1 - L0) / 2, xs = mid;
+    B.at(frame(TD, zc + mid, 0, PI / 2)); // local X runs across the river (toward -z), local +Z points downstream
     for (const [xa, xb] of [[-span / 2, xs - G], [xs + G, span / 2]]) {
-      const w = xb - xa, xm = (xa + xb) / 2;
-      B.box('stone', w, H, 3.4, xm, bot + H / 2, 0, { tile: 2.6 }).box('stone', w, H * 0.6, 2.6, xm, bot + H * 0.3, 2.8, { tile: 2.6, c: [0.86, 0.86, 0.86] }).box('stone', w, H * 0.3, 2.2, xm, bot + H * 0.15, 5, { tile: 2.6, c: [0.8, 0.8, 0.8] });
-      for (const sz of [-1, 1]) B.box('stone', w, 1.0, 0.45, xm, top + 0.5, sz * 1.48, { tile: 2.6, c: [0.9, 0.9, 0.9] }).box('stone', w + 0.1, 0.14, 0.62, xm, top + 1.05, sz * 1.48, { tile: 2.6, c: [0.75, 0.75, 0.75] });
-      for (let x = xa + 2.5; x < xb - 1; x += 5.2) B.box('stone', 1.5, H * 0.92, 3.6, x, bot + H * 0.46, 3.3, { rx: 0.2, tile: 2.6, c: [0.78, 0.78, 0.78] });
-      for (let x = xa + 4; x < xb - 2; x += 9) { B.cyl('metalDark', 0.05, 0.07, 2.6, x, top + 2.3, 1.5, { seg: 6 }).box('metalDark', 0.3, 0.05, 0.3, x, top + 3.62, 1.5).box('lampGlow', 0.22, 0.3, 0.22, x, top + 3.44, 1.5); lamps.push({ p: new T.Vector3(x, top + 3.4, 1.5).applyMatrix4(B.base), t: t0 + x / R }); }
+      const ww = xb - xa, xm = (xa + xb) / 2;
+      B.box('stone', ww, H, 4, xm, bot + H / 2, 0, { tile: 2.6 }).box('stone', ww, H * 0.62, 3, xm, bot + H * 0.31, 3.3, { tile: 2.6, c: [0.86, 0.86, 0.86] }).box('stone', ww, H * 0.3, 2.6, xm, bot + H * 0.15, 5.9, { tile: 2.6, c: [0.8, 0.8, 0.8] });
+      for (const sz of [-1, 1]) B.box('stone', ww, 1.0, 0.45, xm, top + 0.5, sz * 1.78, { tile: 2.6, c: [0.9, 0.9, 0.9] }).box('stone', ww + 0.1, 0.14, 0.62, xm, top + 1.05, sz * 1.78, { tile: 2.6, c: [0.75, 0.75, 0.75] });
+      for (let x = xa + 2.5; x < xb - 1; x += 5.2) B.box('stone', 1.6, H * 0.94, 4.2, x, bot + H * 0.47, 3.9, { rx: 0.22, tile: 2.6, c: [0.78, 0.78, 0.78] });
+      for (let x = xa + 3; x < xb - 2; x += 8) { B.cyl('metalDark', 0.05, 0.07, 2.6, x, top + 2.3, 1.8, { seg: 6 }).box('metalDark', 0.3, 0.05, 0.3, x, top + 3.62, 1.8).box('lampGlow', 0.22, 0.3, 0.22, x, top + 3.44, 1.8); lamps.push({ p: new T.Vector3(x, top + 3.4, 1.8).applyMatrix4(B.base), t: TD }); }
     }
-    // spillway sill, water sheet, footbridge and gate towers
-    B.box('stone', 2 * G, RES - 0.3 - bot, 3.4, xs, bot + (RES - 0.3 - bot) / 2, 0, { tile: 2.6, c: [0.8, 0.8, 0.82] });
-    const sh = RES - WATER + 0.5, sg = new T.PlaneGeometry(2 * G - 0.4, sh, 6, 16), sp = sg.attributes.position;
-    for (let i = 0; i < sp.count; i++) { const dr = sh / 2 - sp.getY(i); sp.setZ(i, 1.75 + 1.6 * Math.sqrt(max(0, dr)) * 0.5); }
+    B.box('stone', 2 * G, RES - 0.3 - bot, 4, xs, bot + (RES - 0.3 - bot) / 2, 0, { tile: 2.6, c: [0.8, 0.8, 0.82] });
+    const sh = LIFT + 0.5, sg = new T.PlaneGeometry(2 * G - 0.4, sh, 6, 16), sp = sg.attributes.position;
+    for (let i = 0; i < sp.count; i++) { const dr = sh / 2 - sp.getY(i); sp.setZ(i, 2.05 + 1.6 * Math.sqrt(max(0, dr)) * 0.5); }
     sg.computeVertexNormals(); B.add('fall', sg, xs, WATER + sh / 2 - 0.2, 0);
-    const fo = new T.SphereGeometry(1, 16, 10); fo.scale(G + 0.6, 1.0, 3); B.add('fall', fo, xs, WATER + 0.15, 5.2, { c: [0.75, 0.75, 0.75] });
-    for (let k = 0; k < 5; k++) smokes.push({ p: new T.Vector3(xs + (k - 2) * 1.5, WATER + 0.8, 5.4).applyMatrix4(B.base), t: t0, mist: 1 });
-    B.box('wood', 2 * G + 0.6, 0.16, 3.0, xs, top - 0.08, 0, { tile: 1.6 });
-    for (const sz of [-1, 1]) { B.box('wood', 2 * G + 0.6, 0.3, 0.2, xs, top - 0.3, sz * 1.2, { c: DARK }).box('wood', 2 * G, 0.1, 0.1, xs, top + 1.0, sz * 1.4, { c: DARK }).box('wood', 2 * G, 0.07, 0.07, xs, top + 0.55, sz * 1.4, { c: DARK }); for (let x = -G; x <= G; x += 2) B.box('wood', 0.12, 1.1, 0.12, xs + x, top + 0.5, sz * 1.4, { c: DARK }); }
-    for (const sx of [-1, 1]) {
-      const x = xs + sx * (G + 2.2);
-      B.box('stone', 3.6, 5.2, 4.6, x, top + 2.6, 0, { tile: 2.6, c: [0.92, 0.92, 0.9] }).box('wood', 4.2, 0.25, 5.2, x, top + 5.3, 0, { c: DARK });
-      B.add('shingle', new T.ConeGeometry(3.6, 3.2, 4, 1).rotateY(PI / 4), x, top + 7.0, 0);
-      B.box('winLit', 0.9, 1.3, 0.1, x, top + 3.3, 2.32, { c: [0.9, 0.6, 0.3] }).box('beam', 1.3, 0.16, 0.16, x, top + 4.05, 2.36, { c: [0.5, 0.45, 0.4] }).box('winDark', 0.9, 1.3, 0.1, x, top + 3.3, -2.32);
-      B.box('winDark', 1.3, 2.2, 0.1, x - sx * 1.82, top + 1.1, 0, { ry: PI / 2 });
-      B.add('beam', new T.TorusGeometry(1.5, 0.14, 6, 20), x - sx * 1.3, top + 1.8, 2.5, { c: [0.55, 0.5, 0.45] });
-      for (let k = 0; k < 4; k++) B.box('beam', 2.9, 0.12, 0.1, x - sx * 1.3, top + 1.8, 2.5, { rz: k * PI / 4, c: [0.5, 0.45, 0.4] });
-      B.box('metalDark', 0.25, RES - WATER + 1, 0.25, x - sx * 2.2, WATER + (RES - WATER + 1) / 2, 1.9);
+    const fo = new T.SphereGeometry(1, 16, 10); fo.scale(G + 0.6, 0.9, 3); B.add('fall', fo, xs, WATER + 0.1, 5.6, { c: [0.6, 0.6, 0.6] });
+    for (let k = 0; k < 4; k++) smokes.push({ p: new T.Vector3(xs + (k - 1.5) * 1.8, WATER + 0.6, 6).applyMatrix4(B.base), t: TD, mist: 0.5 });
+    B.box('wood', 2 * G + 0.6, 0.16, 3.6, xs, top - 0.08, 0, { tile: 1.6 });
+    for (const sz of [-1, 1]) { B.box('wood', 2 * G + 0.6, 0.3, 0.2, xs, top - 0.3, sz * 1.5, { c: DARK }).box('wood', 2 * G, 0.1, 0.1, xs, top + 1.0, sz * 1.7, { c: DARK }).box('wood', 2 * G, 0.07, 0.07, xs, top + 0.55, sz * 1.7, { c: DARK }); for (let x = -G; x <= G; x += 2.25) B.box('wood', 0.12, 1.1, 0.12, xs + x, top + 0.5, sz * 1.7, { c: DARK }); }
+    for (const sx of [-1, 1]) { // gate houses stand on the downstream shoulder so the crest stays walkable
+      const x = xs + sx * (G + 2.4);
+      B.box('stone', 3.8, H * 0.62 + 6.4, 3.4, x, bot + (H * 0.62 + 6.4) / 2, 4.2, { tile: 2.6, c: [0.92, 0.92, 0.9] }).box('wood', 4.4, 0.25, 4, x, bot + H * 0.62 + 6.5, 4.2, { c: DARK });
+      B.add('shingle', new T.ConeGeometry(3.4, 3, 4, 1).rotateY(PI / 4), x, bot + H * 0.62 + 8.1, 4.2);
+      B.box('winLit', 0.9, 1.3, 0.1, x, top + 2.6, 5.92, { c: [0.9, 0.6, 0.3] }).box('winDark', 0.9, 1.3, 0.1, x, top - 1.5, 5.92).box('winDark', 1.2, 2.1, 0.1, x, top + 1.05, 2.48);
+      B.add('beam', new T.TorusGeometry(1.5, 0.14, 6, 20).rotateY(PI / 2), x - sx * 2.05, top + 1.6, 4.2, { c: [0.55, 0.5, 0.45] });
+      for (let k = 0; k < 4; k++) B.box('beam', 0.1, 0.12, 2.9, x - sx * 2.05, top + 1.6, 4.2, { rx: k * PI / 4, c: [0.5, 0.45, 0.4] });
+      B.box('metalDark', 0.25, LIFT + 1, 0.25, x - sx * 2.45, WATER + (LIFT + 1) / 2, 2.4);
+      const cp = new T.Vector3(x, 0, 4.2).applyMatrix4(B.base); addRect(Math.atan2(cp.x, -cp.y), cp.z, 2.0, 2.2, 0);
     }
-    decks.push({ t: t0, hw: span / 2, z0: DAMZ - 1.25, z1: DAMZ + 1.25, h0: top, h1: top, arch: 0 });
+    decks.push({ t: TD, hw: 1.55, z0: zc + mid - span / 2, z1: zc + mid + span / 2, h0: top, h1: top, arch: 0 });
+
+    // pump station: intakes on the low side, three outfalls pouring into the reservoir
+    const zp = riverZ(TP), wp = riverW(TP), sp2 = 2 * (wp + 13), ptop = RES + 5.5, PH = ptop - bot;
+    B.at(frame(TP, zp, 0, PI / 2));
+    B.box('hull', sp2, PH, 9, 0, bot + PH / 2, 0, { tile: 6, c: [0.72, 0.74, 0.78] }).box('hull', sp2 + 3, 1.2, 10.4, 0, ptop + 0.4, 0, { tile: 6, c: [0.6, 0.62, 0.66] }).box('hull', sp2 * 0.5, 4, 6, 0, ptop + 3, 0, { tile: 6, c: [0.66, 0.68, 0.72] });
+    for (let k = -2; k <= 2; k++) B.box('hull', 1.6, PH + 1.5, 10.2, k * sp2 / 4.6, bot + (PH + 1.5) / 2, 0, { tile: 6, c: [0.55, 0.56, 0.6] });
+    for (let k = -1; k <= 1; k++) {
+      const x = k * sp2 / 4.6 * 1.0 + sp2 / 9.2 * (k == 0 ? 0 : 0); const xo = (k) * sp2 / 4.6 + (k == 0 ? 0 : -Math.sign(k) * 0) ;
+      B.box('winDark', sp2 / 6.2, 3.4, 0.3, xo + sp2 / 9.2, WATER + 1.2, -4.6).box('winDark', sp2 / 6.2, 3.4, 0.3, xo - sp2 / 9.2, WATER + 1.2, -4.6);
+      for (let q = -3; q <= 3; q++) B.box('metalDark', 0.12, 3.6, 0.2, xo + q * 0.9, WATER + 1.2, -4.75);
+      B.box('metalDark', 4.4, 0.5, 2.6, xo, RES + 2.2, 5.6).box('metalDark', 0.5, 2.4, 2.6, xo - 2.2, RES + 3.3, 5.6).box('metalDark', 0.5, 2.4, 2.6, xo + 2.2, RES + 3.3, 5.6).box('metalDark', 4.9, 0.5, 2.6, xo, RES + 4.6, 5.6);
+      const pg = new T.PlaneGeometry(3.8, 3.2, 4, 8), pp = pg.attributes.position; for (let i = 0; i < pp.count; i++) { const dr = 1.6 - pp.getY(i); pp.setZ(i, 6.6 + 0.9 * Math.sqrt(max(0, dr))); }
+      pg.computeVertexNormals(); B.add('fall', pg, xo, RES + 1.2, 0);
+      const pf = new T.SphereGeometry(1, 12, 8); pf.scale(2.8, 0.6, 2.2); B.add('fall', pf, xo, RES + 0.1, 8.3, { c: [0.6, 0.6, 0.6] });
+      B.box('strip', 3, 0.12, 0.12, xo, RES + 5.2, 6.95);
+    }
+    for (const sz of [-1, 1]) { B.box('metalDark', sp2 + 3, 0.08, 0.08, 0, ptop + 2.1, sz * 5, {}).box('metalDark', sp2 + 3, 0.06, 0.06, 0, ptop + 1.55, sz * 5, {}); for (let x = -sp2 / 2 - 1; x <= sp2 / 2 + 1; x += 3) B.box('metalDark', 0.08, 1.1, 0.08, x, ptop + 1.55, sz * 5); }
+    for (const sx of [-1, 1]) { B.cyl('frame', 1.3, 1.3, PH + 6, sx * (sp2 / 2 - 2), bot + (PH + 6) / 2, -5.6, { seg: 14 }); B.box('nav', 0.4, 0.4, 0.4, sx * (sp2 / 2 - 2), ptop + 6.4, -5.6); }
+    decks.push({ t: TP, hw: 4.6, z0: zp - sp2 / 2 - 1.5, z1: zp + sp2 / 2 + 1.5, h0: ptop + 1.0, h1: ptop + 1.0, arch: 0 });
   }
 
   // ---- spoke stations

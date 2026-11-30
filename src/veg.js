@@ -1,7 +1,7 @@
 import * as T from 'three';
 import { R, HW, PI, TAU, WATER, sin, cos, abs, max, min, hypot, floor, sm, lerp, wrap, noise, fbm, rng, P, frame, patch, SWAY, TRANSLUCENT, colorize, merge } from './common.js';
 import { pineGeo, leafGeo, leafTex, needleTex } from './trees.js';
-import { terrain, grassMask, siteDist, riverZ, riverW, pathZ } from './terrain.js';
+import { terrain, grassMask, siteDist, waterLevel, riverZ, riverW, pathZ } from './terrain.js';
 
 const V = new T.Vector3();
 
@@ -124,7 +124,7 @@ export function buildVeg(scene, tex, colliders, blocked) {
     }
     for (let i = 0; i < 520; i++) { // reeds along the banks
       const t = (s + r()) / NS * TAU, z = riverZ(t) + (r() < 0.5 ? 1 : -1) * (riverW(t) + (r() * 3.2 - 1.2)), h = terrain(t, z);
-      if (abs(z) > HW - 1 || h < WATER - 0.35 || h > WATER + 0.7) continue;
+      const wl = waterLevel(t, z); if (abs(z) > HW - 1 || h < wl - 0.35 || h > wl + 0.7) continue;
       const k = 0.75 + 0.4 * r(); lists[floor(r() * 3)].push([frame(t, z, h - 0.05, r() * TAU, 2.6 + r() * 1.8).clone(), [k * 0.95, k * 0.9, k * 0.5]]);
     }
     const mk = (g, list) => {
