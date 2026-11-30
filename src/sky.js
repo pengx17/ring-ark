@@ -50,7 +50,7 @@ export function buildSky(scene) {
   sx.fillStyle = gr; sx.fillRect(0, 0, 256, 256);
   const sunDir = new T.Vector3(sin(ALPHA), 0, cos(ALPHA));
   const sun = new T.Sprite(new T.SpriteMaterial({ map: new T.CanvasTexture(sc), color: new T.Color(30, 27, 22), blending: T.AdditiveBlending, depthWrite: false, fog: false, transparent: true }));
-  sun.position.copy(sunDir).multiplyScalar(D); sun.scale.setScalar(1500); sky.add(sun);
+  sun.position.copy(sunDir).multiplyScalar(D); sun.scale.setScalar(820); sky.add(sun);
   // planet + rings
   const pt = canvasTex(1024, 512, (x, y, z, o, lat) => {
     const wv = fbm(x * 2.5, y * 2.5, z * 2.5, 4), b = noise(0.5, lat * 5.5 + wv * 0.9, 3.1) * 0.5 + 0.5, st = fbm(x * 9, y * 30, z * 9, 3);
@@ -86,20 +86,24 @@ export function buildSky(scene) {
     for (const c of craters) { const d = Math.acos(min(1, x * c[0] + y * c[1] + z * c[2])) / c[3]; if (d < 1.25) v += d < 1 ? -0.1 * (1 - d * d) : 0.08 * (1.25 - d) * 4; }
     o[0] = v; o[1] = v * 0.98; o[2] = v * 0.94;
   };
-  body([-0.62, 0.5, 0.6], 430, moonFn);
-  body([0.1, -0.9, 0.42], 760, (x, y, z, o, lat) => {
+  // layout follows one plane: the sun and the other planets sit on the ecliptic (small discs, far away);
+  // the gas giant we orbit keeps its moons in its ring plane
+  const ecl = e => { const v = new T.Vector3(sunDir.x * cos(e), sin(e), sunDir.z * cos(e)).applyAxisAngle(sunDir, 0.06); return [v.x, v.y, v.z]; };
+  const moonAt = (k, a) => planet.position.clone().add(new T.Vector3(cos(a) * PR * k, sin(a) * PR * k, 0).applyQuaternion(ring.quaternion)).toArray();
+  body(moonAt(3.1, 0.7), 230, moonFn);
+  body(ecl(2.05), 120, (x, y, z, o, lat) => {
     const f = fbm(x * 2.2, y * 2.2, z * 2.2, 5), g = fbm(x * 6 + 3, y * 6, z * 6, 4), dk = sm(0.0, 0.28, fbm(x * 1.4 + 8, y * 1.4, z * 1.4, 4)), cap = sm(1.25, 1.42, abs(lat) + 0.1 * g);
     o[0] = lerp(lerp(0.72, 0.4, dk) + 0.12 * f, 0.92, cap); o[1] = lerp(lerp(0.4, 0.2, dk) + 0.1 * f + 0.04 * g, 0.9, cap); o[2] = lerp(lerp(0.22, 0.12, dk) + 0.05 * g, 0.88, cap);
   }, 'vec3(.9, .55, .35)');
-  const ice = body([-0.8, -0.32, -0.5], 540, (x, y, z, o) => {
+  const ice = body(ecl(-1.25), 95, (x, y, z, o) => {
     const f = fbm(x * 2, y * 2, z * 2, 4), cr = 1 - sm(0.0, 0.035, abs(fbm(x * 4 + 2, y * 4, z * 4, 4))), cr2 = 1 - sm(0.0, 0.02, abs(fbm(x * 9 + 5, y * 9, z * 9, 3)));
     const v = 0.74 + 0.16 * f - 0.3 * cr - 0.15 * cr2;
     o[0] = v * 0.82; o[1] = v * 0.93; o[2] = v;
   }, 'vec3(.5, .8, 1.)');
-  { const g2 = new T.RingGeometry(540 * 1.5, 540 * 1.9, 96, 1), u2 = g2.attributes.uv, p2 = g2.attributes.position; for (let i = 0; i < u2.count; i++) u2.setXY(i, (Math.hypot(p2.getX(i), p2.getY(i)) - 540 * 1.5) / (540 * 0.4), 0.5);
+  { const g2 = new T.RingGeometry(95 * 1.5, 95 * 1.9, 96, 1), u2 = g2.attributes.uv, p2 = g2.attributes.position; for (let i = 0; i < u2.count; i++) u2.setXY(i, (Math.hypot(p2.getX(i), p2.getY(i)) - 95 * 1.5) / (95 * 0.4), 0.5);
     const r2 = new T.Mesh(g2, ring.material); r2.position.copy(ice.position); r2.rotation.set(1.9, 0.5, 0); sky.add(r2); }
-  body([0.7, 0.62, 0.36], 150, (x, y, z, o) => { const f = fbm(x * 3, y * 3, z * 3, 4); o[0] = 0.5 + 0.2 * f; o[1] = 0.42 + 0.15 * f; o[2] = 0.36 + 0.1 * f; });
-  body([0.74, 0.58, 0.36], 95, moonFn);
+  body(moonAt(4.4, 3.6), 140, (x, y, z, o) => { const f = fbm(x * 3, y * 3, z * 3, 4); o[0] = 0.5 + 0.2 * f; o[1] = 0.42 + 0.15 * f; o[2] = 0.36 + 0.1 * f; });
+  body(ecl(0.42), 45, moonFn);
   return { sky, sun, starMat, sunDir };
 }
 const GN = new T.Vector3(0.45, 0.8, 0.4).normalize();

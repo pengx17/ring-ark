@@ -82,7 +82,7 @@ const FOG = o => `
   float ff_ = 1. - exp(-fogDensity * fogDensity * vFogDepth * vFogDepth);
   float hgm_ = ${R.toFixed(1)} - length(vWp.xy);
   float mist_ = (1. - exp(-vFogDepth * .007)) * (smoothstep(12., -1.5, hgm_) * .5 + .18 * smoothstep(9., 4., abs(hgm_ - 30. - 6. * vn_(vWp * .02 + uTime * .01))) * vn_(vWp * .035 + vec3(uTime * .02, 0., 0.))) * insideF(vWp);
-  ff_ = 1. - (1. - ff_) * (1. - mist_ * ${o.noMist ? '.25' : '1.'});
+  ff_ = 1. - (1. - ff_) * (1. - mist_ * ${o.noMist === 0 ? '0.' : o.noMist ? '.25' : '1.'});
   float fd_ = mix(dayF(vWp), uCamDay, .25); float sg_ = pow(max(dot(normalize(vWp - cameraPosition), uSun), 0.), 6.);
   gl_FragColor.rgb = mix(gl_FragColor.rgb, mix(uFogNight, uFogDay + vec3(1.1, .7, .35) * sg_, fd_), ff_);
 #endif`;

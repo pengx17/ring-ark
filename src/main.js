@@ -71,7 +71,7 @@ async function main() {
     strip: S({ color: 0x111111, emissive: new T.Color(0.7, 0.88, 1), emissiveIntensity: 1.3, vertexColors: true }),
     beacon: S({ color: 0x111111, emissive: new T.Color(1, 0.9, 0.6), emissiveIntensity: 30, vertexColors: true }, { night: true }),
     nav: S({ color: 0x111111, emissive: new T.Color(1, 0.15, 0.1), emissiveIntensity: 20, vertexColors: true }),
-    glass: patch(new T.MeshPhysicalMaterial({ color: 0xbfe0ff, roughness: 0.18, metalness: 0, transparent: true, opacity: 0.1, side: T.DoubleSide, depthWrite: false, envMapIntensity: 0.45, vertexColors: true }), { key: 'glass', light: 'reflectedLight.directSpecular *= smoothstep(-.05, .25, e_); reflectedLight.directDiffuse *= smoothstep(-.05, .25, e_);' }),
+    glass: patch(new T.MeshPhysicalMaterial({ color: 0xbfe0ff, roughness: 0.18, metalness: 0, transparent: true, opacity: 0.1, side: T.DoubleSide, depthWrite: false, envMapIntensity: 0.45, vertexColors: true }), { key: 'glass', noMist: 0, light: 'reflectedLight.directSpecular *= smoothstep(-.05, .25, e_); reflectedLight.directDiffuse *= smoothstep(-.05, .25, e_);' }),
   };
 
   await tick('生成地形');
@@ -369,8 +369,9 @@ async function main() {
     v.copy(p).addScaledVector(U.uSun.value, 6000).project(cam);
     const front = v.z < 1 && v.z > -1, sr = hypot(v.x, v.y);
     rays.uniforms.uSunUv.value.set(v.x * 0.5 + 0.5, v.y * 0.5 + 0.5);
-    rays.uniforms.uVis.value += ((front ? (1 - sm(0.9, 1.7, sr)) : 0) * (inside ? sm(0.02, 0.2, e) : 0.5) - rays.uniforms.uVis.value) * min(1, dt * 4);
-    audio.update(inside, camDay, sm(26, 2, abs((inside ? p.z : 99) - riverZ(ct)) - riverW(ct)));
+    rays.uniforms.uVis.value += ((front ? (1 - sm(0.9, 1.7, sr)) : 0) * (inside ? sm(0.02, 0.2, e) : 0) - rays.uniforms.uVis.value) * min(1, dt * 4);
+    { const ctn = ((ct % TAU) + TAU) % TAU; let fd = abs(wrap(ct - 3.5)) * R; for (const ft of [0.78, 1.5, 2.55, 3.95, 5.05]) fd = min(fd, hypot(wrap(ct - ft) * R, (p.z + HW) * 0.8)); for (let i = 0; i < 5; i++) fd = min(fd, abs(wrap(ct - (3.57 + i * 0.09))) * R + 14);
+      audio.update(inside, camDay, sm(26, 2, abs((inside ? p.z : 99) - riverZ(ct)) - riverW(ct)), sm(60, 8, fd), sm(3.04, 3.12, ctn) * (1 - sm(3.44, 3.5, ctn))); }
     composer.render(dt);
     if (++frames == 3) document.title = 'ready';
     if (Q.has('stats')) { if (frames == 12) console.log('STATS calls=' + renderer.info.render.calls + ' tris=' + renderer.info.render.triangles + ' px=' + Math.round(innerWidth * innerHeight * renderer.getPixelRatio() ** 2)); renderer.info.reset(); }
