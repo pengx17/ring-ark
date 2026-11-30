@@ -4,6 +4,7 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
+import { Pass, FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { LOW, R, HW, EYE, PI, TAU, WATER, ALPHA, sin, cos, abs, max, min, hypot, floor, sm, lerp, clamp, wrap, P, AX, AY, AZ, U, patch } from './common.js';
 import { buildTerrain, buildWater, foamTex, REFL, waterLevel, biome, terrain, ground, sites, pathZ, riverZ, riverW } from './terrain.js';
@@ -143,8 +144,23 @@ async function main() {
 
   // post
   const rt = new T.WebGLRenderTarget(1, 1, { type: T.HalfFloatType, samples: LOW ? 0 : 4 });
+  const SSR = qn('ssr', LOW ? 0 : 1) && !qn('refl', 0);
+  if (SSR) rt.depthTexture = new T.DepthTexture(1, 1, T.FloatType);
   const composer = new EffectComposer(renderer, rt);
   composer.addPass(new RenderPass(scene, cam));
+  if (SSR) { // water is drawn in its own pass, after everything else, so its shader can read the finished frame's colour and depth
+    water.layers.set(1); for (const l of [amb, sun, hubLight, ...pool]) l.layers.enable(1);
+    const copy = new FullScreenQuad(new T.ShaderMaterial({ uniforms: { t: { value: null } }, depthTest: false, depthWrite: false,
+      vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0., 1.); }', fragmentShader: 'uniform sampler2D t; varying vec2 vUv; void main(){ gl_FragColor = texture2D(t, vUv); }' }));
+    const wp = new Pass(); wp.needsSwap = true;
+    wp.render = (rnd, wb, rb) => {
+      REFL.sc.value = rb.texture; REFL.sd.value = rb.depthTexture; REFL.res.value.set(wb.width, wb.height); REFL.ssr.value = qn('ssrdbg', 0) ? 2 : 1;
+      REFL.svp.value.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse); REFL.nf.value.set(cam.near, cam.far, renderer.capabilities.reversedDepthBuffer ? 1 : 0);
+      rnd.setRenderTarget(wb); rnd.clear(); copy.material.uniforms.t.value = rb.texture; copy.render(rnd);
+      const ac = rnd.autoClear; rnd.autoClear = false; cam.layers.set(1); rnd.render(scene, cam); cam.layers.set(0); rnd.autoClear = ac;
+    };
+    composer.addPass(wp);
+  }
   const noAO = [water, world.meshes.glass, sky, ...scene.children.filter(o => o.material && (o.material.blending == T.AdditiveBlending || o.material.alphaTest > 0)), world.meshes.fall, ...life.noAO].filter(Boolean);
   class AO extends GTAOPass { render(...a) { for (const o of noAO) { o._v = o.visible; o.visible = false; } super.render(...a); for (const o of noAO) o.visible = o._v; } }
   if (qn('ao', LOW ? 0 : 1)) {
@@ -209,7 +225,7 @@ async function main() {
       }`,
   }));
   const gradePass = composer.passes[composer.passes.length - 1];
-  const reflOn = qn('refl', LOW ? 0 : 1), reflRT = new T.WebGLRenderTarget(4, 4, { type: T.HalfFloatType }), rCam = new T.PerspectiveCamera(), rN = new T.Vector3(), rP0 = new T.Vector3(), rT = new T.Vector3(), rPlane = new T.Plane(), rHide = [], rLo = updateGrass.nearMeshes.filter(n => n.d < 0).map(n => n.m); let rInit = false, rSkip = 0; const RN = Q.has('shot') ? 1 : qn('refln', 6);
+  const reflOn = qn('refl', 0), reflRT = new T.WebGLRenderTarget(4, 4, { type: T.HalfFloatType }), rCam = new T.PerspectiveCamera(), rN = new T.Vector3(), rP0 = new T.Vector3(), rT = new T.Vector3(), rPlane = new T.Plane(), rHide = [], rLo = updateGrass.nearMeshes.filter(n => n.d < 0).map(n => n.m); let rInit = false, rSkip = 0; const RN = Q.has('shot') ? 1 : qn('refln', 6);
   REFL.tex.value = reflRT.texture;
   // mirror the camera in the water's local tangent plane and render the scene above it; the water shader projects each fragment into that image
   const renderRefl = (on, ct, p) => {
