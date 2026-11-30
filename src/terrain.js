@@ -162,12 +162,12 @@ export function buildTerrain(scene, tex) {
     for (const b of bridges) { const ds = abs(wrap(t - b.t)) * R; if (ds < 3 && z > riverZ(t) - riverW(t) - 9 && z < pathZ(t)) dirt = max(dirt, 1 - sm(0.8, 1.8, ds + 0.4 * n1)); }
     if (s.k == 'v') dirt = max(dirt, (1 - sm(s.r * 0.6, s.r * 0.95, sd + 2 * n1)) * 0.75);
     const wl = waterLevel(t, z);
-    dirt = max(dirt, 1 - sm(wl + 0.05, wl + 0.55, h + 0.15 * n1));
+    dirt = max(dirt, 1 - sm(wl + 0.05, wl + (STY == 1 ? 1.0 : 0.55), h + 0.15 * n1));
     let rock = sm(STY == 1 ? 1.15 : 0.6, STY == 1 ? 1.6 : 1.0, slope + 0.15 * n1) * (1 - biome(t, 'bamboo') * (0.55 + 0.4 * sm(-0.1, 0.25, n2))); // Li River hills stay clothed in green, with bare limestone only in patches
     dirt *= 1 - pave; rock *= 1 - pave; rock *= 1 - dirt * (h < wl + 0.6 ? 0.3 : 1);
     const sum = pave + dirt + rock; if (sum > 1) { pave /= sum; dirt /= sum; rock /= sum; }
     SP[a * 3] = dirt; SP[a * 3 + 1] = rock; SP[a * 3 + 2] = pave;
-    GM[a] = h < wl + 0.3 ? 0 : max(0, 1 - 1.6 * (pave + dirt + rock));
+    GM[a] = h < wl + (STY == 1 ? 1.1 : 0.3) ? 0 : max(0, 1 - 1.6 * (pave + dirt + rock));
     const b = 0.86 + 0.5 * n2 + 0.06 * n1, wet = 1 - 0.45 * (1 - sm(wl - 0.2, wl + 0.5, h));
     const hh = h - lift(t, z), sn = sm(25, 31, hh + 5 * n2 + 2 * n1) * (1 - sm(0.9, 1.5, slope));
     { const hh = h - lift(t, z), bA = biome(t, 'alpine'), bF = biome(t, 'meadow'), bB = biome(t, 'bamboo'), bMp = biome(t, 'maple'), bMs = biome(t, 'marsh');
@@ -268,6 +268,14 @@ export function buildTerrain(scene, tex) {
     P((k + 0.5) / NC * TAU, 0, 18, c); cg.boundingSphere = new T.Sphere(c.clone(), 125);
     const mesh = new T.Mesh(cg, mat); mesh.receiveShadow = true; mesh.castShadow = true; group.add(mesh);
   }
+  { // end faces of the soil bed: from the land surface down to the drum floor, so the ground never shows as a shell through the glazed end walls
+    const pos = [], idx = [], col = [], v = new T.Vector3(), n = NT / 4;
+    for (const sz of [-1, 1]) { const b0 = pos.length / 3;
+      for (let i = 0; i <= n; i++) { const t = i / n * TAU, h = terrain(t, sz * HW); for (const [hh, c] of [[h, [0.3, 0.22, 0.14]], [h - 2.5, [0.22, 0.16, 0.1]], [-4.5, [0.12, 0.09, 0.07]]]) { P(t, sz * HW, hh, v); pos.push(v.x, v.y, v.z); col.push(...c); }
+        if (i < n) for (let k = 0; k < 2; k++) { const a = b0 + i * 3 + k, b = a + 3; sz > 0 ? idx.push(a, a + 1, b, b, a + 1, b + 1) : idx.push(a, b, a + 1, b, b + 1, a + 1); } } }
+    const eg = new T.BufferGeometry(); eg.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); eg.setAttribute('color', new T.Float32BufferAttribute(col, 3)); eg.setIndex(idx); eg.computeVertexNormals();
+    const em = new T.Mesh(eg, patch(new T.MeshStandardMaterial({ vertexColors: true, roughness: 1, side: T.DoubleSide }), { key: 'soilEnd' })); em.receiveShadow = true; group.add(em);
+  }
   scene.add(group);
   return group;
 }
@@ -358,7 +366,7 @@ export function buildWater(scene, tex, foam) {
       float st_ = flowS(tFoam, vMapUvW, 1.1, 1.2).r * .6 + flowS(tFoam, vMapUvW, 2.9, 1.6).r * .4;
       float foam_ = clamp(edge_ * smoothstep(.2, .55, st_ + edge_ * .35) + smoothstep(.7, 2.2, vFl) * smoothstep(.3, .68, st_ * .65 + .5 * vn_(vWp * 1.3 + vec3(uTime * .9, uTime * .7, uTime * 1.3))), 0., 1.) * step(-.02, vDp);
       if (uPaint > .5) { float rg_ = (vn_(vWp * .7 + vec3(uTime * .05)) - .5) * .5 + (vn_(vWp * 2.3) - .5) * .15, d_ = vDp + rg_ * (.3 + .5 * vDp);
-        vec3 wc_ = mix(vec3(.25, .53, .45), vec3(.1, .36, .43), smoothstep(.4, .47, d_)); wc_ = mix(wc_, vec3(.05, .22, .36), smoothstep(1.4, 1.52, d_));
+        vec3 wc_ = mix(vec3(.3, .58, .62), vec3(.12, .4, .55), smoothstep(.4, .47, d_)); wc_ = mix(wc_, vec3(.06, .24, .42), smoothstep(1.4, 1.52, d_));
         float a0_ = diffuseColor.a; diffuseColor.rgb = wc_; diffuseColor.a = mix(.86, 1., smoothstep(.1, .5, d_)) * step(.004, a0_);
         float ring_ = step(vDp + rg_ * .22, .12) + step(abs(fract(vDp * 2.4 - uTime * .1 + rg_ * .8) - .5), .07) * step(vDp, .75) * step(.52, vn_(vWp * .5 + vec3(0., uTime * .2, 0.)));
         if (uSsr > .5) { float gap_ = linZ(texture2D(tDepth, gl_FragCoord.xy / uRes).r) - linZ(gl_FragCoord.z); ring_ += step(gap_ + rg_ * .25, .22) * step(.12, vDp); }

@@ -6,7 +6,7 @@ import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { Pass, FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
-import { LOW, R, HW, EYE, PI, TAU, WATER, ALPHA, sin, cos, abs, max, min, hypot, floor, sm, lerp, clamp, wrap, P, AX, AY, AZ, U, patch } from './common.js';
+import { LOW, R, HW, EYE, PI, TAU, WATER, ALPHA, sin, cos, abs, max, min, hypot, floor, sm, lerp, clamp, wrap, P, AX, AY, AZ, U, patch, frame } from './common.js';
 import { buildTerrain, buildWater, foamTex, REFL, waterLevel, biome, terrain, ground, sites, pathZ, riverZ, riverW } from './terrain.js';
 import { buildWorld } from './build.js';
 import { buildVeg } from './veg.js';
@@ -101,6 +101,7 @@ async function main() {
   const { sky, sun: sunSprite, starMat } = buildSky(scene);
   for (const o of [sky, sunSprite]) if (o) reflBase.add(o);
   const life = buildLife(scene, world.smokes);
+  const raftBoat = new T.Mesh(life.boatGeo, life.boatMat); raftBoat.visible = false; raftBoat.castShadow = true; scene.add(raftBoat);
 
   const glowMesh = null;
   // drifting dust motes around the camera
@@ -138,6 +139,7 @@ async function main() {
   sun.shadow.bias = -0.0002; sun.shadow.normalBias = SH < 100 ? 0.04 : 0.07; sun.shadow.radius = 1.6;
   scene.add(sun, sun.target);
   const hubLight = new T.PointLight(0xffd29a, 0.3, 0, 0); scene.add(hubLight);
+  const boatLight = new T.PointLight(0xffc78a, 0, 45, 1.1); scene.add(boatLight); boatLight.layers.enable(1);
   const pool = [0, 1, 2, 3].map(() => { const l = new T.PointLight(0xffc78a, 0, 22, 1.6); scene.add(l); return l; });
 
   // colliders -> bins
@@ -267,6 +269,7 @@ async function main() {
   const s0 = sites[0];
   let fly = false, th = qn('th', 4.1), z = qn('z', pathZ(qn('th', 4.1))), hf = 0, vh = 0, yaw = qn('yaw', -PI / 2), pitch = qn('pitch', 0.05);
   let phi = qn('phi', th + 0.8), timeScale = 1, tm = 0, raft = false;
+  const raftPose = () => { th = 4.02; z = riverZ(th); hf = waterLevel(th, z) + 0.35 + 1.25 - EYE; yaw = -PI / 2; pitch = -0.02; fly = false; };
   const DAY = qn('day', 1500), fq = new T.Quaternion(), qa = new T.Quaternion(), v = new T.Vector3(), vel = new T.Vector2(), keys = {};
   hf = ground(th, z);
   if (Q.has('fly')) { fly = true; const a = Q.get('fly').split(',').map(Number), b = (Q.get('look') || '0,0,0').split(',').map(Number); cam.position.set(...a); cam.up.set(-a[0], -a[1], 0).normalize(); cam.lookAt(...b); fq.copy(cam.quaternion); }
@@ -303,7 +306,7 @@ async function main() {
     if (e.code == 'KeyF') toggle();
     if (e.code == 'KeyT') timeScale = timeScale == 1 ? 25 : 1;
     if (e.code == 'KeyN') phi += PI;
-    if (e.code == 'KeyR' && !cine) { fly = false; raft = false; th = 4.1; z = pathZ(th); hf = ground(th, z); yaw = -PI / 2; pitch = 0.05; startCine(); }
+    if (e.code == 'KeyR' && !cine) { raft = false; raftPose(); startCine(); cine.boat = true; }
     if (e.code == 'KeyB' && !cine) { raft = !raft; fly = false; if (!raft) { z = pathZ(th); hf = ground(th, z); } }
     const spot = { Digit1: [4.1, null, -PI / 2], Digit2: [3.3, null, 0.9], Digit3: [3.57, null, 1.3], Digit4: [3.76, null, 1.45], Digit5: [4.5, null, -PI / 2], Digit6: [5.5, null, -PI / 2], Digit7: [0.22, null, -PI / 2], Digit8: [1.42, null, -PI / 2], Digit9: [2.5, null, -PI / 2] }[e.code];
     if (spot && !cine) { fly = false; raft = false; th = spot[0]; z = spot[1] == null ? pathZ(th) : spot[1]; hf = ground(th, z); yaw = spot[2]; pitch = 0.05; vh = 0; }
@@ -366,7 +369,7 @@ async function main() {
     // aim is low-pass filtered so the view swings gently even where the route bends hard
     cineObj.position.copy(c); cineObj.up.copy(cine.up); cineObj.lookAt(cine.tv.copy(c).add(v)); cineObj.quaternion.slerp(cine.q1, sm(0.955, 1, u));
     if (!cine.init || dt <= 0) { cam.quaternion.copy(cineObj.quaternion); cine.init = dt > 0; } else cam.quaternion.slerp(cineObj.quaternion, 1 - Math.exp(-dt / 1.1));
-    if (cine.t >= cine.dur) { cine = null; hud.style.opacity = ''; }
+    if (cine.t >= cine.dur) { if (cine.boat) raft = true; cine = null; hud.style.opacity = ''; }
   };
   const audio = makeAudio();
   await tick('载入声音');
@@ -388,8 +391,9 @@ async function main() {
     console.log('CINECHECK dur=' + dur0.toFixed(1) + ' minClear=' + minC.toFixed(2) + '@' + minT.toFixed(1) + 's maxTurn=' + maxTurn.toFixed(0) + 'deg/s@' + turnT.toFixed(1) + 's maxAccel=' + maxAcc.toFixed(1) + 'm/s2@' + accT.toFixed(1) + 's | t:speed/turn ' + series.join(' '));
     cine = null;
   }
-  if (Q.has('cine')) startCine(qn('cine', 0));
-  else if (!Q.has('shot') && !Q.has('nocine') && !Q.has('fly') || Q.has('idle')) { startCine(0); idleHold = true; } // wait in space, looking at the wheel, until the visitor enters
+  if (Q.has('cine')) { if (Q.has('boat')) raftPose(); startCine(qn('cine', 0)); if (Q.has('boat')) cine.boat = true; }
+  if (Q.has('raft')) { raftPose(); raft = true; }
+  else if (!Q.has('shot') && !Q.has('nocine') && !Q.has('fly') || Q.has('idle')) { raftPose(); startCine(0); cine.boat = true; idleHold = true; } // wait in space, looking at the wheel, until the visitor enters
   let drag = false, lx = 0, ly = 0, pdx = 0, pdy = 0;
   const lockMouse = () => { if (Q.has('nolock') || Q.has('shot') || locked()) return; try { const pr = el.requestPointerLock({ unadjustedMovement: true }); if (pr && pr.catch) pr.catch(() => { try { el.requestPointerLock(); } catch (e) {} }); } catch (e) { try { el.requestPointerLock(); } catch (e2) {} } };
   el.onmousedown = e => { drag = true; lx = e.clientX; ly = e.clientY; lockMouse(); };
@@ -403,7 +407,7 @@ async function main() {
     } else if (drag) { look(e.clientX - lx, e.clientY - ly); lx = e.clientX; ly = e.clientY; }
   });
   function toggle() {
-    if (!fly) { fly = true; fq.copy(cam.quaternion); return; }
+    if (!fly) { fly = true; raft = false; fq.copy(cam.quaternion); return; }
     const p = cam.position, r = hypot(p.x, p.y);
     if (r < R - 0.5 && r > 8 && abs(p.z) < HW - 1) {
       th = Math.atan2(p.x, -p.y); z = p.z; hf = max(ground(th, z), R - r - EYE);
@@ -436,10 +440,13 @@ async function main() {
     U.uTime.value = tm;
     const f = K('KeyW', 'KeyS') + tMove.y, s = K('KeyD', 'KeyA') + tMove.x, run = keys.ShiftLeft || keys.ShiftRight;
     look(K('ArrowRight', 'ArrowLeft') * dt * 900, K('ArrowDown', 'ArrowUp') * dt * 600);
+    raftBoat.visible = raft || !!(cine && cine.boat && cine.t > cine.dur - 4);
+    if (cine && cine.boat && raftBoat.visible) { raftBoat.matrixAutoUpdate = false; frame(th + 1.5 / R, riverZ(th + 1.5 / R), waterLevel(th, z) - 0.12, PI / 2, 1, raftBoat.matrix); raftBoat.matrixWorldNeedsUpdate = true; }
     if (cine) stepCine(dt);
-    else if (fly && false) {} else if (raft) { // drift downstream on the river, free to look around
+    else if (raft && !fly) { // drift downstream on the river, free to look around
       th = wrap(th + 3.2 * dt / R); z = riverZ(th); hf = waterLevel(th, z) + 0.35 + 0.05 * sin(tm * 1.3);
       P(th, z, hf + 1.25, cam.position);
+      raftBoat.matrixAutoUpdate = false; frame(th + 1.5 / R, riverZ(th + 1.5 / R), waterLevel(th, z) - 0.12 + 0.04 * sin(tm * 1.3), PI / 2, 1, raftBoat.matrix); raftBoat.matrixWorldNeedsUpdate = true;
       cam.quaternion.setFromAxisAngle(AZ, th).multiply(qa.setFromAxisAngle(AY, yaw)).multiply(qa.setFromAxisAngle(AX, pitch));
     } else if (fly) {
       const sp = (run ? 280 : 60) * dt;
@@ -488,6 +495,7 @@ async function main() {
       used.push(bi); const L = world.lamps[bi], night = 1 - sm(0.35, 0.8, sin(ALPHA) * sin(phi - L.t));
       l.position.copy(L.p); l.intensity = (L.big ? 200 : 22) * (L.w || 1) * night * (1 - sm(35, 60, Math.sqrt(bd))); l.distance = L.big ? 60 : 22;
     }
+    { const on = raftBoat.visible; boatLight.intensity = on ? 90 * (1 - sm(0.35, 0.8, sin(ALPHA) * sin(phi - th))) : 0; if (on) boatLight.position.set(0, 2.6, 5).applyMatrix4(raftBoat.matrix); }
     for (const a of world.anim) a(tm);
     life.update(tm, phi);
     updateGrass(cam);

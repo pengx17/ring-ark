@@ -1,3 +1,4 @@
+import { ConvexGeometry } from 'three/examples/jsm/geometries/ConvexGeometry.js';
 import * as T from 'three';
 import { LOW, STY, BAND, R, HW, PI, TAU, WATER, sin, cos, abs, max, min, hypot, floor, sm, lerp, wrap, noise, fbm, rng, P, frame, patch, SWAY, TRANSLUCENT, colorize, merge } from './common.js';
 import { pineGeo, leafGeo, ezGeo, styTree, styRock, lpPine, lpRock, hullTree, clumpTex, leafTex, needleTex } from './trees.js';
@@ -81,7 +82,7 @@ export function buildVeg(scene, tex, colliders, blocked, MD) {
     const bB = biome(t, 'bamboo'), bMp = biome(t, 'maple'), bA = biome(t, 'alpine'), bMs = biome(t, 'marsh'), bF = biome(t, 'meadow');
     const dens = (1 - 0.45 * bA * sm(30, 8, abs(z - pathZ(t)))) * max(STY >= 1 ? 0.12 + 0.1 * bMp : 0.5 + 0.2 * bMp, sm(-0.25, 0.05, f)) * sm(3, 9, abs(z - pathZ(t))) * (1 - 0.55 * bB) * (1 - 0.93 * bMs) * (1 - bF * sm(-HW + 2, -HW + 10, z));
     // the strip between the path and the river is kept open (a few specimen trees only), so the walk always looks out over the water to the far bank
-    { const rz_ = riverZ(t), pz_ = pathZ(t); if (z > rz_ && z < pz_ + 3 && r() > 0.05) continue; if (z < rz_ && z > rz_ - riverW(t) - 9 && r() > 0.35) continue; }
+    { const rz_ = riverZ(t), pz_ = pathZ(t); if (STY == 1 && abs(z - rz_) < riverW(t) + 6 && r() > 0.03) continue; if (z > rz_ && z < pz_ + 3 && r() > 0.05) continue; if (z < rz_ && z > rz_ - riverW(t) - 9 && r() > 0.35) continue; }
     if (r() > dens) continue;
     // forests are zoned, not mixed: conifers hold the alpine reach and the high slopes, broadleaf the valleys; the line between them wanders but each stand is pure
     const pine = max(bA * 2.4 - 1.2, (h - 17) / 6) + 0.5 * (fbm(x * 0.012 + 40, y * 0.012, z * 0.012, 2)) + 0.1 * (r() - 0.5) > 0;
@@ -137,8 +138,22 @@ export function buildVeg(scene, tex, colliders, blocked, MD) {
       { const last = rings[rings.length - 1], c0 = pos.length / 3; pos.push(last[2].ox, 1.0, last[2].oz); uv.push(0.5, 6); col.push(0.42, 0.62, 0.3); for (let i = 0; i < NA; i++) idx.push(last[1] + i, c0, last[1] + i + 1); }
       let g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new T.Float32BufferAttribute(uv, 2)); g.setAttribute('color', new T.Float32BufferAttribute(col, 3)); g.setIndex(idx); g = g.toNonIndexed(); g.computeVertexNormals();
       g.userData.ledges = slabs.filter((s, q) => q > 2 && q < slabs.length - 1 && slabs[q + 1].m < s.m * 0.93).map(s => [s.y1, s.m, s.ox, s.oz]); return g; };
-    const cols = [mkCol(1), mkCol(5), mkCol(9)].map(g => ({ g, list: [] })), M4 = new T.Matrix4(), S4 = new T.Matrix4();
-    const colMat = patch(new T.MeshStandardMaterial({ map: STY == 1 ? null : tex.rock_c, normalMap: STY == 1 ? null : tex.rock_n, roughness: 0.95, vertexColors: true, color: STY == 1 ? new T.Color(0.2, 0.172, 0.135) : STY >= 1 ? new T.Color(1.5, 1.42, 1.28) : new T.Color(1.5, 1.5, 1.5) }), { macro: STY != 1, key: 'column', diffuse: STY == 1 ? '' : `if (uPaint > .5) { float hg_ = 260. - length(vWp.xy), sA_ = atan(vWp.x, -vWp.y) * 260.;
+    // low-poly sandstone pillar: a stack of blocky convex chunks, each a little narrower and shifted, with flakes split off the sides; faces are flat-coloured, tops mossy
+    const lpCol = seed => { const rr = rng(seed * 29 + 3), parts = [], ledges = []; let y = 0, ox = 0, oz = 0, m = 1;
+      while (y < 0.97) { const hh = min(1 - y, 0.12 + rr() * 0.2), pts = [], k = 5 + floor(rr() * 3), a0 = rr() * TAU, m1 = m * (0.86 + 0.1 * rr());
+        for (const [yy, mm] of [[y, m], [y + hh, m1]]) for (let j = 0; j < k; j++) { const a = a0 + j / k * TAU + (rr() - 0.5) * 0.5, q = mm * (0.75 + 0.35 * rr()); pts.push(new T.Vector3(ox + cos(a) * q, (yy + (rr() - 0.5) * 0.02) * 7, oz + sin(a) * q)); }
+        parts.push(new ConvexGeometry(pts));
+        if (rr() < 0.6 && y < 0.7) { const a = rr() * TAU, d = m * 0.7, fp = []; for (let j = 0; j < 8; j++) fp.push(new T.Vector3(ox + cos(a) * d + (rr() - 0.5) * m * 0.7, (y + rr() * hh * 1.4) * 7, oz + sin(a) * d + (rr() - 0.5) * m * 0.7)); parts.push(new ConvexGeometry(fp)); }
+        if (y > 0.2 && m1 < m * 0.9) ledges.push([y + hh, m1, ox, oz]);
+        y += hh; m = m1 * (y > 0.75 ? 0.9 : 1); ox += (rr() - 0.5) * 0.18 * m; oz += (rr() - 0.5) * 0.18 * m; }
+      const g = facetCol(merge(parts.map(p => { p.deleteAttribute('uv'); return p.toNonIndexed(); })), rr); g.userData.ledges = ledges; return g; };
+    const facetCol = (g, rr) => { g.computeVertexNormals(); const p = g.attributes.position, nn = g.attributes.normal, c = new Float32Array(p.count * 3);
+      for (let i = 0; i < p.count; i += 3) { const ny = nn.getY(i), u = rr(), tone = 0.9 + 0.2 * rr(), streak = u < 0.18;
+        let col = streak ? [0.2, 0.17, 0.14] : [0.5 * tone, 0.36 * tone, 0.22 * tone]; if (ny > 0.7) col = [0.12, 0.22, 0.08];
+        for (let k = 0; k < 3; k++) c.set(col, (i + k) * 3); }
+      g.setAttribute('color', new T.BufferAttribute(c, 3)); return g; };
+    const cols = (STY == 1 ? [lpCol(1), lpCol(5), lpCol(9), lpCol(13)] : [mkCol(1), mkCol(5), mkCol(9)]).map(g => ({ g, list: [] })), M4 = new T.Matrix4(), S4 = new T.Matrix4();
+    const colMat = patch(new T.MeshStandardMaterial({ map: STY == 1 ? null : tex.rock_c, normalMap: STY == 1 ? null : tex.rock_n, roughness: 0.95, vertexColors: true, color: STY == 1 ? new T.Color(1, 1, 1) : STY >= 1 ? new T.Color(1.5, 1.42, 1.28) : new T.Color(1.5, 1.5, 1.5) }), { macro: STY != 1, key: 'column', diffuse: STY == 1 ? '' : `if (uPaint > .5) { float hg_ = 260. - length(vWp.xy), sA_ = atan(vWp.x, -vWp.y) * 260.;
         float ck_ = abs(vn_(vec3(sA_ * .55, hg_ * .03, vWp.z * .55)) - .5), ck2_ = abs(vn_(vec3(sA_ * 1.6, hg_ * .08, vWp.z * 1.6) + 7.) - .5);
         float bed_ = abs(fract(hg_ * .22 + vn_(vWp * .15) * 1.5) - .5);
         diffuseColor.rgb *= (1. - .45 * smoothstep(.035, .0, ck_)) * (1. - .25 * smoothstep(.025, .0, ck2_)) * (1. - .12 * smoothstep(.06, .0, bed_)) * (.9 + .2 * step(.5, vn_(vec3(sA_ * .2, hg_ * .02, vWp.z * .2)))); }`, frag: () => {}  });
@@ -149,9 +164,9 @@ export function buildVeg(scene, tex, colliders, blocked, MD) {
         const t = tc + (r() - 0.5) * 13 / R, z = zc + (r() - 0.5) * 13, d = abs(z - riverZ(t)) - riverW(t);
         if (d < 3.5 || abs(z - pathZ(t)) < 8 || blocked(t, z, 5) || abs(z) > HW - 12) continue;
         const [s, sd] = siteDist(t, z); if (sd < s.r * 1.2) continue;
-        const rad = 2.2 + r() * 3.6, hgt = (18 + r() * 26 + 16 * sm(8, 45, d)) * (0.8 + 0.3 * rad / 5), g0 = terrain(t, z), cv = cols[floor(r() * 3)], cyaw = r() * TAU;
+        const rad = 2.2 + r() * 3.6, hgt = (18 + r() * 26 + 16 * sm(8, 45, d)) * (0.8 + 0.3 * rad / 5), g0 = terrain(t, z), cv = cols[floor(r() * cols.length)], cyaw = r() * TAU;
         for (const [ly, lm, lox, loz] of cv.g.userData.ledges) if (r() < 0.6) { const a = r() * TAU, lr = lm * 0.92, lx = (cos(a) * lr + lox) * rad, lz = (sin(a) * lr + loz) * rad, cy = cos(cyaw), sy = sin(cyaw); const wx = lx * cy + lz * sy, wz = -lx * sy + lz * cy; (r() < 0.5 ? kinds[floor(r() * nP)] : bushes[0]).list.push(frame(t + wx / R, z + wz, g0 - 1.5 + ly * hgt - 0.2, r() * TAU, 0.16 + r() * 0.2).clone()); }
-        cv.list.push(M4.copy(frame(t, z, g0 - 1.5, cyaw, 1)).multiply(S4.makeScale(rad, hgt, rad)).clone());
+        cv.list.push(M4.copy(frame(t, z, g0 - 1.5, cyaw, 1)).multiply(S4.makeScale(rad, hgt / (STY == 1 ? 7 : 1), rad)).clone());
         colliders.push({ t, z, r: rad * 1.1 }); n++;
         for (let q = 0, qq = 1 + floor(rad * 0.9); q < qq; q++) { const a = r() * TAU, rr = r() * rad * 0.45; kinds[floor(r() * nP)].list.push(frame(t + cos(a) * rr / R, z + sin(a) * rr, g0 - 1.5 + hgt * 0.985 - 0.3, r() * TAU, 0.3 + r() * 0.3).clone()); }
       }
@@ -243,7 +258,7 @@ export function buildVeg(scene, tex, colliders, blocked, MD) {
       else { const bMp = biome(t, 'maple'), bA = biome(t, 'alpine'), bMs = biome(t, 'marsh'), bB = biome(t, 'bamboo'); if (r() < 0.2 * bA) continue;
         lists[floor(r() * 3)].push([mm, [b * (1 + 0.5 * max(0, -n)) * (1 + 0.5 * bF + 0.05 * bMp + 0.45 * bMs - 0.25 * bB - 0.2 * bA), b * (1 + 0.1 * bF - 0.05 * bMp + 0.05 * bMs - 0.2 * bB - 0.1 * bA), b * (0.8 - 0.25 * bF - 0.3 * bMs + 0.15 * bA)]]); }
     }
-    for (let i = 0, nR = 520 + 2600 * biome(sec.t, 'marsh'); i < nR; i++) { // reeds along the banks, dense beds in the marsh
+    for (let i = 0, nR = (STY == 1 ? 40 : 520) + 2600 * biome(sec.t, 'marsh'); i < nR; i++) { // reeds along the banks, dense beds in the marsh
       const t = (s + r()) / NS * TAU, z = riverZ(t) + (r() < 0.5 ? 1 : -1) * (riverW(t) + (r() * 3.2 - 1.2)), h = terrain(t, z);
       const wl = waterLevel(t, z); if (abs(z) > HW - 1 || h < wl - 0.35 || h > wl + 0.7) continue;
       const k = 0.75 + 0.4 * r(); lists[floor(r() * 3)].push([frame(t, z, h - 0.05, r() * TAU, 2.6 + r() * 1.8).clone(), [k * 0.95, k * 0.9, k * 0.5]]);

@@ -231,7 +231,7 @@ export function buildWorld(scene, mats) {
 
   // ---- path lamps and fences
   for (let i = 0; i < 130; i++) {
-    if (i % 4 > 1) continue;
+    if (i % 4 == 3) continue;
     const t = i / 130 * TAU + 0.03, side = i % 2 ? 1 : -1, z = pathZ(t) + side * 2.1;
     if (sites.some(s => hypot(wrap(t - s.t) * R, z - s.z) < s.r * 0.6) || abs(z) > HW - 3) continue;
     if (bridges.some(b => abs(wrap(t - b.t)) * R < 5 && abs(z - riverZ(b.t)) < riverW(b.t) + 9.5)) continue;
@@ -433,7 +433,7 @@ export function buildWorld(scene, mats) {
   // ---- spoke stations
   for (const s of sites.filter(s => s.k == 's')) {
     const fm = frame(s.t, s.z, s.h - 0.2, 0, 1.6); B.at(fm);
-    const L = (R - s.h - 9) / 1.6;
+    const L = (R - s.h - (abs(s.z) < 26 ? 24 : 2.6)) / 1.6;
     B.cyl('slab', 7.2, 7.4, 0.9, 0, 0.25, 0, { seg: 8, tile: 5, c: [0.8, 0.8, 0.78] }).cyl('slab', 6.4, 6.5, 0.3, 0, 0.8, 0, { seg: 8, tile: 5 });
     B.cyl('metal', 2.3, 2.3, L, 0, L / 2 + 0.8, 0, { seg: 20, tile: 4, c: [0.85, 0.87, 0.9] });
     B.cyl('metal', 3.1, 3.4, 4.2, 0, 2.9, 0, { seg: 8, tile: 4, c: [0.7, 0.72, 0.76] });
@@ -450,6 +450,7 @@ export function buildWorld(scene, mats) {
       for (let i = 0; i < 4; i++) { const a = i / 4 * TAU; B.box('strip', 0.12, 0.7, 0.05, cos(a) * 2.34, y + 1.5, sin(a) * 2.34, { ry: PI / 2 - a }); }
       for (let i = 0; i < 4; i++) { const a = i / 4 * TAU + PI / 2, b = PI / 4; B.box('metalDark', 0.07, 9.2, 0.07, cos(a + b) * 2.36 + 0, y - 4, sin(a + b) * 2.36, { ry: -a - b, rz: ((y / 8) | 0) % 2 ? 0.52 : -0.52 }); }
     }
+    if (abs(s.z) >= 26) { B.at(new T.Matrix4()); B.cyl('frameNS', 4.4, 4.4, 9, 0, 0, s.z, { seg: 16, rx: PI / 2 }).cyl('frameNS', 5.2, 5.2, 1.2, 0, 0, s.z + 3.6, { seg: 16, rx: PI / 2 }).cyl('frameNS', 5.2, 5.2, 1.2, 0, 0, s.z - 3.6, { seg: 16, rx: PI / 2 }); B.at(fm); }
     colliders.push({ t: s.t, z: s.z, r: 5.8 });
     for (let i = 0; i < 4; i++) { const a = i / 4 * TAU + 0.3, t = s.t + cos(a) * 12.8 / R, z = s.z + sin(a) * 12.8; lamp(B, lamps, t, z, Math.atan2((s.t - t) * R, s.z - z)); B.at(fm); colliders.push({ t, z, r: 0.2 }); }
   }
@@ -481,7 +482,7 @@ export function buildWorld(scene, mats) {
     B.at(new T.Matrix4());
   }
   // axle and the spoked front wheel; a smaller wheel and finial astern
-  B.cyl('frameNS', 2.4, 2.4, HW + 46, 0, 0, -(HW + 46) / 2 - 24, { seg: 16, rx: PI / 2 });
+  B.cyl('frameNS', 2.4, 2.4, HW + 46, 0, 0, -(HW + 46) / 2 - 24, { seg: 16, rx: PI / 2 }).cyl('frameNS', 2.4, 2.4, HW + 52 - 24, 0, 0, (HW + 52 + 24) / 2, { seg: 16, rx: PI / 2 });
   const ZF = HW + 52, RF = R + 10, RH = 26;
   B.add('frameNS', new T.TorusGeometry(RF, 6, 10, 220), 0, 0, ZF).add('frameNS', new T.TorusGeometry(RF - 9, 0.9, 6, 220), 0, 0, ZF).add('frameNS', new T.TorusGeometry(RH, 4.5, 10, 56), 0, 0, ZF).add('frameNS', new T.TorusGeometry(R * 0.52, 1.1, 6, 160), 0, 0, ZF);
   for (let i = 0; i < 8; i++) {
@@ -524,7 +525,7 @@ export function buildWorld(scene, mats) {
     const leafUp = (() => { const g = disc(0.55, 0.16, 0), st = new T.CylinderGeometry(0.014, 0.02, 0.5, 5); g.translate(0, 0.5, 0); st.translate(0, 0.25, 0); { const uv = st.attributes.uv; for (let k = 0; k < uv.count; k++) uv.setXY(k, 0.97, 0.5); } return merge([g, st]); })();
     const pads = [], lilies = [], lotusL = [], lotusF = []; const padCells = new Set();
     for (let i = 0; i < 20000 && pads.length + lotusL.length < 1300; i++) {
-      const q = rl(), t = q < 0.5 ? 3.1 + rl() * 0.38 : q < 0.85 ? 2.5 + (rl() * 2 - 1) * 0.52 : rl() * TAU, w = riverW(t), z = riverZ(t) + (rl() * 2 - 1) * (w - 0.6), wl = waterLevel(t, z), x = R * cos(t), y = R * sin(t);
+      const q = rl() * 0.85, t = q < 0.5 ? 3.1 + rl() * 0.38 : 2.5 + (rl() * 2 - 1) * 0.52, w = riverW(t), z = riverZ(t) + (rl() * 2 - 1) * (w - 0.6), wl = waterLevel(t, z), x = R * cos(t), y = R * sin(t);
       if (riverLift(t) > 0.05 && riverLift(t) < LIFT - 0.5) continue;
       const dep = wl - terrain(t, z), nz = noise(x * 0.09, y * 0.09, z * 0.09);
       if (dep < 0.35 || nz < (q >= 0.5 && q < 0.85 ? -0.1 : 0.12) || blocked(t, z, 0.5)) continue;

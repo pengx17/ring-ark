@@ -78,6 +78,7 @@ export function buildLife(scene, smokes) {
         gl_FragColor = vec4(c, a * .6); }` }));
   cloud.renderOrder = 5; cloud.frustumCulled = false; // not added: from below the deck read as a flat white slab
   return {
+    boatGeo, boatMat: boats.material,
     noAO: [fl, smoke],
     resize(px, h) { fl.material.uniforms.uPx.value = px; smoke.material.uniforms.uPx.value = px; smoke.material.uniforms.uH.value = h * px * 0.9; },
     update(tm, phi) {

@@ -88,7 +88,7 @@ const LIGHT = o => `#include <lights_fragment_end>
     float cl_ = 1. - .08 * smoothstep(.45, .75, vn_(vWp * .03 + vec3(uTime * .012, 0., uTime * .004)));
     reflectedLight.directDiffuse *= mix(1., mix(smoothstep(-.03, .05, nl_ - .1 + rg_) * .6, smoothstep(-.05, .95, nl_) * .7, .5) * cl_ / max(nl_, .05), uPaint);
     reflectedLight.directDiffuse *= mix(vec3(1.), vec3(1.08, .96, .78), uPaint);
-    vec3 nf_ = mix(.16, 1., dk_) * mix(vec3(.42, .6, 1.), vec3(1.), dk_);
+    vec3 nf_ = mix(.65, 1., dk_) * mix(vec3(.42, .6, 1.), vec3(1.), dk_);
     reflectedLight.indirectDiffuse = mix(reflectedLight.indirectDiffuse, diffuseColor.rgb * vec3(.5, .6, .78) * .95 * nf_ * (.8 + .2 * hm_), uPaint);
     { float rim_ = pow(1. - max(dot(normal, geometryViewDir), 0.), 3.) * smoothstep(-.35, .25, nl_); reflectedLight.indirectDiffuse += diffuseColor.rgb * vec3(1., .88, .66) * rim_ * .3 * dk_ * uPaint; }
     { float br_ = vn_(vWp * .8 + 3.) * .6 + vn_(vWp * 2.7) * .4; br_ = 1. + (smoothstep(.36, .64, br_) - .5) * .1 * uPaint; reflectedLight.directDiffuse *= br_; reflectedLight.indirectDiffuse *= br_; }
@@ -101,10 +101,10 @@ const FOG = o => `
   float hgm_ = ${R.toFixed(1)} - length(vWp.xy);
   float mist_ = (1. - exp(-vFogDepth * .007)) * (smoothstep(9., -1.5, hgm_) * .42 + (.34 + .5 * uAlp) * smoothstep(10. + 6. * uAlp, 2., abs(hgm_ - 30. - 6. * vn_(vWp * .02 + uTime * .01))) * vn_(vWp * .035 + vec3(uTime * .02, 0., 0.))) * insideF(vWp);
   ff_ = 1. - (1. - ff_) * (1. - mist_ * ${o.noMist === 0 ? '0.' : o.noMist ? '.25' : '1.'});
-  ff_ = min(ff_, mix(.62, mix(.3, .5, smoothstep(80., 300., vFogDepth)), uPaint));
-  { float lay_ = uPaint * insideF(vWp) * smoothstep(80., 300., vFogDepth) * smoothstep(-.1, .4, sunE(vWp)); ff_ = max(ff_, lay_ * .42); } // distant land across the drum stays readable through the haze instead of whiting out
+  ff_ = min(ff_, mix(.62, .22, uPaint));
+  { float lay_ = uPaint * insideF(vWp) * smoothstep(80., 300., vFogDepth) * smoothstep(-.1, .4, sunE(vWp)); ff_ = max(ff_, lay_ * .42 * (1. - uPaint)); } // distant land across the drum stays readable through the haze instead of whiting out
   float fd_ = mix(smoothstep(-.3, .45, sunE(vWp)), uCamDay, .35); float sg_ = pow(max(dot(normalize(vWp - cameraPosition), uSun), 0.), 3.);
-  vec3 fgc_ = mix(mix(uFogDay, mix(vec3(.5, .62, .78), vec3(.3, .46, .66), uPaint), smoothstep(120., 520., vFogDepth) * mix(.6, .9, uPaint)), vec3(.27, .4, .47), uPaint * smoothstep(60., 260., vFogDepth));
+  vec3 fgc_ = mix(mix(uFogDay, mix(vec3(.5, .62, .78), vec3(.3, .46, .66), uPaint), smoothstep(120., 520., vFogDepth) * mix(.6, .9, uPaint)), vec3(.42, .56, .7), uPaint * smoothstep(60., 260., vFogDepth));
   { float ap_ = uLook * insideF(vWp) * (1. - exp(-vFogDepth * .0013)); vec3 air_ = mix(vec3(.02, .035, .07), mix(vec3(.6, .74, .92), uFogDay, .35), fd_); float l_ = dot(gl_FragColor.rgb, vec3(.3, .6, .1));
     gl_FragColor.rgb = mix(mix(gl_FragColor.rgb, vec3(l_), ap_ * .2), mix(air_, air_ * vec3(.62, .8, 1.), uPaint), ap_ * mix(.45, .28, uPaint)); }
   gl_FragColor.rgb = mix(gl_FragColor.rgb, mix(uFogNight, fgc_ * .8 + vec3(.5, .3, .12) * sg_ * (1. - smoothstep(.25, .7, sunE(vWp))), fd_), ff_);
