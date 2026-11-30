@@ -1,7 +1,7 @@
 import * as T from 'three';
 import { R, HW, PI, TAU, WATER, sin, cos, abs, max, min, hypot, floor, sm, lerp, wrap, noise, fbm, rng, P, frame, patch, SWAY, TRANSLUCENT, colorize, merge } from './common.js';
 import { pineGeo, leafGeo, leafTex, needleTex } from './trees.js';
-import { terrain, grassMask, siteDist, waterLevel, riverZ, riverW, pathZ } from './terrain.js';
+import { terrain, grassMask, siteDist, waterLevel, TD, riverZ, riverW, pathZ } from './terrain.js';
 
 const V = new T.Vector3();
 
@@ -80,6 +80,10 @@ export function buildVeg(scene, tex, colliders, blocked) {
     const sc = (mt ? 0.6 + r() * 2.2 : 0.3 + r() * 0.9);
     rocks[floor(r() * 3)].list.push(frame(t, z, h - (mt ? 0.55 : 0.15) * sc, r() * TAU, sc).clone());
     if (sc > 1) colliders.push({ t, z, r: sc * 0.8 });
+  }
+  for (let i = 0; i < 260; i++) { // boulders in the rapids below the dam
+    const t = TD + 0.02 + r() * 0.5, w = riverW(t), z = riverZ(t) + (r() * 2 - 1) * (w + 1), sc = 0.5 + r() * 1.3;
+    rocks[floor(r() * 3)].list.push(frame(t, z, terrain(t, z) - 0.25 * sc, r() * TAU, sc).clone());
   }
   const inst = (g, m, list, shadow = true) => {
     if (!g || !list.length) return;

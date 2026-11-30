@@ -3,8 +3,8 @@ import { R, HW, W, PI, TAU, WATER, sin, cos, abs, max, min, exp, hypot, floor, s
 
 export const NT = 2560, NZ = 176, UN = 542;
 export const riverZ = t => 13 * sin(2 * t) + 6 * sin(5 * t + 1.3) + 2 * sin(11 * t);
-const lake = t => exp(-((wrap(t - 3.28) / 0.15) ** 2));
-export const riverW = t => 4.6 + 1.3 * sin(7 * t) + 0.8 * sin(17 * t) + 15 * lake(t);
+const lake = t => sm(3.08, 3.2, t) * (1 - sm(3.36, 3.485, t));
+export const riverW = t => 4.6 + 1.3 * sin(7 * t) + 0.8 * sin(17 * t) + 31 * lake(t);
 export const pathZ = t => min(HW - 12, riverZ(t) + riverW(t) + 7 + 2 * sin(9 * t) + 1.5 * sin(23 * t));
 
 // flattened sites: villages (v) and spoke stations (s)
@@ -14,15 +14,25 @@ export const sites = [
 ];
 export const bridges = [0.05, 1.38, 2.3, 3.75, 4.8, 5.8].map(t => ({ t }));
 export const falls = [0.78, 1.5, 2.55, 3.95, 5.05].map(t => ({ t }));
-export const LIFT = 10, TP = 3.06, TD = 3.5; // reservoir reach of the main river: pump station at TP, dam at TD
-// how far land and water are raised: a sharp step at the river (hidden inside the dam and the pump station), long ramps away from it
-export function lift(t, z) {
-  const tt = ((t % TAU) + TAU) % TAU; if (tt < TP - 0.2 || tt > TD + 0.2) return 0;
-  const soft = lerp(0.012, 0.13, sm(riverW(t) + 3, riverW(t) + 8, abs(z - riverZ(t))));
-  return LIFT * sm(TP - soft, TP, tt) * (1 - sm(TD, TD + soft, tt));
-}
 export const fallC = (f, z) => 5 * sin(z * 0.13 + f.t * 7) * sm(-HW, -HW + 14, z);
-export const waterLevel = (t, z) => WATER + lift(t, riverZ(t));
+export const LIFT = 16, MID = 7, TP = 3.06, TD = 3.5; // pump station at TP lifts the river into the lake; the dam at TD drops it into a gorge
+const norm = t => ((t % TAU) + TAU) % TAU;
+// water surface height along the river: lake level between pump and dam, then a staircase of rapids through the gorge
+export function riverLift(t) {
+  const tt = norm(t); if (tt < TP - 0.01 || tt > TD + 0.52) return 0;
+  if (tt < TD) return LIFT * sm(TP - 0.006, TP + 0.006, tt);
+  let v = MID; for (let i = 0; i < 5; i++) { const c = TD + 0.07 + i * 0.09; v -= MID / 5 * sm(c - 0.016, c + 0.016, tt); }
+  return lerp(LIFT, v, sm(TD, TD + 0.01, tt));
+}
+// the land rises and falls gently; where it stands above the river, the banks become cliffs
+export function lift(t, z) {
+  const tt = norm(t); if (tt < TP - 0.34 || tt > TD + 0.82) return 0;
+  const land = LIFT * sm(TP - 0.32, TP - 0.02, tt) * (1 - sm(TD + 0.03, TD + 0.8, tt)), rv = riverLift(tt);
+  if (abs(land - rv) < 0.01) return land;
+  const w = riverW(t), d = abs(z - riverZ(t)) + 1.6 * noise(R * cos(t) * 0.16, R * sin(t) * 0.16, z * 0.16);
+  return lerp(rv, land, sm(w + 1.2, w + 5.8, d));
+}
+export const waterLevel = (t, z) => WATER + riverLift(t);
 export const decks = []; // {t, hw, z0, z1, h0, h1, arch}
 
 function rawH(t, z) {
@@ -35,6 +45,7 @@ function rawH(t, z) {
   h += 1.3 * sm(HW - 7, HW, z);
   h -= 3.5 * (1 - sm(w * 0.3, w + 2.2, d));
   if (z < rz) for (const f of falls) { const ds = abs(wrap(t - f.t) * R - fallC(f, z)), wd = 1; if (ds < 40) h = lerp(WATER - 1.1, h, sm(1.4 * wd, (5.5 + 0.55 * max(h, 0)) * wd, ds)); }
+  for (const [it, iz, ir, ih] of [[3.24, -14, 9, 4.6], [3.34, 8, 6, 3.6], [3.2, 12, 4.5, 2.9]]) { const dd = hypot(wrap(t - it) * R, z - iz); if (dd < ir) h += ih * (1 - sm(ir * 0.25, ir, dd)); }
   return h + lift(t, z);
 }
 for (const s of sites) { s.z = s.k == 'v' ? min(pathZ(s.t), HW - 17) : pathZ(s.t); s.h = max(rawH(s.t, s.z), 0.7); }
@@ -90,7 +101,7 @@ export function buildTerrain(scene, tex) {
     if (s.k == 'v') dirt = max(dirt, (1 - sm(s.r * 0.6, s.r * 0.95, sd + 2 * n1)) * 0.75);
     const wl = waterLevel(t, z);
     dirt = max(dirt, 1 - sm(wl + 0.05, wl + 0.55, h + 0.15 * n1));
-    let rock = max(sm(0.55, 1.0, slope + 0.15 * n1), sm(13, 20, h + 3 * n2));
+    let rock = max(sm(0.55, 1.0, slope + 0.15 * n1), sm(13, 20, h - lift(t, z) + 3 * n2));
     dirt *= 1 - pave; rock *= 1 - pave; rock *= 1 - dirt * (h < wl + 0.6 ? 0.3 : 1);
     const sum = pave + dirt + rock; if (sum > 1) { pave /= sum; dirt /= sum; rock /= sum; }
     SP[a * 3] = dirt; SP[a * 3 + 1] = rock; SP[a * 3 + 2] = pave;
@@ -154,7 +165,7 @@ export function foamTex() {
 }
 
 export function buildWater(scene, tex, foam) {
-  const n = NT / 2, m = 28, pos = [], uv = [], col = [], dep = [], flow = [], idx = [], v = new T.Vector3();
+  const n = NT / 2, m = 40, pos = [], uv = [], col = [], dep = [], flow = [], idx = [], v = new T.Vector3();
   const push = (t, z, u, w, fl) => {
     const lv = WATER + lift(t, z);
     P(t, z, lv, v); pos.push(v.x, v.y, v.z); uv.push(u, w);
@@ -164,7 +175,7 @@ export function buildWater(scene, tex, foam) {
   };
   for (let i = 0; i <= n; i++) for (let j = 0; j <= m; j++) {
     const t = i / n * TAU, w0 = riverW(t), w = w0 + 3.5, q = j / m * 2 - 1;
-    push(t, riverZ(t) + q * w, i / n * 272, q * w / 6, (0.25 + 1.5 / w0) * (1 - 0.75 * q * q));
+    push(t, riverZ(t) + q * w, i / n * 272, q * w / 6, (0.25 + 1.5 / w0 + min(3.2, abs(riverLift(t + 0.006) - riverLift(t - 0.006)) * 3.2) + (riverLift(t) > 0.05 && riverLift(t) < LIFT - 0.5 ? 0.9 : 0)) * (1 - 0.75 * q * q));
     if (i < n && j < m) { const a = i * (m + 1) + j, c = a + m + 1; idx.push(a, a + 1, c, a + 1, c + 1, c); }
   }
   for (const f of falls) {
