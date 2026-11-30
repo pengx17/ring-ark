@@ -24,16 +24,19 @@ export function makeAudio() {
   const loop = b => { const s = ac.createBufferSource(); s.buffer = b; s.loop = true; s.loopStart = 0.08; s.loopEnd = b.duration - 0.15; const gn = ac.createGain(); gn.gain.value = 0; s.connect(gn).connect(master); s.start(0, Math.random() * b.duration * 0.5); return gn; };
   const shot = (name, vol, pan) => { const s = ac.createBufferSource(); s.buffer = buf[name]; const gn = ac.createGain(); gn.gain.value = vol; let n = s.connect(gn); if (ac.createStereoPanner) { const p = ac.createStereoPanner(); p.pan.value = pan; n = n.connect(p); } n.connect(master); s.start(); };
   return {
-    start(playArrival) {
-      if (ac) return; try { ac = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { return; }
+    // decode everything while the page loads (the context stays suspended until the first click), so the click starts sound at once
+    preload() {
+      try { ac = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { return Promise.resolve(); }
       master = ac.createGain(); master.gain.value = 1; master.connect(ac.destination);
       const names = [...Object.keys(LOOPS), ...Object.keys(SHOTS)], urls = [...Object.values(LOOPS), ...Object.values(SHOTS)];
-      Promise.all(urls.map(decode)).then(list => {
-        list.forEach((b, i) => buf[names[i]] = b);
-        g = {}; for (const k in LOOPS) g[k] = loop(buf[k]);
-        if (playArrival) shot('arrival', 0.85, 0);
-        musicAt = ac.currentTime + (playArrival ? 22 : 4); nextShot = ac.currentTime + 6;
-      }).catch(() => {});
+      return Promise.all(urls.map(decode)).then(list => { list.forEach((b, i) => buf[names[i]] = b); }).catch(() => {});
+    },
+    start(playArrival) {
+      if (!ac || g || !buf.hum) { if (ac) ac.resume(); return; }
+      ac.resume();
+      g = {}; for (const k in LOOPS) g[k] = loop(buf[k]);
+      if (playArrival) shot('arrival', 0.85, 0);
+      musicAt = ac.currentTime + (playArrival ? 22 : 4); nextShot = ac.currentTime + 6;
     },
     toggle() { on = !on; if (master) master.gain.setTargetAtTime(on ? 1 : 0, ac.currentTime, 0.1); },
     update(inside, day, water, fallNear, lakeNear) {

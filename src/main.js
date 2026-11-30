@@ -238,6 +238,7 @@ async function main() {
   // ---- fly-in: from space, past the hub, down into the valley
   let cine = null;
   const walkQuat = o => o.setFromAxisAngle(AZ, th).multiply(qa.setFromAxisAngle(AY, yaw)).multiply(qa.setFromAxisAngle(AX, pitch));
+  let last = performance.now(), frames = 0, expo = 1;
   const WH_ = 64;
   const startCine = fixed => {
     // from space to the lake, then low over the water: across the lake, over the dam, down the gorge, out to the path
@@ -273,7 +274,11 @@ async function main() {
     if (cine.t >= cine.dur) { cine = null; hud.style.opacity = ''; }
   };
   const audio = makeAudio();
-  intro.onclick = () => { intro.style.display = 'none'; audio.start(!Q.has('nocine')); if (!Q.has('nocine')) startCine(); };
+  await tick('载入声音');
+  await Promise.race([audio.preload(), new Promise(r => setTimeout(r, 8000))]);
+  let entered = false;
+  const enter = () => { if (entered) return; entered = true; intro.style.display = 'none'; audio.start(!Q.has('nocine')); if (!Q.has('nocine')) { last = performance.now(); startCine(); } };
+  intro.onclick = enter; addEventListener('keydown', e => { if (!entered && (e.code == 'Enter' || e.code == 'Space')) { e.stopImmediatePropagation(); enter(); } }, true);
   addEventListener('keydown', e => { if (cine && !cine.fixed && (e.code == 'Escape' || e.code == 'Enter' || e.code == 'Space')) cine.t = cine.dur; if (e.code == 'KeyM') audio.toggle(); });
   if (Q.has('cine')) startCine(qn('cine', 0));
   let drag = false, lx = 0, ly = 0, pdx = 0, pdy = 0;
@@ -311,8 +316,8 @@ async function main() {
   const K = (a, b) => (keys[a] ? 1 : 0) - (keys[b] ? 1 : 0);
   const lampD = world.lamps.map(() => 0);
   if (Q.has('walk')) keys[Q.get('walk')] = 1;
-  let last = performance.now(), frames = 0, expo = 1;
-  intro.classList.add('ready'); prog.textContent = '点击进入';
+  frames = 0; expo = 1;
+  intro.classList.add('ready'); prog.textContent = '点击 或 按回车 进入';
   if (Q.has('shot')) { intro.style.display = 'none'; hud.style.display = 'none'; }
 
   renderer.setAnimationLoop(now => {
