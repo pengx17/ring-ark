@@ -219,11 +219,11 @@ const tube = (pts, r0, r1, seg) => { const cv = new T.CatmullRomCurve3(pts), tg 
 export function hullTree(seed, H, W, n, tint, kind) {
   const r = rng(seed * 17 + 50), V = (x, y, z) => new T.Vector3(x, y, z), ells = [], pine = kind == 'pine', bush = kind == 'bush';
   const crown = V(0, H * (pine ? 0.5 : 0.68), 0);
-  if (pine) { const nt = n; for (let i = 0; i < nt; i++) { const u = i / (nt - 1), rad = W * 0.5 * lerp(1, 0.2, Math.pow(u, 0.85)) * (0.8 + 0.35 * r()), y = H * lerp(0.27, 0.93, u), th = H * 0.024 * lerp(1.25, 0.9, u), nl = u > 0.8 ? 1 : 3, a0 = r() * TAU;
-      for (let j = 0; j < nl; j++) { const a = a0 + j / nl * TAU + (r() - 0.5) * 0.9, o = nl > 1 ? rad * (0.3 + 0.22 * r()) : 0, q2 = nl > 1 ? rad * (0.58 + 0.18 * r()) : rad; ells.push([V(cos(a) * o, y - o * 0.28 + (r() - 0.5) * H * 0.02, sin(a) * o), V(q2, th, q2)]); } }
+  if (pine) { const nt = n; for (let i = 0; i < nt; i++) { const u = i / (nt - 1), rad = W * 0.5 * lerp(1, 0.2, Math.pow(u, 0.85)) * (0.8 + 0.35 * r()), y = H * lerp(0.2, 0.92, u), th = H * 0.72 / (nt - 1) * 0.6, nl = u > 0.75 ? 1 : 4, a0 = r() * TAU;
+      for (let j = 0; j < nl; j++) { const a = a0 + j / nl * TAU + (r() - 0.5) * 0.9, o = nl > 1 ? rad * (0.34 + 0.2 * r()) : 0, q2 = nl > 1 ? rad * (0.56 + 0.16 * r()) : rad; ells.push([V(cos(a) * o, y - o * 0.45 + (r() - 0.5) * H * 0.02, sin(a) * o), V(q2, th, q2)]); } }
     ells.push([V(0, H * 0.97, 0), V(W * 0.05, H * 0.055, W * 0.05)]); }
   else { ells.push([crown, V(W * 0.5, H * 0.3, W * 0.5)]); for (let i = 0; i < n; i++) { const a = r() * TAU, rr = W * (0.15 + 0.23 * r()), q = W * (0.22 + 0.1 * r()); ells.push([V(crown.x + cos(a) * rr, crown.y + H * (-0.12 + 0.32 * r()), crown.z + sin(a) * rr), V(q, q * 0.8, q)]); } }
-  const hull = new Hull(ells, W * (pine ? 0.04 : 0.18)), s0 = max(0.5, W * (pine ? 0.115 : 0.17)), area = ells.reduce((a, [, q]) => a + q.x * q.y + q.y * q.z + q.x * q.z, 0) * 4.2, N = floor(area / (s0 * s0) * 1.4);
+  const hull = new Hull(ells, W * (pine ? 0.07 : 0.18)), s0 = max(0.5, W * (pine ? 0.14 : 0.17)), area = ells.reduce((a, [, q]) => a + q.x * q.y + q.y * q.z + q.x * q.z, 0) * 4.2, N = floor(area / (s0 * s0) * 1.4);
   const pos = [], nor = [], uv = [], col = [], idx = [], nn = V(), f = V(), t1 = V(), t2 = V(), side = V(), up = V(), q = V(), hn = V();
   for (let i = 0; i < N; i++) { const p = hull.sample(r); hull.n(p, nn); const s = s0 * (0.8 + 0.45 * r()), depth = r() * s * 0.4;
     f.copy(nn).add(q.set(r() - 0.5, r() - 0.5, r() - 0.5).multiplyScalar(0.9)).normalize(); t1.set(f.y, -f.x, 0); if (t1.lengthSq() < 1e-4) t1.set(1, 0, 0); t1.normalize(); t2.crossVectors(f, t1);
