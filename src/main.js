@@ -5,7 +5,7 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
-import { R, HW, EYE, PI, TAU, WATER, ALPHA, sin, cos, abs, max, min, hypot, floor, sm, lerp, clamp, wrap, P, AX, AY, AZ, U, patch } from './common.js';
+import { LOW, R, HW, EYE, PI, TAU, WATER, ALPHA, sin, cos, abs, max, min, hypot, floor, sm, lerp, clamp, wrap, P, AX, AY, AZ, U, patch } from './common.js';
 import { buildTerrain, buildWater, foamTex, waterLevel, biome, terrain, ground, sites, pathZ, riverZ, riverW } from './terrain.js';
 import { buildWorld } from './build.js';
 import { buildVeg } from './veg.js';
@@ -23,7 +23,7 @@ const tick = s => new Promise(r => { prog.textContent = s; if (barEl) barEl.styl
 
 async function main() {
   const renderer = new T.WebGLRenderer({ antialias: false, reversedDepthBuffer: !Q.has('norev'), powerPreference: 'high-performance' });
-  const pixRatio = () => min(devicePixelRatio, qn('dpr', 1.5), Math.sqrt(qn('maxpx', 2.6e6) / (innerWidth * innerHeight)));
+  const pixRatio = () => min(devicePixelRatio, qn('dpr', 1.5), Math.sqrt(qn('maxpx', LOW ? 0.85e6 : 2.6e6) / (innerWidth * innerHeight)));
   renderer.setPixelRatio(pixRatio());
   if (Q.has('stats')) renderer.info.autoReset = false;
   renderer.shadowMap.enabled = true; renderer.shadowMap.autoUpdate = false; renderer.shadowMap.type = T.PCFSoftShadowMap;
@@ -124,7 +124,7 @@ async function main() {
   // lights
   const amb = new T.AmbientLight(0xc8d4e6, 1.35); scene.add(amb);
   const sun = new T.DirectionalLight(0xfff0dc, 5.4); sun.castShadow = true;
-  const SM = qn('sm', 4096); sun.shadow.mapSize.set(SM, SM);
+  const SM = qn('sm', LOW ? 1024 : 4096); sun.shadow.mapSize.set(SM, SM);
   Object.assign(sun.shadow.camera, { left: -150, right: 150, top: 150, bottom: -150, near: 50, far: 1500 });
   sun.shadow.bias = -0.0002; sun.shadow.normalBias = 0.07; sun.shadow.radius = 2.5;
   scene.add(sun, sun.target);
@@ -136,7 +136,7 @@ async function main() {
   for (const c of world.colliders) { const rr = (c.rr || c.r) + 1, b0 = floor((c.t - rr / R) / TAU * NB), b1 = floor((c.t + rr / R) / TAU * NB); for (let b = b0; b <= b1; b++) bins[((b % NB) + NB) % NB].push(c); }
 
   // post
-  const rt = new T.WebGLRenderTarget(1, 1, { type: T.HalfFloatType, samples: 4 });
+  const rt = new T.WebGLRenderTarget(1, 1, { type: T.HalfFloatType, samples: LOW ? 0 : 4 });
   const composer = new EffectComposer(renderer, rt);
   composer.addPass(new RenderPass(scene, cam));
   const noAO = [water, world.meshes.glass, sky, ...scene.children.filter(o => o.material && (o.material.blending == T.AdditiveBlending || o.material.alphaTest > 0)), world.meshes.fall, ...life.noAO].filter(Boolean);
@@ -160,7 +160,7 @@ async function main() {
         gl_FragColor = vec4(base + acc / 64. * 2.2 * uVis * vec3(.95, .9, .82), 1.);
       }`,
   });
-  composer.addPass(rays);
+  if (!LOW) composer.addPass(rays);
   const bloom = new UnrealBloomPass(new T.Vector2(1, 1), 0.06, 0.75, 0.0); composer.addPass(bloom);
   composer.addPass(new OutputPass());
   composer.addPass(new ShaderPass({
@@ -219,7 +219,7 @@ async function main() {
   const setSun = () => {
     U.uSun.value.set(sin(ALPHA) * cos(phi), sin(ALPHA) * sin(phi), cos(ALPHA));
     // shadow frustum follows the camera (snapped to texels); wide and coarse when viewing from outside
-    renderer.shadowMap.needsUpdate = true;
+    if (LOW && shadowTick++ % 3) return; renderer.shadowMap.needsUpdate = true;
     const cp = cam.position, far_ = hypot(cp.x, cp.y) > R + 3 || abs(cp.z) > HW + 1, half = far_ ? R + 40 : 150, sc = sun.shadow.camera;
     if (sc.right != half) { sc.left = sc.bottom = -half; sc.right = sc.top = half; sc.updateProjectionMatrix(); }
     const sd = U.uSun.value, ux = sAx.set(-sd.y, sd.x, 0).normalize(), uy = sAy.crossVectors(sd, ux).normalize(), tx = 2 * half / SM;
@@ -267,6 +267,13 @@ async function main() {
   let last = performance.now(), frames = 0, expo = 1;
   const INK = qn('ink', 0), inkFog = new T.Color(0.86, 0.86, 0.8);
   const fogD0 = U.uFogDay.value.clone(), fogN0 = U.uFogNight.value.clone(), fogUW = new T.Color(0.03, 0.2, 0.19), fogUWn = new T.Color(0.004, 0.02, 0.025), fogB = new T.Color(0.32, 0.5, 0.36), fogMp = new T.Color(0.72, 0.56, 0.4), fogA = new T.Color(0.74, 0.8, 0.88), fogF = new T.Color(0.7, 0.72, 0.56), fogMs = new T.Color(0.5, 0.56, 0.5); let wasUnder = false;
+  // touch: left half of the screen is a movement stick, right half drags the view
+  const tMove = new T.Vector2(), touches = {};
+  el.addEventListener('touchstart', e => { e.preventDefault(); for (const t of e.changedTouches) touches[t.identifier] = { x0: t.clientX, y0: t.clientY, x: t.clientX, y: t.clientY, stick: t.clientX < innerWidth / 2 }; }, { passive: false });
+  el.addEventListener('touchmove', e => { e.preventDefault(); for (const t of e.changedTouches) { const s = touches[t.identifier]; if (!s) continue; if (s.stick) tMove.set(clamp((t.clientX - s.x0) / 50, -1, 1), clamp((s.y0 - t.clientY) / 50, -1, 1)); else look((t.clientX - s.x) * 2.2, (t.clientY - s.y) * 2.2); s.x = t.clientX; s.y = t.clientY; } }, { passive: false });
+  const tEnd = e => { for (const t of e.changedTouches) { if (touches[t.identifier] && touches[t.identifier].stick) tMove.set(0, 0); delete touches[t.identifier]; } };
+  el.addEventListener('touchend', tEnd); el.addEventListener('touchcancel', tEnd);
+  if (LOW) hud.textContent = '左半屏拖动：移动 · 右半屏拖动：转视角';
   const WH_ = 64;
   const startCine = fixed => {
     // from space to the lake, then low over the water: across the lake, over the dam, down the gorge, out to the path
@@ -369,7 +376,7 @@ async function main() {
     const dt = clamp((now - last) / 1e3, 0, 0.05); last = now; tm += dt;
     phi += dt * TAU / DAY * timeScale; setSun();
     U.uTime.value = tm;
-    const f = K('KeyW', 'KeyS'), s = K('KeyD', 'KeyA'), run = keys.ShiftLeft || keys.ShiftRight;
+    const f = K('KeyW', 'KeyS') + tMove.y, s = K('KeyD', 'KeyA') + tMove.x, run = keys.ShiftLeft || keys.ShiftRight;
     look(K('ArrowRight', 'ArrowLeft') * dt * 900, K('ArrowDown', 'ArrowUp') * dt * 600);
     if (cine) stepCine(dt);
     else if (fly && false) {} else if (raft) { // drift downstream on the river, free to look around
@@ -434,6 +441,7 @@ async function main() {
       audio.update(inside, camDay, wn, sm(60, 8, fd), sm(3.04, 3.12, ctn) * (1 - sm(3.44, 3.5, ctn)) * wn, sm(3.5, 3.56, ctn) * (1 - sm(3.98, 4.06, ctn)) * sm(45, 6, abs(p.z - riverZ(ct))), sm(22, 3, bd)); }
     composer.render(dt);
     if (++frames == 3) document.title = 'ready';
+    if (Q.has('stats') && frames == 12) { const agg = {}; scene.traverse(o => { if (!o.isMesh || !o.visible) return; const g = o.geometry, n = (g.index ? g.index.count : g.attributes.position.count) / 3 * (o.isInstancedMesh ? o.count : 1), k = (o.material.customProgramCacheKey ? o.material.customProgramCacheKey() : o.material.type) + (o.isInstancedMesh ? '*' : ''); agg[k] = (agg[k] || 0) + n; }); console.log('TOP ' + Object.entries(agg).sort((x, y) => y[1] - x[1]).slice(0, 9).map(([k, n]) => k + '=' + (n / 1e6).toFixed(2) + 'M').join(' ')); }
     if (Q.has('stats')) { if (frames == 12) console.log('STATS calls=' + renderer.info.render.calls + ' tris=' + renderer.info.render.triangles + ' px=' + Math.round(innerWidth * innerHeight * renderer.getPixelRatio() ** 2)); renderer.info.reset(); }
   });
 }

@@ -1,5 +1,5 @@
 import * as T from 'three';
-import { PI, TAU, sin, cos, abs, max, min, hypot, floor, sm, lerp, noise, rng, AX, colorize, merge } from './common.js';
+import { LOW, PI, TAU, sin, cos, abs, max, min, hypot, floor, sm, lerp, noise, rng, AX, colorize, merge } from './common.js';
 
 const V = new T.Vector3(), Q = new T.Quaternion(), Q2 = new T.Quaternion(), M = new T.Matrix4(), ONE = new T.Vector3(1, 1, 1);
 
@@ -45,7 +45,7 @@ export function needleTex() {
 }
 
 // bent card along +X, base at origin, uv.y runs base->tip
-function card(len, wid, droop, segs = 3) {
+function card(len, wid, droop, segs = 2) {
   const pos = [], uv = [], idx = [];
   for (let i = 0; i <= segs; i++) {
     const v = i / segs, x = len * v, y = -droop * v * v, w = wid * (0.5 + 0.5 * sin(PI * min(1, v * 1.15 + 0.12)));
@@ -90,7 +90,7 @@ export function pineGeo(seed) {
 const AY_ = new T.Vector3(0, 1, 0), AZ_ = new T.Vector3(0, 0, 1);
 
 export function leafGeo(seed, bush, red) {
-  const r = rng(seed), H = bush ? 0.15 : 3.6 + r() * 2.2, cr = bush ? 0.75 + r() * 0.35 : 2.4 + r() * 1.1, parts = [], cy = H + cr * (bush ? 0.55 : 0.75), n = bush ? 9 : 48, hue = r();
+  const r = rng(seed), H = bush ? 0.15 : 3.6 + r() * 2.2, cr = bush ? 0.75 + r() * 0.35 : 2.4 + r() * 1.1, parts = [], cy = H + cr * (bush ? 0.55 : 0.75), n = bush ? 9 : LOW ? 26 : 48, hue = r();
   const dirs = [];
   for (let i = 0; i < n; i++) {
     const a = i * 2.39996 + r() * 0.5, yy = lerp(bush ? 0.05 : -0.35, 1, (i + 0.5) / n), rr = Math.sqrt(max(0, 1 - yy * yy));

@@ -1,5 +1,5 @@
 import * as T from 'three';
-import { R, HW, PI, TAU, WATER, sin, cos, abs, max, min, hypot, floor, sm, lerp, wrap, noise, fbm, rng, P, frame, patch, SWAY, TRANSLUCENT, colorize, merge } from './common.js';
+import { LOW, R, HW, PI, TAU, WATER, sin, cos, abs, max, min, hypot, floor, sm, lerp, wrap, noise, fbm, rng, P, frame, patch, SWAY, TRANSLUCENT, colorize, merge } from './common.js';
 import { pineGeo, leafGeo, leafTex, needleTex } from './trees.js';
 import { terrain, grassMask, siteDist, waterLevel, TD, biome, riverZ, riverW, pathZ } from './terrain.js';
 
@@ -54,7 +54,7 @@ export function buildVeg(scene, tex, colliders, blocked, MD) {
   const placed = [];
   const ok = (t, z, minD) => { for (const p of placed) if (abs(wrap(t - p[0])) * R < minD && abs(z - p[1]) < minD && hypot(wrap(t - p[0]) * R, z - p[1]) < minD) return false; return true; };
   let tries = 0;
-  while (placed.length < 5200 && tries++ < 320000) {
+  while (placed.length < (LOW ? 2400 : 5200) && tries++ < 320000) {
     const t = r() * TAU, z = (r() * 2 - 1) * (HW - 1.5);
     if (grassMask(t, z) < 0.3 || blocked(t, z, 4.2)) continue;
     const [s, sd] = siteDist(t, z); if (sd < s.r * (s.k == 'v' ? 1.0 : 1.05)) continue;
@@ -97,23 +97,24 @@ export function buildVeg(scene, tex, colliders, blocked, MD) {
     rocks[k].list.push(frame(t, z, seat(t, z, sc), r() * TAU, sc).clone());
   }
   const steep = (t, z, d = 1.2) => abs(terrain(t + d / R, z) - terrain(t - d / R, z)) + abs(terrain(t, z + d) - terrain(t, z - d));
-  const inst = (g, m, list, shadow = true) => {
+  const nearMeshes = [];
+  const inst = (g, m, list, shadow = true, near = 0) => {
     if (!g || !list.length) return;
     const NK = 24, bk = [...Array(NK)].map(() => []); // one mesh per sector of the ring, so culling works
     for (const mm of list) { const e = mm.elements; bk[((floor(Math.atan2(e[12], -e[13]) / TAU * NK) % NK) + NK) % NK].push(mm); }
-    for (const b of bk) { if (!b.length) continue; const x = new T.InstancedMesh(g, m, b.length); b.forEach((mm, i) => x.setMatrixAt(i, mm)); x.castShadow = shadow; x.receiveShadow = true; scene.add(x); }
+    for (const b of bk) { if (!b.length) continue; const x = new T.InstancedMesh(g, m, b.length); b.forEach((mm, i) => x.setMatrixAt(i, mm)); x.castShadow = shadow; x.receiveShadow = true; scene.add(x); if (near) nearMeshes.push({ m: x, t: (bk.indexOf(b) + 0.5) / NK * TAU, d: near }); }
   };
-  for (const k of kinds) { inst(k.leaf, k.pine ? pineMat : leafMat, k.list); inst(k.trunk, barkMat, k.list); }
-  for (const k of bushes) inst(k.leaf, k.mat || bushMat, k.list);
-  for (const k of rocks) inst(k.leaf, k.mat, k.list);
+  for (const k of kinds) { inst(k.leaf, k.pine ? pineMat : leafMat, k.list, !LOW); inst(k.trunk, barkMat, k.list); }
+  for (const k of bushes) inst(k.leaf, k.mat || bushMat, k.list, false, 120);
+  for (const k of rocks) inst(k.leaf, k.mat, k.list, true, 230);
   { // bamboo groves along the path and around the villages
     const culm = [], leaves = [], rb = rng(5), V3 = new T.Vector3();
     for (let i = 0; i < 7; i++) {
       const a = rb() * TAU, d = rb() * 0.8, hh = 6.5 + rb() * 3.5, lean = 0.05 + rb() * 0.12, la = rb() * TAU;
-      const g = new T.CylinderGeometry(0.035, 0.06, hh, 6, 4); g.translate(0, hh / 2, 0);
+      const g = new T.CylinderGeometry(0.035, 0.06, hh, 5, 2, true); g.translate(0, hh / 2, 0);
       { const p = g.attributes.position; for (let k = 0; k < p.count; k++) { const y = p.getY(k), q = (y / hh) ** 2; p.setX(k, p.getX(k) + cos(a) * d + cos(la) * lean * hh * q); p.setZ(k, p.getZ(k) + sin(a) * d + sin(la) * lean * hh * q); } }
       g.computeVertexNormals(); culm.push(g);
-      for (let k = 0; k < 11; k++) {
+      for (let k = 0; k < (LOW ? 6 : 9); k++) {
         const y = hh * (0.42 + 0.58 * k / 10), q = (y / hh) ** 2, s = 0.75 + rb() * 0.7, pg = new T.PlaneGeometry(s, s * 1.2); pg.translate(0, s * 0.5, 0);
         pg.rotateX(0.9 + rb() * 0.5); pg.rotateY(rb() * TAU); pg.translate(cos(a) * d + cos(la) * lean * hh * q, y, sin(a) * d + sin(la) * lean * hh * q); leaves.push(pg);
       }
@@ -124,7 +125,7 @@ export function buildVeg(scene, tex, colliders, blocked, MD) {
     const culmMat = patch(new T.MeshStandardMaterial({ color: 0x55703a, roughness: 0.55 }), { key: 'bamboo', vert: SWAY('.0022') });
     const leafB = patch(new T.MeshStandardMaterial({ map: lt, ...fol }), { key: 'bambooleaf', vert: SWAY('.0022'), light: TRANSLUCENT });
     const groves = [];
-    for (let i = 0; i < 26000; i++) {
+    for (let i = 0; i < (LOW ? 9000 : 26000); i++) {
       const t = r() < 0.82 ? 4.52 + (r() * 2 - 1) * 0.6 : r() * TAU, z = (r() * 2 - 1) * (HW - 3), bB = biome(t, 'bamboo');
       if (grassMask(t, z) < 0.5 || blocked(t, z, 2.6) || abs(z - pathZ(t)) < 2.4 || r() < biome(t, 'meadow') + biome(t, 'alpine') + biome(t, 'marsh') * 0.7) continue;
       const [s, sd] = siteDist(t, z), x = R * cos(t), y = R * sin(t);
@@ -132,7 +133,7 @@ export function buildVeg(scene, tex, colliders, blocked, MD) {
       if (!(sd < s.r * 1.5 && r() < 0.5) && fbm(x * 0.03 + 40, y * 0.03, z * 0.03, 2) < 0.16 - 1.2 * bB) continue;
       groves.push(frame(t, z, terrain(t, z) - 0.1, r() * TAU, 0.8 + r() * 0.5).clone());
     }
-    inst(cg, culmMat, groves); inst(lg, leafB, groves);
+    inst(cg, culmMat, groves, !LOW, LOW ? 150 : 260); inst(lg, leafB, groves, false, LOW ? 150 : 260);
   }
   { // fallen logs and stumps
     const logs = [], stumps = [], lg = new T.CylinderGeometry(0.24, 0.3, 5.5, 9, 1), sg = new T.CylinderGeometry(0.34, 0.46, 0.6, 9, 1);
@@ -147,7 +148,7 @@ export function buildVeg(scene, tex, colliders, blocked, MD) {
       if (r() < 0.45) { logs.push(frame(t, z, terrain(t, z) - 0.15, r() * TAU, 2 + r() * 1.6).clone()); } else stumps.push(frame(t, z, terrain(t, z), r() * TAU, 0.7 + r() * 0.8).clone());
     }
     const stat = patch(new T.MeshStandardMaterial({ map: tex.bark_c, normalMap: tex.bark_n, roughness: 0.95, color: 0x7a6c5e }), { macro: true });
-    inst(MD.dead_tree_trunk.geo, MD.dead_tree_trunk.mat, logs); inst(sg, stat, stumps);
+    inst(MD.dead_tree_trunk.geo, MD.dead_tree_trunk.mat, logs, true, 150); inst(sg, stat, stumps, true, 150);
   }
 
   // grass in sectors
@@ -160,7 +161,7 @@ export function buildVeg(scene, tex, colliders, blocked, MD) {
   const fcols = [[1, 1, 1], [1, 0.85, 0.2], [0.75, 0.45, 1], [1, 0.4, 0.45], [0.5, 0.7, 1]];
   for (let s = 0; s < NS; s++) {
     const lists = tufts.map(() => []), fl = flowers.map(() => []), sec = { t: (s + 0.5) / NS * TAU, meshes: [] };
-    for (let i = 0; i < 12500; i++) {
+    for (let i = 0; i < (LOW ? 3500 : 12500); i++) {
       const t = (s + r()) / NS * TAU, z = (r() * 2 - 1) * (HW - 0.5), gm = grassMask(t, z);
       if (gm < 0.25 || r() > gm * 1.2) continue;
       const x = R * cos(t), y = R * sin(t), n = fbm(x * 0.05, y * 0.05, z * 0.05, 2), sc = 0.7 + r() * 0.8 + n * 0.6, b = 0.8 + 0.5 * r() + n * 0.5;
@@ -186,6 +187,7 @@ export function buildVeg(scene, tex, colliders, blocked, MD) {
   }
   return Object.assign(cam => {
     const p = cam.position, rr = hypot(p.x, p.y), out = rr > R + 8 || abs(p.z) > HW + 40, ct = Math.atan2(p.x, -p.y);
+    for (const n of nearMeshes) n.m.visible = !out && abs(wrap(n.t - ct)) * R < n.d + 35;
     for (const s of sectors) { const vis = !out && abs(wrap(s.t - ct)) * R < 54; for (const m of s.meshes) m.visible = vis; }
   }, { sectors });
 }

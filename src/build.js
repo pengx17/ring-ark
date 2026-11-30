@@ -470,7 +470,7 @@ export function buildWorld(scene, mats) {
       x.strokeStyle = 'rgba(190,220,150,.55)'; for (let k = 0; k < 22; k++) { const a = k / 22 * TAU; x.lineWidth = k % 2 ? 1 : 1.8; x.beginPath(); x.moveTo(128, 128); x.lineTo(128 + cos(a) * 126, 128 + sin(a) * 126); x.stroke(); }
       const t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace; return t; })();
     const disc = (rad, cup, notch) => { // radial fan with uv from the centre; cup lifts the rim, notch cuts a wedge
-      const seg = 22, rings = 4, pos = [], uv = [], idx = [], a0 = notch, a1 = TAU - notch;
+      const seg = 12, rings = 2, pos = [], uv = [], idx = [], a0 = notch, a1 = TAU - notch;
       for (let k = 0; k <= rings; k++) for (let s = 0; s <= seg; s++) { const u = k / rings, a = lerp(a0, a1, s / seg), rr = rad * u * (1 + 0.05 * sin(a * 7)); pos.push(cos(a) * rr, cup * u * u + 0.02 * sin(a * 5) * u, sin(a) * rr); uv.push(0.5 + cos(a) * u * 0.5, 0.5 + sin(a) * u * 0.5); if (k < rings && s < seg) { const p = k * (seg + 1) + s, q = p + seg + 1; idx.push(p, q, p + 1, p + 1, q, q + 1); } }
       const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new T.Float32BufferAttribute(uv, 2)); g.setIndex(idx); g.computeVertexNormals(); return g; };
     const petal = (len, wid, curl) => { const nu = 5, nv = 2, pos = [], col = [], idx = [];
