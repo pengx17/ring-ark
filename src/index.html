@@ -1,17 +1,19 @@
 <!doctype html>
 <html lang="zh"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>环形方舟</title>
+<title>陌生者号 · 环形太空船</title>
 <style>
-html,body{margin:0;height:100%;overflow:hidden;background:#000;font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif}
+html,body{margin:0;height:100%;overflow:hidden;background:#040a0c;font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif}
 canvas{display:block}
-#hud{position:fixed;left:14px;bottom:12px;color:#fff;opacity:.72;font-size:12px;line-height:1.6;text-shadow:0 1px 3px #000;pointer-events:none}
-#intro{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;color:#fff;background:radial-gradient(#0008,#000d);text-align:center}
-#intro.ready{cursor:pointer;background:radial-gradient(#0003,#000a)}
-#intro h1{font-weight:200;letter-spacing:.6em;font-size:38px;margin:0 0 10px .6em}
-#intro p{opacity:.75;font-size:14px;line-height:2;margin:0}
-#prog{margin-top:26px;font-size:15px;letter-spacing:.2em;opacity:.9}
+#sector{position:fixed;top:16px;left:18px;color:#cfe7e2;font-size:13px;letter-spacing:.14em;padding:6px 12px;border-radius:999px;background:rgba(8,22,26,.55);border:1px solid rgba(110,196,184,.25);backdrop-filter:blur(6px);pointer-events:none}
+#hud{position:fixed;left:16px;bottom:14px;color:#d6ebe6;opacity:.82;font-size:12px;line-height:1.7;padding:7px 13px;border-radius:10px;background:rgba(7,19,23,.58);border:1px solid rgba(110,196,184,.2);backdrop-filter:blur(6px);pointer-events:none;transition:opacity .6s}
+#intro{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;color:#e4f3ef;background:radial-gradient(ellipse at center,rgba(12,34,38,.72),rgba(3,9,11,.94));text-align:center}
+#intro.ready{cursor:pointer}
+#intro h1{font-weight:200;letter-spacing:.55em;font-size:40px;margin:0 0 12px .55em;color:#d8f2eb;text-shadow:0 0 28px rgba(56,214,176,.35)}
+#intro p{opacity:.78;font-size:14px;line-height:2;margin:0;color:#b2d4ce}
+#prog{margin-top:28px;font-size:14px;letter-spacing:.26em;padding:10px 26px;border-radius:999px;border:1px solid rgba(90,224,188,.45);background:rgba(16,52,48,.45);color:#aef5e1}
 </style></head><body>
-<div id="hud">WASD 移动 · 按住鼠标拖动 或 方向键 转视角 · L 切换鼠标锁定 · 空格 跳 · Shift 加速 · F 飞行/落地（飞行时 空格/C 升降，Q/E 滚转）· T 时间加速 · M 静音 · H 隐藏提示</div>
-<div id="intro"><h1>环形方舟</h1><p>一艘自转的环形居住舱。舱内是一道峡湾：湖、大坝、峡谷与河。</p><div id="prog">载入中</div><p style="margin-top:14px;font-size:12px;opacity:.5">开场镜头可按 空格 跳过 · 建议打开声音</p></div>
+<div id="sector">河谷低地 · River Lowlands</div>
+<div id="hud">WASD 移动 · 鼠标拖动 / 方向键 转视角 · L 锁定鼠标 · <b>B</b> 木筏顺流漂流 · <b>1–5</b> 切换景点（河谷 / 高塔 / 峡谷 / 巨坝水库 / 太空）· <b>F</b> 自由飞行 · <b>N</b> 切换日食夜色 · <b>R</b> 重播开场运镜 · M 静音 · H 隐藏</div>
+<div id="intro"><h1>陌生者号</h1><p>隐匿于深空的封闭式环形巨构 · 人工太阳、倒悬河谷、余烬高塔与弧形巨坝</p><div id="prog">载入中</div><p style="margin-top:16px;font-size:12px;opacity:.52">开场运镜按 空格 跳过 · 建议打开声音</p></div>
 <script>/*JS*/</script>
 </body></html>
