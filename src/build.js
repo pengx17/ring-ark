@@ -466,16 +466,16 @@ export function buildWorld(scene, mats) {
     B.band('hull', R + 4, s * HW, R - 3.2, s * HW, { tile: 6, flip: fl }).band('hull', R - 3.2, s * HW, R - 3.2, s * (HW + 1.2), { flip: fl }).band('hull', R - 3.2, s * (HW + 1.2), R + 4, s * (HW + 1.2), { tile: 8, flip: fl });
     // the end wall is a full glazed disc from the rim to the axis: the habitat is one closed drum, not a tube
     B.band('glass', R - 3.2, zf, 0.5, zf, {});
-    for (const h of HS) B.add('frameNS', new T.TorusGeometry(R - h, h == WH ? 0.8 : 0.32, 6, 240), 0, 0, zf);
-    for (const rr of [165, 132, 98, 64, 34, 14]) B.add('frameNS', new T.TorusGeometry(rr, rr == 14 ? 1.3 : rr % 3 == 0 ? 0.7 : 0.45, 6, 160), 0, 0, zf);
-    for (let i = 0; i < 48; i++) { B.at(frame(i / 48 * TAU, zf, R - (WT + (i % 3 ? 64 : 14)) / 2)); B.box('frameNS', i % 3 ? 0.4 : 0.9, WT - (i % 3 ? 64 : 14), i % 3 ? 0.5 : 1.2, 0, 0, i % 3 ? 0 : s * 0.3); }
+    for (const h of HS) B.add('strut', new T.TorusGeometry(R - h, h == WH ? 0.8 : 0.32, 6, 240), 0, 0, zf);
+    for (const rr of [165, 132, 98, 64, 34, 14]) B.add('strut', new T.TorusGeometry(rr, rr == 14 ? 1.3 : rr % 3 == 0 ? 0.7 : 0.45, 6, 160), 0, 0, zf);
+    for (let i = 0; i < 48; i++) { B.at(frame(i / 48 * TAU, zf, R - (WT + (i % 3 ? 64 : 14)) / 2)); B.box('strut', i % 3 ? 0.4 : 0.9, WT - (i % 3 ? 64 : 14), i % 3 ? 0.5 : 1.2, 0, 0, i % 3 ? 0 : s * 0.3); }
     B.at(new T.Matrix4());
     for (let i = 0; i < 144; i++) {
       const t = i / 144 * TAU;
-      B.at(frame(t, zf, 0)); B.box('frameNS', i % 3 ? 0.35 : 0.8, WH - 3, i % 3 ? 0.5 : 1.3, 0, 3 + (WH - 3) / 2, i % 3 ? 0 : s * 0.4);
+      B.at(frame(t, zf, 0)); B.box('strut', i % 3 ? 0.35 : 0.8, WH - 3, i % 3 ? 0.5 : 1.3, 0, 3 + (WH - 3) / 2, i % 3 ? 0 : s * 0.4);
       if (i % 2 == 0) for (let l = 0; l < 4; l++) { // lattice diagonals between the ring beams
         const h0 = HS[l], h1 = HS[l + 1], hm = (h0 + h1) / 2, arc = (R - hm) * TAU / 72, L = hypot(arc, h1 - h0), dir = (i / 2 + l) % 2 ? 1 : -1;
-        B.at(frame(t + TAU / 144, zf, hm)); B.box('frameNS', 0.22, L, 0.3, 0, 0, 0, { rz: dir * Math.atan2(arc, h1 - h0) });
+        B.at(frame(t + TAU / 144, zf, hm)); B.box('strut', 0.22, L, 0.3, 0, 0, 0, { rz: dir * Math.atan2(arc, h1 - h0) });
       }
     }
     B.at(new T.Matrix4());
@@ -502,7 +502,7 @@ export function buildWorld(scene, mats) {
     const rings = [[13, 0.55, 0.23, 0.4], [17.5, 0.7, -0.17, 1.2], [22, 0.85, 0.11, 2.3]].map(([rad, tube, sp, ph]) => { const g = new T.Group(); g.add(new T.Mesh(new T.TorusGeometry(rad, tube, 8, 72), mats.frame), new T.Mesh(new T.TorusGeometry(rad, tube * 0.45, 6, 72).rotateX(PI / 2), mats.frame)); scene.add(g); return { g, sp, ph }; });
     anim.push(tm => { for (const k of rings) k.g.rotation.set(k.ph + tm * k.sp, k.ph * 2 + tm * k.sp * 0.7, tm * k.sp * 0.4); });
   }
-  const meshes = B.finish(scene, mats, ['glass', 'winLit', 'lampGlow', 'strip', 'beacon', 'nav', 'fall', 'frameNS']);
+  const meshes = B.finish(scene, mats, ['glass', 'winLit', 'lampGlow', 'strip', 'beacon', 'nav', 'fall', 'frameNS', 'strut']);
   { // water lilies (flat notched pads, small star flowers) and lotus (cupped leaves and many-petalled flowers held above the water)
     const rl = rng(88), V = new T.Vector3();
     const vein = (() => { const n = 256, c = document.createElement('canvas'); c.width = c.height = n; const x = c.getContext('2d'), g = x.createRadialGradient(128, 128, 4, 128, 128, 128);

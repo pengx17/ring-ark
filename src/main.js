@@ -73,6 +73,7 @@ async function main() {
     hull: pbr('hull', { metalnessMap: tex.hull_m, metalness: 0.65, aoMapIntensity: 0.75, side: T.DoubleSide, color: new T.Color(1.1, 0.78, 0.45) }, { macro: true, real: true }),
     metalDark: pbr('iron', { metalness: 0.7, color: new T.Color(0.5, 0.38, 0.24) }, { macro: true, real: true }),
     frameNS: null,
+    strut: pbr('iron', { metalness: 0.1, roughness: 0.9, normalScale: new T.Vector2(0.3, 0.3), color: new T.Color(0.62, 0.58, 0.52) }, { macro: true, real: true }),
     frame: pbr('iron', { metalness: 0.85, roughness: 0.75, color: new T.Color(1.5, 1.05, 0.55) }, { macro: true, real: true }),
     winLit: S({ color: 0x2a3a48, metalness: 0.3, emissive: new T.Color(1, 0.62, 0.28), emissiveIntensity: 2.8, roughness: 0.1, vertexColors: true }, { night: true }),
     winDark: S({ color: qn('sty', 2) == 2 ? 0x2b2622 : 0x2a3a48, roughness: qn('sty', 2) == 2 ? 0.7 : 0.08, metalness: qn('sty', 2) == 2 ? 0 : 0.2, vertexColors: true }),
@@ -83,7 +84,7 @@ async function main() {
     glass: patch(new T.MeshPhysicalMaterial({ color: 0xbfe0ff, roughness: 0.18, metalness: 0, transparent: true, opacity: 0.1, side: T.DoubleSide, depthWrite: false, envMapIntensity: 0.45, vertexColors: true }), { key: 'glass', noMist: 0, light: 'reflectedLight.directSpecular *= smoothstep(-.05, .25, e_); reflectedLight.directDiffuse *= smoothstep(-.05, .25, e_);' }),
   };
 
-  mats.frameNS = mats.frame;
+  mats.frameNS = qn('fm', 0) ? mats.strut : mats.frame; if (qn('ng', 0)) mats.glass.visible = false;
   await tick('载入模型');
   const MD = await loadModels();
   await tick('生成地形');
