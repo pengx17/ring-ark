@@ -29,7 +29,7 @@ async function main() {
   if (Q.has('stats')) renderer.info.autoReset = false;
   renderer.shadowMap.enabled = true; renderer.shadowMap.autoUpdate = false; renderer.shadowMap.type = T.PCFSoftShadowMap;
   const LOOK = qn('look', 1); U.uLook.value = LOOK; U.uPaint.value = qn('paint', qn('sty', 2) == 2 ? 1 : 0);
-  renderer.toneMapping = LOOK ? T.AgXToneMapping : T.ACESFilmicToneMapping;
+  renderer.toneMapping = qn('agx', 0) ? T.AgXToneMapping : T.ACESFilmicToneMapping;
   document.body.prepend(renderer.domElement);
   const scene = new T.Scene(), cam = new T.PerspectiveCamera(68, 1, 0.35, 15000);
   scene.fog = new T.FogExp2(0x000000, 0.00125);
@@ -187,7 +187,7 @@ async function main() {
   const bloom = new UnrealBloomPass(new T.Vector2(1, 1), 0.16, 0.55, 1.2); composer.addPass(bloom);
   composer.addPass(new OutputPass());
   composer.addPass(new ShaderPass({
-    uniforms: { tDiffuse: { value: null }, uT: U.uTime, uPx: { value: new T.Vector2(1, 1) }, uInk: { value: qn('ink', 0) }, uLk: { value: qn('look', 1) } },
+    uniforms: { tDiffuse: { value: null }, uT: U.uTime, uPx: { value: new T.Vector2(1, 1) }, uInk: { value: qn('ink', 0) }, uLk: { value: qn('grade', 0.12) } },
     vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
     fragmentShader: `uniform sampler2D tDiffuse; uniform float uT, uInk, uLk; uniform vec2 uPx; varying vec2 vUv;
       float lum(vec2 o){ return dot(texture2D(tDiffuse, vUv + o * uPx).rgb, vec3(.299, .587, .114)); }
