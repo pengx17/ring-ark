@@ -47,11 +47,23 @@ export function buildLife(scene, smokes) {
   const koi = new T.InstancedMesh(kg, patch(new T.MeshLambertMaterial()), NK), kc = new T.Color(); koi.frustumCulled = false; scene.add(koi);
   const fish = [...Array(NK)].map((_, i) => { const t0 = 3.14 + r() * 0.3, w = riverW(t0); koi.setColorAt(i, kc.set([0xff7a2a, 0xf4f0e6, 0xd8361e, 0xffb04a, 0x33302c][i % 5])); return { t0, z0: riverZ(t0) + (r() * 2 - 1) * (w - 9), rad: 1.5 + r() * 4, sp: (0.25 + r() * 0.4) * (r() < 0.5 ? 1 : -1), ph: r() * 9, d: 0.22 + r() * 0.4, s: 0.8 + r() * 0.9 }; });
   // awning boats drifting on the lake and the Li River reach
-  const hull = new T.SphereGeometry(1, 12, 6, 0, TAU, PI / 2, PI / 2); hull.scale(0.6, 0.45, 2.3); hull.translate(0, 0.3, 0); setColor(hull, [0.2, 0.15, 0.11]);
-  const awn = new T.CylinderGeometry(0.58, 0.58, 1.9, 10, 1, true, -PI / 2, PI); awn.rotateX(PI / 2); awn.translate(0, 0.32, -0.1); setColor(awn, [0.1, 0.09, 0.08]);
-  const pole = new T.CylinderGeometry(0.02, 0.02, 2.6, 4); pole.rotateX(0.9); pole.translate(0.35, 0.9, 1.9); setColor(pole, [0.3, 0.24, 0.16]);
-  const lant = new T.SphereGeometry(0.1, 6, 5); lant.translate(0, 0.95, 0.9); setColor(lant, [6, 2.6, 1.0]);
-  const NBT = 9, boats = new T.InstancedMesh(merge([hull, awn, pole, lant]), patch(new T.MeshLambertMaterial({ vertexColors: true, side: T.DoubleSide })), NBT); boats.frustumCulled = false; boats.castShadow = true; scene.add(boats);
+  // awning boat: a solid lofted hull (gunwale, bilge, keel, with a deck closing it), ends swept up, arched mat cover on hoops, bow lantern
+  const boatGeo = (() => {
+    const NS = 14, Lh = 2.6, pos = [], col = [], idx = [], HULL = [0.16, 0.11, 0.075], DECK = [0.26, 0.19, 0.12];
+    for (let i = 0; i <= NS; i++) { const u = i / NS * 2 - 1, w = 0.66 * Math.pow(max(0, 1 - Math.pow(abs(u), 3.2)), 0.55) + 0.02, gy = 0.3 + 0.3 * u * u * abs(u), z = u * Lh, dp = 0.42 * (1 - 0.5 * u * u);
+      const ring = [[-w, gy], [-w * 0.86, gy - dp * 0.55], [-w * 0.4, gy - dp], [0, gy - dp * 1.05], [w * 0.4, gy - dp], [w * 0.86, gy - dp * 0.55], [w, gy], [w * 0.9, gy - 0.1], [-w * 0.9, gy - 0.1]];
+      ring.forEach(([x, y], k) => { pos.push(x, y, z); col.push(...(k > 6 ? DECK : HULL)); });
+      if (i < NS) for (let k = 0; k < 9; k++) { const a = i * 9 + k, b = i * 9 + (k + 1) % 9, c = a + 9, d = b + 9; idx.push(a, c, b, b, c, d); } }
+    let g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new T.Float32BufferAttribute(col, 3)); g.setIndex(idx); g = g.toNonIndexed(); g.computeVertexNormals();
+    const parts = [g], add = (geo, c) => { const n = geo.toNonIndexed(); n.deleteAttribute('uv'); n.computeVertexNormals(); setColor(n, c); parts.push(n); };
+    const mat = new T.CylinderGeometry(0.62, 0.62, 2.1, 12, 3, true, 0, PI); mat.rotateZ(PI / 2); mat.rotateY(PI / 2); mat.translate(0, 0.28, -0.2); add(mat, [0.2, 0.17, 0.1]);
+    for (const zz of [-1.25, -0.2, 0.85]) { const hoop = new T.TorusGeometry(0.63, 0.03, 5, 12, PI); hoop.translate(0, 0.28, zz); add(hoop, [0.22, 0.16, 0.1]); }
+    for (const zz of [-1.9, 1.6]) { const th = new T.BoxGeometry(1.0, 0.05, 0.28); th.translate(0, 0.34, zz); add(th, DECK); }
+    const post = new T.CylinderGeometry(0.02, 0.02, 0.7, 5); post.translate(0, 0.85, 2.1); add(post, [0.2, 0.15, 0.1]);
+    const lant = new T.SphereGeometry(0.11, 8, 6); lant.translate(0, 1.2, 2.1); add(lant, [7, 3.2, 1.2]);
+    return merge(parts);
+  })();
+  const NBT = 9, boats = new T.InstancedMesh(boatGeo, patch(new T.MeshLambertMaterial({ vertexColors: true, side: T.DoubleSide })), NBT); boats.frustumCulled = false; boats.castShadow = true; scene.add(boats);
   const fleet = [...Array(NBT)].map((_, i) => i < 5 ? { lake: 1, t0: 3.2 + i * 0.045, z0: (i % 2 ? -1 : 1) * (6 + i * 3), rad: 7 + i * 2.5, sp: (i % 2 ? 1 : -1) * (0.6 + 0.1 * i), ph: i * 1.7 } : { t0: 4.3 + (i - 5) * 0.14, sp: i % 2 ? 1 : -1, ph: i * 2.1, off: (i % 2 ? 1 : -1) * 2.2 });
   // sea of clouds over the Huangshan reach: a drifting deck half-way up the peaks, seen from below as a soft ceiling and from afar as peaks standing out of cloud
   const cg = (() => { const NT_ = 90, NZ_ = 20, pos = [], idx = [], v = new T.Vector3(); for (let i = 0; i <= NT_; i++) for (let j = 0; j <= NZ_; j++) { P(0.22 + (i / NT_ * 2 - 1) * 0.74, (j / NZ_ * 2 - 1) * (HW - 1), 31, v); pos.push(v.x, v.y, v.z); if (i < NT_ && j < NZ_) { const a = i * (NZ_ + 1) + j, c = a + NZ_ + 1; idx.push(a, a + 1, c, a + 1, c + 1, c); } } const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); g.setIndex(idx); return g; })();
@@ -87,7 +99,7 @@ export function buildLife(scene, smokes) {
         const f = fleet[i]; let t, z, yaw;
         if (f.lake) { const a = f.ph + tm * f.sp / f.rad * 0.9, d = Math.sign(f.sp); t = f.t0 + cos(a) * f.rad / R; z = riverZ(f.t0) + f.z0 * 0.5 + sin(a) * f.rad * 0.7; yaw = Math.atan2(-sin(a) * d, cos(a) * 0.7 * d); }
         else { const s = sin(tm * 0.012 + f.ph); t = f.t0 + 0.1 * s; z = riverZ(t) + f.off; yaw = (cos(tm * 0.012 + f.ph) > 0 ? PI / 2 : -PI / 2); }
-        frame(t, z, waterLevel(t, z) - 0.12 + 0.03 * sin(tm * 1.3 + i), yaw, 1, m); boats.setMatrixAt(i, m);
+        frame(t, z, waterLevel(t, z) - 0.06 + 0.025 * sin(tm * 1.3 + i), yaw, 1.15, m); boats.setMatrixAt(i, m);
       }
       boats.instanceMatrix.needsUpdate = true;
     },

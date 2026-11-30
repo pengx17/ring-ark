@@ -55,6 +55,7 @@ async function main() {
     shingle: pbr('shingle', { roughness: 1.3 }),
     turf: S({ map: tex.grass_c, normalMap: tex.grass_n, roughness: 1, vertexColors: true }, { macro: true }),
     stone: pbr('stone', { aoMapIntensity: 0.9, color: new T.Color(0.8, 0.8, 0.76) }),
+    ashlar: S({ map: tex.pave_c, normalMap: tex.pave_n, roughness: 0.92, vertexColors: true, color: new T.Color(1.25, 1.25, 1.22) }, { macro: true }),
     paint: S({ roughness: 0.6, vertexColors: true, side: T.DoubleSide }),
     fall: patch(new T.MeshLambertMaterial({ color: 0xe4f1f4, map: foam, transparent: true, depthWrite: false, side: T.DoubleSide, vertexColors: true }), { key: 'fall', noMist: true,
       diffuse: `{ vec2 u_ = vMapUv; float a_ = texture2D(map, vec2(u_.y * 1.4 + uTime * .55, u_.x * 1.3)).r * .55 + texture2D(map, vec2(u_.y * 3.1 + uTime * .95, u_.x * 2.7 + .3)).r * .45;
@@ -406,14 +407,14 @@ async function main() {
     const e = sin(ALPHA) * sin(phi - ct), camDay = inside ? sm(-0.08, 0.3, e) : 0.5;
     U.uCamDay.value = camDay; hubLight.intensity = inside ? lerp(0.75, 0.12, camDay) : 0.3; air.visible = inside; air.material.uniforms.uE.value = e; air.material.uniforms.uUp.value.set(-sin(ct), cos(ct), 0);
     const under = inside && R - rr < waterLevel(ct, p.z) - 0.02 && abs(p.z - riverZ(ct)) < riverW(ct) + 3.5;
-    scene.fog.density = under ? 0.085 : inside ? 0.0021 : 0.00002;
+    scene.fog.density = under ? 0.085 : inside ? 0.0017 : 0.00002;
     if (under != wasUnder) { wasUnder = under; U.uFogNight.value.copy(under ? fogUWn : fogN0); }
     if (under) U.uFogDay.value.copy(fogUW);
     else { // each biome has its own air: green shade, amber haze, cold white, pale gold, grey-green damp
       const fd = U.uFogDay.value.copy(fogD0), wB = biome(ct, 'bamboo'), wMp = biome(ct, 'maple'), wA = biome(ct, 'alpine'), wF = biome(ct, 'meadow'), wMs = biome(ct, 'marsh');
       fd.lerp(fogB, wB).lerp(fogMp, wMp).lerp(fogA, wA).lerp(fogF, wF).lerp(fogMs, wMs);
       U.uAlp.value = wA;
-      if (inside) scene.fog.density = 0.0021 * (1 + 0.4 * wA + 0.9 * wMs + 0.15 * wB - 0.35 * wF + 0.7 * wMp) * (1 + 1.3 * INK);
+      if (inside) scene.fog.density = 0.0017 * (1 + 0.4 * wA + 0.9 * wMs + 0.15 * wB - 0.35 * wF + 0.7 * wMp) * (1 + 1.3 * INK);
       if (INK) fd.lerp(inkFog, 0.75 * INK);
     }
     motes.visible = inside;

@@ -85,9 +85,10 @@ const FOG = o => `
   float hgm_ = ${R.toFixed(1)} - length(vWp.xy);
   float mist_ = (1. - exp(-vFogDepth * .007)) * (smoothstep(9., -1.5, hgm_) * .42 + (.34 + .5 * uAlp) * smoothstep(10. + 6. * uAlp, 2., abs(hgm_ - 30. - 6. * vn_(vWp * .02 + uTime * .01))) * vn_(vWp * .035 + vec3(uTime * .02, 0., 0.))) * insideF(vWp);
   ff_ = 1. - (1. - ff_) * (1. - mist_ * ${o.noMist === 0 ? '0.' : o.noMist ? '.25' : '1.'});
-  float fd_ = mix(dayF(vWp), uCamDay, .25); float sg_ = pow(max(dot(normalize(vWp - cameraPosition), uSun), 0.), 3.);
+  ff_ = min(ff_, .62); // distant land across the drum stays readable through the haze instead of whiting out
+  float fd_ = mix(smoothstep(-.3, .45, sunE(vWp)), uCamDay, .35); float sg_ = pow(max(dot(normalize(vWp - cameraPosition), uSun), 0.), 3.);
   vec3 fgc_ = mix(uFogDay, vec3(.5, .62, .78), smoothstep(120., 520., vFogDepth) * .6);
-  gl_FragColor.rgb = mix(gl_FragColor.rgb, mix(uFogNight, fgc_ + vec3(1.5, .85, .35) * sg_ * (1. - smoothstep(.25, .7, sunE(vWp))), fd_), ff_);
+  gl_FragColor.rgb = mix(gl_FragColor.rgb, mix(uFogNight, fgc_ * .8 + vec3(.5, .3, .12) * sg_ * (1. - smoothstep(.25, .7, sunE(vWp))), fd_), ff_);
 #endif`;
 const NIGHT = `float nk_ = max(.004, 1. - smoothstep(.35, .8, sunE(vWp)));`;
 

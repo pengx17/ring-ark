@@ -40,6 +40,12 @@ export function lift(t, z) {
 export const waterLevel = (t, z) => WATER + riverLift(t);
 export const decks = []; // {t, hw, z0, z1, h0, h1, arch}
 
+// paddy plots: irregular quadrilateral cells; returns [per-plot random value, 1 on the bund between plots]
+function paddy(t, z) {
+  const s = t * R, u = s / 11 + 0.35 * sin(z * 0.11) + 0.2 * sin(z * 0.31), v = z / 7.5 + 0.3 * sin(s * 0.09) + 0.2 * sin(s * 0.23), iu = floor(u), iv = floor(v), fu = u - iu, fv = v - iv;
+  const hsh = Math.abs(sin(iu * 127.1 + iv * 311.7) * 43758.5453) % 1, bund = min(fu, 1 - fu) * 11 < 0.55 || min(fv, 1 - fv) * 7.5 < 0.55 ? 1 : 0;
+  return [hsh, bund];
+}
 function ridged(x, y, z) { let s = 0, a = 0.5, f = 1, w = 1; for (let i = 0; i < 5; i++) { let n = 1 - abs(noise(x * f, y * f, z * f)); n *= n * w; w = clamp(n * 2.2, 0, 1); s += n * a; f *= 2.07; a *= 0.5; } return s; }
 function rawH(t, z) {
   const x = R * cos(t), y = R * sin(t);
@@ -63,11 +69,9 @@ function rawH(t, z) {
     const k3 = fbm(x * 0.021 + 77, y * 0.021, z * 0.021, 3), dome = Math.pow(sm(0.1, 0.3, k3), 0.8) * (30 + 26 * max(0, ridge));
     h = lerp(h, 0.9 + 0.5 * crag + dome * clear * sm(9, 24, abs(z - pzE)), bB);
   }
-  if (bF > 0.001) { // rice terraces: broad hills cut into level steps that follow the contours
-    const hill = sm(-0.12, 0.3, fbm(x * 0.011 + 90, y * 0.011, z * 0.011, 2)), mk = clear * sm(2.5, 6, abs(z - pzE));
-    h += bF * (2 + 24 * hill) * mk * sm(8, 30, d - w);
-    const st = 2.4, q = h / st, hq = (floor(q) + sm(0.86, 1, q - floor(q))) * st;
-    h = lerp(h, hq, bF * mk);
+  if (bF > 0.001) { // paddy fields: the valley floor levelled into a patchwork of plots, each at its own slightly different height
+    const mk = clear * sm(2.5, 6, abs(z - pzE)) * sm(HW - 30, HW - 44, abs(z)), pc = paddy(t, z);
+    h = lerp(h, 0.75 + 0.22 * pc[0] + 0.16 * pc[1], bF * mk);
   }
   // the sunward side stays low so light reaches the valley floor
   const pz = pathZ(t), m2 = sm(pz + 8, pz + 50, z);
@@ -156,8 +160,8 @@ export function buildTerrain(scene, tex) {
     { const hh = h - lift(t, z), bA = biome(t, 'alpine'), bF = biome(t, 'meadow'), bB = biome(t, 'bamboo'), bMp = biome(t, 'maple'), bMs = biome(t, 'marsh');
       const sn = bA * sm(30, 40, hh + 9 * n2 + 3 * n1) * (1 - sm(1.2, 1.9, slope));
       if (sn > 0.5) col.push(1.9, 1.95, 2.05);
-      else if (bF > 0.3 && abs(z - pathZ(t)) > 6 && abs(z - riverZ(t)) > riverW(t) + 9) { const q = (h - lift(t, z)) / 2.4, fr = q - floor(q), riser = sm(0.84, 0.92, fr); // paddies: bright young rice on the flats, dark earth on the risers
-        col.push(lerp(1.25, 0.5, riser) * b, lerp(1.35, 0.42, riser) * b, lerp(0.7, 0.3, riser) * b); }
+      else if (bF > 0.3 && abs(z - pathZ(t)) > 6.5 && abs(z - riverZ(t)) > riverW(t) + 10.5 && abs(z) < HW - 40) { const pc = paddy(t, z), k = 0.8 + 0.4 * pc[0]; // plots of young rice in differing greens, a few flooded, earth bunds between
+        if (pc[1] > 0.5) col.push(0.55, 0.47, 0.34); else if (pc[0] < 0.16) col.push(0.3, 0.42, 0.44); else col.push(0.95 * k, 1.25 * k, 0.5 * k); }
       else { const tv = jz(t) * (1 - sm(0.2, 2.2, h - wl)); // pale travertine rims around the colour pools
         col.push(b * wet * (0.9 + 0.2 * bF - 0.1 * bB + 0.06 * bMp - 0.08 * bMs - 0.1 * bA) * (1 + 0.75 * tv), b * wet * (0.98 + 0.12 * bF - 0.04 * bB - 0.02 * bMp - 0.12 * bMs - 0.08 * bA) * (1 + 0.6 * tv), b * wet * (0.88 - 0.2 * bF - 0.08 * bB - 0.08 * bMp - 0.25 * bMs + 0.06 * bA) * (1 + 0.3 * tv)); } }
     if (i < NT && j < NZ) { const c = a + N1; idx.push(a, a + 1, c, a + 1, c + 1, c); }

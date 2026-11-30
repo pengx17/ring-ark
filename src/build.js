@@ -273,12 +273,12 @@ export function buildWorld(scene, mats) {
     for (let k = nA - 1; k >= 0; k--) { const c = -L / 2 + 1.5 + span / 2 + k * (span + pier), crown = min(top(c) - 0.9, yb + span * 0.62 + 2); for (let i = 0; i <= 16; i++) { const a = PI * i / 16; sh.lineTo(c + cos(a) * span / 2, yb + sin(a) * (crown - yb)); } }
     sh.closePath();
     const eg = new T.ExtrudeGeometry(sh, { depth: 2 * hw, bevelEnabled: false, curveSegments: 4 }); eg.translate(0, 0, -hw); eg.rotateY(-PI / 2);
-    { const uv = eg.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) / 2.6, uv.getY(i) / 2.6); }
-    B.at(frame(b.t, (z0 + z1) / 2, 0)); B.add('stone', eg, 0, 0, 0, { c: [0.86, 0.86, 0.84] });
+    { const uv = eg.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) / 3.4, uv.getY(i) / 3.4); }
+    B.at(frame(b.t, (z0 + z1) / 2, 0)); B.add('ashlar', eg, 0, 0, 0, { c: [0.86, 0.86, 0.84] });
     for (let i = 0; i < 14; i++) { const u0 = -L / 2 + L * i / 14, u1 = u0 + L / 14, um = (u0 + u1) / 2, sl = Math.atan2(top(u1) - top(u0), L / 14);
-      for (const sx of [-1, 1]) { B.box('stone', 0.3, 0.7, L / 14 + 0.05, sx * (hw - 0.15), top(um) + 0.35, um, { rx: -sl, tile: 2.6, c: [0.9, 0.9, 0.88] }); B.box('stone', 0.4, 0.14, L / 14 + 0.05, sx * (hw - 0.15), top(um) + 0.75, um, { rx: -sl, tile: 2.6, c: [0.75, 0.75, 0.75] });
-        if (i % 2 == 0) B.box('stone', 0.42, 1.15, 0.42, sx * (hw - 0.15), top(u0) + 0.55, u0, { tile: 2.6 }); } }
-    for (const [u, sx] of [[-L / 2 + 0.3, 1], [L / 2 - 0.3, -1]]) { B.box('stone', 0.5, 1.9, 0.5, sx * (hw + 0.1), top(u) + 0.9, u, { tile: 2.6 }); B.cyl('lampGlow', 0.2, 0.2, 0.4, sx * (hw + 0.1), top(u) + 2.1, u, { seg: 8, c: [1, 0.55, 0.3] }); B.add('roof', new T.ConeGeometry(0.42, 0.3, 4).rotateY(PI / 4), sx * (hw + 0.1), top(u) + 2.45, u, { c: [0.6, 0.62, 0.66] }); lamps.push({ p: new T.Vector3(sx * (hw + 0.1), top(u) + 2.1, u).applyMatrix4(B.base), t: b.t }); }
+      for (const sx of [-1, 1]) { B.box('ashlar', 0.3, 0.7, L / 14 + 0.05, sx * (hw - 0.15), top(um) + 0.35, um, { rx: -sl, tile: 3.4, c: [0.9, 0.9, 0.88] }); B.box('ashlar', 0.4, 0.14, L / 14 + 0.05, sx * (hw - 0.15), top(um) + 0.75, um, { rx: -sl, tile: 3.4, c: [0.75, 0.75, 0.75] });
+        if (i % 2 == 0) B.box('ashlar', 0.42, 1.15, 0.42, sx * (hw - 0.15), top(u0) + 0.55, u0, { tile: 3.4 }); } }
+    for (const [u, sx] of [[-L / 2 + 0.3, 1], [L / 2 - 0.3, -1]]) { B.box('ashlar', 0.5, 1.9, 0.5, sx * (hw + 0.1), top(u) + 0.9, u, { tile: 3.4 }); B.cyl('lampGlow', 0.2, 0.2, 0.4, sx * (hw + 0.1), top(u) + 2.1, u, { seg: 8, c: [1, 0.55, 0.3] }); B.add('roof', new T.ConeGeometry(0.42, 0.3, 4).rotateY(PI / 4), sx * (hw + 0.1), top(u) + 2.45, u, { c: [0.6, 0.62, 0.66] }); lamps.push({ p: new T.Vector3(sx * (hw + 0.1), top(u) + 2.1, u).applyMatrix4(B.base), t: b.t }); }
     decks.push({ t: b.t, hw: hw - 0.25, z0, z1, h0: ends, h1: ends, arch: rise });
   }
   {
