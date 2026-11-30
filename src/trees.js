@@ -124,14 +124,25 @@ export function leafGeo(seed, bush, red, lo) {
     c.setRGB(lerp(dark[0], light[0], q), lerp(dark[1], light[1], q), lerp(dark[2], light[2], q));
   });
   if (bush) return { leaf: g, rad: 0 };
-  const tp = [], th = H + cr * 0.55, tr = new T.CylinderGeometry(0.13, 0.36, th, 8, 4);
+  const tp = [], th = H + cr * 0.55, tr = new T.CylinderGeometry(0.05, 0.36, th, 8, 4);
   { const p = tr.attributes.position; for (let k = 0; k < p.count; k++) { const y = p.getY(k) / th + 0.5; p.setX(k, p.getX(k) * (1 + 0.6 * (1 - y) ** 4) + 0.22 * sin(y * 2.2 + seed)); p.setZ(k, p.getZ(k) * (1 + 0.6 * (1 - y) ** 4) + 0.12 * sin(y * 3.1 + seed * 2)); } }
   tr.computeVertexNormals(); tr.translate(0, th / 2 - 0.55, 0); tp.push(tr, ...roots(0.48, 6, seed));
   const AYv = new T.Vector3(0, 1, 0);
-  for (let i = 0; i < 7; i++) {
-    const d = dirs[floor(r() * dirs.length)].clone(); d.y = abs(d.y) * 0.8 + 0.35; d.normalize();
-    const len = cr * (0.7 + 0.3 * r()), b = new T.CylinderGeometry(0.03, 0.1, len, 5, 1); b.translate(0, len / 2, 0);
-    M.compose(V.set(0, H * (0.7 + 0.3 * r()), 0), Q.setFromUnitVectors(AYv, d), ONE); b.applyMatrix4(M); tp.push(b);
+  // limbs leave the trunk where it is thick enough to carry them, sweep outward and up into the crown, taper, and fork once
+  const limb = (pts, r0, r1, seg) => { const cv = new T.CatmullRomCurve3(pts), tg = new T.TubeGeometry(cv, seg, 1, 6, false), p = tg.attributes.position, c = new T.Vector3();
+    for (let i = 0; i <= seg; i++) { cv.getPointAt(i / seg, c); const rr = lerp(r0, r1, Math.pow(i / seg, 0.8)); for (let k = 0; k <= 6; k++) { const q = i * 7 + k; p.setXYZ(q, c.x + (p.getX(q) - c.x) * rr, c.y + (p.getY(q) - c.y) * rr, c.z + (p.getZ(q) - c.z) * rr); } }
+    { const uv = tg.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getY(i), uv.getX(i) * cv.getLength() / 2.2); }
+    tg.computeVertexNormals(); return tg; };
+  const nL = lo ? 4 : 6;
+  for (let i = 0; i < nL; i++) {
+    const a = i / nL * TAU + r() * 0.9, hb = H * (0.76 + 0.28 * i / nL + 0.06 * r()), yN = (hb + 0.55) / th, rt = lerp(0.36, 0.05, min(1, yN));
+    const o = new T.Vector3(0.22 * sin(yN * 2.2 + seed), hb, 0.12 * sin(yN * 3.1 + seed * 2)), out = new T.Vector3(cos(a), 0, sin(a)), side = new T.Vector3(-sin(a), 0, cos(a));
+    const len = cr * (0.58 + 0.24 * r()), up = 0.55 + 0.45 * r(), bend = (r() - 0.5) * 0.5, pts = [];
+    for (let k = 0; k <= 4; k++) { const u = k / 4; pts.push(o.clone().addScaledVector(out, len * u * (1 - 0.18 * u)).addScaledVector(side, len * bend * u * u + 0.12 * len * sin(u * 5 + i) * u).add(new T.Vector3(0, len * (up * u * u + 0.12 * u) + 0.06 * len * sin(u * 4 + seed + i), 0))); }
+    tp.push(limb(pts, rt * 0.62, 0.028, lo ? 4 : 7));
+    if (!lo) for (const fk of [0.45, 0.7]) { const j = fk * 4, k0 = floor(j), f = j - k0, st = pts[k0].clone().lerp(pts[min(4, k0 + 1)], f), sgn = r() < 0.5 ? 1 : -1, l2 = len * (0.42 - 0.2 * fk + 0.15 * r());
+      const q = [st, st.clone().addScaledVector(out, l2 * 0.3).addScaledVector(side, sgn * l2 * 0.3).add(new T.Vector3(0, l2 * 0.2, 0)), st.clone().addScaledVector(out, l2 * 0.5).addScaledVector(side, sgn * l2 * 0.65).add(new T.Vector3(0, l2 * 0.6, 0))];
+      tp.push(limb(q, rt * 0.62 * (1 - fk) * 0.8 + 0.02, 0.018, 4)); }
   }
   return { leaf: g, trunk: merge(tp), trunkLo: new T.CylinderGeometry(0.13, 0.4, th, 5, 1).translate(0, th / 2 - 0.55, 0), rad: 0.4 };
 }
