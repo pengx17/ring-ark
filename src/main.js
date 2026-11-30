@@ -20,7 +20,7 @@ import { leafTex } from './trees.js';
 const Q = new URLSearchParams(location.search), qn = (k, d) => Q.has(k) ? parseFloat(Q.get(k)) : d;
 const hud = document.getElementById('hud'), intro = document.getElementById('intro'), prog = document.getElementById('prog');
 let stage = 0; const barEl = document.querySelector('#bar u');
-const tick = s => new Promise(r => { prog.textContent = s; if (barEl) barEl.style.width = Math.min(100, ++stage / 9 * 100) + '%'; setTimeout(r, 30); });
+const tick = s => new Promise(r => { prog.textContent = s; intro.style.setProperty('--p', Math.min(1, ++stage / 9)); setTimeout(r, 30); });
 
 async function main() {
   const renderer = new T.WebGLRenderer({ antialias: false, reversedDepthBuffer: !Q.has('norev'), powerPreference: 'high-performance' });
@@ -55,7 +55,7 @@ async function main() {
     beam: pbr('beam', { aoMapIntensity: 0.75 }),
     siding: pbr('siding'),
     bark: S({ map: tex.bark_c, normalMap: tex.bark_n, roughness: 0.95, vertexColors: true, color: 0x8a7a6a }),
-    roof: pbr('roof', { roughness: 1.6 }, { key: 'roof', macro: true, diffuse: `if (uPaint > .5) { float hg_ = 260. - length(vWp.xy), rw_ = fract(hg_ * 2.6 + (vn_(vWp * 1.5) - .5) * .12); diffuseColor.rgb = mix(vec3(.11, .16, .23), vec3(.16, .215, .29), step(.5, vn_(vWp * .6 + 4.))) * (1. - .3 * step(.8, rw_)); }` }),
+    roof: pbr('roof', { roughness: 1.6 }, { key: 'roof', macro: true, diffuse: `if (uPaint > .5) { float hg_ = 260. - length(vWp.xy), rw_ = fract(hg_ * 2.6 + (vn_(vWp * 1.5) - .5) * .12); diffuseColor.rgb = mix(vec3(.12, .15, .19), vec3(.17, .2, .245), step(.5, vn_(vWp * .6 + 4.))) * (1. - .3 * step(.8, rw_)); }` }),
     roofD: pbr('roof', { roughness: 1.6, side: T.DoubleSide }),
     shingle: pbr('shingle', { roughness: 1.3 }),
     turf: S({ map: tex.grass_c, normalMap: tex.grass_n, roughness: 1, vertexColors: true }, { macro: true }),
@@ -69,11 +69,11 @@ async function main() {
         diffuseColor = vec4(vec3(.72, .84, .88) + .28 * a_, clamp((.35 + .75 * a_) * (.55 + .6 * b_), 0., 1.) * ed_ * vColor.r); }`,
       light: 'reflectedLight.indirectDiffuse *= 1.5;' }),
     cloth: S({ normalMap: tex.plaster_n, roughness: 0.95, vertexColors: true, side: T.DoubleSide }),
-    metal: pbr('hull', { metalnessMap: tex.hull_m, metalness: 0.7, aoMapIntensity: 0.75, color: new T.Color(1.15, 0.82, 0.48) }),
-    hull: pbr('hull', { metalnessMap: tex.hull_m, metalness: 0.65, aoMapIntensity: 0.75, side: T.DoubleSide, color: new T.Color(1.1, 0.78, 0.45) }),
-    metalDark: pbr('iron', { metalness: 0.7, color: new T.Color(0.5, 0.38, 0.24) }),
+    metal: pbr('hull', { metalnessMap: tex.hull_m, metalness: 0.7, aoMapIntensity: 0.75, color: new T.Color(1.15, 0.82, 0.48) }, { macro: true, real: true }),
+    hull: pbr('hull', { metalnessMap: tex.hull_m, metalness: 0.65, aoMapIntensity: 0.75, side: T.DoubleSide, color: new T.Color(1.1, 0.78, 0.45) }, { macro: true, real: true }),
+    metalDark: pbr('iron', { metalness: 0.7, color: new T.Color(0.5, 0.38, 0.24) }, { macro: true, real: true }),
     frameNS: null,
-    frame: pbr('iron', { metalness: 0.85, roughness: 0.75, color: new T.Color(1.5, 1.05, 0.55) }),
+    frame: pbr('iron', { metalness: 0.85, roughness: 0.75, color: new T.Color(1.5, 1.05, 0.55) }, { macro: true, real: true }),
     winLit: S({ color: 0x2a3a48, metalness: 0.3, emissive: new T.Color(1, 0.62, 0.28), emissiveIntensity: 2.8, roughness: 0.1, vertexColors: true }, { night: true }),
     winDark: S({ color: qn('sty', 2) == 2 ? 0x2b2622 : 0x2a3a48, roughness: qn('sty', 2) == 2 ? 0.7 : 0.08, metalness: qn('sty', 2) == 2 ? 0 : 0.2, vertexColors: true }),
     lampGlow: S({ color: 0xcbb890, emissive: new T.Color(1, 0.7, 0.35), emissiveIntensity: 3.2, vertexColors: true }, { night: true }),
@@ -179,7 +179,7 @@ async function main() {
         if (uVis < .002) { gl_FragColor = vec4(base, 1.); return; }
         vec2 d = (uSunUv - vUv) / 64.; float j = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715))));
         vec2 uv = vUv + d * j * .3; vec3 acc = vec3(0.); float ill = 1.;
-        for (int i = 0; i < 64; i++) { vec3 s = texture2D(tDiffuse, uv).rgb; float l = max(max(s.r, s.g), s.b); acc += min(s, vec3(14.)) * smoothstep(9., 16., l) * ill; ill *= .976; uv += d; }
+        for (int i = 0; i < 64; i++) { vec3 s = texture2D(tDiffuse, uv).rgb; float l = max(max(s.r, s.g), s.b); acc += min(s, vec3(14.)) * smoothstep(9., 16., l) * ill * smoothstep(.2, .06, distance(uv, uSunUv)); ill *= .976; uv += d; }
         gl_FragColor = vec4(base + acc / 64. * 2.2 * uVis * vec3(.95, .9, .82), 1.);
       }`,
   });

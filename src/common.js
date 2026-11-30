@@ -85,11 +85,11 @@ const LIGHT = o => `#include <lights_fragment_end>
   reflectedLight.directDiffuse *= mix(vec3(1.), vec3(1.16, 1.03, .84), uLook * in_);
   if (uPaint > 0. && in_ > .5) { // paint look: two flat tones with a ragged edge, shade is the surface colour washed blue, cloud shadows drift over the land
     vec3 l_ = normalize((viewMatrix * vec4(uSun, 0.)).xyz); float nl_ = dot(normal, l_), rg_ = (vn_(vWp * 1.3) - .5) * .16;
-    float cl_ = 1. - .3 * smoothstep(.52, .68, vn_(vWp * .03 + vec3(uTime * .012, 0., uTime * .004)));
+    float cl_ = 1. - .16 * smoothstep(.45, .75, vn_(vWp * .03 + vec3(uTime * .012, 0., uTime * .004)));
     reflectedLight.directDiffuse *= mix(1., smoothstep(-.03, .05, nl_ - .1 + rg_) * .5 * cl_ / max(nl_, .05), uPaint);
     reflectedLight.directDiffuse *= mix(vec3(1.), vec3(1.08, .96, .78), uPaint);
     vec3 nf_ = mix(.16, 1., dk_) * mix(vec3(.42, .6, 1.), vec3(1.), dk_);
-    reflectedLight.indirectDiffuse = mix(reflectedLight.indirectDiffuse, diffuseColor.rgb * vec3(.4, .56, .82) * 1.15 * nf_ * (.8 + .2 * hm_), uPaint);
+    reflectedLight.indirectDiffuse = mix(reflectedLight.indirectDiffuse, diffuseColor.rgb * vec3(.5, .6, .78) * 1.12 * nf_ * (.8 + .2 * hm_), uPaint);
     { float br_ = vn_(vWp * .8 + 3.) * .6 + vn_(vWp * 2.7) * .4; br_ = 1. + (smoothstep(.36, .64, br_) - .5) * .17 * uPaint; reflectedLight.directDiffuse *= br_; reflectedLight.indirectDiffuse *= br_; }
     reflectedLight.directSpecular *= 1. - .85 * uPaint; reflectedLight.indirectSpecular *= 1. - .8 * uPaint; }
   ${o.light || ''}
@@ -100,11 +100,11 @@ const FOG = o => `
   float hgm_ = ${R.toFixed(1)} - length(vWp.xy);
   float mist_ = (1. - exp(-vFogDepth * .007)) * (smoothstep(9., -1.5, hgm_) * .42 + (.34 + .5 * uAlp) * smoothstep(10. + 6. * uAlp, 2., abs(hgm_ - 30. - 6. * vn_(vWp * .02 + uTime * .01))) * vn_(vWp * .035 + vec3(uTime * .02, 0., 0.))) * insideF(vWp);
   ff_ = 1. - (1. - ff_) * (1. - mist_ * ${o.noMist === 0 ? '0.' : o.noMist ? '.25' : '1.'});
-  ff_ = min(ff_, .62); // distant land across the drum stays readable through the haze instead of whiting out
+  ff_ = min(ff_, mix(.62, .3, uPaint)); // distant land across the drum stays readable through the haze instead of whiting out
   float fd_ = mix(smoothstep(-.3, .45, sunE(vWp)), uCamDay, .35); float sg_ = pow(max(dot(normalize(vWp - cameraPosition), uSun), 0.), 3.);
-  vec3 fgc_ = mix(uFogDay, vec3(.5, .62, .78), smoothstep(120., 520., vFogDepth) * .6);
+  vec3 fgc_ = mix(uFogDay, mix(vec3(.5, .62, .78), vec3(.3, .46, .66), uPaint), smoothstep(120., 520., vFogDepth) * mix(.6, .9, uPaint));
   { float ap_ = uLook * insideF(vWp) * (1. - exp(-vFogDepth * .0013)); vec3 air_ = mix(vec3(.02, .035, .07), mix(vec3(.6, .74, .92), uFogDay, .35), fd_); float l_ = dot(gl_FragColor.rgb, vec3(.3, .6, .1));
-    gl_FragColor.rgb = mix(mix(gl_FragColor.rgb, vec3(l_), ap_ * .2), air_, ap_ * .45); }
+    gl_FragColor.rgb = mix(mix(gl_FragColor.rgb, vec3(l_), ap_ * .2), mix(air_, air_ * vec3(.62, .8, 1.), uPaint), ap_ * mix(.45, .28, uPaint)); }
   gl_FragColor.rgb = mix(gl_FragColor.rgb, mix(uFogNight, fgc_ * .8 + vec3(.5, .3, .12) * sg_ * (1. - smoothstep(.25, .7, sunE(vWp))), fd_), ff_);
 #endif`;
 const NIGHT = `float nk_ = max(.004, 1. - smoothstep(.35, .8, sunE(vWp)));`;
@@ -129,10 +129,11 @@ export function patch(m, o = {}) {
     s.fragmentShader = f;
     if (o.frag) o.frag(s);
     f = s.fragmentShader;
-    f = f.replace('#include <map_fragment>', m.alphaTest > 0 ? '#include <map_fragment>' : T.ShaderChunk.map_fragment.replace('texture2D( map, vMapUv )', 'TEXL( map, vMapUv )')).replace('#include <normal_fragment_maps>', T.ShaderChunk.normal_fragment_maps.replace('mapN.xy *= normalScale;', 'mapN.xy *= normalScale * (1. - .55 * uLook) * (1. - .75 * uPaint);'));
+    f = f.replace('#include <map_fragment>', m.alphaTest > 0 || o.key == 'planet' ? '#include <map_fragment>' : T.ShaderChunk.map_fragment.replace('texture2D( map, vMapUv )', 'TEXL( map, vMapUv )')).replace('#include <normal_fragment_maps>', T.ShaderChunk.normal_fragment_maps.replace('mapN.xy *= normalScale;', 'mapN.xy *= normalScale * (1. - .55 * uLook) * (1. - .75 * uPaint);'));
+    if (o.real || o.key == 'planet') f = f.replace('uniform float uTime, uAlp, uLook, uPaint;', 'uniform float uTime, uAlp, uLook; const float uPaint = 0.;');
     s.fragmentShader = f;
   };
-  m.customProgramCacheKey = () => (o.key || 'base') + (o.night ? 'n' : '') + (o.nightAll ? 'N' : '') + (o.macro ? 'M' + o.macro : '');
+  m.customProgramCacheKey = () => (o.key || 'base') + (o.night ? 'n' : '') + (o.nightAll ? 'N' : '') + (o.macro ? 'M' + o.macro : '') + (o.real ? 'R' : '');
   return m;
 }
 

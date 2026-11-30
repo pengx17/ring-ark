@@ -394,20 +394,21 @@ export function buildWorld(scene, mats) {
     }
     decks.push({ t: TD, hw: 1.55, z0: zc + mid - span / 2, z1: zc + mid + span / 2, h0: top, h1: top, arch: 0 });
 
-    // pump station: intakes on the low side, three outfalls pouring into the reservoir
+    // pump station: intakes on the low side, three riser pipes over the crest that discharge under the reservoir surface
     const zp = riverZ(TP), wp = riverW(TP), sp2 = 2 * (wp + 13), botP = WATER - 2.6, ptop = RES + 5.5, PH = ptop - botP;
     B.at(frame(TP, zp, 0, PI / 2));
-    B.box('hull', sp2, PH, 9, 0, botP + PH / 2, 0, { tile: 6, c: [0.72, 0.74, 0.78] }).box('hull', sp2 + 3, 1.2, 10.4, 0, ptop + 0.4, 0, { tile: 6, c: [0.6, 0.62, 0.66] }).box('hull', sp2 * 0.5, 4, 6, 0, ptop + 3, 0, { tile: 6, c: [0.66, 0.68, 0.72] });
-    for (let k = -2; k <= 2; k++) B.box('hull', 1.6, PH + 1.5, 10.2, k * sp2 / 4.6, botP + (PH + 1.5) / 2, 0, { tile: 6, c: [0.55, 0.56, 0.6] });
+    B.box('ashlar', sp2, PH, 9, 0, botP + PH / 2, 0, { tile: 6, c: [0.72, 0.74, 0.78] }).box('ashlar', sp2 + 3, 1.2, 10.4, 0, ptop + 0.4, 0, { tile: 6, c: [0.6, 0.62, 0.66] }).box('ashlar', sp2 * 0.5, 4, 6, 0, ptop + 3, 0, { tile: 6, c: [0.66, 0.68, 0.72] });
+    for (let k = -2; k <= 2; k++) B.box('ashlar', 1.6, PH + 1.5, 10.2, k * sp2 / 4.6, botP + (PH + 1.5) / 2, 0, { tile: 6, c: [0.55, 0.56, 0.6] });
     for (let k = -1; k <= 1; k++) {
       const x = k * sp2 / 4.6 * 1.0 + sp2 / 9.2 * (k == 0 ? 0 : 0); const xo = (k) * sp2 / 4.6 + (k == 0 ? 0 : -Math.sign(k) * 0) ;
       B.box('winDark', sp2 / 6.2, 3.4, 0.3, xo + sp2 / 9.2, WATER + 1.2, -4.6).box('winDark', sp2 / 6.2, 3.4, 0.3, xo - sp2 / 9.2, WATER + 1.2, -4.6);
       for (let q = -3; q <= 3; q++) B.box('metalDark', 0.12, 3.6, 0.2, xo + q * 0.9, WATER + 1.2, -4.75);
-      B.box('metalDark', 4.4, 0.5, 2.6, xo, RES + 2.2, 5.6).box('metalDark', 0.5, 2.4, 2.6, xo - 2.2, RES + 3.3, 5.6).box('metalDark', 0.5, 2.4, 2.6, xo + 2.2, RES + 3.3, 5.6).box('metalDark', 4.9, 0.5, 2.6, xo, RES + 4.6, 5.6);
-      const pg = new T.PlaneGeometry(3.8, 3.2, 4, 8), pp = pg.attributes.position; for (let i = 0; i < pp.count; i++) { const dr = 1.6 - pp.getY(i); pp.setZ(i, 6.6 + 0.9 * Math.sqrt(max(0, dr))); }
-      pg.computeVertexNormals(); B.add('fall', pg, xo, RES + 1.2, 0);
-      const pf = new T.SphereGeometry(1, 12, 8); pf.scale(2.8, 0.6, 2.2); B.add('fall', pf, xo, RES + 0.1, 8.3, { c: [0.6, 0.6, 0.6] });
-      B.box('strip', 3, 0.12, 0.12, xo, RES + 5.2, 6.95);
+      B.cyl('frame', 1.05, 1.05, ptop + 1.6 - (WATER - 1.5), xo, (ptop + 1.6 + WATER - 1.5) / 2, -5.9, { seg: 14 }).cyl('frame', 1.05, 1.05, 13.9, xo, ptop + 1.6, 0, { seg: 14, rx: PI / 2 }).cyl('frame', 1.05, 1.05, ptop + 1.6 - (RES - 1.5), xo, (ptop + 1.6 + RES - 1.5) / 2, 5.9, { seg: 14 });
+      for (const zz of [-5.9, 5.9]) B.add('frame', new T.SphereGeometry(1.12, 14, 10), xo, ptop + 1.6, zz);
+      for (const yy of [WATER + 2.5, (WATER + ptop) / 2, ptop - 1]) B.cyl('metalDark', 1.2, 1.2, 0.35, xo, yy, -5.9, { seg: 14 });
+      B.box('metalDark', 3.2, 2.2, 2.6, xo, WATER + 0.6, -5.9);
+      const pf = new T.SphereGeometry(1, 14, 8); pf.scale(3.4, 0.12, 3); B.add('fall', pf, xo, RES + 0.04, 6.6, { c: [0.5, 0.5, 0.5] });
+      B.box('strip', 3, 0.12, 0.12, xo, ptop + 0.2, 5.25);
     }
     for (const sz of [-1, 1]) { B.box('metalDark', sp2 + 3, 0.08, 0.08, 0, ptop + 2.1, sz * 5, {}).box('metalDark', sp2 + 3, 0.06, 0.06, 0, ptop + 1.55, sz * 5, {}); for (let x = -sp2 / 2 - 1; x <= sp2 / 2 + 1; x += 3) B.box('metalDark', 0.08, 1.1, 0.08, x, ptop + 1.55, sz * 5); }
     for (const sx of [-1, 1]) { B.cyl('frame', 1.3, 1.3, PH + 6, sx * (sp2 / 2 - 2), botP + (PH + 6) / 2, -5.6, { seg: 14 }); B.box('nav', 0.4, 0.4, 0.4, sx * (sp2 / 2 - 2), ptop + 6.4, -5.6); }

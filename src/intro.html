@@ -1,0 +1,56 @@
+<style>
+#intro{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;color:#f1e6cc;text-align:center;--p:0;
+ background:radial-gradient(1px 1px at 12% 22%,#fff 50%,transparent 51%),radial-gradient(1px 1px at 71% 13%,#fff 50%,transparent 51%),radial-gradient(1.5px 1.5px at 34% 71%,#ffe 50%,transparent 51%),radial-gradient(1px 1px at 86% 62%,#fff 50%,transparent 51%),radial-gradient(1px 1px at 55% 86%,#cdf 50%,transparent 51%),radial-gradient(1px 1px at 22% 48%,#fff 50%,transparent 51%),radial-gradient(1.5px 1.5px at 63% 38%,#fff 50%,transparent 51%),radial-gradient(1px 1px at 92% 28%,#fff 50%,transparent 51%),radial-gradient(1px 1px at 7% 83%,#fff 50%,transparent 51%),radial-gradient(1px 1px at 44% 9%,#fff 50%,transparent 51%),radial-gradient(ellipse at 50% 42%,#16323a 0%,#0a1820 42%,#04080d 100%);transition:background .8s}
+#intro.ready{cursor:pointer;justify-content:flex-end;padding-bottom:9vh;background:linear-gradient(transparent 45%,#000b 100%)}
+#orb{width:min(300px,62vw);height:min(300px,62vw);margin-bottom:30px;filter:drop-shadow(0 0 34px #2a6f7a66)}
+#orb svg{width:100%;height:100%;display:block;overflow:visible}
+#orb .arc{stroke-dasharray:691.2;stroke-dashoffset:calc(691.2px*(1 - var(--p)));transition:stroke-dashoffset .5s}
+#orb .ticks{transform-origin:120px 120px;animation:spin 80s linear infinite}
+#orb .mist{animation:drift 9s ease-in-out infinite alternate}
+#orb .mist2{animation:drift 13s ease-in-out infinite alternate-reverse}
+#orb .boat{animation:bob 5s ease-in-out infinite alternate}
+#orb .sun{animation:glow 4s ease-in-out infinite alternate;transform-origin:156px 74px}
+@keyframes spin{to{transform:rotate(360deg)}}
+@keyframes drift{from{transform:translateX(-9px)}to{transform:translateX(11px)}}
+@keyframes bob{from{transform:translate(-5px,0)}to{transform:translate(6px,1px)}}
+@keyframes glow{from{transform:scale(.94);opacity:.9}to{transform:scale(1.06);opacity:1}}
+#intro.ready #orb{display:none}
+#intro h1{font-weight:400;letter-spacing:.7em;font-size:40px;margin:0 0 12px .7em;text-shadow:0 2px 18px #000}
+#intro p{opacity:.8;font-size:14px;line-height:2;margin:0;text-shadow:0 1px 6px #000}
+#bar{display:none}
+#prog{margin-top:18px;font-size:14px;letter-spacing:.3em;opacity:.9;color:#e2c27a}
+#intro.ready #prog{font-size:17px;border:1px solid #caa25a88;padding:10px 26px;margin-top:22px;background:#0006;color:#f1e6cc}
+</style>
+<div id="intro"><div id="orb"><svg viewBox="0 0 240 240" aria-hidden="true">
+<defs>
+<clipPath id="ic"><circle cx="120" cy="120" r="98"/></clipPath>
+<linearGradient id="isky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2f6f86"/><stop offset=".42" stop-color="#8fc7bd"/><stop offset=".7" stop-color="#f3dcae"/></linearGradient>
+<linearGradient id="ibz" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#8a6a36"/><stop offset=".5" stop-color="#5a4424"/><stop offset="1" stop-color="#3b2c18"/></linearGradient>
+</defs>
+<g clip-path="url(#ic)">
+<rect x="20" y="20" width="200" height="200" fill="url(#isky)"/>
+<g class="sun"><circle cx="156" cy="74" r="26" fill="#fff3cf" opacity=".35"/><circle cx="156" cy="74" r="15" fill="#fff6dc"/></g>
+<path d="M14 150 L46 96 L62 112 L88 70 L108 104 L124 90 L150 128 L176 100 L198 126 L230 108 L230 230 L14 230Z" fill="#7fb0b6"/>
+<path d="M88 70 L98 87 L92 92 L84 84Z M46 96 L54 108 L47 111Z M176 100 L184 110 L176 113Z" fill="#b9d9d6"/>
+<g class="mist"><path d="M10 136 Q50 124 92 134 T170 130 T236 136 L236 150 L10 150Z" fill="#eef4e6" opacity=".7"/></g>
+<path d="M10 168 L40 132 L60 146 L86 118 L112 150 L140 134 L168 158 L200 138 L232 160 L232 232 L10 232Z" fill="#3f8a7d"/>
+<path d="M86 118 L96 132 L90 140 L82 128Z M200 138 L208 148 L200 152Z" fill="#62a894"/>
+<g fill="#1f5a52"><path d="M36 150 l7 -18 l7 18z M34 160 l9 -16 l9 16z M32 172 l11 -16 l11 16z"/><path d="M56 158 l6 -15 l6 15z M54 168 l8 -14 l8 14z M52 178 l10 -14 l10 14z"/><path d="M196 152 l6 -15 l6 15z M194 162 l8 -14 l8 14z M192 173 l10 -14 l10 14z"/></g>
+<g class="mist2"><path d="M4 170 Q44 160 90 168 T180 166 T240 172 L240 182 L4 182Z" fill="#f4f1dc" opacity=".55"/></g>
+<path d="M8 196 Q40 170 82 176 Q120 182 150 172 Q196 160 234 184 L234 234 L8 234Z" fill="#5fa64c"/>
+<path d="M8 196 Q40 170 82 176 Q100 179 112 178 Q84 186 60 186 Q30 188 8 204Z" fill="#8fcb58"/>
+<g><rect x="131" y="158" width="34" height="3" fill="#d9d4c4"/><rect x="134" y="144" width="28" height="14" fill="#efe9d8"/><rect x="134" y="144" width="3" height="14" fill="#b5402e"/><rect x="146.500" y="144" width="3" height="14" fill="#b5402e"/><rect x="159" y="144" width="3" height="14" fill="#b5402e"/><rect x="139" y="148" width="6" height="7" fill="#f2b65a"/><rect x="151" y="148" width="6" height="7" fill="#f2b65a"/>
+<path d="M122 143 Q128 145 134 138 L162 138 Q168 145 174 143 Q167 148 160 147 L136 147 Q129 148 122 143Z" fill="#2b3a4c"/><path d="M136 138 L141 130 L155 130 L160 138Z" fill="#35485c"/><path d="M118 141 Q124 144 128 143 M178 141 Q172 144 168 143" stroke="#2b3a4c" stroke-width="1.6" fill="none" stroke-linecap="round"/></g>
+<g><rect x="96" y="170" width="4" height="14" fill="#5b4633"/><circle cx="98" cy="162" r="13" fill="#3f8f46"/><circle cx="93" cy="158" r="8" fill="#6fbd4f"/><circle cx="104" cy="156" r="6" fill="#86cf5a"/></g>
+<g><rect x="180" y="176" width="3.500" height="12" fill="#5b4633"/><circle cx="182" cy="169" r="10" fill="#c9552c"/><circle cx="178" cy="166" r="6" fill="#e8823a"/></g>
+<path d="M4 214 Q50 196 104 206 Q160 216 236 200 L236 236 L4 236Z" fill="#2f8196"/>
+<path d="M4 222 Q60 206 112 214 Q170 222 236 210 L236 236 L4 236Z" fill="#256a84"/>
+<path d="M30 212 q14 -4 28 -1 M120 211 q16 2 30 -1 M70 222 q12 -2 22 0 M160 218 q12 -3 26 -2" stroke="#e9f4ec" stroke-width="1.5" fill="none" stroke-linecap="round" opacity=".9"/>
+<g class="boat"><path d="M92 213 q10 5 24 0 l-3 4 q-9 3 -18 0z" fill="#3a2a20"/><path d="M99 212 q5 -6 10 0z" fill="#d8c9a4"/></g>
+</g>
+<circle cx="120" cy="120" r="104" fill="none" stroke="url(#ibz)" stroke-width="13"/>
+<circle cx="120" cy="120" r="97.500" fill="none" stroke="#1d150b" stroke-width="1.5"/>
+<circle cx="120" cy="120" r="110.500" fill="none" stroke="#1d150b" stroke-width="1.5"/>
+<g class="ticks" stroke="#c9a25a" stroke-width="1.4" opacity=".55"><path d="M120 11v8 M120 221v8 M11 120h8 M221 120h8 M42.900 42.900l5.700 5.700 M191.400 191.400l5.700 5.700 M42.900 197.100l5.700 -5.700 M191.400 48.600l5.700 -5.700"/></g>
+<circle class="arc" cx="120" cy="120" r="110" fill="none" stroke="#f2cf7c" stroke-width="3" stroke-linecap="round" transform="rotate(-90 120 120)"/>
+</svg></div><h1>星海山水</h1><p>一只青铜与玻璃的巨轮，轮中是一圈山水</p><div id="bar"><u></u></div><div id="prog">载入中</div></div>

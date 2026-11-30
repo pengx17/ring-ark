@@ -5,25 +5,8 @@
 html,body{margin:0;height:100%;overflow:hidden;background:#000;font-family:"Songti SC","Noto Serif SC","STSong",-apple-system,"PingFang SC","Microsoft YaHei",serif}
 canvas{display:block}
 #hud{position:fixed;left:14px;bottom:12px;right:14px;color:#fff;opacity:.72;font:12px/1.6 -apple-system,"PingFang SC","Microsoft YaHei",sans-serif;text-shadow:0 1px 3px #000;pointer-events:none}
-#intro{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;color:#e9dcc0;text-align:center;
- background:radial-gradient(1px 1px at 12% 22%,#fff 50%,transparent 51%),radial-gradient(1px 1px at 71% 13%,#fff 50%,transparent 51%),radial-gradient(1.5px 1.5px at 34% 71%,#ffe 50%,transparent 51%),radial-gradient(1px 1px at 86% 62%,#fff 50%,transparent 51%),radial-gradient(1px 1px at 55% 86%,#cdf 50%,transparent 51%),radial-gradient(1px 1px at 22% 48%,#fff 50%,transparent 51%),radial-gradient(1.5px 1.5px at 63% 38%,#fff 50%,transparent 51%),radial-gradient(1px 1px at 92% 28%,#fff 50%,transparent 51%),radial-gradient(1px 1px at 7% 83%,#fff 50%,transparent 51%),radial-gradient(1px 1px at 44% 9%,#fff 50%,transparent 51%),radial-gradient(ellipse at 50% 120%,#1b2a33 0%,#05080c 55%,#000 100%);transition:background .8s}
-#intro.ready{cursor:pointer;justify-content:flex-end;padding-bottom:9vh;background:linear-gradient(transparent 45%,#000b 100%)}
-#orb{position:relative;width:120px;height:120px;margin-bottom:34px}
-#orb i{position:absolute;inset:0;border:1.5px solid #b08a4a;border-radius:50%;animation:spin 9s linear infinite}
-#orb i:nth-child(2){inset:14px;border-color:#8a6a36;animation-duration:6s;animation-direction:reverse;transform:rotateX(62deg)}
-#orb i:nth-child(3){inset:28px;border-color:#caa25a;animation-duration:4s}
-#orb b{position:absolute;inset:46px;border-radius:50%;background:radial-gradient(#fff4d0,#f0b860 55%,transparent 72%);box-shadow:0 0 26px #f0b86088}
-#orb i:nth-child(1){transform:rotateY(58deg)} #orb i:nth-child(3){transform:rotateX(70deg) rotateY(20deg)}
-@keyframes spin{to{rotate:360deg}}
-#intro.ready #orb{display:none}
-#intro h1{font-weight:400;letter-spacing:.7em;font-size:40px;margin:0 0 12px .7em;text-shadow:0 2px 18px #000}
-#intro p{opacity:.78;font-size:14px;line-height:2;margin:0;text-shadow:0 1px 6px #000}
-#bar{width:220px;height:2px;background:#ffffff22;margin-top:26px;overflow:hidden}#bar u{display:block;height:100%;width:0;background:#caa25a;transition:width .4s}
-#intro.ready #bar{display:none}
-#prog{margin-top:14px;font-size:14px;letter-spacing:.3em;opacity:.9}
-#intro.ready #prog{font-size:17px;border:1px solid #caa25a88;padding:10px 26px;margin-top:22px;background:#0006}
 </style></head><body>
 <div id="hud">WASD 移动 · 鼠标转视角（Esc 或 L 释放鼠标，点击画面重新锁定；方向键也可转）· 空格 跳 · Shift 加速 · F 飞行 · B 乘舟顺流 · 1–9 各地（1 村口 2 江南水乡 3 大坝 4 九寨彩池 5 漓江 6 张家界 7 黄山 8 梯田 9 湿地） · N 昼夜 · T 时间加速 · R 重播开场 · M 静音 · H 隐藏提示</div>
-<div id="intro"><div id="orb"><i></i><i></i><i></i><b></b></div><h1>星海山水</h1><p>一只青铜与玻璃的巨轮，轮中是一圈山水</p><div id="bar"><u></u></div><div id="prog">载入中</div></div>
+<!--INTRO-->
 <script>/*JS*/</script>
 </body></html>

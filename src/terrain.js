@@ -214,7 +214,7 @@ export function buildTerrain(scene, tex) {
         if (uPaint > .5) {
           float b1 = vn_(vWp * .22), b2 = vn_(vWp * .9 + 5.), b3 = vn_(vWp * 2.6 + 9.);
           float rr = length(vWp.xy), hg = ${R.toFixed(1)} - rr, sA = atan(vWp.x, -vWp.y) * ${R.toFixed(1)};
-          vec3 gA = vec3(.085, .2, .035), gB = vec3(.15, .3, .045), gC = vec3(.055, .15, .05);
+          vec3 gA = vec3(.085, .2, .035), gB = vec3(.125, .26, .042), gC = vec3(.07, .175, .045);
           vec3 g = mix(gA, gB, smoothstep(.46, .54, b1 * .7 + b2 * .3)); g = mix(g, gC, smoothstep(.6, .66, vn_(vWp * .13 + 21.) * .75 + b3 * .25));
           c0 = vec4(g * 2.1, 1.);
           c1 = vec4(mix(vec3(.36, .25, .12), vec3(.47, .35, .18), smoothstep(.45, .55, b2 * .6 + b3 * .4)), 1.);
