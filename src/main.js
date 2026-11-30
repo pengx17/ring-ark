@@ -219,7 +219,15 @@ async function main() {
           wash = wash * mix(vec3(1.), hue, .85 * smoothstep(.04, .5, t));
           wash = mix(wash, vec3(.74, .22, .15), red * .5); wash = mix(wash, vec3(.42, .66, .6), jade * .25);
           wash = mix(wash, ink, edge * .6);
-          c = mix(c, wash, uInk);
+          if (uInk > 2.5) { wash = mix(ink, paper, smoothstep(.02, .9, t)); wash *= mix(vec3(1.), hue, .22 * smoothstep(.04, .5, t)); wash = mix(wash, vec3(.74, .2, .13), red * .75); wash = mix(wash, ink, edge * .75); }
+          else if (uInk > 1.5) { float gr = smoothstep(.0, .1, c.g - max(c.r, c.b) * .92), wm = smoothstep(.03, .16, c.r - c.b) * (1. - gr), bl = smoothstep(.02, .14, c.b - c.r);
+            vec3 qing = vec3(.08, .25, .46), lv = vec3(.2, .56, .43), zhe = vec3(.74, .5, .28);
+            vec3 pal = mix(qing * .55, qing, smoothstep(.03, .25, t)); pal = mix(pal, lv, smoothstep(.2, .5, t) * (1. - .7 * bl)); pal = mix(pal, mix(lv, vec3(.72, .8, .5), .6), smoothstep(.5, .8, t) * gr);
+            pal = mix(pal, zhe * (.45 + .8 * t), wm); pal = mix(pal, paper, smoothstep(.62, .97, t) * (1. - .6 * gr));
+            pal = mix(pal, mix(ink, paper, smoothstep(.02, .9, t)), (1. - smoothstep(.03, .14, sat)) * .8);
+            pal *= .93 + .1 * pn(gl_FragCoord.xy * .5) * pn(gl_FragCoord.xy * .013 + 3.);
+            wash = mix(pal, vec3(.76, .2, .12), red * .7); wash = mix(wash, vec3(.92, .72, .3), smoothstep(.75, 1., l) * wm * .5); wash = mix(wash, ink, edge * .7); }
+          c = mix(c, wash, min(uInk, 1.));
         }
         c += (g - .5) * .006 * (1. - .5 * l) + (ign(gl_FragCoord.xy * 1.7) - .5) / 255.;
         gl_FragColor = vec4(c, 1.);

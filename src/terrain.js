@@ -210,18 +210,34 @@ export function buildTerrain(scene, tex) {
         vec4 c0 = mix(TEXL(map, uv), TEXL(map, uv * .28 + .37), .45) * vec4(.9, 1.08, .86, 1.);
         vec4 c1 = texture2D(tC1, uv, uPaint * 7.) * vec4(.78, .74, .68, 1.), c2 = cliffRock(), c3 = texture2D(tC3, uv * vec2(.6, 1.2), uLook * 1.2 + uPaint * 7.) * (.9 + .2 * texture2D(tC2, uv * .07).g);
         float w0 = max(0., 1. - vSplat.x - vSplat.y - vSplat.z); vec3 L = vec3(.3, .6, .1);
-        float lk_ = .35 * (1. - .5 * uLook) * (1. - .6 * uPaint); vec4 m = vec4(w0 + dot(c0.rgb, L) * lk_, vSplat.x + dot(c1.rgb, L) * lk_, vSplat.y + dot(c2.rgb, L) * lk_, vSplat.z + dot(c3.rgb, L) * lk_) * step(.004, vec4(w0, vSplat));
-        float mx = max(max(m.x, m.y), max(m.z, m.w)) - .14;
+        vec4 pn_ = vec4(0.);
+        if (uPaint > .5) {
+          float b1 = vn_(vWp * .22), b2 = vn_(vWp * .9 + 5.), b3 = vn_(vWp * 2.6 + 9.);
+          float rr = length(vWp.xy), hg = ${R.toFixed(1)} - rr, sA = atan(vWp.x, -vWp.y) * ${R.toFixed(1)};
+          vec3 gA = vec3(.085, .2, .035), gB = vec3(.15, .3, .045), gC = vec3(.055, .15, .05);
+          vec3 g = mix(gA, gB, smoothstep(.46, .54, b1 * .7 + b2 * .3)); g = mix(g, gC, smoothstep(.6, .66, vn_(vWp * .13 + 21.) * .75 + b3 * .25));
+          c0 = vec4(g * 2.1, 1.);
+          c1 = vec4(mix(vec3(.36, .25, .12), vec3(.47, .35, .18), smoothstep(.45, .55, b2 * .6 + b3 * .4)), 1.);
+          float st = hg * .16 + (vn_(vec3(sA * .06, 0., vWp.z * .06)) - .5) * 2.4, bd = floor(st), hb = fract(sin(bd * 12.9898) * 43758.5);
+          vec3 rk = mix(vec3(.2, .21, .25), vec3(.34, .31, .26), hb); rk = mix(rk, vec3(.13, .15, .2), smoothstep(.62, .68, vn_(vec3(sA * .5, hg * .04, vWp.z * .5))) * .8);
+          rk *= 1. - .3 * (1. - smoothstep(.0, .1, fract(st)));
+          c2 = vec4(rk, 1.);
+          c3 = vec4(mix(vec3(.4, .39, .36), vec3(.5, .48, .43), step(.5, b2 * .5 + b3 * .5)), 1.);
+          pn_ = vec4(b2, vn_(vWp * .9 + 31.), vn_(vWp * .9 + 47.), vn_(vWp * .9 + 63.)) * .55;
+        }
+        float lk_ = .35 * (1. - .5 * uLook) * (1. - .6 * uPaint); vec4 m = vec4(w0 + dot(c0.rgb, L) * lk_, vSplat.x + dot(c1.rgb, L) * lk_, vSplat.y + dot(c2.rgb, L) * lk_, vSplat.z + dot(c3.rgb, L) * lk_); if (uPaint > .5) m = vec4(w0, vSplat) + pn_; m *= step(.004, vec4(w0, vSplat));
+        float mx = max(max(m.x, m.y), max(m.z, m.w)) - mix(.14, .025, uPaint);
         gBw = max(m - mx, 0.); gBw /= max(gBw.x + gBw.y + gBw.z + gBw.w, 1e-4);
         return c0 * gBw.x + c1 * gBw.y + c2 * gBw.z + c3 * gBw.w;
       }
       vec4 splatN(vec2 uv){
+        if (uPaint > .5) return vec4(.5, .5, 1., 1.);
         return texture2D(normalMap, uv) * gBw.x + texture2D(tN1, uv) * gBw.y + cliffN() * gBw.z + texture2D(tN3, uv * vec2(.6, 1.2)) * gBw.w;
       }`,
     frag: s => {
       s.fragmentShader = s.fragmentShader
         .replace('#include <map_fragment>', T.ShaderChunk.map_fragment.replace('texture2D( map, vMapUv )', 'splatC( vMapUv )'))
-        .replace('#include <normal_fragment_maps>', T.ShaderChunk.normal_fragment_maps.replaceAll('texture2D( normalMap, vNormalMapUv )', 'splatN( vNormalMapUv )'));
+        .replace('#include <normal_fragment_maps>', T.ShaderChunk.normal_fragment_maps.replaceAll('texture2D( normalMap, vNormalMapUv )', 'splatN( vNormalMapUv )') + '\n if (uPaint > .5) normal = normalize(mix(normal, normalize(cross(dFdx(vViewPosition), dFdy(vViewPosition))), gBw.z));\n');
     },
   });
   // split into sectors that share the vertex buffers, so only the part of the ring in view is drawn
@@ -315,11 +331,18 @@ export function buildWater(scene, tex, foam) {
         float ef = smoothstep(0., .06, uv.x) * smoothstep(1., .94, uv.x) * smoothstep(0., .04, uv.y) * smoothstep(1., .9, uv.y);
         return vec4(min(texture2D(tScene, uv).rgb, vec3(24.)), ef);
       }
-      vec4 waterN(vec2 uv){ return flowS(normalMap, uv, .55, 1.) * .5 + flowS(tN2, uv, 1.7, 1.35) * .5; }`,
+      vec4 gWp_ = vec4(0.);
+      vec4 waterN(vec2 uv){ return mix(flowS(normalMap, uv, .55, 1.) * .5 + flowS(tN2, uv, 1.7, 1.35) * .5, vec4(.5, .5, 1., 1.), .65 * uPaint); }`,
     diffuse: `if (uSsr > .5) { float sd_ = texture2D(tDepth, gl_FragCoord.xy / uRes).r; if (uNF.z > .5 ? gl_FragCoord.z < sd_ : gl_FragCoord.z > sd_) discard; }
     { float edge_ = 1. - smoothstep(.0, .32, vDp);
       float st_ = flowS(tFoam, vMapUvW, 1.1, 1.2).r * .6 + flowS(tFoam, vMapUvW, 2.9, 1.6).r * .4;
       float foam_ = clamp(edge_ * smoothstep(.2, .55, st_ + edge_ * .35) + smoothstep(.7, 2.2, vFl) * smoothstep(.3, .68, st_ * .65 + .5 * vn_(vWp * 1.3 + vec3(uTime * .9, uTime * .7, uTime * 1.3))), 0., 1.) * step(-.02, vDp);
+      if (uPaint > .5) { float rg_ = (vn_(vWp * .7 + vec3(uTime * .05)) - .5) * .5 + (vn_(vWp * 2.3) - .5) * .15, d_ = vDp + rg_ * (.3 + .5 * vDp);
+        vec3 wc_ = mix(vec3(.25, .53, .45), vec3(.1, .36, .43), smoothstep(.4, .47, d_)); wc_ = mix(wc_, vec3(.05, .22, .36), smoothstep(1.4, 1.52, d_));
+        float a0_ = diffuseColor.a; diffuseColor.rgb = wc_; diffuseColor.a = mix(.86, 1., smoothstep(.1, .5, d_)) * step(.004, a0_);
+        float ring_ = step(vDp + rg_ * .22, .12) + step(abs(fract(vDp * 2.4 - uTime * .1 + rg_ * .8) - .5), .07) * step(vDp, .75) * step(.52, vn_(vWp * .5 + vec3(0., uTime * .2, 0.)));
+        float str_ = smoothstep(.74, .77, st_) * .55 + smoothstep(.7, 2.2, vFl) * smoothstep(.5, .56, st_);
+        foam_ = clamp(ring_ + str_, 0., 1.) * step(-.02, vDp); gWp_ = vec4(mix(wc_, vec3(.86, .92, .9), foam_ * .92), max(diffuseColor.a, foam_ * .95)); }
       diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.8, .86, .86), foam_ * .9); diffuseColor.a = max(diffuseColor.a, foam_ * .92); }`,
     light: `{ float fr_ = .025 + .975 * pow(1. - max(dot(normal, geometryViewDir), 0.), 5.);
       vec3 rw_ = normalize((vec4(reflect(-geometryViewDir, normal), 0.) * viewMatrix).xyz); float hh_ = max(dot(rw_, vec3(normalize(-vWp.xy), 0.)), 0.);
@@ -331,7 +354,9 @@ export function buildWater(scene, tex, foam) {
       if (uSsr > .5) { vec3 vW_ = normalize(vWp - cameraPosition), upW_ = vec3(normalize(-vWp.xy), 0.), nW_ = normalize((vec4(normal, 0.) * viewMatrix).xyz);
         vec3 nS_ = normalize(mix(upW_, nW_, .22)); if (dot(vW_, upW_) < -.01) { vec4 s_ = ssr(vWp + upW_ * .03, reflect(vW_, nS_), fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715)))));
           skyR_ = mix(skyR_, s_.rgb * 1.1, s_.a * (1. - smoothstep(.9, 2., vFl))); if (uSsr > 1.5) { gl_FragColor = vec4(s_.rgb * s_.a, 1.); return; } } }
-      if (uSsr > .5) { fr_ = clamp(fr_ * 1.7 + .1, 0., 1.); float bd_ = 1. - .5 * fr_; reflectedLight.directDiffuse *= bd_; reflectedLight.indirectDiffuse *= bd_; }
+      if (uSsr > .5) { fr_ = clamp(fr_ * 1.7 + .1, 0., 1.); float bd_ = 1. - .5 * fr_ * (1. - uPaint); reflectedLight.directDiffuse *= bd_; reflectedLight.indirectDiffuse *= bd_; }
+      fr_ *= 1. - .6 * uPaint;
+      if (uPaint > .5) { diffuseColor = gWp_; float sh_ = clamp(dot(reflectedLight.directDiffuse, vec3(4.)) / max(dot(diffuseColor.rgb, vec3(1.)), .05), 0., 1.); reflectedLight.directDiffuse = vec3(0.); reflectedLight.indirectDiffuse = diffuseColor.rgb * mix(.1, 1., dk_) * mix(.62, 1., sh_); }
       reflectedLight.indirectSpecular += skyR_ * fr_ * .8; diffuseColor.a = mix(diffuseColor.a, 1., fr_ * .95) * step(.004, diffuseColor.a); }`,
     frag: s => {
       s.vertexShader = s.vertexShader.replace('void main() {', 'varying vec2 vMapUvW;\nvoid main() {\n vMapUvW = uv;');
