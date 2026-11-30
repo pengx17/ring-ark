@@ -6,7 +6,7 @@ import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { LOW, R, HW, EYE, PI, TAU, WATER, ALPHA, sin, cos, abs, max, min, hypot, floor, sm, lerp, clamp, wrap, P, AX, AY, AZ, U, patch } from './common.js';
-import { buildTerrain, buildWater, foamTex, waterLevel, biome, terrain, ground, sites, pathZ, riverZ, riverW } from './terrain.js';
+import { buildTerrain, buildWater, foamTex, REFL, waterLevel, biome, terrain, ground, sites, pathZ, riverZ, riverW } from './terrain.js';
 import { buildWorld } from './build.js';
 import { buildVeg } from './veg.js';
 import { buildSky } from './sky.js';
@@ -89,12 +89,14 @@ async function main() {
   const water = buildWater(scene, tex, foam);
   await tick('建造村落与船体');
   const world = buildWorld(scene, mats);
+  const reflBase = new Set(scene.children);
   for (const [name, list] of Object.entries(world.props)) { if (!list.length) continue; const im = new T.InstancedMesh(MD[name].geo, MD[name].mat, list.length); list.forEach((mm, i) => im.setMatrixAt(i, mm)); im.castShadow = im.receiveShadow = true; scene.add(im); }
   if (world.meshes.glass) world.meshes.glass.renderOrder = 3;
   await tick('种植植被');
   const updateGrass = buildVeg(scene, tex, world.colliders, world.blocked, MD);
   await tick('点亮星空');
   const { sky, sun: sunSprite, starMat } = buildSky(scene);
+  for (const o of [sky, sunSprite]) if (o) reflBase.add(o);
   const life = buildLife(scene, world.smokes);
 
   const glowMesh = null;
@@ -207,6 +209,31 @@ async function main() {
       }`,
   }));
   const gradePass = composer.passes[composer.passes.length - 1];
+  const reflOn = qn('refl', LOW ? 0 : 1), reflRT = new T.WebGLRenderTarget(4, 4, { type: T.HalfFloatType }), rCam = new T.PerspectiveCamera(), rN = new T.Vector3(), rP0 = new T.Vector3(), rT = new T.Vector3(), rPlane = new T.Plane(), rHide = [], rLo = updateGrass.nearMeshes.filter(n => n.d < 0).map(n => n.m); let rInit = false, rSkip = 0; const RN = Q.has('shot') ? 1 : qn('refln', 6);
+  REFL.tex.value = reflRT.texture;
+  // mirror the camera in the water's local tangent plane and render the scene above it; the water shader projects each fragment into that image
+  const renderRefl = (on, ct, p) => {
+    if (!reflOn || !on) { REFL.k.value = 0; return; }
+    if (!rInit) { rInit = true; const keep = new Set(rLo); for (const o of scene.children) if (!o.isLight && !(reflBase.has(o) && o != water && o != world.meshes.fall && o != world.meshes.glass) && !keep.has(o) && !o.userData.refl) rHide.push(o); }
+    // skip the pass when no water is near enough to show a reflection
+    if (hypot(abs(p.z - riverZ(ct)) - riverW(ct), 0) > 140 && abs(p.z - riverZ(ct)) > riverW(ct) + 140) { REFL.k.value = 0; return; }
+    rN.set(-sin(ct), cos(ct), 0); P(ct, riverZ(ct), waterLevel(ct, 0), rP0);
+    const d = rT.copy(p).sub(rP0).dot(rN); if (d < 0.08) { REFL.k.value = 0; return; }
+    if (rSkip++ % RN && REFL.k.value) return; // the image is anchored by its own view-projection matrix, so it stays put between refreshes
+    rCam.fov = min(120, cam.fov * 1.35); rCam.aspect = cam.aspect; rCam.near = cam.near; rCam.far = cam.far; rCam.updateProjectionMatrix();
+    rCam.position.copy(p).addScaledVector(rN, -2 * d);
+    rT.set(0, 0, -1).applyQuaternion(cam.quaternion).add(p); rT.addScaledVector(rN, -2 * (rT.clone().sub(rP0).dot(rN)));
+    rCam.up.set(0, 1, 0).applyQuaternion(cam.quaternion).reflect(rN); rCam.lookAt(rT); rCam.updateMatrixWorld();
+    rPlane.setFromNormalAndCoplanarPoint(rN, rP0); rPlane.constant += 0.12;
+    const sz = renderer.getDrawingBufferSize(new T.Vector2()); const w = max(4, sz.x >> 2), h = max(4, sz.y >> 2); if (reflRT.width != w || reflRT.height != h) reflRT.setSize(w, h);
+    for (const o of rHide) { o._rv = o.visible; o.visible = false; } for (const o of rLo) { o._rv = o.visible; o.visible = true; }
+    const i0 = { c: renderer.info.render.calls, t: renderer.info.render.triangles };
+    const au = renderer.shadowMap.autoUpdate; renderer.shadowMap.autoUpdate = false; renderer.clippingPlanes = [rPlane];
+    renderer.setRenderTarget(reflRT); renderer.clear(); renderer.render(scene, rCam); renderer.setRenderTarget(null);
+    renderer.clippingPlanes = []; renderer.shadowMap.autoUpdate = au; for (const o of rHide) o.visible = o._rv; for (const o of rLo) o.visible = o._rv;
+    if (Q.has('stats') && frames == 12) console.log('REFL calls=' + (renderer.info.render.calls - i0.c) + ' tris=' + (renderer.info.render.triangles - i0.t));
+    REFL.vp.value.multiplyMatrices(rCam.projectionMatrix, rCam.matrixWorldInverse); REFL.k.value = 1; REFL.p0.value.copy(rP0); REFL.n.value.copy(rN);
+  };
   const fit = () => { renderer.setPixelRatio(pixRatio()); composer.setPixelRatio(pixRatio()); renderer.setSize(innerWidth, innerHeight); composer.setSize(innerWidth, innerHeight); cam.aspect = innerWidth / innerHeight; cam.updateProjectionMatrix(); starMat.uniforms.uPx.value = motes.material.uniforms.uPx.value = renderer.getPixelRatio(); life.resize(renderer.getPixelRatio(), innerHeight); gradePass.uniforms.uPx.value.set(1 / (innerWidth * renderer.getPixelRatio()), 1 / (innerHeight * renderer.getPixelRatio())); };
   addEventListener('resize', fit); fit();
 
@@ -445,6 +472,7 @@ async function main() {
     { const ctn = ((ct % TAU) + TAU) % TAU, wn = sm(30, 2, abs((inside ? p.z : 99) - riverZ(ct)) - riverW(ct)); let fd = abs(wrap(ct - 3.5)) * R + 6, bd = 1e9;
       for (const ft of [0.78, 1.5, 2.55, 3.95, 5.05]) { fd = min(fd, hypot(wrap(ct - ft) * R, (p.z + HW) * 0.8)); if (p.z < riverZ(ct)) bd = min(bd, abs(wrap(ct - ft)) * R); }
       audio.update(inside, camDay, wn, sm(60, 8, fd), sm(3.04, 3.12, ctn) * (1 - sm(3.44, 3.5, ctn)) * wn, sm(3.5, 3.56, ctn) * (1 - sm(3.98, 4.06, ctn)) * sm(45, 6, abs(p.z - riverZ(ct))), sm(22, 3, bd)); }
+    renderRefl(inside && !under, ct, p);
     composer.render(dt);
     if (++frames == 3) document.title = 'ready';
     if (Q.has('stats') && frames == 12) { const agg = {}; scene.traverse(o => { if (!o.isMesh || !o.visible) return; const g = o.geometry, n = (g.index ? g.index.count : g.attributes.position.count) / 3 * (o.isInstancedMesh ? o.count : 1), k = (o.material.customProgramCacheKey ? o.material.customProgramCacheKey() : o.material.type) + (o.isInstancedMesh ? '*' : ''); agg[k] = (agg[k] || 0) + n; }); console.log('TOP ' + Object.entries(agg).sort((x, y) => y[1] - x[1]).slice(0, 9).map(([k, n]) => k + '=' + (n / 1e6).toFixed(2) + 'M').join(' ')); }

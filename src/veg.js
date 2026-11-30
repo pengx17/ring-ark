@@ -135,7 +135,7 @@ export function buildVeg(scene, tex, colliders, blocked, MD) {
         for (let q = 0, qq = 1 + floor(rad * 0.9); q < qq; q++) { const a = r() * TAU, rr = r() * rad * 0.45; kinds[floor(r() * 3)].list.push(frame(t + cos(a) * rr / R, z + sin(a) * rr, g0 - 1.5 + hgt * 0.985 - 0.3, r() * TAU, 0.3 + r() * 0.3).clone()); }
       }
     }
-    for (const c of cols) if (c.list.length) { const im = new T.InstancedMesh(c.g, colMat, c.list.length); c.list.forEach((mm, i) => im.setMatrixAt(i, mm)); im.castShadow = im.receiveShadow = true; im.frustumCulled = false; scene.add(im); }
+    for (const c of cols) if (c.list.length) { const im = new T.InstancedMesh(c.g, colMat, c.list.length); c.list.forEach((mm, i) => im.setMatrixAt(i, mm)); im.castShadow = im.receiveShadow = true; im.frustumCulled = false; im.userData.refl = 1; scene.add(im); }
   }
   { // pines clinging to ledges and tops of the cliffs and pillars
     let n = 0;
@@ -240,5 +240,5 @@ export function buildVeg(scene, tex, colliders, blocked, MD) {
     const p = cam.position, rr = hypot(p.x, p.y), out = rr > R + 8 || abs(p.z) > HW + 40, ct = Math.atan2(p.x, -p.y);
     for (const n of nearMeshes) { const ad = abs(wrap(n.t - ct)) * R; n.m.visible = n.d > 0 ? !out && ad < n.d + 35 : out || ad >= -n.d + 35; }
     for (const s of sectors) { const vis = !out && abs(wrap(s.t - ct)) * R < 54; for (const m of s.meshes) m.visible = vis; }
-  }, { sectors });
+  }, { sectors, nearMeshes });
 }

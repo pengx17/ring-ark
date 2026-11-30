@@ -37,6 +37,7 @@ export function lift(t, z) {
   const w = riverW(t), d = abs(z - riverZ(t)) + 1.6 * noise(R * cos(t) * 0.16, R * sin(t) * 0.16, z * 0.16);
   return lerp(rv, land, sm(w + 1.2, w + 5.8, d));
 }
+export const REFL = { tex: { value: null }, vp: { value: new T.Matrix4() }, k: { value: 0 }, p0: { value: new T.Vector3() }, n: { value: new T.Vector3() } };
 export const waterLevel = (t, z) => WATER + riverLift(t);
 export const decks = []; // {t, hw, z0, z1, h0, h1, arch}
 
@@ -281,9 +282,9 @@ export function buildWater(scene, tex, foam) {
   g.setIndex(idx); g.computeVertexNormals();
   const mat = patch(new T.MeshStandardMaterial({ vertexColors: true, transparent: true, roughness: 0.04, metalness: 0, side: T.DoubleSide, normalMap: tex.water1_n, normalScale: new T.Vector2(0.55, 0.55), depthWrite: false, envMapIntensity: 0.2 }), {
     key: 'water', noMist: true,
-    uniforms: { tN2: { value: tex.water2_n }, tFoam: { value: foam } },
+    uniforms: { tN2: { value: tex.water2_n }, tFoam: { value: foam }, uRefl: REFL.tex, uRefVP: REFL.vp, uReflK: REFL.k, uRefP0: REFL.p0, uRefN: REFL.n },
     vpars: 'attribute float aDepth, aFlow; varying float vDp, vFl;\n', vert: 'vDp = aDepth; vFl = aFlow; { float tb_ = clamp(aFlow - .7, 0., 2.6), la_ = atan(position.x, -position.y) * 260.; transformed += normalize(vec3(-position.xy, 0.)) * (.028 * sin(la_ * .45 + position.z * .6 + uTime * 1.1) + .02 * sin(position.z * .9 - la_ * .3 + uTime * .8)) * smoothstep(.2, 1.2, aDepth); transformed += normalize(vec3(-position.xy, 0.)) * tb_ * (.09 * sin(la_ * .9 - uTime * 4.6) + .06 * sin(la_ * 1.7 + position.z * 1.3 - uTime * 6.8) + .05 * sin(position.z * 2.1 + la_ * .5 + uTime * 3.7)); }',
-    fpars: 'varying float vDp, vFl; uniform sampler2D tN2, tFoam;\n',
+    fpars: 'varying float vDp, vFl; uniform sampler2D tN2, tFoam, uRefl; uniform mat4 uRefVP; uniform float uReflK; uniform vec3 uRefP0, uRefN;\n',
     fdefs: `
       // two-phase advection along the stream (u), so the surface really travels instead of sliding in place
       vec4 flowS(sampler2D s, vec2 uv, float sc, float sp){
@@ -299,6 +300,9 @@ export function buildWater(scene, tex, foam) {
       vec3 rw_ = normalize((vec4(reflect(-geometryViewDir, normal), 0.) * viewMatrix).xyz); float hh_ = max(dot(rw_, vec3(normalize(-vWp.xy), 0.)), 0.);
       vec3 skyR_ = mix(vec3(.012, .018, .035), mix(vec3(.5, .64, .84), vec3(.14, .28, .6), smoothstep(0., .55, hh_)), dk_);
       skyR_ += vec3(1., .8, .55) * (pow(max(dot(rw_, uSun), 0.), 260.) * 9. + pow(max(dot(rw_, uSun), 0.), 24.) * .35) * smoothstep(0., .1, e_);
+      { vec4 rq_ = uRefVP * vec4(vWp, 1.); vec2 ruv_ = rq_.xy / max(rq_.w, 1e-3) * .5 + .5 + normal.xy * vec2(.02, .05);
+        float rk_ = uReflK * smoothstep(3.5, .4, abs(dot(vWp - uRefP0, uRefN))) * smoothstep(140., 45., length(vWp - cameraPosition)) * (1. - smoothstep(.6, 1.5, vFl)) * step(.01, rq_.w) * smoothstep(0., .03, ruv_.x) * smoothstep(1., .97, ruv_.x) * smoothstep(0., .03, ruv_.y) * smoothstep(1., .97, ruv_.y);
+        skyR_ = mix(skyR_, min(texture2D(uRefl, clamp(ruv_, .002, .998)).rgb, vec3(24.)) * 1.15, rk_); }
       reflectedLight.indirectSpecular += skyR_ * fr_ * .8; diffuseColor.a = mix(diffuseColor.a, 1., fr_ * .95) * step(.004, diffuseColor.a); }`,
     frag: s => {
       s.vertexShader = s.vertexShader.replace('void main() {', 'varying vec2 vMapUvW;\nvoid main() {\n vMapUvW = uv;');
