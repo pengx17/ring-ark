@@ -96,3 +96,27 @@ export function pagoda(B, r, tiers = 5) {
   }
   B.cyl('frame', 0.12, 0.5, 3.2, 0, y + 1.6, 0, { seg: 8 }); for (let k = 0; k < 4; k++) B.add('frame', new T.SphereGeometry(0.5 - k * 0.09, 10, 8), 0, y + 0.9 + k * 0.75, 0);
 }
+
+// Jiangnan waterside house: whitewashed walls, dark tile roof, stepped horse-head gables
+export function jiangnan(B, r, w, d, lamps) {
+  const y0 = 0.6, H = 5.2, pitch = 0.52, rise = d / 2 * tan(pitch), sl = (d / 2 + 0.45) / cos(pitch), WHT = [1.05, 1.04, 1.0], BLK = [0.5, 0.52, 0.56];
+  B.box('stone', w + 0.5, 1.6, d + 0.5, 0, -0.1, 0, { tile: 2.6, c: [0.8, 0.8, 0.8] });
+  B.box('plaster', w, H, d, 0, y0 + H / 2, 0, { c: WHT, tile: 3.5, grime: 0.6 });
+  for (const s of [-1, 1]) {
+    B.box('roof', w + 0.3, 0.14, sl, 0, y0 + H + rise / 2 - 0.1, s * (d / 2 + 0.45) / 2, { rx: s * pitch, c: BLK, tile: 1.6 });
+    // horse-head wall: three steps climbing to the ridge, each with a small tiled cap
+    for (let k = 0; k < 3; k++) { const ww = d * (1 - k * 0.3), hh = 0.9 + (k == 2 ? rise * 0.35 : 0), y = y0 + H - 0.2 + k * (rise + 0.5) / 3; B.box('plaster', 0.32, hh, ww, s * (w / 2 + 0.05), y + hh / 2, 0, { c: WHT, tile: 3.5 }); for (const q of ww > 1 && k < 2 ? [-1, 1] : [0]) B.box('roof', 0.5, 0.12, k < 2 ? ww * 0.16 + 0.3 : ww + 0.3, s * (w / 2 + 0.05), y + hh + 0.06, q * (ww / 2 - ww * 0.08), { c: BLK, tile: 0.8 }); }
+  }
+  B.box('roof', w + 0.4, 0.22, 0.26, 0, y0 + H + rise + 0.05, 0, { c: [0.4, 0.42, 0.45], tile: 0.8 });
+  const n = max(2, Math.round(w / 2.4)), door = floor(n / 2);
+  for (let f = 0; f < 2; f++) for (let i = 0; i < n; i++) {
+    const x = -w / 2 + (i + 0.5) * w / n, y = y0 + 1.5 + f * 2.5;
+    for (const s of [1, -1]) {
+      if (f == 0 && i == door && s == 1) { B.box('wood', 1.1, 2.1, 0.1, x, y0 + 1.05, d / 2 + 0.03, { c: [0.5, 0.36, 0.28], grain: 1, tile: 1.6 }).box('beam', 1.5, 0.18, 0.16, x, y0 + 2.2, d / 2 + 0.05, { c: DARKW }).box('stone', 1.8, 0.3, 0.9, x, y0 - 0.15, d / 2 + 0.5, { tile: 2.6 }); continue; }
+      if (r() < 0.55) { const k = 0.4 + r() * 0.7; B.box('winLit', 0.8, 1.1, 0.06, x, y, s * (d / 2 + 0.02), { c: [k, k * 0.68, k * 0.34] }); } else B.box('winDark', 0.8, 1.1, 0.06, x, y, s * (d / 2 + 0.02));
+      B.box('beam', 1.0, 0.08, 0.1, x, y + 0.6, s * (d / 2 + 0.04), { c: DARKW }).box('beam', 1.0, 0.08, 0.1, x, y - 0.6, s * (d / 2 + 0.04), { c: DARKW }).box('beam', 0.06, 1.1, 0.1, x, y, s * (d / 2 + 0.04), { c: DARKW });
+    }
+  }
+  const lx = -w / 2 + (door + 0.5) * w / n + 0.9; B.box('beam', 0.04, 0.4, 0.04, lx, y0 + 2.5, d / 2 + 0.35, { c: DARKW }); B.cyl('lampGlow', 0.16, 0.16, 0.4, lx, y0 + 2.1, d / 2 + 0.35, { seg: 8, c: [1, 0.4, 0.25] });
+  if (lamps) lamps.push({ p: new T.Vector3(lx, y0 + 2.1, d / 2 + 0.6).applyMatrix4(B.base), t: Math.atan2(B.base.elements[12], -B.base.elements[13]) });
+}

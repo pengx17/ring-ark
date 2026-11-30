@@ -1,6 +1,6 @@
 import * as T from 'three';
 import { R, HW, W, PI, TAU, WATER, sin, cos, abs, max, min, hypot, floor, tan, sm, lerp, wrap, noise, rng, P, frame, patch, Builder, setColor, merge } from './common.js';
-import { pavilion, pagoda, eastRoof } from './east.js';
+import { pavilion, pagoda, eastRoof, jiangnan } from './east.js';
 import { terrain, sites, bridges, decks, falls, fallC, LIFT, MID, TP, TD, waterLevel, riverLift, riverZ, riverW, pathZ } from './terrain.js';
 
 const DARK = [0.32, 0.25, 0.2], pick = (r, a) => a[floor(r() * a.length)];
@@ -384,8 +384,15 @@ export function buildWorld(scene, mats) {
   }
 
   // ---- five-storey pagoda on the largest island of the lake, a small pavilion on the second
-  { const t = 3.24, z = -14; B.at(frame(t, z, terrain(t, z) - 0.6, 0.4)); pagoda(B, r, 5); colliders.push({ t, z, r: 11 });
-    const t2 = 3.34, z2 = 8; B.at(frame(t2, z2, terrain(t2, z2) - 0.5, 1.1)); pavilion(B, r, 4.4, 4.4, 1, lamps); colliders.push({ t: t2, z: z2, r: 6.5 }); }
+  { const t = 3.24, z = riverZ(3.24) - 14; B.at(frame(t, z, terrain(t, z) - 0.6, 0.4)); pagoda(B, r, 5); colliders.push({ t, z, r: 11 });
+    const t2 = 3.34, z2 = riverZ(3.34) + 8; B.at(frame(t2, z2, terrain(t2, z2) - 0.5, 1.1)); pavilion(B, r, 4.4, 4.4, 1, lamps); colliders.push({ t: t2, z: z2, r: 6.5 }); }
+
+  // ---- Jiangnan water town along the near shore of the lake: a row of whitewashed houses behind the path, facing the water
+  for (let i = 0; i < 15; i++) {
+    const t = 3.095 + i * 0.0245, w = 5.5 + r() * 3.5, d = 4.6 + r() * 1.2, z = pathZ(t) + 4.2 + d / 2 + r() * 1.5; if (z > HW - 8 || blocked(t, z, 1)) continue;
+    const yaw = PI + (r() - 0.5) * 0.12;
+    B.at(frame(t, z, terrain(t, z) - 0.2, yaw)); jiangnan(B, r, w, d, lamps); addRect(t, z, w / 2 + 0.6, d / 2 + 0.8, yaw);
+  }
 
   // ---- spray where the rapids step down through the gorge
   for (let i = 0; i < 5; i++) { const t = TD + 0.07 + i * 0.09, rz = riverZ(t); for (let k = -1; k <= 1; k++) smokes.push({ p: P(t + 0.008, rz + k * 2.2, WATER + riverLift(t + 0.02) + 0.5), t, mist: 0.45 }); }

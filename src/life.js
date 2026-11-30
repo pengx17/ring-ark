@@ -1,6 +1,7 @@
 import * as T from 'three';
 import { R, HW, PI, TAU, ALPHA, sin, cos, abs, max, min, sm, rng, frame, patch, U, AX } from './common.js';
-import { waterLevel, riverZ, riverW } from './terrain.js';
+import { waterLevel, riverZ, riverW, biome } from './terrain.js';
+import { merge, setColor, P, wrap } from './common.js';
 
 // birds, fireflies and chimney smoke
 export function buildLife(scene, smokes) {
@@ -45,6 +46,25 @@ export function buildLife(scene, smokes) {
   { const p = kg.attributes.position; for (let i = 0; i < p.count; i++) if (p.getZ(i) < -0.2) { p.setX(i, p.getX(i) * 0.2); p.setY(i, p.getY(i) * 2.2); p.setZ(i, p.getZ(i) - 0.1); } kg.computeVertexNormals(); }
   const koi = new T.InstancedMesh(kg, patch(new T.MeshLambertMaterial()), NK), kc = new T.Color(); koi.frustumCulled = false; scene.add(koi);
   const fish = [...Array(NK)].map((_, i) => { const t0 = 3.14 + r() * 0.3, w = riverW(t0); koi.setColorAt(i, kc.set([0xff7a2a, 0xf4f0e6, 0xd8361e, 0xffb04a, 0x33302c][i % 5])); return { t0, z0: riverZ(t0) + (r() * 2 - 1) * (w - 9), rad: 1.5 + r() * 4, sp: (0.25 + r() * 0.4) * (r() < 0.5 ? 1 : -1), ph: r() * 9, d: 0.22 + r() * 0.4, s: 0.8 + r() * 0.9 }; });
+  // awning boats drifting on the lake and the Li River reach
+  const hull = new T.SphereGeometry(1, 12, 6, 0, TAU, PI / 2, PI / 2); hull.scale(0.6, 0.45, 2.3); hull.translate(0, 0.3, 0); setColor(hull, [0.2, 0.15, 0.11]);
+  const awn = new T.CylinderGeometry(0.58, 0.58, 1.9, 10, 1, true, -PI / 2, PI); awn.rotateX(PI / 2); awn.translate(0, 0.32, -0.1); setColor(awn, [0.1, 0.09, 0.08]);
+  const pole = new T.CylinderGeometry(0.02, 0.02, 2.6, 4); pole.rotateX(0.9); pole.translate(0.35, 0.9, 1.9); setColor(pole, [0.3, 0.24, 0.16]);
+  const lant = new T.SphereGeometry(0.1, 6, 5); lant.translate(0, 0.95, 0.9); setColor(lant, [6, 2.6, 1.0]);
+  const NBT = 9, boats = new T.InstancedMesh(merge([hull, awn, pole, lant]), patch(new T.MeshLambertMaterial({ vertexColors: true, side: T.DoubleSide })), NBT); boats.frustumCulled = false; boats.castShadow = true; scene.add(boats);
+  const fleet = [...Array(NBT)].map((_, i) => i < 5 ? { lake: 1, t0: 3.2 + i * 0.045, z0: (i % 2 ? -1 : 1) * (6 + i * 3), rad: 7 + i * 2.5, sp: (i % 2 ? 1 : -1) * (0.6 + 0.1 * i), ph: i * 1.7 } : { t0: 4.3 + (i - 5) * 0.14, sp: i % 2 ? 1 : -1, ph: i * 2.1, off: (i % 2 ? 1 : -1) * 2.2 });
+  // sea of clouds over the Huangshan reach: a drifting deck half-way up the peaks, seen from below as a soft ceiling and from afar as peaks standing out of cloud
+  const cg = (() => { const NT_ = 90, NZ_ = 20, pos = [], idx = [], v = new T.Vector3(); for (let i = 0; i <= NT_; i++) for (let j = 0; j <= NZ_; j++) { P(0.22 + (i / NT_ * 2 - 1) * 0.74, (j / NZ_ * 2 - 1) * (HW - 1), 31, v); pos.push(v.x, v.y, v.z); if (i < NT_ && j < NZ_) { const a = i * (NZ_ + 1) + j, c = a + NZ_ + 1; idx.push(a, a + 1, c, a + 1, c + 1, c); } } const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); g.setIndex(idx); return g; })();
+  const cloud = new T.Mesh(cg, new T.ShaderMaterial({ uniforms: { uTime: U.uTime, uSun: U.uSun }, transparent: true, depthWrite: false, side: T.DoubleSide,
+    vertexShader: 'varying vec3 vW; void main(){ vW = position; gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.); }',
+    fragmentShader: `uniform float uTime; uniform vec3 uSun; varying vec3 vW;
+      float h3(vec3 p){ p = fract(p * .3183099 + .1); p *= 17.; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
+      float vn(vec3 x){ vec3 i = floor(x), f = fract(x); f = f * f * (3. - 2. * f); return mix(mix(mix(h3(i), h3(i + vec3(1,0,0)), f.x), mix(h3(i + vec3(0,1,0)), h3(i + vec3(1,1,0)), f.x), f.y), mix(mix(h3(i + vec3(0,0,1)), h3(i + vec3(1,0,1)), f.x), mix(h3(i + vec3(0,1,1)), h3(i + vec3(1,1,1)), f.x), f.y), f.z); }
+      void main(){ float th = atan(vW.x, -vW.y), e = 1. - smoothstep(.45, .74, abs(th - .22)); vec3 q = vW * .022 + vec3(uTime * .012, 0., uTime * .008);
+        float n = vn(q) * .55 + vn(q * 2.3) * .3 + vn(q * 5.1) * .15; float a = smoothstep(.5, .72, n) * e * smoothstep(${(HW - 1).toFixed(1)}, ${(HW - 22).toFixed(1)}, abs(vW.z));
+        float day = smoothstep(-.08, .3, dot(normalize(-vW.xy), uSun.xy)); vec3 c = mix(vec3(.05, .07, .1), mix(vec3(.8, .84, .9), vec3(1., .93, .82), n), day);
+        gl_FragColor = vec4(c, a * .6); }` }));
+  cloud.renderOrder = 5; cloud.frustumCulled = false; scene.add(cloud);
   return {
     noAO: [fl, smoke],
     resize(px, h) { fl.material.uniforms.uPx.value = px; smoke.material.uniforms.uPx.value = px; smoke.material.uniforms.uH.value = h * px * 0.9; },
@@ -63,6 +83,13 @@ export function buildLife(scene, smokes) {
         frame(t, z, waterLevel(t, z) - f.d, Math.atan2(-sin(a) * dir, cos(a) * dir) + 0.25 * sin(tm * 6 + f.ph), f.s, m); koi.setMatrixAt(i, m);
       }
       koi.instanceMatrix.needsUpdate = true;
+      for (let i = 0; i < NBT; i++) {
+        const f = fleet[i]; let t, z, yaw;
+        if (f.lake) { const a = f.ph + tm * f.sp / f.rad * 0.9, d = Math.sign(f.sp); t = f.t0 + cos(a) * f.rad / R; z = riverZ(f.t0) + f.z0 * 0.5 + sin(a) * f.rad * 0.7; yaw = Math.atan2(-sin(a) * d, cos(a) * 0.7 * d); }
+        else { const s = sin(tm * 0.012 + f.ph); t = f.t0 + 0.1 * s; z = riverZ(t) + f.off; yaw = (cos(tm * 0.012 + f.ph) > 0 ? PI / 2 : -PI / 2); }
+        frame(t, z, waterLevel(t, z) - 0.12 + 0.03 * sin(tm * 1.3 + i), yaw, 1, m); boats.setMatrixAt(i, m);
+      }
+      boats.instanceMatrix.needsUpdate = true;
     },
   };
 }

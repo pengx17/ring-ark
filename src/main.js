@@ -248,7 +248,7 @@ async function main() {
     if (e.code == 'KeyN') phi += PI;
     if (e.code == 'KeyR' && !cine) { fly = false; raft = false; th = 4.1; z = pathZ(th); hf = ground(th, z); yaw = -PI / 2; pitch = 0.05; startCine(); }
     if (e.code == 'KeyB' && !cine) { raft = !raft; fly = false; if (!raft) { z = pathZ(th); hf = ground(th, z); } }
-    const spot = { Digit1: [4.1, null, -PI / 2], Digit2: [3.3, 30, 0.9], Digit3: [3.57, null, 1.3], Digit4: [3.76, null, 1.45], Digit5: [4.5, null, -PI / 2], Digit6: [5.5, null, -PI / 2], Digit7: [0.22, null, -PI / 2], Digit8: [1.42, null, -PI / 2], Digit9: [2.5, null, -PI / 2] }[e.code];
+    const spot = { Digit1: [4.1, null, -PI / 2], Digit2: [3.3, null, 0.9], Digit3: [3.57, null, 1.3], Digit4: [3.76, null, 1.45], Digit5: [4.5, null, -PI / 2], Digit6: [5.5, null, -PI / 2], Digit7: [0.22, null, -PI / 2], Digit8: [1.42, null, -PI / 2], Digit9: [2.5, null, -PI / 2] }[e.code];
     if (spot && !cine) { fly = false; raft = false; th = spot[0]; z = spot[1] == null ? pathZ(th) : spot[1]; hf = ground(th, z); yaw = spot[2]; pitch = 0.05; vh = 0; }
     if (e.code == 'KeyH') hud.style.display = hud.style.display == 'none' ? '' : 'none';
     if (e.code == 'Space') e.preventDefault();
@@ -266,7 +266,7 @@ async function main() {
   const walkQuat = o => o.setFromAxisAngle(AZ, th).multiply(qa.setFromAxisAngle(AY, yaw)).multiply(qa.setFromAxisAngle(AX, pitch));
   let last = performance.now(), frames = 0, expo = 1;
   const INK = qn('ink', 0), inkFog = new T.Color(0.86, 0.86, 0.8);
-  const fogD0 = U.uFogDay.value.clone(), fogN0 = U.uFogNight.value.clone(), fogUW = new T.Color(0.03, 0.2, 0.19), fogUWn = new T.Color(0.004, 0.02, 0.025), fogB = new T.Color(0.32, 0.5, 0.36), fogMp = new T.Color(0.72, 0.56, 0.4), fogA = new T.Color(0.74, 0.8, 0.88), fogF = new T.Color(0.7, 0.72, 0.56), fogMs = new T.Color(0.5, 0.56, 0.5); let wasUnder = false;
+  const fogD0 = U.uFogDay.value.clone(), fogN0 = U.uFogNight.value.clone(), fogUW = new T.Color(0.03, 0.2, 0.19), fogUWn = new T.Color(0.004, 0.02, 0.025), fogB = new T.Color(0.32, 0.5, 0.36), fogMp = new T.Color(0.6, 0.68, 0.7), fogA = new T.Color(0.74, 0.8, 0.88), fogF = new T.Color(0.7, 0.72, 0.56), fogMs = new T.Color(0.5, 0.56, 0.5); let wasUnder = false;
   // touch: left half of the screen is a movement stick, right half drags the view
   const tMove = new T.Vector2(), touches = {};
   el.addEventListener('touchstart', e => { e.preventDefault(); for (const t of e.changedTouches) touches[t.identifier] = { x0: t.clientX, y0: t.clientY, x: t.clientX, y: t.clientY, stick: t.clientX < innerWidth / 2 }; }, { passive: false });
@@ -284,7 +284,8 @@ async function main() {
     const A = [p0, new T.Vector3(0, 0, HW + 330).addScaledVector(ua, -60), new T.Vector3(0, 0, HW + 52), new T.Vector3(0, 0, HW - 4), new T.Vector3(0, 0, 24).addScaledVector(ua, -46), P(T0, 14, R - 120), P(T0 + 0.02, 6, 78)], Bp = [];
     for (let t = T0; t < T1; t += 0.02) {
       const k = sm(T1 - 0.2, T1, t);
-      Bp.push(P(t, lerp(avg(riverZ, t, 0.07), z, k), lerp(avg(hgt, t, 0.05), hf + EYE + 1.5, k * k)));
+      const zz = lerp(avg(riverZ, t, 0.045), z, k); let gmax = -99; for (let q = -2; q <= 2; q++) gmax = max(gmax, terrain(t + q * 0.012, zz), terrain(t, zz + q * 2));
+      Bp.push(P(t, zz, max(lerp(avg(hgt, t, 0.05), hf + EYE + 1.5, k * k), gmax + 3)));
     }
     Bp.push(P(th, z, hf + EYE));
     const cA = new T.CatmullRomCurve3([...A, Bp[0]], false, 'centripetal'), curve = new T.CatmullRomCurve3([...A, ...Bp], false, 'centripetal');
@@ -411,7 +412,7 @@ async function main() {
     else { // each biome has its own air: green shade, amber haze, cold white, pale gold, grey-green damp
       const fd = U.uFogDay.value.copy(fogD0), wB = biome(ct, 'bamboo'), wMp = biome(ct, 'maple'), wA = biome(ct, 'alpine'), wF = biome(ct, 'meadow'), wMs = biome(ct, 'marsh');
       fd.lerp(fogB, wB).lerp(fogMp, wMp).lerp(fogA, wA).lerp(fogF, wF).lerp(fogMs, wMs);
-      if (inside) scene.fog.density = 0.0021 * (1 + 0.5 * wA + 0.9 * wMs + 0.3 * wB - 0.35 * wF) * (1 + 1.3 * INK);
+      if (inside) scene.fog.density = 0.0021 * (1 + 0.4 * wA + 0.9 * wMs + 0.15 * wB - 0.35 * wF + 0.7 * wMp) * (1 + 1.3 * INK);
       if (INK) fd.lerp(inkFog, 0.75 * INK);
     }
     motes.visible = inside;
