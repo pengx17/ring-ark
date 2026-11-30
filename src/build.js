@@ -3,8 +3,8 @@ import { R, HW, W, PI, TAU, WATER, sin, cos, abs, max, min, hypot, floor, tan, s
 import { terrain, sites, bridges, decks, riverZ, riverW, pathZ } from './terrain.js';
 
 const DARK = [0.32, 0.25, 0.2], pick = (r, a) => a[floor(r() * a.length)];
-const WALLS = [[0.8, 0.76, 0.67], [0.74, 0.68, 0.56], [0.82, 0.8, 0.75], [0.7, 0.62, 0.53], [0.68, 0.7, 0.66]];
-const ROOFS = [[0.72, 0.42, 0.34], [0.55, 0.36, 0.3], [0.36, 0.4, 0.47], [0.62, 0.48, 0.36], [0.42, 0.43, 0.42]];
+const WALLS = [[0.84, 0.8, 0.73], [0.78, 0.74, 0.66], [0.8, 0.79, 0.76], [0.74, 0.7, 0.64], [0.76, 0.77, 0.74]];
+const ROOFS = [[1, 0.98, 0.95], [0.9, 0.93, 0.98], [0.98, 0.92, 0.86], [0.86, 0.87, 0.9], [0.95, 0.95, 0.95]];
 const SHUT = [[0.16, 0.24, 0.3], [0.2, 0.28, 0.2], [0.36, 0.17, 0.13], [0.42, 0.34, 0.22], [0.26, 0.26, 0.28]];
 
 const WT = 0.24, FH = 2.6;
@@ -42,10 +42,16 @@ function opening(B, r, o, sh) { // on a wall whose outer face is z=0; x centre, 
 }
 function wall(B, r, len, ops, mat, c, sh, grime) {
   ops.sort((a, b) => a.x - b.x); let x0 = -len / 2;
-  const P = (w, h, x, y, g) => { if (w > 0.01 && h > 0.01) B.box(mat, w, h, WT, x, y, -WT / 2, { c, tile: mat == 'stone' ? 2 : 3, grime: g }); };
+  const tl = mat == 'stone' ? 2.6 : mat == 'siding' ? 2.4 : 3.5, GB = 0.75;
+  const P = (w, h, x, y, g) => {
+    if (w < 0.01 || h < 0.01) return;
+    const y0 = y - h / 2, y1 = y + h / 2;
+    if (g && y0 < GB - 0.01) { const m = min(y1, GB); B.box(mat, w, m - y0, WT, x, (m + y0) / 2, -WT / 2, { c, tile: tl, grime: 0.5 + 0.5 * (y0 / GB), gtop: 0.5 + 0.5 * (m / GB) }); if (y1 > GB + 0.01) B.box(mat, w, y1 - GB, WT, x, (y1 + GB) / 2, -WT / 2, { c, tile: tl }); }
+    else B.box(mat, w, h, WT, x, y, -WT / 2, { c, tile: tl });
+  };
   for (const o of ops) {
     const l = o.x - o.w / 2, top = o.y + o.h;
-    P(l - x0, FH, (l + x0) / 2, FH / 2, grime); P(o.w, o.y, o.x, o.y / 2, grime ? grime * 1.1 : 0); P(o.w, FH - top, o.x, (FH + top) / 2, 0);
+    P(l - x0, FH, (l + x0) / 2, FH / 2, grime); P(o.w, o.y, o.x, o.y / 2, grime); P(o.w, FH - top, o.x, (FH + top) / 2, 0);
     opening(B, r, o, sh); x0 = o.x + o.w / 2;
   }
   P(len / 2 - x0, FH, (len / 2 + x0) / 2, FH / 2, grime);
@@ -59,12 +65,12 @@ function ivy(B, r, len, hgt) {
 }
 
 function house(B, r, w, d, fl) {
-  const y0 = 0.7, tint = pick(r, WALLS), roofC = pick(r, ROOFS), sh = r() < 0.8 ? pick(r, SHUT) : null, stoneG = fl > 1 && r() < 0.45, jet = fl > 1 ? 0.22 : 0;
-  B.box('stone', w + 0.34, 1.5, d + 0.34, 0, -0.05, 0, { c: [0.8, 0.8, 0.8] });
+  const y0 = 0.7, tint = pick(r, WALLS), roofC = pick(r, ROOFS), sh = r() < 0.8 ? pick(r, SHUT) : null, RM = r() < 0.4 ? 'shingle' : 'roof', WM = r() < 0.4 ? 'siding' : 'plaster', stoneG = fl > 1 && r() < 0.45, jet = fl > 1 ? 0.22 : 0;
+  B.box('stone', w + 0.34, 1.5, d + 0.34, 0, -0.05, 0, { c: [0.82, 0.82, 0.8], tile: 2.6 });
   const n = max(2, floor(w / 2.3)), di = floor(r() * n);
   let ww = w, dd = d;
   for (let f = 0; f < fl; f++) {
-    const j = f > 0 ? jet : 0, yb = y0 + f * FH, mat = f == 0 && stoneG ? 'stone' : 'plaster', c = mat == 'stone' ? [0.92, 0.9, 0.86] : tint;
+    const j = f > 0 ? jet : 0, yb = y0 + f * FH, mat = f == 0 && stoneG ? 'stone' : WM, c = mat == 'stone' ? [0.95, 0.94, 0.92] : mat == 'siding' ? [0.85 + 0.15 * r(), 0.85 + 0.1 * r(), 0.85] : tint;
     ww = w + 2 * j; dd = d + 2 * j;
     const sides = [[0, dd / 2, 0, ww, 'f'], [0, -dd / 2, PI, ww, 'b'], [ww / 2, 0, PI / 2, dd, 's'], [-ww / 2, 0, -PI / 2, dd, 's']];
     for (const [px, pz, ry, len, kind] of sides) {
@@ -73,7 +79,7 @@ function house(B, r, w, d, fl) {
       else if (kind == 'b') { for (let i = 0; i < n; i++) if (r() < 0.8) ops.push({ x: xs(i), y: 0.95, w: 0.9, h: 1.2 }); }
       else if (r() < 0.75) ops.push({ x: (r() - 0.5) * len * 0.25, y: 0.95, w: 0.9, h: 1.2 });
       B.push(px, yb, pz, ry);
-      wall(B, r, len, ops, mat, c, kind == 's' && r() < 0.5 ? null : sh, f == 0 ? 0.6 : 0);
+      wall(B, r, len, ops, mat, c, kind == 's' && r() < 0.5 ? null : sh, f == 0 ? 1 : 0);
       B.box('wood', len + 0.3, 0.22, 0.1, 0, 0.11, 0.03, { c: DARK }).box('wood', len + 0.3, 0.2, 0.1, 0, FH - 0.1, 0.03, { c: DARK });
       if (mat == 'plaster') {
         const nb = kind == 's' ? 2 : n;
@@ -89,19 +95,19 @@ function house(B, r, w, d, fl) {
   const top = y0 + fl * FH, pitch = 0.74 + r() * 0.12, ov = 0.6, rise = dd / 2 * tan(pitch), sl = (dd / 2 + ov) / cos(pitch), ey = top - ov * tan(pitch);
   for (const s of [-1, 1]) {
     const ry = top + (rise - ov * tan(pitch)) / 2, rz = s * (dd / 2 + ov) / 2, k = 0.85 + r() * 0.3;
-    B.box('roof', ww + 2 * ov, 0.1, sl + 0.12, 0, ry + 0.2, rz, { rx: s * pitch, c: [roofC[0] * k, roofC[1] * k, roofC[2] * k], tile: 1.6 });
+    B.box(RM, ww + 2 * ov, 0.1, sl + 0.12, 0, ry + 0.2, rz, { rx: s * pitch, c: [roofC[0] * k, roofC[1] * k, roofC[2] * k], tile: 1.6 });
     B.box('wood', ww + 2 * ov - 0.06, 0.07, sl + 0.04, 0, ry + 0.11, rz, { rx: s * pitch, c: DARK });
     for (let x = -ww / 2 - ov + 0.25; x < ww / 2 + ov; x += 0.7) B.box('wood', 0.09, 0.13, sl * 0.98, x, ry + 0.01, rz, { rx: s * pitch, c: DARK });
     B.box('wood', ww + 2 * ov, 0.2, 0.05, 0, ey + 0.06, s * (dd / 2 + ov + 0.04), { c: DARK });
     B.cyl('metalDark', 0.07, 0.07, ww + 2 * ov + 0.1, 0, ey - 0.02, s * (dd / 2 + ov + 0.11), { seg: 6, rz: PI / 2 });
     for (const q of [-1, 1]) B.box('wood', 0.07, 0.24, sl + 0.1, q * (ww / 2 + ov + 0.02), ry + 0.12, rz, { rx: s * pitch, c: DARK });
     const x = s * ww / 2;
-    B.tri('plaster', [x, top, -dd / 2], [x, top, dd / 2], [x, top + rise, 0], { c: tint, tile: 3 });
+    B.tri(WM, [x, top, -dd / 2], [x, top, dd / 2], [x, top + rise, 0], { c: WM == 'siding' ? [0.9, 0.9, 0.88] : tint, tile: WM == 'siding' ? 2.4 : 3.5 });
     B.box('wood', 0.1, rise, 0.16, x + s * 0.03, top + rise / 2, 0, { c: DARK }).box('wood', 0.1, 0.16, dd * 0.5, x + s * 0.03, top + rise * 0.5, 0, { c: DARK });
     for (const q of [-1, 1]) B.box('wood', 0.09, 0.14, rise * 0.75, x + s * 0.03, top + rise * 0.28, q * dd * 0.2, { c: DARK, rx: q * 0.75 });
     if (rise > 2.3) { B.box('winDark', 0.06, 0.6, 0.5, x + s * 0.02, top + rise * 0.72, 0); B.box('wood', 0.1, 0.07, 0.64, x + s * 0.04, top + rise * 0.72 - 0.33, 0, { c: DARK }); }
   }
-  B.box('roof', ww + 2 * ov + 0.04, 0.2, 0.2, 0, top + rise + 0.2, 0, { rx: PI / 4, c: [roofC[0] * 0.7, roofC[1] * 0.7, roofC[2] * 0.7], tile: 0.8 });
+  B.box(RM, ww + 2 * ov + 0.04, 0.2, 0.2, 0, top + rise + 0.2, 0, { rx: PI / 4, c: [roofC[0] * 0.7, roofC[1] * 0.7, roofC[2] * 0.7], tile: 0.8 });
   B.cyl('metalDark', 0.045, 0.045, ey - 0.25, ww / 2 + 0.12, (ey + 0.2) / 2, dd / 2 + ov + 0.11 - 0.45, { seg: 6 }).box('metalDark', 0.07, 0.07, 0.5, ww / 2 + 0.12, ey - 0.06, dd / 2 + ov - 0.12);
   const cx = (r() - 0.5) * ww * 0.5, cz = dd * 0.18, ch = rise + 1.4;
   B.box('stone', 0.8, ch, 0.8, cx, top + ch / 2 - 0.1, cz).box('stone', 1.0, 0.16, 1.0, cx, top + ch - 0.12, cz, { c: [0.7, 0.7, 0.7] }).box('stone', 0.92, 0.1, 0.92, cx, top + ch - 0.45, cz, { c: [0.75, 0.75, 0.75] });
@@ -109,7 +115,7 @@ function house(B, r, w, d, fl) {
   const dx = -w / 2 + (di + 0.5) * w / n;
   B.box('stone', 1.9, 0.36, 0.7, dx, y0 - 0.2, d / 2 + 0.45).box('stone', 2.3, 0.2, 1.3, dx, y0 - 0.5, d / 2 + 0.7);
   if (!jet && r() < 0.6) { // porch roof
-    B.box('roof', 2.4, 0.1, 1.5, dx, y0 + 2.75, d / 2 + 0.65, { rx: 0.35, c: roofC, tile: 1.6 }).box('wood', 2.3, 0.06, 1.45, dx, y0 + 2.69, d / 2 + 0.65, { rx: 0.35, c: DARK });
+    B.box(RM, 2.4, 0.1, 1.5, dx, y0 + 2.75, d / 2 + 0.65, { rx: 0.35, c: roofC, tile: 1.6 }).box('wood', 2.3, 0.06, 1.45, dx, y0 + 2.69, d / 2 + 0.65, { rx: 0.35, c: DARK });
     for (const s of [-1, 1]) B.box('wood', 0.12, 2.5, 0.12, dx + s * 1.05, y0 + 1.2, d / 2 + 1.25, { c: DARK }).box('wood', 0.08, 0.9, 0.08, dx + s * 1.05, y0 + 2.2, d / 2 + 0.95, { c: DARK, rx: -0.8 });
   }
   let annex = 0;
@@ -117,7 +123,7 @@ function house(B, r, w, d, fl) {
     annex = r() < 0.5 ? 1 : -1; const aw = 2.4, ad = d * 0.7, ah = 2.1, ax = annex * (w / 2 + aw / 2);
     B.box('stone', aw + 0.1, 0.9, ad + 0.2, ax, 0.25, 0, { c: [0.8, 0.8, 0.8] }).box('wood', aw, ah, ad, ax, y0 + ah / 2, 0, { c: [0.62, 0.56, 0.5], tile: 1.2 });
     for (let z = -ad / 2 + 0.2; z < ad / 2; z += 0.42) B.box('wood', 0.03, ah, 0.03, ax + annex * (aw / 2 + 0.012), y0 + ah / 2, z, { c: DARK });
-    B.box('roof', aw + 0.5, 0.1, ad + 0.6, ax + annex * 0.1, y0 + ah + 0.42, 0, { rz: -annex * 0.33, c: roofC, tile: 1.6 }).box('wood', aw + 0.4, 0.07, ad + 0.5, ax + annex * 0.1, y0 + ah + 0.34, 0, { rz: -annex * 0.33, c: DARK });
+    B.box(RM, aw + 0.5, 0.1, ad + 0.6, ax + annex * 0.1, y0 + ah + 0.42, 0, { rz: -annex * 0.33, c: roofC, tile: 1.6 }).box('wood', aw + 0.4, 0.07, ad + 0.5, ax + annex * 0.1, y0 + ah + 0.34, 0, { rz: -annex * 0.33, c: DARK });
     B.box('paint', 0.9, 1.8, 0.06, ax, y0 + 0.9, ad / 2 + 0.03, { c: pick(r, SHUT) }).box('stone', 1.2, 0.3, 0.5, ax, y0 - 0.2, ad / 2 + 0.3);
   }
   // clutter
@@ -141,6 +147,16 @@ function lamp(B, lamps, t, z, yaw) {
 
 export function buildWorld(scene, mats) {
   const B = new Builder(), r = rng(7), colliders = [], lamps = [], anim = [];
+  { // material routing: structural timber gets its own grain-aligned beam material, painted parts become tinted planks
+    const box0 = B.box.bind(B), cyl0 = B.cyl.bind(B), rr = rng(31);
+    const route = (mat, o) => {
+      if (mat == 'wood' && o.c === DARK) { const k = 0.5 + 0.22 * rr(); return ['beam', { ...o, c: [k, k * 0.9, k * 0.82], grain: 1, tile: 1.4 }]; }
+      if (mat == 'paint') return ['wood', { ...o, c: [min(1, o.c[0] * 2.3 + 0.12), min(1, o.c[1] * 2.3 + 0.12), min(1, o.c[2] * 2.3 + 0.12)], grain: 1, tile: 1.6 }];
+      return [mat, o];
+    };
+    B.box = (mat, w, h, d, x, y, z, o = {}) => { const [m2, o2] = route(mat, o); return box0(m2, w, h, d, x, y, z, o2); };
+    B.cyl = (mat, a, b, h, x, y, z, o = {}) => { const [m2, o2] = route(mat, o); return cyl0(m2, a, b, h, x, y, z, o2); };
+  }
   const rects = [];
   const addRect = (t, z, hw, hd, yaw) => { const c = { t, z, hw, hd, yaw, rr: hypot(hw, hd) }; colliders.push(c); rects.push(c); };
   const blocked = (t, z, rad) => { for (const c of rects) if (hypot(wrap(t - c.t) * R, z - c.z) < c.rr + rad) return true; return false; };
@@ -181,8 +197,8 @@ export function buildWorld(scene, mats) {
       B.at(frame(t, z, terrain(t, z), yaw));
       if (i == 0) { // market stall
         for (const sx of [-1, 1]) for (const sz of [-1, 1]) B.box('wood', 0.1, 2.3, 0.1, sx * 1.2, 1.15, sz * 0.7, { c: DARK });
-        B.box('wood', 2.6, 0.08, 1.5, 0, 0.9, 0).box('cloth', 2.9, 0.05, 1.9, 0, 2.4, 0.05, { rx: 0.22, c: pick(r, [[0.8, 0.25, 0.2], [0.85, 0.7, 0.3], [0.25, 0.45, 0.65]]) });
-        for (let k = 0; k < 4; k++) B.box('wood', 0.5, 0.3, 0.4, -0.9 + k * 0.6, 1.1, 0, { c: pick(r, [[0.9, 0.5, 0.2], [0.6, 0.8, 0.3], [0.8, 0.2, 0.2], [0.9, 0.8, 0.4]]), tile: 1 });
+        B.box('wood', 2.6, 0.08, 1.5, 0, 0.9, 0).box('shingle', 3.0, 0.07, 2.0, 0, 2.4, 0.05, { rx: 0.22, tile: 2 }).box('wood', 2.9, 0.05, 1.9, 0, 2.33, 0.05, { rx: 0.22, c: DARK });
+        for (let k = 0; k < 4; k++) B.box('wood', 0.5, 0.3, 0.4, -0.9 + k * 0.6, 1.1, 0, { c: pick(r, [[0.8, 0.74, 0.66], [0.7, 0.66, 0.6], [0.6, 0.56, 0.5]]), tile: 1 });
         addRect(t, z, 1.4, 0.9, yaw);
       } else { // bench
         B.box('wood', 1.7, 0.07, 0.45, 0, 0.48, 0).box('wood', 1.7, 0.4, 0.06, 0, 0.85, -0.22, { rx: -0.15 });

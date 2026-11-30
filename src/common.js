@@ -62,6 +62,10 @@ varying vec3 vWp;
 uniform vec3 uSun; uniform float uTime; uniform vec3 uFogDay, uFogNight; uniform float uCamDay;
 float sunE(vec3 p){ return dot(normalize(-p.xy + vec2(1e-4)), uSun.xy); }
 float dayF(vec3 p){ return smoothstep(-.08, .3, sunE(p)); }
+float h3_(vec3 p){ p = fract(p * .3183099 + .1); p *= 17.; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
+float vn_(vec3 x){ vec3 i = floor(x), f = fract(x); f = f * f * (3. - 2. * f);
+  return mix(mix(mix(h3_(i), h3_(i + vec3(1,0,0)), f.x), mix(h3_(i + vec3(0,1,0)), h3_(i + vec3(1,1,0)), f.x), f.y),
+             mix(mix(h3_(i + vec3(0,0,1)), h3_(i + vec3(1,0,1)), f.x), mix(h3_(i + vec3(0,1,1)), h3_(i + vec3(1,1,1)), f.x), f.y), f.z); }
 float insideF(vec3 p){ return step(length(p.xy), ${(R + 1.5).toFixed(1)}) * step(abs(p.z), ${(HW + 0.6).toFixed(1)}); }
 `;
 const LIGHT = o => `#include <lights_fragment_end>
@@ -78,7 +82,7 @@ const LIGHT = o => `#include <lights_fragment_end>
 const FOG = `
 #ifdef USE_FOG
   float ff_ = 1. - exp(-fogDensity * fogDensity * vFogDepth * vFogDepth);
-  float mist_ = (1. - exp(-vFogDepth * .011)) * smoothstep(8., -1.5, 120. - length(vWp.xy)) * .6 * insideF(vWp);
+  float mist_ = (1. - exp(-vFogDepth * .011)) * smoothstep(8., -1.5, 120. - length(vWp.xy)) * .45 * insideF(vWp);
   ff_ = 1. - (1. - ff_) * (1. - mist_);
   float fd_ = mix(dayF(vWp), uCamDay, .25); float sg_ = pow(max(dot(normalize(vWp - cameraPosition), uSun), 0.), 6.);
   gl_FragColor.rgb = mix(gl_FragColor.rgb, mix(uFogNight, uFogDay + vec3(1.1, .7, .35) * sg_, fd_), ff_);
@@ -99,11 +103,12 @@ export function patch(m, o = {}) {
     let f = FPARS + (o.fpars || '') + s.fragmentShader;
     if (o.fdefs) f = f.replace('void main() {', o.fdefs + '\nvoid main() {');
     f = f.replace('#include <lights_fragment_end>', LIGHT(o)).replace('#include <fog_fragment>', (o.nightAll ? NIGHT + 'gl_FragColor.rgb *= nk_;' : '') + FOG);
+    if (o.macro) f = f.replace('#include <map_fragment>', '#include <map_fragment>\n float mc_ = vn_(vWp * .4) * .6 + vn_(vWp * 1.9) * .4; diffuseColor.rgb *= ' + (o.macro === true ? '.78 + .44 * mc_' : o.macro) + ';').replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n roughnessFactor = clamp(roughnessFactor * (.82 + .36 * mc_), 0., 1.);');
     if (o.night) f = f.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n' + NIGHT + 'totalEmissiveRadiance *= nk_;\n#ifdef USE_COLOR\n totalEmissiveRadiance *= vColor.rgb;\n#endif\n');
     s.fragmentShader = f;
     if (o.frag) o.frag(s);
   };
-  m.customProgramCacheKey = () => o.key || 'base' + (o.night ? 'n' : '') + (o.nightAll ? 'N' : '');
+  m.customProgramCacheKey = () => (o.key || 'base') + (o.night ? 'n' : '') + (o.nightAll ? 'N' : '') + (o.macro ? 'M' + o.macro : '');
   return m;
 }
 
@@ -164,8 +169,8 @@ export class Builder {
   box(mat, w, h, d, x, y, z, o = {}) {
     const g = new T.BoxGeometry(w, h, d), uv = g.attributes.uv, tl = o.tile || 2, ou = this.r(), ov = this.r();
     const dims = [[d, h], [d, h], [w, d], [w, d], [w, h], [w, h]];
-    for (let f = 0; f < 6; f++) for (let k = 0; k < 4; k++) { const i = f * 4 + k; uv.setXY(i, uv.getX(i) * dims[f][0] / tl + ou, uv.getY(i) * dims[f][1] / tl + ov); }
-    if (o.grime) { const p = g.attributes.position, a = new Float32Array(p.count * 3), cc = o.c || WHITE; for (let i = 0; i < p.count; i++) { const k = p.getY(i) < 0 ? o.grime : 1; a[i * 3] = cc[0] * k; a[i * 3 + 1] = cc[1] * k * 0.97; a[i * 3 + 2] = cc[2] * k * 0.9; } g.setAttribute('color', new T.BufferAttribute(a, 3)); }
+    for (let f = 0; f < 6; f++) for (let k = 0; k < 4; k++) { const i = f * 4 + k, U_ = uv.getX(i) * dims[f][0] / tl + ou, V_ = uv.getY(i) * dims[f][1] / tl + ov; if (o.grain && dims[f][1] > dims[f][0]) uv.setXY(i, V_, U_); else uv.setXY(i, U_, V_); }
+    if (o.grime) { const p = g.attributes.position, a = new Float32Array(p.count * 3), cc = o.c || WHITE; for (let i = 0; i < p.count; i++) { const k = p.getY(i) < 0 ? o.grime : (o.gtop || 1); a[i * 3] = cc[0] * k; a[i * 3 + 1] = cc[1] * k * 0.97; a[i * 3 + 2] = cc[2] * k * 0.9; } g.setAttribute('color', new T.BufferAttribute(a, 3)); }
     return this.add(mat, g, x, y, z, o);
   }
   cyl(mat, rt, rb, h, x, y, z, o = {}) {

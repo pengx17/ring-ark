@@ -99,7 +99,7 @@ export function buildTerrain(scene, tex) {
     nr.setXYZ(a, x / l, y / l, z / l); nr.setXYZ(b, x / l, y / l, z / l);
   }
   const mat = patch(new T.MeshStandardMaterial({ map: tex.grass_c, normalMap: tex.grass_n, roughness: 0.92, vertexColors: true, shadowSide: T.DoubleSide }), {
-    key: 'terrain',
+    key: 'terrain', macro: '.86 + .28 * mc_',
     uniforms: { tC1: { value: tex.dirt_c }, tC2: { value: tex.rock_c }, tC3: { value: tex.pave_c }, tN1: { value: tex.dirt_n }, tN2: { value: tex.rock_n }, tN3: { value: tex.pave_n } },
     vpars: 'attribute vec3 splat; varying vec3 vSplat;\n', vert: 'vSplat = splat;',
     fpars: 'uniform sampler2D tC1, tC2, tC3, tN1, tN2, tN3; varying vec3 vSplat;\n',
@@ -107,7 +107,7 @@ export function buildTerrain(scene, tex) {
       vec4 gBw;
       vec4 splatC(vec2 uv){
         vec4 c0 = mix(texture2D(map, uv), texture2D(map, uv * .28 + .37), .45) * vec4(.95, 1., .9, 1.);
-        vec4 c1 = texture2D(tC1, uv) * vec4(.78, .74, .68, 1.), c2 = mix(texture2D(tC2, uv * .5), texture2D(tC2, uv * .12), .4) * 1.2, c3 = texture2D(tC3, uv * 1.2) * (.9 + .2 * texture2D(tC2, uv * .07).g);
+        vec4 c1 = texture2D(tC1, uv) * vec4(.78, .74, .68, 1.), c2 = mix(texture2D(tC2, uv * .5), texture2D(tC2, uv * .12), .4) * 1.2, c3 = texture2D(tC3, uv) * (.9 + .2 * texture2D(tC2, uv * .07).g);
         float w0 = max(0., 1. - vSplat.x - vSplat.y - vSplat.z); vec3 L = vec3(.3, .6, .1);
         vec4 m = vec4(w0 + dot(c0.rgb, L) * .35, vSplat.x + dot(c1.rgb, L) * .35, vSplat.y + dot(c2.rgb, L) * .35, vSplat.z + dot(c3.rgb, L) * .35) * step(.004, vec4(w0, vSplat));
         float mx = max(max(m.x, m.y), max(m.z, m.w)) - .14;
@@ -115,7 +115,7 @@ export function buildTerrain(scene, tex) {
         return c0 * gBw.x + c1 * gBw.y + c2 * gBw.z + c3 * gBw.w;
       }
       vec4 splatN(vec2 uv){
-        return texture2D(normalMap, uv) * gBw.x + texture2D(tN1, uv) * gBw.y + texture2D(tN2, uv * .5) * gBw.z + texture2D(tN3, uv * 1.2) * gBw.w;
+        return texture2D(normalMap, uv) * gBw.x + texture2D(tN1, uv) * gBw.y + texture2D(tN2, uv * .5) * gBw.z + texture2D(tN3, uv) * gBw.w;
       }`,
     frag: s => {
       s.fragmentShader = s.fragmentShader

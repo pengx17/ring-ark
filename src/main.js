@@ -11,7 +11,6 @@ import { buildWorld } from './build.js';
 import { buildVeg } from './veg.js';
 import { buildSky } from './sky.js';
 import * as TX from './tex.js';
-import { hullTex, plasterTex } from './hulltex.js';
 import { leafTex } from './trees.js';
 
 const Q = new URLSearchParams(location.search), qn = (k, d) => Q.has(k) ? parseFloat(Q.get(k)) : d;
@@ -34,22 +33,26 @@ async function main() {
     if (k.endsWith('_c')) t.colorSpace = T.SRGBColorSpace; tex[k] = t;
   }));
 
-  const ht = hullTex(5);
   const S = (o, p) => patch(new T.MeshStandardMaterial(o), p);
+  const pbr = (n, o = {}, p = { macro: true }) => { const m = { map: tex[n + '_c'], normalMap: tex[n + '_n'], roughness: 1, vertexColors: true, ...o }; if (tex[n + '_r']) m.roughnessMap = tex[n + '_r']; if (tex[n + '_a']) { m.aoMap = tex[n + '_a']; m.aoMapIntensity = o.aoMapIntensity ?? 0.85; } return S(m, p); };
+  for (const k of ['c', 'n', 'r', 'a']) tex['stone_' + k].repeat.set(1, 2);
   const mats = {
     ivy: S({ map: leafTex(), alphaTest: 0.42, alphaToCoverage: true, vertexColors: true, roughness: 0.8, side: T.DoubleSide }),
-    plaster: S({ map: plasterTex(), normalMap: tex.plaster_n, roughnessMap: tex.plaster_r, roughness: 1, vertexColors: true }),
-    wood: S({ map: tex.wood_c, normalMap: tex.wood_n, roughnessMap: tex.wood_r, roughness: 1, vertexColors: true, side: T.DoubleSide, color: 0xd8c8b8 }),
+    plaster: pbr('plaster', { aoMapIntensity: 0.7 }),
+    wood: pbr('plank', { side: T.DoubleSide }),
+    beam: pbr('beam', { aoMapIntensity: 0.75 }),
+    siding: pbr('siding'),
     bark: S({ map: tex.bark_c, normalMap: tex.bark_n, roughness: 0.95, vertexColors: true, color: 0x8a7a6a }),
-    roof: S({ map: tex.roof_c, normalMap: tex.roof_n, roughnessMap: tex.roof_r, roughness: 1, vertexColors: true }),
-    stone: S({ map: tex.pave_c, normalMap: tex.pave_n, roughnessMap: tex.pave_r, roughness: 1, vertexColors: true }),
+    roof: pbr('roof', { roughness: 1.6 }),
+    shingle: pbr('shingle', { roughness: 1.3 }),
+    stone: pbr('stone', { aoMapIntensity: 0.9, color: new T.Color(0.8, 0.8, 0.76) }),
     paint: S({ roughness: 0.6, vertexColors: true, side: T.DoubleSide }),
-    cloth: S({ roughness: 0.95, vertexColors: true, side: T.DoubleSide }),
-    metal: S({ map: ht.c, normalMap: ht.n, roughnessMap: ht.r, metalness: 0.35, roughness: 1, vertexColors: true }),
-    hull: S({ map: ht.c, normalMap: ht.n, roughnessMap: ht.r, metalness: 0.25, roughness: 1, vertexColors: true, side: T.DoubleSide }),
-    metalDark: S({ color: 0x23272d, metalness: 0.7, roughness: 0.45, vertexColors: true }),
+    cloth: S({ normalMap: tex.plaster_n, roughness: 0.95, vertexColors: true, side: T.DoubleSide }),
+    metal: pbr('hull', { metalnessMap: tex.hull_m, metalness: 0.55, aoMapIntensity: 0.75, color: new T.Color(0.8, 0.83, 0.87) }),
+    hull: pbr('hull', { metalnessMap: tex.hull_m, metalness: 0.45, aoMapIntensity: 0.75, side: T.DoubleSide, color: new T.Color(0.8, 0.83, 0.87) }),
+    metalDark: pbr('iron', { metalness: 0.6, color: new T.Color(0.42, 0.44, 0.47) }),
     frame: S({ color: 0x8c949e, metalness: 0.8, roughness: 0.4, vertexColors: true }),
-    winLit: S({ color: 0x2a3a48, metalness: 0.3, emissive: new T.Color(1, 0.62, 0.28), emissiveIntensity: 4.5, roughness: 0.1, vertexColors: true }, { night: true }),
+    winLit: S({ color: 0x2a3a48, metalness: 0.3, emissive: new T.Color(1, 0.62, 0.28), emissiveIntensity: 2.8, roughness: 0.1, vertexColors: true }, { night: true }),
     winDark: S({ color: 0x2a3a48, roughness: 0.08, metalness: 0.2, vertexColors: true }),
     lampGlow: S({ color: 0x332211, emissive: new T.Color(1, 0.7, 0.35), emissiveIntensity: 6, vertexColors: true }, { night: true }),
     strip: S({ color: 0x111111, emissive: new T.Color(0.7, 0.88, 1), emissiveIntensity: 1.3, vertexColors: true }),
@@ -82,14 +85,29 @@ async function main() {
   }));
   { const a = new Float32Array(900 * 3); for (let i = 0; i < a.length; i++) a[i] = Math.random() * 28; motes.geometry.setAttribute('position', new T.BufferAttribute(a, 3)); }
   motes.frustumCulled = false; scene.add(motes);
+  // air glow: a thin atmosphere that turns the sky blue by day, amber toward the low sun, and clears to stars at night
+  const air = new T.Mesh(new T.SphereGeometry(5200, 32, 16), new T.ShaderMaterial({
+    uniforms: { uSun: U.uSun, uCamDay: U.uCamDay, uUp: { value: new T.Vector3(0, 1, 0) }, uE: { value: 0 } }, side: T.BackSide, transparent: true, depthWrite: false,
+    vertexShader: 'varying vec3 vD; void main(){ vD = position; gl_Position = projectionMatrix * viewMatrix * vec4(position + cameraPosition, 1.); }',
+    fragmentShader: `uniform vec3 uSun, uUp; uniform float uCamDay, uE; varying vec3 vD;
+      void main(){ vec3 d = normalize(vD); float h = dot(d, uUp), s = max(dot(d, uSun), 0.);
+        float hz = exp(-abs(h) * 2.6);
+        vec3 day = mix(vec3(.16, .3, .62), vec3(.5, .66, .86), hz);
+        float low = 1. - smoothstep(.05, .5, uE);
+        vec3 dusk = mix(vec3(.9, .42, .16), vec3(1., .72, .4), pow(s, 4.)) * (pow(s, 3.) * .9 + hz * .35);
+        vec3 c = day * uCamDay * (1. - .55 * low) + dusk * low * smoothstep(-.2, .05, uE) + vec3(1., .8, .55) * (pow(s, 8.) * .14 + pow(s, 64.) * .5 + pow(s, 600.) * 2.) * smoothstep(-.1, .1, uE);
+        float a = clamp(uCamDay * .9 + low * smoothstep(-.2, .05, uE) * (pow(s, 3.) + hz * .4), 0., .93);
+        gl_FragColor = vec4(c, a); }`,
+  }));
+  air.frustumCulled = false; air.renderOrder = -5; scene.add(air);
   // lights
-  const amb = new T.AmbientLight(0xcfe0ff, 1.1); scene.add(amb);
+  const amb = new T.AmbientLight(0xcfe0ff, 0.95); scene.add(amb);
   const sun = new T.DirectionalLight(0xffdcae, 5.6); sun.castShadow = true;
   const SM = qn('sm', 4096); sun.shadow.mapSize.set(SM, SM);
   Object.assign(sun.shadow.camera, { left: -150, right: 150, top: 150, bottom: -150, near: 100, far: 700 });
   sun.shadow.bias = -0.0002; sun.shadow.normalBias = 0.07; sun.shadow.radius = 2.5;
   scene.add(sun, sun.target);
-  const pool = [0, 1, 2, 3, 4, 5].map(() => { const l = new T.PointLight(0xffb060, 0, 22, 1.6); scene.add(l); return l; });
+  const pool = [0, 1, 2, 3, 4, 5].map(() => { const l = new T.PointLight(0xffc78a, 0, 22, 1.6); scene.add(l); return l; });
 
   // colliders -> bins
   const NB = 128, bins = [...Array(NB)].map(() => []);
@@ -99,7 +117,7 @@ async function main() {
   const rt = new T.WebGLRenderTarget(1, 1, { type: T.HalfFloatType, samples: 4 });
   const composer = new EffectComposer(renderer, rt);
   composer.addPass(new RenderPass(scene, cam));
-  const noAO = [water, world.meshes.glass, sky, glowMesh, ...scene.children.filter(o => o.material && o.material.blending == T.AdditiveBlending)].filter(Boolean);
+  const noAO = [water, world.meshes.glass, sky, ...scene.children.filter(o => o.material && (o.material.blending == T.AdditiveBlending || o.material.alphaTest > 0))].filter(Boolean);
   class AO extends GTAOPass { render(...a) { for (const o of noAO) { o._v = o.visible; o.visible = false; } super.render(...a); for (const o of noAO) o.visible = o._v; } }
   if (qn('ao', 1)) {
     const ao = new AO(scene, cam, 2, 2);
@@ -107,29 +125,36 @@ async function main() {
     ao.updatePdMaterial({ lumaPhi: 10, depthPhi: 2, normalPhi: 3, radius: 6, radiusExponent: 1.5, rings: 2, samples: 12 });
     ao.blendIntensity = 0.95; composer.addPass(ao);
   }
-  const bloom = new UnrealBloomPass(new T.Vector2(1, 1), 0.17, 0.6, 1.4); composer.addPass(bloom);
+  const bloom = new UnrealBloomPass(new T.Vector2(1, 1), 0.06, 0.75, 0.0); composer.addPass(bloom);
   composer.addPass(new OutputPass());
   composer.addPass(new ShaderPass({
-    uniforms: { tDiffuse: { value: null }, uT: U.uTime },
+    uniforms: { tDiffuse: { value: null }, uT: U.uTime, uPx: { value: new T.Vector2(1, 1) } },
     vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
-    fragmentShader: `uniform sampler2D tDiffuse; uniform float uT; varying vec2 vUv;
+    fragmentShader: `uniform sampler2D tDiffuse; uniform float uT; uniform vec2 uPx; varying vec2 vUv;
+      float ign(vec2 p){ return fract(52.9829189 * fract(dot(p, vec2(.06711056, .00583715)))); }
       void main(){
-        vec3 c = texture2D(tDiffuse, vUv).rgb; float l = dot(c, vec3(.299, .587, .114));
-        c = mix(vec3(l), c, .9);
-        c = mix(c, c * c * (3. - 2. * c), .28);
-        c += (vec3(.035, .012, -.03) * smoothstep(.35, 1., l) + vec3(-.012, .0, .028) * (1. - smoothstep(0., .4, l)));
-        vec2 q = vUv - .5; c *= 1. - .42 * dot(q, q) * 1.6;
-        c += (fract(sin(dot(vUv * 913.7 + uT, vec2(12.9898, 78.233))) * 43758.5453) - .5) * .018;
+        vec2 q = vUv - .5; float r2 = dot(q, q);
+        vec3 c = vec3(texture2D(tDiffuse, vUv + q * r2 * .004).r, texture2D(tDiffuse, vUv).g, texture2D(tDiffuse, vUv - q * r2 * .004).b);
+        vec3 nb = (texture2D(tDiffuse, vUv + vec2(uPx.x, 0.)).rgb + texture2D(tDiffuse, vUv - vec2(uPx.x, 0.)).rgb + texture2D(tDiffuse, vUv + vec2(0., uPx.y)).rgb + texture2D(tDiffuse, vUv - vec2(0., uPx.y)).rgb) * .25;
+        c += clamp(c - nb, -.06, .06) * .45;
+        float l = dot(c, vec3(.299, .587, .114));
+        c *= mix(vec3(.84, 1.0, 1.1), vec3(1.06, 1., .92), smoothstep(.03, .55, l));
+        c = mix(c, c * c * (3. - 2. * c), .22);
+        c = mix(vec3(l), c, .96) + vec3(.006, .0085, .011);
+        c *= 1. - .3 * smoothstep(.15, .75, r2 * 2.2);
+        float g = ign(gl_FragCoord.xy + fract(uT) * 97.);
+        c += (g - .5) * .02 * (1. - .5 * l) + (ign(gl_FragCoord.xy * 1.7) - .5) / 255.;
         gl_FragColor = vec4(c, 1.);
       }`,
   }));
-  const fit = () => { renderer.setSize(innerWidth, innerHeight); composer.setSize(innerWidth, innerHeight); cam.aspect = innerWidth / innerHeight; cam.updateProjectionMatrix(); starMat.uniforms.uPx.value = motes.material.uniforms.uPx.value = renderer.getPixelRatio(); };
+  const gradePass = composer.passes[composer.passes.length - 1];
+  const fit = () => { renderer.setSize(innerWidth, innerHeight); composer.setSize(innerWidth, innerHeight); cam.aspect = innerWidth / innerHeight; cam.updateProjectionMatrix(); starMat.uniforms.uPx.value = motes.material.uniforms.uPx.value = renderer.getPixelRatio(); gradePass.uniforms.uPx.value.set(1 / (innerWidth * renderer.getPixelRatio()), 1 / (innerHeight * renderer.getPixelRatio())); };
   addEventListener('resize', fit); fit();
 
   // state
   const s0 = sites[0];
   let fly = false, th = qn('th', s0.t - 0.3), z = qn('z', pathZ(qn('th', s0.t - 0.3))), hf = 0, vh = 0, yaw = qn('yaw', PI / 2), pitch = qn('pitch', 0.05);
-  let phi = qn('phi', th + 0.6), timeScale = 1, tm = 0;
+  let phi = qn('phi', th + 0.95), timeScale = 1, tm = 0;
   const DAY = qn('day', 420), fq = new T.Quaternion(), qa = new T.Quaternion(), v = new T.Vector3(), vel = new T.Vector2(), keys = {};
   hf = ground(th, z);
   if (Q.has('fly')) { fly = true; const a = Q.get('fly').split(',').map(Number), b = (Q.get('look') || '0,0,0').split(',').map(Number); cam.position.set(...a); cam.up.set(0, 0, 1); cam.lookAt(...b); fq.copy(cam.quaternion); }
@@ -233,7 +258,7 @@ async function main() {
     }
     const p = cam.position, rr = hypot(p.x, p.y), inside = rr < R + 3 && abs(p.z) < HW + 1, ct = Math.atan2(p.x, -p.y);
     const e = sin(ALPHA) * sin(phi - ct), camDay = inside ? sm(-0.08, 0.3, e) : 0.5;
-    U.uCamDay.value = camDay;
+    U.uCamDay.value = camDay; air.visible = inside; air.material.uniforms.uE.value = e; air.material.uniforms.uUp.value.set(-sin(ct), cos(ct), 0);
     scene.fog.density = inside ? 0.0026 : 0.00002;
     motes.visible = inside;
     scene.environmentRotation.z = phi - phi0;
