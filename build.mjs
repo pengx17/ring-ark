@@ -1,7 +1,8 @@
 import { build } from 'esbuild';
 import fs from 'fs';
 const ezStub = { name: 'ez-stub', setup(b) { b.onLoad({ filter: /ez-tree\/src\/lib\/textures\.js$/ }, () => ({ contents: "import * as THREE from 'three'; const t = new THREE.Texture(); export const getBarkTexture = () => t, getLeafTexture = () => t;", loader: 'js' })); } };
-const r = await build({ plugins: [ezStub], entryPoints: ['src/main.js'], bundle: true, minify: true, format: 'iife', write: false, loader: { '.jpg': 'dataurl', '.webp': 'dataurl', '.mp3': 'dataurl', '.glb': 'dataurl' }, target: 'es2022', legalComments: 'none' });
+const audioPrev = { name: 'audio-prev', setup(b) { if (process.env.AUDIO_PREV) b.onResolve({ filter: /^\.\/audio\.js$/ }, a => ({ path: a.resolveDir + '/audio_prev.js' })); } };
+const r = await build({ plugins: [ezStub, audioPrev], entryPoints: ['src/main.js'], bundle: true, minify: true, format: 'iife', write: false, loader: { '.jpg': 'dataurl', '.webp': 'dataurl', '.mp3': 'dataurl', '.glb': 'dataurl' }, target: 'es2022', legalComments: 'none' });
 const js = r.outputFiles[0].text.replaceAll('</script', '<\\/script');
 const intro = fs.readFileSync('src/intro.html', 'utf8');
 const html = fs.readFileSync('src/index.html', 'utf8').replace('<!--INTRO-->', () => intro).replace('/*JS*/', () => js);

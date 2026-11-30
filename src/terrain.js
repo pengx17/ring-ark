@@ -54,7 +54,20 @@ function paddy(t, z) {
   return [hsh, bund];
 }
 function ridged(x, y, z) { let s = 0, a = 0.5, f = 1, w = 1; for (let i = 0; i < 5; i++) { let n = 1 - abs(noise(x * f, y * f, z * f)); n *= n * w; w = clamp(n * 2.2, 0, 1); s += n * a; f *= 2.07; a *= 0.5; } return s; }
-function rawH(t, z) {
+// side streams: each rises at a spring high on the far-bank range and runs down to the river; its surface only ever drops toward the river,
+// held level in pools and falling in short drops, with its bed cut below the ground it crosses
+let TRIB = null;
+function tribs() {
+  if (TRIB) return TRIB;
+  TRIB = falls.map(f => { const z0 = riverZ(f.t) - riverW(f.t) + 0.5, wl = WATER + riverLift(f.t), raw = []; let lev = wl, gmax = -99, zEnd = z0;
+    for (let z = z0; z > -HW + 3; z -= 0.5) { const g = rawH(f.t + fallC(f, z) / R, z, true); if (g > gmax) { gmax = g; zEnd = z; } if (g < gmax - 4) break; lev = max(lev, g - 1.3); raw.push(lev); }
+    const n = max(1, floor((z0 - zEnd) / 0.5)), q = []; let cur = raw[0]; for (let i = 0; i < n; i++) { if (raw[i] - cur > 1.1) cur = raw[i]; q.push(cur); }
+    return { f, z0, zEnd: z0 - n * 0.5, q, wl }; });
+  return TRIB;
+}
+export function tribAt(f, z) { const T_ = tribs()[falls.indexOf(f)]; if (z > T_.z0) return T_.wl; const i = floor((T_.z0 - z) / 0.5); return i >= T_.q.length ? null : T_.q[i]; }
+export const tribSpan = f => { const T_ = tribs()[falls.indexOf(f)]; return [T_.zEnd, T_.z0]; };
+function rawH(t, z, noTrib) {
   const x = R * cos(t), y = R * sin(t);
   let h = 1.3 * fbm(x * 0.02, y * 0.02, z * 0.02, 4) + 0.22 * noise(x * 0.11, y * 0.11, z * 0.11);
   const rz = riverZ(t), w = riverW(t), d = abs(z - rz), clear = sm(w, w + 10, d);
@@ -95,7 +108,9 @@ function rawH(t, z) {
   { const pond = fbm(x * 0.045 + 60, y * 0.045, z * 0.045, 3); if (bM > 0.01 && STY != 1) h -= bM * 2.4 * sm(0.04, 0.16, pond) * sm(pz + 2.5, pz + 5, abs(z - pz) + pz) * sm(HW - 6, HW - 16, abs(z)); }
   h += bA * sm(pz + 8, pz + 40, z) * (4 + 26 * rg2);
   h -= (3.5 + 4.5 * lake(t) - 1.2 * biome(t, 'marsh')) * (1 - sm(w * 0.3, w + 2.2, d));
-  if (z < rz) for (const f of falls) { const ds = abs(wrap(t - f.t) * R - fallC(f, z)), wd = 1; if (ds < 40) h = lerp(WATER - 1.1, h, sm(1.4 * wd, (5.5 + 0.55 * max(h, 0)) * wd, ds)); }
+  if (z < rz && !noTrib) for (const f of falls) { const ds = abs(wrap(t - f.t) * R - fallC(f, z)); if (ds > 17) continue;
+    const lv = tribAt(f, z); if (lv == null) continue; const la = lift(t, z), wd = 1.7 + 1.3 * sm(rz - w - 12, rz - w, z), bed = lv - 1.0 - la, bank = max(h, lv + 0.45 + 0.18 * max(0, ds - wd) - la);
+    const cv = lerp(bed, lerp(bank, h, sm(wd + 6, wd + 14, ds)), sm(wd - 0.4, wd + 1.2, ds)); h = z > rz - w - 1.5 ? min(h, cv) : cv; } // at the mouth the stream may only deepen the river, never fill it
   for (const [it, iz, ir, ih] of [[3.24, -14, 9, 4.6], [3.34, 8, 6, 3.6], [3.2, 12, 4.5, 2.9]]) { const dd = hypot(wrap(t - it) * R, z - iz - riverZ(it)); if (dd < ir) h = lerp(h, WATER + 0.35 * ih, 1 - sm(ir * 0.5, ir, dd)); }
   // the ranges stand free of the end walls: they fall away to low ground before the glass instead of being sliced by it
   { const wf = sm(HW - 1.5, HW - 30, abs(z)), base = 1.4 + 1.6 * crag; if (h > base) h = lerp(base, h, wf * wf * (3 - 2 * wf)); }
@@ -159,6 +174,7 @@ export function buildTerrain(scene, tex) {
       let m = sm(1.5, 5, h - waterLevel(t, z)) * sm(5, 11, abs(z - pathZ(t))) * sm(s.r * 1.1, s.r * 1.7, sd) * sm(12, 30, abs(wrap(t - TP)) * R) * sm(12, 30, abs(wrap(t - TD)) * R) * (1 - sm(TD - 0.02, TD + 0.05, t) * (1 - sm(TD + 0.5, TD + 0.62, t)));
       for (const b of bridges) m *= sm(10, 22, abs(wrap(t - b.t)) * R);
       m *= 1 - max(biome(t, 'meadow'), biome(t, 'marsh'));
+      if (z < riverZ(t)) for (const f of falls) { const [zs] = tribSpan(f); if (z > zs - 4) m *= sm(4, 14, abs(wrap(t - f.t) * R - fallC(f, z))); } // stream gullies keep their full detail
       if (m <= 0) continue;
       const ci = floor(i / S), cj = floor(j / S), u = (i - ci * S) / S, v = (j - cj * S) / S, h00 = g(ci, cj), h10 = g(ci + 1, cj), h01 = g(ci, cj + 1), h11 = g(ci + 1, cj + 1);
       let hc; if ((ci * 7 + cj * 13) % 2) hc = u + v < 1 ? h00 + (h10 - h00) * u + (h01 - h00) * v : h11 + (h01 - h11) * (1 - u) + (h10 - h11) * (1 - v);
@@ -311,8 +327,8 @@ export function foamTex() {
 
 export function buildWater(scene, tex, foam) {
   const n = NT / 2, m = 40, pos = [], uv = [], col = [], dep = [], flow = [], idx = [], v = new T.Vector3();
-  const push = (t, z, u, w, fl) => {
-    const lv = WATER + lift(t, z);
+  const push = (t, z, u, w, fl, lvO) => {
+    const lv = lvO ?? WATER + lift(t, z);
     P(t, z, lv, v); pos.push(v.x, v.y, v.z); uv.push(u, w);
     const d = lv - terrain(t, z), ab = 1 - Math.exp(-max(d, 0) * 0.9);
     dep.push(d); flow.push(fl);
@@ -327,10 +343,10 @@ export function buildWater(scene, tex, foam) {
     if (i < n && j < m && !(dP < 4.5) && !(wrap(t - TP) * R > -13 && wrap(t - TP) * R < 1 && abs(zq - riverZ(TP)) < 3.6) && !(dD > -6 && dD < 8 && abs(zq - riverZ(TD) + 9.6) < 3.6)) { const a = i * (m + 1) + j, c = a + m + 1; idx.push(a, a + 1, c, a + 1, c + 1, c); }
   }
   for (const f of falls) {
-    const base = pos.length / 3, z1 = riverZ(f.t), nz = Math.ceil((z1 + HW) / 0.8), mm = 10;
+    const [zs, z0] = tribSpan(f), z1 = riverZ(f.t) - riverW(f.t) * 0.5, base = pos.length / 3, nz = Math.ceil((z1 - zs) / 0.5), mm = 6;
     for (let i = 0; i <= nz; i++) for (let j = 0; j <= mm; j++) {
-      const z = -HW + 0.3 + (z1 + HW - 0.3) * i / nz, q = j / mm * 2 - 1, off = fallC(f, z) + q * 6.5;
-      push(f.t + off / R, z, z / 6, off / 6, 1.5 * (1 - 0.6 * q * q) * (1 + 1.2 * sm(-HW + 14, -HW, z)));
+      const z = zs + 0.25 + (z1 - zs - 0.25) * i / nz, q = j / mm * 2 - 1, wd = 1.7 + 1.3 * sm(z0 - 12, z0, z), off = fallC(f, z) + q * (wd + 0.3), lv = tribAt(f, z) ?? WATER + riverLift(f.t), drop = abs((tribAt(f, z - 0.6) ?? lv) - (tribAt(f, z + 0.6) ?? lv));
+      push(f.t + off / R, z, z / 6, off / 6, (0.6 + min(3.4, drop * 2.2)) * (1 - 0.5 * q * q), lv);
       if (i < nz && j < mm) { const a = base + i * (mm + 1) + j, c = a + mm + 1; idx.push(a, c, a + 1, a + 1, c, c + 1); }
     }
   }

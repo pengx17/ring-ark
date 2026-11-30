@@ -1,6 +1,6 @@
 import * as T from 'three';
 import { R, HW, TAU, abs, max, min, hypot, floor, wrap } from './common.js';
-import { terrain, waterLevel, riverZ, riverW, riverLift, pathZ, sites, bridges, decks, biome, TP, TD, falls } from './terrain.js';
+import { terrain, waterLevel, riverZ, riverW, riverLift, pathZ, sites, bridges, decks, biome, TP, TD, falls, fallC, tribAt, tribSpan } from './terrain.js';
 
 // terrain plausibility: every rule is something a real landscape obeys; the report lists how often each is broken and where
 const slope = (t, z, d = 1.5) => { const a = (terrain(t + d / R, z) - terrain(t - d / R, z)) / (2 * d), b = (terrain(t, z + d) - terrain(t, z - d)) / (2 * d); return Math.atan(hypot(a, b)) * 57.3; };
@@ -42,6 +42,10 @@ export function terrainCheck(world, veg) {
     pts.sort((a, b) => a[0] - b[0]);
     for (let i = 0; i < pts.length; i++) for (let j = i + 1; j < pts.length && (pts[j][0] - pts[i][0]) * R < 3.5; j++) if (pts[i][2] != pts[j][2] && hypot((pts[j][0] - pts[i][0]) * R, pts[j][1] - pts[i][1]) < 3.5) { mix.push(fmt(pts[i][0], pts[i][1])); break; }
     rule('树不长在水里', wet, n); rule('大树不长在 >42° 的陡坡', steep, n, floor(n * 0.01)); rule('雪线以上没有阔叶树', high, n); rule('针叶林、阔叶林不混杂（3.5m 内）', mix, n, floor(n * 0.02)); }
+  // 8b side streams: the surface only drops toward the river, and the bed lies below the stream's banks
+  { const up = [], over = []; let n = 0; for (const f of falls) { const [zs, z0] = tribSpan(f); let prev = -1e9; for (let z = zs + 0.25; z < z0; z += 0.5) { n++; const lv = tribAt(f, z); if (lv == null) continue; if (lv > prev + 0.01 && prev > -1e9) up.push(`${fmt(f.t, z)} +${(lv - prev).toFixed(2)}m`); prev = lv;
+      const t = f.t + fallC(f, z) / R, g = terrain(t, z), side = min(terrain(t + 4 / R, z), terrain(t - 4 / R, z)); const nearStep = [-1.2, -0.6, 0.6, 1.2].some(q => (tribAt(f, z + q) ?? lv) != lv); if (z < z0 - 4 && !nearStep && (g > lv - 0.3 || side < lv + 0.2)) over.push(`${fmt(t, z)} bed ${(g - lv).toFixed(1)} bank ${(side - lv).toFixed(1)}`); } }
+    rule('支流水面只往河的方向下降', up, n); rule('支流河床低于水面、两岸高于水面', over, n, floor(n * 0.03)); }
   // 9 relief: the land is not just flat floor and mountains; count how much of the valley sits at intermediate heights and slopes
   { const hb = [0, 0, 0, 0]; let c = 0; for (const t of ts) for (let z = -HW + 4; z < HW - 4; z += 6) { const h = terrain(t, z) - waterLevel(t, riverZ(t)); if (h < 0) continue; c++; hb[h < 2 ? 0 : h < 8 ? 1 : h < 20 ? 2 : 3]++; }
     const mid = (hb[1] + hb[2]) / c; out.push({ name: '中间高度（高于河面 2–20m）占陆地比例 ≥ 35%', n: Math.round(mid * 100), total: 100, pass: mid >= 0.35, ex: [`<2m ${(hb[0] / c * 100).toFixed(0)}%  2–8m ${(hb[1] / c * 100).toFixed(0)}%  8–20m ${(hb[2] / c * 100).toFixed(0)}%  >20m ${(hb[3] / c * 100).toFixed(0)}%`] }); }
