@@ -55,7 +55,7 @@ async function main() {
     beam: pbr('beam', { aoMapIntensity: 0.75 }),
     siding: pbr('siding'),
     bark: S({ map: tex.bark_c, normalMap: tex.bark_n, roughness: 0.95, vertexColors: true, color: 0x8a7a6a }),
-    roof: pbr('roof', { roughness: 1.6 }),
+    roof: pbr('roof', { roughness: 1.6 }, { key: 'roof', macro: true, diffuse: `if (uPaint > .5) { float hg_ = 260. - length(vWp.xy), rw_ = fract(hg_ * 2.6 + (vn_(vWp * 1.5) - .5) * .12); diffuseColor.rgb = mix(vec3(.11, .16, .23), vec3(.16, .215, .29), step(.5, vn_(vWp * .6 + 4.))) * (1. - .3 * step(.8, rw_)); }` }),
     roofD: pbr('roof', { roughness: 1.6, side: T.DoubleSide }),
     shingle: pbr('shingle', { roughness: 1.3 }),
     turf: S({ map: tex.grass_c, normalMap: tex.grass_n, roughness: 1, vertexColors: true }, { macro: true }),

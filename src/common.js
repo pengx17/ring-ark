@@ -65,7 +65,7 @@ export const U = {
 const FPARS = `
 varying vec3 vWp;
 uniform vec3 uSun; uniform float uTime, uAlp, uLook, uPaint; uniform vec3 uFogDay, uFogNight; uniform float uCamDay;
-#define TEXL(s_, uv_) texture2D(s_, uv_, uLook * 2.6 + uPaint * 4.5)
+#define TEXL(s_, uv_) texture2D(s_, uv_, uLook * 2.6 + uPaint * 10.)
 float sunE(vec3 p){ return dot(normalize(-p.xy + vec2(1e-4)), uSun.xy); }
 float dayF(vec3 p){ return smoothstep(-.08, .3, sunE(p)); }
 float h3_(vec3 p){ p = fract(p * .3183099 + .1); p *= 17.; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }

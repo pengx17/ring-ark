@@ -12,13 +12,13 @@ function rockGeo(seed) {
   return g;
 }
 function tuftGeo(seed, flower) {
-  const r = rng(seed), pos = [], nor = [], col = [], n = flower ? 3 : 7;
+  const r = rng(seed), pos = [], nor = [], col = [], n = flower ? 3 : STY == 2 ? 5 : 7;
   for (let k = 0; k < n; k++) {
-    const a = r() * TAU, d = r() * 0.3, ox = cos(a) * d, oz = sin(a) * d, hh = flower ? 0.32 + r() * 0.2 : 0.22 + r() * 0.36, w = flower ? 0.01 : 0.016 + r() * 0.014, b = r() * TAU, lx = cos(b) * hh * 0.35, lz = sin(b) * hh * 0.35;
+    const a = r() * TAU, d = r() * 0.3, ox = cos(a) * d, oz = sin(a) * d, hh = flower ? 0.32 + r() * 0.2 : 0.22 + r() * 0.36, w = flower ? 0.01 : STY == 2 ? 0.05 + r() * 0.035 : 0.016 + r() * 0.014, b = r() * TAU, lx = cos(b) * hh * 0.35, lz = sin(b) * hh * 0.35;
     const px = -sin(b) * w, pz = cos(b) * w;
     const bl = [ox - px, 0, oz - pz], br = [ox + px, 0, oz + pz], ml = [ox - px * 0.7 + lx * 0.35, hh * 0.55, oz - pz * 0.7 + lz * 0.35], mr = [ox + px * 0.7 + lx * 0.35, hh * 0.55, oz + pz * 0.7 + lz * 0.35], tp = [ox + lx, hh, oz + lz];
     const tris = [bl, br, mr, bl, mr, ml, ml, mr, tp], cs = [0, 0, 0.55, 0, 0.55, 0.55, 0.55, 0.55, 1];
-    tris.forEach((p, i) => { pos.push(...p); nor.push(lx * 0.6, 1, lz * 0.6); const q = cs[i]; col.push(lerp(0.035, 0.12, q), lerp(0.075, 0.21, q), lerp(0.03, 0.075, q)); });
+    tris.forEach((p, i) => { pos.push(...p); nor.push(lx * 0.6, 1, lz * 0.6); const q = cs[i]; if (STY == 2) col.push(lerp(0.1, 0.2, q), lerp(0.24, 0.4, q), lerp(0.045, 0.07, q)); else col.push(lerp(0.035, 0.12, q), lerp(0.075, 0.21, q), lerp(0.03, 0.075, q)); });
     if (flower) {
       const s = 0.038, c = [tp[0], tp[1], tp[2]];
       for (let m = 0; m < 5; m++) {
