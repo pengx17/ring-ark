@@ -62,7 +62,7 @@ export function buildVeg(scene, tex, colliders, blocked, MD) {
     if (abs(z - pathZ(t)) < 3.2) continue;
     const x = R * cos(t), y = R * sin(t), f = fbm(x * 0.022 + 11, y * 0.022, z * 0.022, 3), m = sm(-4, -HW + 6, z), h = terrain(t, z);
     const bB = biome(t, 'bamboo'), bMp = biome(t, 'maple'), bA = biome(t, 'alpine'), bMs = biome(t, 'marsh'), bF = biome(t, 'meadow');
-    const dens = max(0.5 + 0.4 * bMp + 0.3 * bA, sm(-0.05, 0.2, f) * 0.9) * sm(3, 9, abs(z - pathZ(t))) * (1 - 0.55 * bB) * (1 - 0.93 * bMs) * (1 - bF * sm(-HW + 2, -HW + 10, z));
+    const dens = (1 - 0.45 * bA * sm(30, 8, abs(z - pathZ(t)))) * max(0.5 + 0.2 * bMp, sm(-0.05, 0.2, f) * 0.9) * sm(3, 9, abs(z - pathZ(t))) * (1 - 0.55 * bB) * (1 - 0.93 * bMs) * (1 - bF * sm(-HW + 2, -HW + 10, z));
     if (r() > dens) continue;
     const pine = r() < (0.22 + 0.4 * m) * (1 - bMp) * (1 - bMs) + 0.95 * bA;
     if (!ok(t, z, pine ? 2.4 : 5.2)) continue;

@@ -60,13 +60,13 @@ function rawH(t, z) {
   h = lerp(h, min(h, 0.55 + 0.25 * crag), bM * (1 - back) * sm(w + 26, w + 4, d));
   const pzE = pathZ(t), offPath = sm(3, 9, abs(z - pzE)), bB = biome(t, 'bamboo'), bZ = biome(t, 'maple');
   if (bB > 0.001) { // Li River: a flat plain with separate round-topped karst hills, on both banks
-    const k3 = fbm(x * 0.021 + 77, y * 0.021, z * 0.021, 3), dome = Math.sqrt(sm(0.07, 0.24, k3)) * (24 + 22 * max(0, ridge));
-    h = lerp(h, 0.9 + 0.5 * crag + dome * clear * offPath, bB);
+    const k3 = fbm(x * 0.021 + 77, y * 0.021, z * 0.021, 3), dome = Math.sqrt(sm(0.11, 0.27, k3)) * (24 + 22 * max(0, ridge));
+    h = lerp(h, 0.9 + 0.5 * crag + dome * clear * sm(9, 24, abs(z - pzE)), bB);
   }
   if (bF > 0.001) { // rice terraces: broad hills cut into level steps that follow the contours
     const hill = sm(-0.12, 0.3, fbm(x * 0.011 + 90, y * 0.011, z * 0.011, 2)), mk = clear * sm(2.5, 6, abs(z - pzE));
-    h += bF * (2 + 17 * hill) * mk * sm(8, 32, d - w);
-    const st = 1.25, q = h / st, hq = (floor(q) + sm(0.86, 1, q - floor(q))) * st;
+    h += bF * (2 + 24 * hill) * mk * sm(8, 30, d - w);
+    const st = 2.4, q = h / st, hq = (floor(q) + sm(0.86, 1, q - floor(q))) * st;
     h = lerp(h, hq, bF * mk);
   }
   // the sunward side stays low so light reaches the valley floor
@@ -156,7 +156,7 @@ export function buildTerrain(scene, tex) {
     { const hh = h - lift(t, z), bA = biome(t, 'alpine'), bF = biome(t, 'meadow'), bB = biome(t, 'bamboo'), bMp = biome(t, 'maple'), bMs = biome(t, 'marsh');
       const sn = bA * sm(30, 40, hh + 9 * n2 + 3 * n1) * (1 - sm(1.2, 1.9, slope));
       if (sn > 0.5) col.push(1.9, 1.95, 2.05);
-      else if (bF > 0.3 && abs(z - pathZ(t)) > 6 && abs(z - riverZ(t)) > riverW(t) + 9) { const q = h / 1.25, fr = q - floor(q), riser = sm(0.8, 0.9, fr); // paddies: bright young rice on the flats, dark earth on the risers
+      else if (bF > 0.3 && abs(z - pathZ(t)) > 6 && abs(z - riverZ(t)) > riverW(t) + 9) { const q = (h - lift(t, z)) / 2.4, fr = q - floor(q), riser = sm(0.84, 0.92, fr); // paddies: bright young rice on the flats, dark earth on the risers
         col.push(lerp(1.25, 0.5, riser) * b, lerp(1.35, 0.42, riser) * b, lerp(0.7, 0.3, riser) * b); }
       else { const tv = jz(t) * (1 - sm(0.2, 2.2, h - wl)); // pale travertine rims around the colour pools
         col.push(b * wet * (0.9 + 0.2 * bF - 0.1 * bB + 0.06 * bMp - 0.08 * bMs - 0.1 * bA) * (1 + 0.75 * tv), b * wet * (0.98 + 0.12 * bF - 0.04 * bB - 0.02 * bMp - 0.12 * bMs - 0.08 * bA) * (1 + 0.6 * tv), b * wet * (0.88 - 0.2 * bF - 0.08 * bB - 0.08 * bMp - 0.25 * bMs + 0.06 * bA) * (1 + 0.3 * tv)); } }
