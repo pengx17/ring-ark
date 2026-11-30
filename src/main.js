@@ -28,7 +28,8 @@ async function main() {
   renderer.setPixelRatio(pixRatio());
   if (Q.has('stats')) renderer.info.autoReset = false;
   renderer.shadowMap.enabled = true; renderer.shadowMap.autoUpdate = false; renderer.shadowMap.type = T.PCFSoftShadowMap;
-  renderer.toneMapping = T.ACESFilmicToneMapping;
+  const LOOK = qn('look', 1); U.uLook.value = LOOK; U.uPaint.value = qn('paint', qn('sty', 2) == 2 ? 1 : 0);
+  renderer.toneMapping = LOOK ? T.AgXToneMapping : T.ACESFilmicToneMapping;
   document.body.prepend(renderer.domElement);
   const scene = new T.Scene(), cam = new T.PerspectiveCamera(68, 1, 0.35, 15000);
   scene.fog = new T.FogExp2(0x000000, 0.00125);
@@ -74,7 +75,7 @@ async function main() {
     frameNS: null,
     frame: pbr('iron', { metalness: 0.85, roughness: 0.75, color: new T.Color(1.5, 1.05, 0.55) }),
     winLit: S({ color: 0x2a3a48, metalness: 0.3, emissive: new T.Color(1, 0.62, 0.28), emissiveIntensity: 2.8, roughness: 0.1, vertexColors: true }, { night: true }),
-    winDark: S({ color: 0x2a3a48, roughness: 0.08, metalness: 0.2, vertexColors: true }),
+    winDark: S({ color: qn('sty', 2) == 2 ? 0x2b2622 : 0x2a3a48, roughness: qn('sty', 2) == 2 ? 0.7 : 0.08, metalness: qn('sty', 2) == 2 ? 0 : 0.2, vertexColors: true }),
     lampGlow: S({ color: 0xcbb890, emissive: new T.Color(1, 0.7, 0.35), emissiveIntensity: 6, vertexColors: true }, { night: true }),
     strip: S({ color: 0x111111, emissive: new T.Color(0.7, 0.88, 1), emissiveIntensity: 1.3, vertexColors: true }),
     beacon: S({ color: 0x111111, emissive: new T.Color(1, 0.9, 0.6), emissiveIntensity: 30, vertexColors: true }, { night: true }),
@@ -186,9 +187,9 @@ async function main() {
   const bloom = new UnrealBloomPass(new T.Vector2(1, 1), 0.16, 0.55, 1.2); composer.addPass(bloom);
   composer.addPass(new OutputPass());
   composer.addPass(new ShaderPass({
-    uniforms: { tDiffuse: { value: null }, uT: U.uTime, uPx: { value: new T.Vector2(1, 1) }, uInk: { value: qn('ink', 0) } },
+    uniforms: { tDiffuse: { value: null }, uT: U.uTime, uPx: { value: new T.Vector2(1, 1) }, uInk: { value: qn('ink', 0) }, uLk: { value: qn('look', 1) } },
     vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
-    fragmentShader: `uniform sampler2D tDiffuse; uniform float uT, uInk; uniform vec2 uPx; varying vec2 vUv;
+    fragmentShader: `uniform sampler2D tDiffuse; uniform float uT, uInk, uLk; uniform vec2 uPx; varying vec2 vUv;
       float lum(vec2 o){ return dot(texture2D(tDiffuse, vUv + o * uPx).rgb, vec3(.299, .587, .114)); }
       float pn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); float a = fract(sin(dot(i, vec2(127.1, 311.7))) * 43758.5), b = fract(sin(dot(i + vec2(1, 0), vec2(127.1, 311.7))) * 43758.5), c2 = fract(sin(dot(i + vec2(0, 1), vec2(127.1, 311.7))) * 43758.5), d = fract(sin(dot(i + vec2(1, 1), vec2(127.1, 311.7))) * 43758.5); return mix(mix(a, b, f.x), mix(c2, d, f.x), f.y); }
       float ign(vec2 p){ return fract(52.9829189 * fract(dot(p, vec2(.06711056, .00583715)))); }
@@ -199,7 +200,7 @@ async function main() {
         c += clamp(c - nb, -.05, .05) * .08;
         float l = dot(c, vec3(.299, .587, .114));
         c *= mix(vec3(.82, .98, 1.12), vec3(1.02, 1., .97), smoothstep(.03, .55, l));
-        c = mix(c, c * c * (3. - 2. * c), .14);
+        c = mix(c, c * c * (3. - 2. * c), .14 + .3 * uLk); { float l2 = dot(c, vec3(.299, .587, .114)); c = mix(vec3(l2), c, 1. + .32 * uLk); }
         c = mix(vec3(l), c, .97);
         c *= 1. - .3 * smoothstep(.15, .75, r2 * 2.2);
         float g = ign(gl_FragCoord.xy);

@@ -192,8 +192,8 @@ export function buildTerrain(scene, tex) {
         float rr = length(vWp.xy), hg = ${R.toFixed(1)} - rr, s = atan(vWp.x, -vWp.y) * ${R.toFixed(1)};
         vec3 n = normalize(vWn); vec2 et = vec2(-vWp.y, vWp.x) / rr;
         float wt = abs(dot(n.xy, et)) + 1e-3, wz = abs(n.z) + 1e-3;
-        vec3 a = texture2D(tC2, vec2(vWp.z, hg * .6) * .16).rgb * .6 + texture2D(tC2, vec2(vWp.z, hg * .6) * .045).rgb * .4;
-        vec3 b = texture2D(tC2, vec2(s, hg * .6) * .16).rgb * .6 + texture2D(tC2, vec2(s, hg * .6) * .045).rgb * .4;
+        vec3 a = TEXL(tC2, vec2(vWp.z, hg * .6) * .16).rgb * .6 + texture2D(tC2, vec2(vWp.z, hg * .6) * .045, uPaint * 2.5).rgb * .4;
+        vec3 b = TEXL(tC2, vec2(s, hg * .6) * .16).rgb * .6 + texture2D(tC2, vec2(s, hg * .6) * .045, uPaint * 2.5).rgb * .4;
         vec3 c = (a * wt + b * wz) / (wt + wz);
         float l = dot(c, vec3(.3, .6, .1));
         float streak = vn_(vec3(s * .55, hg * .035, vWp.z * .55)) * .6 + vn_(vec3(s * 1.7, hg * .09, vWp.z * 1.7)) * .4;
@@ -205,12 +205,12 @@ export function buildTerrain(scene, tex) {
       vec4 cliffN(){ float rr = length(vWp.xy), hg = ${R.toFixed(1)} - rr, s = atan(vWp.x, -vWp.y) * ${R.toFixed(1)}; vec3 n = normalize(vWn); vec2 et = vec2(-vWp.y, vWp.x) / rr;
         float wt = abs(dot(n.xy, et)) + 1e-3, wz = abs(n.z) + 1e-3;
         vec4 a = texture2D(tN2, vec2(vWp.z, hg * .6) * .16), b = texture2D(tN2, vec2(s, hg * .6) * .16);
-        vec4 m = (a * wt + b * wz) / (wt + wz); m.xy = (m.xy - .5) * 1.8 + .5; return m; }
+        vec4 m = (a * wt + b * wz) / (wt + wz); m.xy = (m.xy - .5) * 1.8 * (1. - .7 * uPaint) + .5; return m; }
       vec4 splatC(vec2 uv){
-        vec4 c0 = mix(texture2D(map, uv), texture2D(map, uv * .28 + .37), .45) * vec4(.9, 1.08, .86, 1.);
-        vec4 c1 = texture2D(tC1, uv) * vec4(.78, .74, .68, 1.), c2 = cliffRock(), c3 = texture2D(tC3, uv * vec2(.6, 1.2)) * (.9 + .2 * texture2D(tC2, uv * .07).g);
+        vec4 c0 = mix(TEXL(map, uv), TEXL(map, uv * .28 + .37), .45) * vec4(.9, 1.08, .86, 1.);
+        vec4 c1 = texture2D(tC1, uv, uPaint * 3.) * vec4(.78, .74, .68, 1.), c2 = cliffRock(), c3 = texture2D(tC3, uv * vec2(.6, 1.2), uLook * 1.2 + uPaint * 3.) * (.9 + .2 * texture2D(tC2, uv * .07).g);
         float w0 = max(0., 1. - vSplat.x - vSplat.y - vSplat.z); vec3 L = vec3(.3, .6, .1);
-        vec4 m = vec4(w0 + dot(c0.rgb, L) * .35, vSplat.x + dot(c1.rgb, L) * .35, vSplat.y + dot(c2.rgb, L) * .35, vSplat.z + dot(c3.rgb, L) * .35) * step(.004, vec4(w0, vSplat));
+        float lk_ = .35 * (1. - .5 * uLook) * (1. - .6 * uPaint); vec4 m = vec4(w0 + dot(c0.rgb, L) * lk_, vSplat.x + dot(c1.rgb, L) * lk_, vSplat.y + dot(c2.rgb, L) * lk_, vSplat.z + dot(c3.rgb, L) * lk_) * step(.004, vec4(w0, vSplat));
         float mx = max(max(m.x, m.y), max(m.z, m.w)) - .14;
         gBw = max(m - mx, 0.); gBw /= max(gBw.x + gBw.y + gBw.z + gBw.w, 1e-4);
         return c0 * gBw.x + c1 * gBw.y + c2 * gBw.z + c3 * gBw.w;

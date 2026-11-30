@@ -1,6 +1,6 @@
 import * as T from 'three';
-import { LOW, R, HW, PI, TAU, WATER, sin, cos, abs, max, min, hypot, floor, sm, lerp, wrap, noise, fbm, rng, P, frame, patch, SWAY, TRANSLUCENT, colorize, merge } from './common.js';
-import { pineGeo, leafGeo, leafTex, needleTex } from './trees.js';
+import { LOW, STY, BAND, R, HW, PI, TAU, WATER, sin, cos, abs, max, min, hypot, floor, sm, lerp, wrap, noise, fbm, rng, P, frame, patch, SWAY, TRANSLUCENT, colorize, merge } from './common.js';
+import { pineGeo, leafGeo, ezGeo, styTree, styRock, hullTree, clumpTex, leafTex, needleTex } from './trees.js';
 import { stamp, terrain, grassMask, siteDist, waterLevel, TD, biome, riverZ, riverW, pathZ } from './terrain.js';
 
 const V = new T.Vector3();
@@ -45,9 +45,26 @@ export function buildVeg(scene, tex, colliders, blocked, MD) {
   const bushMat = patch(new T.MeshStandardMaterial({ map: lt, ...fol }), { key: 'bush', vert: SWAY('.006'), light: TRANSLUCENT });
   const rockMat = patch(new T.MeshStandardMaterial({ map: tex.rock_c, roughness: 0.95, flatShading: true, color: 0xb5b0a8 }));
 
-  const kinds = [[pineGeo, 1], [pineGeo, 2], [pineGeo, 3], [leafGeo, 11], [leafGeo, 12], [leafGeo, 13], [leafGeo, 14], [leafGeo, 15, 0, 1], [leafGeo, 16, 0, 1], [leafGeo, 17, 0, 2]].map(([fn, sd, bu, rd_]) => fn == pineGeo ? { ...fn(sd), lo: fn(sd, 1).leaf, list: [] } : { ...fn(sd, bu, rd_), lo: fn(sd, bu, rd_, 1).leaf, list: [] });
+  const styM = patch(new T.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.92 }), { key: 'sty', vert: SWAY('.0011') }), styS = patch(new T.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.95 }), { key: 'styS' });
+  let kinds;
+  const pLeaf = patch(new T.MeshStandardMaterial({ map: STY == 2 ? clumpTex() : null, alphaTest: 0.5, alphaToCoverage: true, vertexColors: true, roughness: 1 }), { key: 'pleaf', vert: SWAY('.0011') }), pCore = patch(new T.MeshStandardMaterial({ vertexColors: true, roughness: 1 }), { key: 'pcore', vert: SWAY('.0011') });
+  let nP = 3, nG = 4;
+  if (STY == 2) { const Gs = [[0.2, 0.42, 0.1], [0.15, 0.36, 0.09], [0.27, 0.46, 0.1], [0.13, 0.33, 0.14]];
+    nP = 6; nG = 8;
+    kinds = [...[[14, 5.5, 6], [17, 6.5, 7], [11, 4.6, 5], [19, 5.6, 8], [13, 7, 5], [9, 4.2, 5]].map(([H, W, n], i) => hullTree(1 + i, H, W, n, [0.07 - 0.01 * (i % 2), 0.24 - 0.015 * (i % 3), 0.15], 'pine')),
+      ...[[9, 6.5, 6], [11, 7.5, 6], [8, 6, 6], [10, 7, 6], [13, 5.2, 5], [7.5, 8.5, 8], [12, 9, 9], [6.5, 5, 4]].map(([H, W, n], i) => hullTree(11 + i * 7, H, W, n, Gs[i % 4].map((v, j) => v * (i > 3 ? [0.9, 1.06, 1.2][j] : 1)))), hullTree(15, 9, 6.5, 6, [0.7, 0.2, 0.06]), hullTree(16, 8, 6, 6, [0.58, 0.1, 0.06]), hullTree(17, 10, 7, 6, [0.8, 0.5, 0.06])].map(g => ({ ...g, sty: 1, mat: pLeaf, bmat: pCore, list: [] })); }
+  else if (STY) { const Gs = [[0.16, 0.36, 0.08], [0.12, 0.3, 0.07], [0.22, 0.4, 0.08], [0.1, 0.28, 0.12]];
+    kinds = [...[1, 2, 3].map(sd => styTree(sd, 'pine', [0.06, 0.2, 0.12])), ...[11, 12, 13, 14].map((sd, i) => styTree(sd, 'leaf', Gs[i])), styTree(15, 'leaf', [0.62, 0.16, 0.05]), styTree(16, 'leaf', [0.5, 0.08, 0.05]), styTree(17, 'leaf', [0.7, 0.42, 0.05])].map(g => ({ ...g, mat: styM, bmat: styM, list: [] })); }
+  else {
+  const ezMat = {}; for (const n of ['oak', 'ash', 'aspen', 'pine']) ezMat[n] = patch(new T.MeshStandardMaterial({ map: tex['ez' + n + '_c'], ...fol, alphaTest: n == 'pine' ? 0.3 : 0.45 }), { key: 'leaf', vert: SWAY('.0011'), light: TRANSLUCENT });
+  const G = [0.8, 0.95, 0.62]; kinds = [['Pine Medium', 1, 15, [0.75, 0.95, 0.78]], ['Pine Large', 2, 18, [0.75, 0.95, 0.78]], ['Pine Small', 3, 11, [0.8, 1, 0.8]],
+    ['Oak Medium', 11, 11, G], ['Oak Large', 12, 14, [0.72, 0.9, 0.58]], ['Ash Medium', 13, 12, [0.85, 1, 0.66]], ['Ash Large', 14, 15, [0.78, 0.96, 0.6]],
+    ['Aspen Medium', 15, 12, [1.5, 0.55, 0.3]], ['Oak Medium', 16, 10, [1.45, 0.42, 0.26]], ['Aspen Large', 17, 14, [1.6, 1.25, 0.35]]].map(([ps, sd, hh, tint]) => { const g = ezGeo(ps, sd, hh, tint); return { ...g, mat: ezMat[g.tex], pine: g.tex == 'pine', list: [] }; });
+  }
   const bushes = [leafGeo(21, 1), MD.fern_02, MD.fern_02, MD.shrub_03, MD.shrub_sorrel_01].map(g => ({ leaf: g.leaf || g.geo, mat: g.mat, list: [] }));
   const rocks = [MD.rock_07, MD.rock_09, MD.rock_moss_set_01, MD.rock_moss_set_02, MD.stone_01].map(g => ({ leaf: g.geo, mat: g.mat, list: [] }));
+  if (STY == 2) { rocks.forEach((k, j) => { k.leaf = styRock(j + 1); k.leaf.scale(0.55, 0.55, 0.55); k.mat = styS; }); [[0, 21, [0.2, 0.42, 0.1]], [3, 22, [0.14, 0.34, 0.12]]].forEach(([bi, sd, tn]) => { const b = hullTree(sd, 1.4, 2.2, 4, tn, 'bush'); bushes[bi].leaf = b.leaf; bushes[bi].mat = pLeaf; bushes.push({ leaf: b.core, mat: pCore, list: bushes[bi].list }); }); }
+  else if (STY) { rocks.forEach((k, j) => { k.leaf = styRock(j + 1); k.leaf.scale(0.55, 0.55, 0.55); k.mat = styS; }); const sb = styTree(21, 'bush', [0.14, 0.33, 0.09]); bushes[0].leaf = sb.leaf; bushes[0].mat = styM; bushes[3].leaf = styTree(22, 'bush', [0.1, 0.28, 0.1]).leaf; bushes[3].mat = styM; }
   const stp = (t, z, d = 1.2) => abs(terrain(t + d / R, z) - terrain(t - d / R, z)) + abs(terrain(t, z + d) - terrain(t, z - d));
   // seat a rock: lowest ground under its footprint, then bury a little, so no edge ever hangs in the air
   const seat = (t, z, sc) => { let g = terrain(t, z); for (let k = 0; k < 6; k++) { const a = k / 6 * TAU; g = min(g, terrain(t + cos(a) * sc * 0.8 / R, z + sin(a) * sc * 0.8)); } return g - 0.1 * sc; };
@@ -66,10 +83,11 @@ export function buildVeg(scene, tex, colliders, blocked, MD) {
     // the strip between the path and the river is kept open (a few specimen trees only), so the walk always looks out over the water to the far bank
     { const rz_ = riverZ(t), pz_ = pathZ(t); if (z > rz_ && z < pz_ + 3 && r() > 0.05) continue; if (z < rz_ && z > rz_ - riverW(t) - 9 && r() > 0.35) continue; }
     if (r() > dens) continue;
-    const pine = r() < (0.08 + 0.3 * m) * (1 - bMp) * (1 - bMs) + 0.8 * bA;
+    // forests are zoned, not mixed: conifers hold the alpine reach and the high slopes, broadleaf the valleys; the line between them wanders but each stand is pure
+    const pine = max(bA * 2.4 - 1.2, (h - 17) / 6) + 0.5 * (fbm(x * 0.012 + 40, y * 0.012, z * 0.012, 2)) + 0.1 * (r() - 0.5) > 0;
     if (!ok(t, z, pine ? 2.4 : 5.2)) continue;
     placed.push([t, z]);
-    const k = kinds[pine ? floor(r() * 3) : r() < 0.05 + 0.2 * bMp ? 7 + floor(r() * 3) : 3 + floor(r() * 4)], sc = (pine ? 0.7 : 0.8) + r() * 0.6;
+    const k = kinds[pine ? floor(r() * nP) : r() < 0.05 + 0.2 * bMp ? nP + nG + floor(r() * 3) : nP + floor(r() * nG)], sc = (pine ? 0.7 : 0.8) + r() * 0.6;
     // trees lean a little, each its own way, more on slopes; the ground beneath is shaded litter
     { const lean = 0.03 + 0.07 * r() + 0.02 * min(3, stp(t, z)), la = r() * TAU; k.list.push(frame(t, z, h - 0.1, r() * TAU, sc).multiply(TILT.makeRotationFromEuler(EUL.set(lean * cos(la), 0, lean * sin(la)))).clone()); }
     stamp(t, z, (pine ? 2.2 : 3.4) * sc, 0.75, pine ? 0.4 : 0.5);
@@ -129,10 +147,10 @@ export function buildVeg(scene, tex, colliders, blocked, MD) {
         if (d < 3.5 || abs(z - pathZ(t)) < 8 || blocked(t, z, 5) || abs(z) > HW - 12) continue;
         const [s, sd] = siteDist(t, z); if (sd < s.r * 1.2) continue;
         const rad = 2.2 + r() * 3.6, hgt = (18 + r() * 26 + 16 * sm(8, 45, d)) * (0.8 + 0.3 * rad / 5), g0 = terrain(t, z), cv = cols[floor(r() * 3)], cyaw = r() * TAU;
-        for (const [ly, lm, lox, loz] of cv.g.userData.ledges) if (r() < 0.6) { const a = r() * TAU, lr = lm * 0.92, lx = (cos(a) * lr + lox) * rad, lz = (sin(a) * lr + loz) * rad, cy = cos(cyaw), sy = sin(cyaw); const wx = lx * cy + lz * sy, wz = -lx * sy + lz * cy; (r() < 0.5 ? kinds[floor(r() * 3)] : bushes[0]).list.push(frame(t + wx / R, z + wz, g0 - 1.5 + ly * hgt - 0.2, r() * TAU, 0.16 + r() * 0.2).clone()); }
+        for (const [ly, lm, lox, loz] of cv.g.userData.ledges) if (r() < 0.6) { const a = r() * TAU, lr = lm * 0.92, lx = (cos(a) * lr + lox) * rad, lz = (sin(a) * lr + loz) * rad, cy = cos(cyaw), sy = sin(cyaw); const wx = lx * cy + lz * sy, wz = -lx * sy + lz * cy; (r() < 0.5 ? kinds[floor(r() * nP)] : bushes[0]).list.push(frame(t + wx / R, z + wz, g0 - 1.5 + ly * hgt - 0.2, r() * TAU, 0.16 + r() * 0.2).clone()); }
         cv.list.push(M4.copy(frame(t, z, g0 - 1.5, cyaw, 1)).multiply(S4.makeScale(rad, hgt, rad)).clone());
         colliders.push({ t, z, r: rad * 1.1 }); n++;
-        for (let q = 0, qq = 1 + floor(rad * 0.9); q < qq; q++) { const a = r() * TAU, rr = r() * rad * 0.45; kinds[floor(r() * 3)].list.push(frame(t + cos(a) * rr / R, z + sin(a) * rr, g0 - 1.5 + hgt * 0.985 - 0.3, r() * TAU, 0.3 + r() * 0.3).clone()); }
+        for (let q = 0, qq = 1 + floor(rad * 0.9); q < qq; q++) { const a = r() * TAU, rr = r() * rad * 0.45; kinds[floor(r() * nP)].list.push(frame(t + cos(a) * rr / R, z + sin(a) * rr, g0 - 1.5 + hgt * 0.985 - 0.3, r() * TAU, 0.3 + r() * 0.3).clone()); }
       }
     }
     for (const c of cols) if (c.list.length) { const im = new T.InstancedMesh(c.g, colMat, c.list.length); c.list.forEach((mm, i) => im.setMatrixAt(i, mm)); im.castShadow = im.receiveShadow = true; im.frustumCulled = false; im.userData.refl = 1; scene.add(im); }
@@ -143,7 +161,7 @@ export function buildVeg(scene, tex, colliders, blocked, MD) {
       const t = r() * TAU, z = (r() * 2 - 1) * (HW - 2), h = terrain(t, z), wl = waterLevel(t, z);
       if (h < wl + 7 || blocked(t, z, 3)) continue;
       const s = stp(t, z, 1.5); if (s < 1.6 || s > 9) continue;
-      kinds[floor(r() * 3)].list.push(frame(t, z, h - 0.5, r() * TAU, 0.32 + r() * 0.38).clone()); n++;
+      kinds[floor(r() * nP)].list.push(frame(t, z, h - 0.5, r() * TAU, 0.32 + r() * 0.38).clone()); n++;
     }
   }
   const nearMeshes = [];
@@ -154,7 +172,7 @@ export function buildVeg(scene, tex, colliders, blocked, MD) {
     for (const b of bk) { if (!b.length) continue; const x = new T.InstancedMesh(g, m, b.length); b.forEach((mm, i) => x.setMatrixAt(i, mm)); x.castShadow = shadow; x.receiveShadow = true; scene.add(x); if (near) nearMeshes.push({ m: x, t: (bk.indexOf(b) + 0.5) / NK * TAU, d: near }); }
   };
   // two levels of detail per sector: full crowns near the walker, a few large cards beyond
-  for (const k of kinds) { const D = LOW ? 34 : 55; inst(k.leaf, k.pine ? pineMat : leafMat, k.list, !LOW, D); inst(k.lo, k.pine ? pineMat : leafMat, k.list, false, -D); inst(k.trunk, barkMat, k.list, true, D); inst(k.trunkLo, barkMat, k.list, false, -D); }
+  for (const k of kinds) { const D = LOW ? 34 : 55; if (k.sty) { inst(k.trunk, k.bmat, k.list, true, 0); inst(k.leaf, k.mat, k.list, true, 0); if (k.core) inst(k.core, k.bmat, k.list, true, 0); continue; } inst(k.leaf, k.mat, k.list, !LOW, D); inst(k.lo, k.mat, k.list, false, -D); inst(k.trunk, barkMat, k.list, true, D); inst(k.trunkLo, barkMat, k.list, false, -D); }
   for (const k of bushes) inst(k.leaf, k.mat || bushMat, k.list, false, 120);
   for (const k of rocks) inst(k.leaf, k.mat, k.list, true, 230);
   { // bamboo groves along the path and around the villages

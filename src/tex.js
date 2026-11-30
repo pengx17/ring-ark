@@ -54,3 +54,7 @@ export { default as lime_r } from '../tex/lime_r.webp';
 export { default as slab_c } from '../tex/slab_c.webp';
 export { default as slab_n } from '../tex/slab_n.webp';
 export { default as slab_r } from '../tex/slab_r.webp';
+export { default as ezoak_c } from '../tex/ezoak_c.webp';
+export { default as ezash_c } from '../tex/ezash_c.webp';
+export { default as ezaspen_c } from '../tex/ezaspen_c.webp';
+export { default as ezpine_c } from '../tex/ezpine_c.webp';

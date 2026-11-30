@@ -3,6 +3,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 export const R = 260, W = 176, HW = W / 2, EYE = 1.7, PI = Math.PI, TAU = 2 * PI, WATER = -0.9, ALPHA = 58 * PI / 180;
 export const LOW = typeof location != 'undefined' && (/[?&]low=1/.test(location.search) || (!/[?&]low=0/.test(location.search) && typeof matchMedia != 'undefined' && matchMedia('(pointer: coarse)').matches)); // phones and tablets get a lighter scene
+export const STY = typeof location != 'undefined' ? parseFloat(new URLSearchParams(location.search).get('sty') || '2') : 2;
 export const { sin, cos, abs, max, min, sqrt, floor, exp, atan2, hypot, tan } = Math;
 
 export function rng(seed) {
@@ -51,6 +52,8 @@ export function frame(t, z, h, yaw = 0, s = 1, o = new T.Matrix4()) {
 }
 
 export const U = {
+  uLook: { value: 0 },
+  uPaint: { value: 0 },
   uSun: { value: new T.Vector3(1, 0, 0) },
   uTime: { value: 0 },
   uAlp: { value: 0 },
@@ -61,7 +64,8 @@ export const U = {
 
 const FPARS = `
 varying vec3 vWp;
-uniform vec3 uSun; uniform float uTime, uAlp; uniform vec3 uFogDay, uFogNight; uniform float uCamDay;
+uniform vec3 uSun; uniform float uTime, uAlp, uLook, uPaint; uniform vec3 uFogDay, uFogNight; uniform float uCamDay;
+#define TEXL(s_, uv_) texture2D(s_, uv_, uLook * 2.6 + uPaint * 2.2)
 float sunE(vec3 p){ return dot(normalize(-p.xy + vec2(1e-4)), uSun.xy); }
 float dayF(vec3 p){ return smoothstep(-.08, .3, sunE(p)); }
 float h3_(vec3 p){ p = fract(p * .3183099 + .1); p *= 17.; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
@@ -77,6 +81,16 @@ const LIGHT = o => `#include <lights_fragment_end>
   reflectedLight.indirectDiffuse *= mix(vec3(1.), mix(mix(vec3(.4, .44, .36), vec3(.74, .68, .5), dk_), vec3(1.08, 1.12, 1.24), hm_), in_);
   reflectedLight.indirectDiffuse *= mix(.16, 1., dk_) * mix(vec3(.42, .6, 1.), vec3(1.), dk_) * mix(.7, 1., in_);
   reflectedLight.indirectSpecular *= mix(.2, 1., dk_);
+  reflectedLight.indirectDiffuse *= mix(vec3(1.), vec3(.74, .92, 1.3) * mix(1., .82, dk_), uLook * in_);
+  reflectedLight.directDiffuse *= mix(vec3(1.), vec3(1.16, 1.03, .84), uLook * in_);
+  if (uPaint > 0. && in_ > .5) { // paint look: two flat tones with a ragged edge, shade is the surface colour washed blue, cloud shadows drift over the land
+    vec3 l_ = normalize((viewMatrix * vec4(uSun, 0.)).xyz); float nl_ = dot(normal, l_), rg_ = (vn_(vWp * 1.3) - .5) * .16;
+    float cl_ = 1. - .3 * smoothstep(.52, .68, vn_(vWp * .03 + vec3(uTime * .012, 0., uTime * .004)));
+    reflectedLight.directDiffuse *= mix(1., smoothstep(-.03, .05, nl_ - .1 + rg_) * .5 * cl_ / max(nl_, .05), uPaint);
+    reflectedLight.directDiffuse *= mix(vec3(1.), vec3(1.08, .96, .78), uPaint);
+    vec3 nf_ = mix(.16, 1., dk_) * mix(vec3(.42, .6, 1.), vec3(1.), dk_);
+    reflectedLight.indirectDiffuse = mix(reflectedLight.indirectDiffuse, diffuseColor.rgb * vec3(.4, .56, .82) * 1.15 * nf_ * (.8 + .2 * hm_), uPaint);
+    reflectedLight.directSpecular *= 1. - .85 * uPaint; reflectedLight.indirectSpecular *= 1. - .8 * uPaint; }
   ${o.light || ''}
 }`;
 const FOG = o => `
@@ -88,6 +102,8 @@ const FOG = o => `
   ff_ = min(ff_, .62); // distant land across the drum stays readable through the haze instead of whiting out
   float fd_ = mix(smoothstep(-.3, .45, sunE(vWp)), uCamDay, .35); float sg_ = pow(max(dot(normalize(vWp - cameraPosition), uSun), 0.), 3.);
   vec3 fgc_ = mix(uFogDay, vec3(.5, .62, .78), smoothstep(120., 520., vFogDepth) * .6);
+  { float ap_ = uLook * insideF(vWp) * (1. - exp(-vFogDepth * .0022)); vec3 air_ = mix(vec3(.02, .035, .07), mix(vec3(.6, .74, .92), uFogDay, .35), fd_); float l_ = dot(gl_FragColor.rgb, vec3(.3, .6, .1));
+    gl_FragColor.rgb = mix(mix(gl_FragColor.rgb, vec3(l_), ap_ * .4), air_, ap_ * .6); }
   gl_FragColor.rgb = mix(gl_FragColor.rgb, mix(uFogNight, fgc_ * .8 + vec3(.5, .3, .12) * sg_ * (1. - smoothstep(.25, .7, sunE(vWp))), fd_), ff_);
 #endif`;
 const NIGHT = `float nk_ = max(.004, 1. - smoothstep(.35, .8, sunE(vWp)));`;
@@ -111,6 +127,9 @@ export function patch(m, o = {}) {
     if (o.night) f = f.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n' + NIGHT + 'totalEmissiveRadiance *= nk_;\n#ifdef USE_COLOR\n totalEmissiveRadiance *= vColor.rgb;\n#endif\n');
     s.fragmentShader = f;
     if (o.frag) o.frag(s);
+    f = s.fragmentShader;
+    f = f.replace('#include <map_fragment>', m.alphaTest > 0 ? '#include <map_fragment>' : T.ShaderChunk.map_fragment.replace('texture2D( map, vMapUv )', 'TEXL( map, vMapUv )')).replace('#include <normal_fragment_maps>', T.ShaderChunk.normal_fragment_maps.replace('mapN.xy *= normalScale;', 'mapN.xy *= normalScale * (1. - .55 * uLook) * (1. - .75 * uPaint);'));
+    s.fragmentShader = f;
   };
   m.customProgramCacheKey = () => (o.key || 'base') + (o.night ? 'n' : '') + (o.nightAll ? 'N' : '') + (o.macro ? 'M' + o.macro : '');
   return m;
@@ -220,3 +239,6 @@ export class Builder {
     return out;
   }
 }
+
+// paint look: light falls in two flat tones with a crisp edge between them
+export const BAND = `{ vec3 l_ = normalize((viewMatrix * vec4(uSun, 0.)).xyz); float nl_ = dot(normal, l_); reflectedLight.directDiffuse *= smoothstep(-.04, .08, nl_ - .12) * .62 / max(nl_, .05); }`;

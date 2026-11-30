@@ -1,4 +1,6 @@
 import * as T from 'three';
+import { Tree } from '../node_modules/@dgreenheck/ez-tree/src/lib/tree.js';
+import { TreePreset } from '../node_modules/@dgreenheck/ez-tree/src/lib/presets/index.js';
 import { LOW, PI, TAU, sin, cos, abs, max, min, hypot, floor, sm, lerp, noise, rng, AX, colorize, merge } from './common.js';
 
 const V = new T.Vector3(), Q = new T.Quaternion(), Q2 = new T.Quaternion(), M = new T.Matrix4(), ONE = new T.Vector3(1, 1, 1);
@@ -145,4 +147,100 @@ export function leafGeo(seed, bush, red, lo) {
       tp.push(limb(q, rt * 0.62 * (1 - fk) * 0.8 + 0.02, 0.018, 4)); }
   }
   return { leaf: g, trunk: merge(tp), trunkLo: new T.CylinderGeometry(0.13, 0.4, th, 5, 1).translate(0, th / 2 - 0.55, 0), rad: 0.4 };
+}
+
+// trees grown with EZ-Tree (MIT, Daniel Greenheck): recursive branching with taper, twist and gnarl, leaves as crossed textured quads on the twigs
+export function ezGeo(preset, seed, height, tint = [1, 1, 1], o = {}) {
+  const t = new Tree(); t.options.copy(JSON.parse(JSON.stringify(TreePreset[preset]))); t.options.seed = seed; Object.assign(t.options.leaves, o.leaves || {}); t.generate();
+  const br = t.branchesMesh.geometry, lf = t.leavesMesh.geometry; br.computeBoundingBox(); lf.computeBoundingBox();
+  const top = Math.max(br.boundingBox.max.y, lf.boundingBox.max.y), s = height / top; br.scale(s, s, s); lf.scale(s, s, s);
+  { const uv = br.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * 2, uv.getY(i) * height / 2.2); }
+  lf.computeBoundingBox(); const bb = lf.boundingBox, c = bb.getCenter(new T.Vector3()), rad = bb.getSize(new T.Vector3()).length() / 2, r = rng(seed * 3 + 1);
+  // foliage shading: normals lean toward the crown's outward direction so the canopy reads as one lit volume, inner leaves are darker
+  const p = lf.attributes.position, n = lf.attributes.normal, col = new Float32Array(p.count * 3), v = new T.Vector3(), m = new T.Vector3();
+  for (let q = 0; q < p.count; q += 4) { m.set(0, 0, 0); for (let k = 0; k < 4; k++) m.add(v.fromBufferAttribute(p, q + k)); m.multiplyScalar(0.25);
+    const out = m.clone().sub(c); out.y = out.y * 0.8 + rad * 0.25; const d = Math.min(1, out.length() / rad); out.normalize();
+    const sh = (0.42 + 0.58 * d * d) * (0.86 + 0.28 * r()), hue = r();
+    for (let k = 0; k < 4; k++) { v.fromBufferAttribute(n, q + k).multiplyScalar(0.3).addScaledVector(out, 0.7).normalize(); n.setXYZ(q + k, v.x, v.y, v.z);
+      col[(q + k) * 3] = tint[0] * sh * (0.94 + 0.12 * hue); col[(q + k) * 3 + 1] = tint[1] * sh; col[(q + k) * 3 + 2] = tint[2] * sh * (1.04 - 0.1 * hue); } }
+  lf.setAttribute('color', new T.BufferAttribute(col, 3));
+  // far level: one quad in five, enlarged about its own centre so the crown keeps its mass
+  const nq = p.count / 4, keep = []; for (let q = 0; q < nq; q++) if (q % 5 == 0) keep.push(q);
+  const lp = new Float32Array(keep.length * 12), ln = new Float32Array(keep.length * 12), lc = new Float32Array(keep.length * 12), lu = new Float32Array(keep.length * 8), li = [];
+  keep.forEach((q, j) => { m.set(0, 0, 0); for (let k = 0; k < 4; k++) m.add(v.fromBufferAttribute(p, q * 4 + k)); m.multiplyScalar(0.25);
+    for (let k = 0; k < 4; k++) { const a = q * 4 + k, b = j * 4 + k; v.fromBufferAttribute(p, a).sub(m).multiplyScalar(2.1).add(m); lp.set([v.x, v.y, v.z], b * 3); ln.set([n.getX(a), n.getY(a), n.getZ(a)], b * 3); lc.set([col[a * 3], col[a * 3 + 1], col[a * 3 + 2]], b * 3); lu.set([lf.attributes.uv.getX(a), lf.attributes.uv.getY(a)], b * 2); }
+    li.push(j * 4, j * 4 + 1, j * 4 + 2, j * 4, j * 4 + 2, j * 4 + 3); });
+  const lo = new T.BufferGeometry(); lo.setAttribute('position', new T.BufferAttribute(lp, 3)); lo.setAttribute('normal', new T.BufferAttribute(ln, 3)); lo.setAttribute('color', new T.BufferAttribute(lc, 3)); lo.setAttribute('uv', new T.BufferAttribute(lu, 2)); lo.setIndex(li);
+  const r0 = t.options.branch.radius[0] * s;
+  return { leaf: lf, lo, trunk: merge([br, ...roots(r0 * 1.15, 5, seed)]), trunkLo: new T.CylinderGeometry(r0 * 0.3, r0, height * 0.8, 5, 1).translate(0, height * 0.4, 0), rad: Math.max(0.3, r0), tex: t.options.leaves.type };
+}
+
+// stylised trees: crowns are a few faceted lumps, pines are stacked cones; shape and colour carry them, there are no leaf textures
+const facet = (g, fn) => { const n = g.index ? g.toNonIndexed() : g; n.computeVertexNormals(); const p = n.attributes.position, c = new Float32Array(p.count * 3), a = new T.Vector3(), col = [0, 0, 0];
+  for (let i = 0; i < p.count; i += 3) { a.set(0, 0, 0); for (let k = 0; k < 3; k++) a.x += p.getX(i + k) / 3, a.y += p.getY(i + k) / 3, a.z += p.getZ(i + k) / 3; fn(a, col, n.attributes.normal.getY(i)); for (let k = 0; k < 3; k++) c.set(col, (i + k) * 3); }
+  n.setAttribute('color', new T.BufferAttribute(c, 3)); n.deleteAttribute('uv'); return n; };
+export function styTree(seed, kind, tint) {
+  const r = rng(seed * 11 + 5), parts = [], H = kind == 'pine' ? 9 + r() * 4 : 5.5 + r() * 2.5;
+  if (kind == 'pine') { const n = 4 + floor(r() * 2); for (let i = 0; i < n; i++) { const u = i / n, rad = lerp(2.6, 0.9, u) * (0.9 + 0.2 * r()), h = H * 0.42 * lerp(1, 0.75, u), g = new T.ConeGeometry(rad, h, 7, 1); g.rotateY(r() * TAU); g.rotateZ((r() - 0.5) * 0.12); g.translate((r() - 0.5) * 0.3, H * (0.3 + 0.62 * u) + h / 2 - 0.6, (r() - 0.5) * 0.3); parts.push(g); } }
+  else { const n = kind == 'bush' ? 3 : 4 + floor(r() * 3), R0 = kind == 'bush' ? 0.9 : 2.3; for (let i = 0; i < n; i++) { const a = i / n * TAU + r(), d = i ? R0 * (0.5 + 0.35 * r()) : 0, rad = R0 * (i ? 0.62 + 0.3 * r() : 1), g = new T.IcosahedronGeometry(rad, 1), p = g.attributes.position;
+      for (let k = 0; k < p.count; k++) { const x = p.getX(k), y = p.getY(k), z = p.getZ(k), q = 1 + 0.16 * sin(x * 2.3 + seed) * cos(z * 2.1 + y * 1.7 + i); p.setXYZ(k, x * q, y * 0.78 * q, z * q); }
+      g.translate(cos(a) * d, (kind == 'bush' ? 0.6 : H) + (i ? (r() - 0.35) * R0 * 0.7 : R0 * 0.25), sin(a) * d); parts.push(g); } }
+  const top = kind == 'bush' ? 1.6 : H + 3, hue = r();
+  const leaf = facet(merge(parts.map(g => { g.deleteAttribute('uv'); return g.toNonIndexed(); })), (c, col, ny) => { const k = (0.62 + 0.3 * sm(-0.6, 0.9, ny) + 0.16 * sm(top * 0.45, top, c.y)) * (0.93 + 0.14 * r()); col[0] = tint[0] * k * (0.95 + 0.1 * hue); col[1] = tint[1] * k; col[2] = tint[2] * k; });
+  if (kind == 'bush') return { leaf, rad: 0 };
+  const tg = new T.CylinderGeometry(kind == 'pine' ? 0.1 : 0.2, kind == 'pine' ? 0.34 : 0.42, H + 0.6, 6, 3), tp = tg.attributes.position;
+  for (let k = 0; k < tp.count; k++) { const y = tp.getY(k) / (H + 0.6) + 0.5, fl = 1 + 0.9 * (1 - y) ** 6, b = kind == 'pine' ? 0 : 0.25 * sin(y * 2.4 + seed); tp.setXYZ(k, tp.getX(k) * fl + b, tp.getY(k), tp.getZ(k) * fl + 0.6 * b * cos(seed)); }
+  tg.translate(0, (H + 0.6) / 2 - 0.5, 0); const tparts = [tg];
+  if (kind != 'pine') for (let i = 0; i < 3; i++) { const a = i / 3 * TAU + r() * 2, len = 2 + r(), g = new T.CylinderGeometry(0.06, 0.15, len, 5, 1); g.translate(0, len / 2, 0); g.rotateZ(-0.8 - 0.3 * r()); g.rotateY(a); g.translate(0.2 * sin(2 + seed) , H * (0.62 + 0.1 * i), 0); tparts.push(g); }
+  const trunk = facet(merge(tparts.map(g => { g.deleteAttribute('uv'); return g.toNonIndexed(); })), (c, col) => { const k = 0.8 + 0.3 * r(); col[0] = 0.2 * k; col[1] = 0.12 * k; col[2] = 0.07 * k; });
+  return { leaf, lo: leaf, trunk, trunkLo: trunk, rad: 0.4, pine: kind == 'pine', sty: 1 };
+}
+export function styRock(seed) { const r = rng(seed * 5 + 2), g = new T.IcosahedronGeometry(1, 1), p = g.attributes.position;
+  for (let k = 0; k < p.count; k++) { const x = p.getX(k), y = p.getY(k), z = p.getZ(k), q = 0.8 + 0.4 * noise(x * 1.3 + seed, y * 1.3, z * 1.3) + 0.25 * noise(x * 3 + seed, y * 3, z * 3); p.setXYZ(k, x * q * 1.15, max(-0.35, y * q * 0.7), z * q); }
+  return facet(g, (c, col, ny) => { const k = (0.5 + 0.34 * sm(-0.5, 0.9, ny)) * (0.92 + 0.16 * r()), moss = sm(0.55, 0.9, ny) * (r() < 0.6 ? 1 : 0); col[0] = lerp(0.3, 0.14, moss) * k; col[1] = lerp(0.32, 0.3, moss) * k; col[2] = lerp(0.36, 0.08, moss) * k; }); }
+
+// painted trees, after the recipe in raea-films/swamp-side-mayor (Apache-2.0): the crown is a smooth union of ellipsoids; leaf cards lie on
+// its surface and take their normals from it, so the canopy shades as one soft volume while the cards' cut-outs make the silhouette leafy;
+// a core of shrunken ellipsoids keeps the sky from showing through
+export function clumpTex() { const n = 256, c = document.createElement('canvas'); c.width = c.height = n; const x = c.getContext('2d'), r = rng(404);
+  for (let i = 0; i < 150; i++) { const a = r() * TAU, d = Math.sqrt(r()) * n * 0.4, px = n / 2 + cos(a) * d, py = n / 2 + sin(a) * d, L = n * (0.085 + 0.05 * r()), g = floor(205 + 50 * r() - 40 * (1 - d / (n * 0.4)));
+    x.save(); x.translate(px, py); x.rotate(a + (r() - 0.5) * 1.6); x.fillStyle = `rgb(${g},${g},${g})`; x.beginPath(); x.moveTo(0, -L); x.quadraticCurveTo(L * 0.62, -L * 0.1, 0, L); x.quadraticCurveTo(-L * 0.62, -L * 0.1, 0, -L); x.fill(); x.restore(); }
+  const t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace; t.anisotropy = 4; return t; }
+class Hull { constructor(e, k) { this.e = e; this.k = k; }
+  f(p) { let d = null; for (const [c, r] of this.e) { const qx = p.x - c.x, qy = p.y - c.y, qz = p.z - c.z, k0 = hypot(qx / r.x, qy / r.y, qz / r.z), k1 = max(hypot(qx / r.x ** 2, qy / r.y ** 2, qz / r.z ** 2), 1e-6), dd = k0 * (k0 - 1) / k1;
+      if (d === null) d = dd; else { const h = max(this.k - abs(d - dd), 0) / this.k; d = min(d, dd) - h * h * this.k * 0.25; } } return d; }
+  n(p, o = new T.Vector3()) { const e = 0.04, q = p.clone(), g = a => { q.copy(p); q[a] += e; const u = this.f(q); q[a] -= 2 * e; return u - this.f(q); }; o.set(g('x'), g('y'), g('z')); return o.lengthSq() > 1e-18 ? o.normalize() : o.set(0, 1, 0); }
+  onto(p) { const n = new T.Vector3(); for (let i = 0; i < 8; i++) p.addScaledVector(this.n(p, n), -this.f(p)); return p; }
+  sample(r) { const w = this.e.map(([, q]) => q.x * q.y + q.y * q.z + q.x * q.z), tot = w.reduce((a, b) => a + b, 0); let u = r() * tot, i = 0; while (i < w.length - 1 && u > w[i]) u -= w[i++];
+    const [c, q] = this.e[i], z = r() * 2 - 1, a = r() * TAU, s = Math.sqrt(1 - z * z); return this.onto(new T.Vector3(c.x + s * cos(a) * q.x, c.y + z * q.y, c.z + s * sin(a) * q.z)); } }
+const tube = (pts, r0, r1, seg) => { const cv = new T.CatmullRomCurve3(pts), tg = new T.TubeGeometry(cv, seg, 1, 6, false), p = tg.attributes.position, c = new T.Vector3();
+  for (let i = 0; i <= seg; i++) { cv.getPointAt(i / seg, c); const rr = lerp(r0, r1, Math.pow(i / seg, 0.8)); for (let k = 0; k <= 6; k++) { const q = i * 7 + k; p.setXYZ(q, c.x + (p.getX(q) - c.x) * rr, c.y + (p.getY(q) - c.y) * rr, c.z + (p.getZ(q) - c.z) * rr); } }
+  tg.computeVertexNormals(); return tg; };
+export function hullTree(seed, H, W, n, tint, kind) {
+  const r = rng(seed * 17 + 50), V = (x, y, z) => new T.Vector3(x, y, z), ells = [], pine = kind == 'pine', bush = kind == 'bush';
+  const crown = V(0, H * (pine ? 0.5 : 0.68), 0);
+  if (pine) { const nt = n; for (let i = 0; i < nt; i++) { const u = i / (nt - 1), rad = W * 0.5 * lerp(1, 0.2, Math.pow(u, 0.85)) * (0.8 + 0.35 * r()), y = H * lerp(0.27, 0.93, u), th = H * 0.024 * lerp(1.25, 0.9, u), nl = u > 0.8 ? 1 : 3, a0 = r() * TAU;
+      for (let j = 0; j < nl; j++) { const a = a0 + j / nl * TAU + (r() - 0.5) * 0.9, o = nl > 1 ? rad * (0.3 + 0.22 * r()) : 0, q2 = nl > 1 ? rad * (0.58 + 0.18 * r()) : rad; ells.push([V(cos(a) * o, y - o * 0.28 + (r() - 0.5) * H * 0.02, sin(a) * o), V(q2, th, q2)]); } }
+    ells.push([V(0, H * 0.97, 0), V(W * 0.05, H * 0.055, W * 0.05)]); }
+  else { ells.push([crown, V(W * 0.5, H * 0.3, W * 0.5)]); for (let i = 0; i < n; i++) { const a = r() * TAU, rr = W * (0.15 + 0.23 * r()), q = W * (0.22 + 0.1 * r()); ells.push([V(crown.x + cos(a) * rr, crown.y + H * (-0.12 + 0.32 * r()), crown.z + sin(a) * rr), V(q, q * 0.8, q)]); } }
+  const hull = new Hull(ells, W * (pine ? 0.04 : 0.18)), s0 = max(0.5, W * (pine ? 0.115 : 0.17)), area = ells.reduce((a, [, q]) => a + q.x * q.y + q.y * q.z + q.x * q.z, 0) * 4.2, N = floor(area / (s0 * s0) * 1.4);
+  const pos = [], nor = [], uv = [], col = [], idx = [], nn = V(), f = V(), t1 = V(), t2 = V(), side = V(), up = V(), q = V(), hn = V();
+  for (let i = 0; i < N; i++) { const p = hull.sample(r); hull.n(p, nn); const s = s0 * (0.8 + 0.45 * r()), depth = r() * s * 0.4;
+    f.copy(nn).add(q.set(r() - 0.5, r() - 0.5, r() - 0.5).multiplyScalar(0.9)).normalize(); t1.set(f.y, -f.x, 0); if (t1.lengthSq() < 1e-4) t1.set(1, 0, 0); t1.normalize(); t2.crossVectors(f, t1);
+    const roll = r() * TAU; side.copy(t1).multiplyScalar(cos(roll)).addScaledVector(t2, sin(roll)).multiplyScalar(s / 2); up.crossVectors(f, side).normalize().multiplyScalar(s / 2); p.addScaledVector(nn, -depth);
+    const b = pos.length / 3, sh = 0.9 + 0.2 * r();
+    for (const [a, c, u, v] of [[-1, 1, 0, 1], [1, 1, 1, 1], [1, -1, 1, 0], [-1, -1, 0, 0]]) { q.copy(p).addScaledVector(side, a).addScaledVector(up, c); hull.n(q, hn); pos.push(q.x, q.y, q.z); nor.push(hn.x, hn.y, hn.z); uv.push(u, v); col.push(tint[0] * sh, tint[1] * sh, tint[2] * sh); }
+    idx.push(b, b + 1, b + 2, b, b + 2, b + 3, b, b + 2, b + 1, b, b + 3, b + 2); }
+  const leaf = new T.BufferGeometry(); leaf.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); leaf.setAttribute('normal', new T.Float32BufferAttribute(nor, 3)); leaf.setAttribute('uv', new T.Float32BufferAttribute(uv, 2)); leaf.setAttribute('color', new T.Float32BufferAttribute(col, 3)); leaf.setIndex(idx);
+  const cores = ells.map(([c, e]) => { const g = new T.IcosahedronGeometry(1, 2), gp = g.attributes.position, gn = g.attributes.normal, cc = new Float32Array(gp.count * 3), sx = max(0.2, e.x - s0 * 0.5), sy = max(0.2, e.y - s0 * 0.5), sz = max(0.2, e.z - s0 * 0.5);
+    for (let k = 0; k < gp.count; k++) { q.set(c.x + gp.getX(k) * sx, c.y + gp.getY(k) * sy, c.z + gp.getZ(k) * sz); gp.setXYZ(k, q.x, q.y, q.z); hull.n(q, hn); gn.setXYZ(k, hn.x, hn.y, hn.z); cc.set([tint[0] * 0.72, tint[1] * 0.72, tint[2] * 0.72], k * 3); }
+    g.setAttribute('color', new T.BufferAttribute(cc, 3)); g.deleteAttribute('uv'); return g; });
+  const core = merge(cores);
+  if (bush) return { leaf, core, rad: 0, hull: 1 };
+  const tp = [V(0, -0.3, 0), V(0.12 * sin(seed), H * 0.3, 0.1 * cos(seed)), V(crown.x, crown.y - H * 0.1, crown.z)], r0 = H * 0.036 + 0.1, parts = [tube(tp, r0, pine ? 0.05 : r0 * 0.5, 6)];
+  if (pine) parts[0] = tube([V(0, -0.3, 0), V(0, H * 0.5, 0), V(0, H * 0.95, 0)], r0 * 0.8, 0.04, 6);
+  else for (const [c] of ells.slice(1)) parts.push(tube([tp[2].clone().lerp(tp[1], 0.35), tp[2].clone().lerp(c, 0.5).add(V(0, H * 0.05, 0)), c.clone()], r0 * 0.36, 0.04, 4));
+  for (let i = 0; i < 5; i++) { const a = i / 5 * TAU + r(), l = r0 * (1.5 + 1.2 * r()); parts.push(tube([V(0, r0 * 1.2, 0), V(cos(a) * l * 0.5, r0 * 0.5, sin(a) * l * 0.5), V(cos(a) * l, -0.25, sin(a) * l)], r0 * 0.5, 0.05, 3)); }
+  const trunk = merge(parts.map(g => { g.deleteAttribute('uv'); return g; })); { const p = trunk.attributes.position, c = new Float32Array(p.count * 3); for (let k = 0; k < p.count; k++) { const u = 0.5 + 0.5 * sin(p.getX(k) * 9 + p.getY(k) * 3) * sin(p.getZ(k) * 7 - p.getY(k) * 2), m = 1 - 0.35 * u; c.set(pine ? [0.15 * m, 0.1 * m, 0.075 * m] : [0.2 * m, 0.125 * m, 0.075 * m], k * 3); } trunk.setAttribute('color', new T.BufferAttribute(c, 3)); }
+  return { leaf, core, lo: leaf, trunk, trunkLo: trunk, rad: max(0.3, r0), pine, hull: 1 };
 }

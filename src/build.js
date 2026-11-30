@@ -280,38 +280,34 @@ export function buildWorld(scene, mats) {
   for (const b of bridges) {
     // stone arch bridge: solid masonry with one to three arches, a humped deck and low parapets with posts and lanterns
     const rz = riverZ(b.t), w = riverW(b.t), z0 = rz - w - 6.8, z1 = rz + w + 6.8, L = z1 - z0, hw = 1.7, wl = waterLevel(b.t, rz);
-    const ends = max(terrain(b.t, z0), terrain(b.t, z1)) + 0.1, rise = 2.2 + L * 0.075, yb = wl - 1.6, nA = L > 40 ? 3 : 1, pier = 1.8, arches = [], span = (L - 3 - (nA - 1) * pier) / nA;
-    const top = u => ends + rise * (1 - (2 * u / L) ** 2), sh = new T.Shape();
-    sh.moveTo(-L / 2, yb); for (let i = 0; i <= 24; i++) { const u = -L / 2 + L * i / 24; sh.lineTo(u, top(u)); } sh.lineTo(L / 2, yb);
-    for (let k = nA - 1; k >= 0; k--) { const c = -L / 2 + 1.5 + span / 2 + k * (span + pier), sp = min(span, nA == 1 ? L * 0.62 : span), crown = min(top(c) - (nA > 1 ? 1.5 : 0.75), yb + sp * (nA > 1 ? 1.1 : 0.56) + 1.6); arches.push([c, sp, crown]); for (let i = 0; i <= 16; i++) { const a = PI * i / 16; sh.lineTo(c + cos(a) * sp / 2, yb + sin(a) * (crown - yb)); } }
-    sh.closePath();
-    // open spandrels: small relieving arches pierced through the wall over the piers and haunches wherever there is masonry to spare
-    const ext = x => { let y = yb; for (const [c, sp, crown] of arches) { const q = (x - c) / (sp / 2 + 0.55); if (abs(q) < 1) y = max(y, yb + (crown - yb + 0.55) * Math.sqrt(1 - q * q)); } return y; };
-    const vents = [], cand = []; for (let k = 0; k < arches.length; k++) { const [c, sp] = arches[k]; cand.push(c - sp / 2 - (nA > 1 ? pier / 2 : 1.3), c + sp / 2 + (nA > 1 ? pier / 2 : 1.3)); }
-    for (const x of cand) { if (vents.some(v => abs(v[0] - x) < 2.2) || abs(x) > L / 2 - 2.2) continue; const w = 1.5, base = max(ext(x - w / 2 - 0.3), ext(x + w / 2 + 0.3), wl + 1.9) + 0.35, h = min(2.7, min(top(x - w / 2), top(x + w / 2)) - 1.0 - base); if (h < 1.15) continue;
-      const hp = new T.Path(); hp.moveTo(x - w / 2, base); hp.lineTo(x + w / 2, base); hp.lineTo(x + w / 2, base + h - w / 2); hp.absarc(x, base + h - w / 2, w / 2, 0, PI, false); hp.lineTo(x - w / 2, base); sh.holes.push(hp); vents.push([x, base, h, w]); }
-    const eg = new T.ExtrudeGeometry(sh, { depth: 2 * hw, bevelEnabled: false, curveSegments: 8 }); eg.translate(0, 0, -hw); eg.rotateY(-PI / 2);
-    { const uv = eg.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) / 3.4, uv.getY(i) / 3.4); }
-    { const uv = eg.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * 0.5, uv.getY(i) * 0.5); }
-    { const ps = eg.attributes.position, col = new Float32Array(ps.count * 3); for (let i = 0; i < ps.count; i++) { const y = ps.getY(i), d = sm(wl - 0.3, wl + 2.6, y), st = 0.9 + 0.1 * noise(ps.getZ(i) * 0.6, y * 0.25, b.t * 9), k = lerp(0.5, 0.8, d) * st; col[i * 3] = k * lerp(0.9, 1, d); col[i * 3 + 1] = k * lerp(1.02, 1, d); col[i * 3 + 2] = k * lerp(0.86, 0.97, d); } eg.setAttribute('color', new T.BufferAttribute(col, 3)); }
+    // open-spandrel segmental arch after the Anji (Zhaozhou) bridge: one long flat arch, a thin deck riding on its crown, two small arches on each haunch
+    const e0 = terrain(b.t, z0) + 0.1, e1 = terrain(b.t, z1) + 0.1, rise = 0.9 + L * 0.03, yb = wl - 1.8, TH = 0.7;
+    const top = u => lerp(e0, e1, u / L + 0.5) + rise * (1 - (2 * u / L) ** 2), sh = new T.Shape();
+    const ha = L * 0.4, yc = top(0) - TH - 0.45, f = min(max(yc - (wl + 0.15), 0.36 * ha), 0.95 * ha), Rc = (ha * ha + f * f) / (2 * f), cy = yc - Rc, ys = yc - f, phi0 = Math.asin(ha / Rc);
+    const arcY = (x, e = 0) => cy + Math.sqrt(max(0, (Rc + e) ** 2 - x * x));
+    sh.moveTo(-L / 2, yb); for (let i = 0; i <= 32; i++) { const u = -L / 2 + L * i / 32; sh.lineTo(u, top(u)); } sh.lineTo(L / 2, yb);
+    sh.lineTo(ha, yb); for (let i = 0; i <= 32; i++) { const ph = lerp(phi0, -phi0, i / 32); sh.lineTo(Rc * sin(ph), cy + Rc * cos(ph)); } sh.lineTo(-ha, yb); sh.closePath();
+    const vents = [];
+    for (const e of [-1, 1]) { let xo = ha * 0.97; for (const wv of [min(3.0, ha * 0.3), min(2.2, ha * 0.22)]) { const x1 = xo - 0.45, x0 = x1 - wv, xm = (x0 + x1) / 2, base = arcY(x0, TH + 0.2) + 0.12, crown = min(top(x0), top(x1)) - 0.62, h = crown - base; xo = x0;
+        if (h < wv * 0.5 + 0.25) continue; const hp = new T.Path(), cyv = crown - wv / 2, X = e * xm; hp.moveTo(X - wv / 2, base); hp.lineTo(X + wv / 2, base); hp.lineTo(X + wv / 2, cyv); hp.absarc(X, cyv, wv / 2, 0, PI, false); hp.lineTo(X - wv / 2, base); sh.holes.push(hp); vents.push([X, base, h, wv]); } }
+    const eg = new T.ExtrudeGeometry(sh, { depth: 2 * hw, bevelEnabled: false, curveSegments: 10 }); eg.translate(0, 0, -hw); eg.rotateY(-PI / 2);
+    { const uv = eg.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * 0.17, uv.getY(i) * 0.17); }
+    { const ps = eg.attributes.position, col = new Float32Array(ps.count * 3); for (let i = 0; i < ps.count; i++) { const y = ps.getY(i), dd = sm(wl - 0.3, wl + 2.2, y), st = 0.92 + 0.08 * noise(ps.getZ(i) * 0.6, y * 0.25, b.t * 9), k = lerp(0.55, 0.92, dd) * st; col[i * 3] = k * lerp(0.9, 1, dd); col[i * 3 + 1] = k * lerp(1.02, 1, dd); col[i * 3 + 2] = k * lerp(0.86, 0.96, dd); } eg.setAttribute('color', new T.BufferAttribute(col, 3)); }
     B.at(frame(b.t, (z0 + z1) / 2, 0)); B.add('slab', eg, 0, 0, 0, {});
-    for (const [x, base, h, w] of vents) { const q = new T.Shape(), ri = w / 2, ro = w / 2 + 0.24, cy = base + h - w / 2; q.moveTo(x + ro, base - 0.02); q.lineTo(x + ro, cy); q.absarc(x, cy, ro, 0, PI, false); q.lineTo(x - ro, base - 0.02); q.lineTo(x - ri, base - 0.02); q.lineTo(x - ri, cy); q.absarc(x, cy, ri, PI, 0, true); q.lineTo(x + ri, base - 0.02); q.closePath();
-      const g = new T.ExtrudeGeometry(q, { depth: 2 * hw + 0.1, bevelEnabled: false, curveSegments: 8 }); g.translate(0, 0, -hw - 0.05); g.rotateY(-PI / 2); const uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) / 2.5, uv.getY(i) / 2.5); B.add('slab', g, 0, 0, 0, { c: [1.02, 1.02, 0.98] });
-      B.box('slab', 2 * hw + 0.16, 0.14, w + 0.7, 0, base - 0.07, x, { tile: 5, c: [0.98, 0.98, 0.95] }); }
+    // each small arch gets its own ring of thin stones
+    for (const [x, base, h, w] of vents) { const q = new T.Shape(), ri = w / 2, ro = w / 2 + 0.26, cyv = base + h - w / 2; q.moveTo(x + ro, cyv); q.absarc(x, cyv, ro, 0, PI, false); q.lineTo(x - ri, cyv); q.absarc(x, cyv, ri, PI, 0, true); q.closePath();
+      const g = new T.ExtrudeGeometry(q, { depth: 2 * hw + 0.12, bevelEnabled: false, curveSegments: 10 }); g.translate(0, 0, -hw - 0.06); g.rotateY(-PI / 2); const uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) { const dx = uv.getX(i) - x, dy = uv.getY(i) - cyv; uv.setXY(i, hypot(dx, dy) / 2.5, Math.atan2(dy, dx) * ri / 2.5); } B.add('slab', g, 0, 0, 0, { c: [1.04, 1.04, 1.0] }); }
     // a strip swept along the deck profile between two height offsets: parapet panels, coping and string course follow the curve without joints
     const ribbon = (o0, o1, xc, th, c, u0 = -L / 2, u1 = L / 2) => { const q = new T.Shape(), n = 40; for (let i = 0; i <= n; i++) { const u = lerp(u0, u1, i / n); i ? q.lineTo(u, top(u) + o0) : q.moveTo(u, top(u) + o0); } for (let i = n; i >= 0; i--) { const u = lerp(u0, u1, i / n); q.lineTo(u, top(u) + o1); } q.closePath();
       const g = new T.ExtrudeGeometry(q, { depth: th, bevelEnabled: false }); g.translate(0, 0, -xc - th / 2); g.rotateY(-PI / 2); const uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) / 5, uv.getY(i) / 5); B.add('slab', g, 0, 0, 0, { c }); };
     for (const sx of [-1, 1]) { ribbon(-0.26, 0.02, sx * (hw + 0.07), 0.3, [1, 1, 0.97]); ribbon(-0.36, -0.26, sx * (hw + 0.03), 0.2, [0.9, 0.9, 0.87]); ribbon(0, 0.72, sx * (hw - 0.17), 0.2, [0.86, 0.86, 0.83]); ribbon(0.72, 0.86, sx * (hw - 0.17), 0.34, [1.02, 1.02, 0.99]); }
-    // voussoir ring: a continuous band of paler stone standing proud of each face, with a keystone
-    for (const [c, sp, crown] of arches) { const ra = sp / 2, rb2 = crown - yb, q = new T.Shape(), a0 = Math.asin(min(1, max(0, (wl - 0.4 - yb) / rb2)));
-      const nV = 2 * Math.round((PI - 2 * a0) * (ra + rb2) / 2 / 1.1 / 2) + 1, TH = 0.58;
-      for (let i = 0; i < nV; i++) { const a1 = lerp(a0, PI - a0, i / nV), a2 = lerp(a0, PI - a0, (i + 1) / nV), w = new T.Shape(), key = i == (nV - 1) / 2, th = key ? TH + 0.2 : TH, pr = key ? 0.16 : i % 2 ? 0.1 : 0.06, kk = key ? 1.12 : 0.96 + 0.1 * r();
-        for (let j = 0; j <= 3; j++) { const a = lerp(a1, a2, j / 3), x = c + cos(a) * (ra + th), y = yb + sin(a) * (rb2 + th); j ? w.lineTo(x, y) : w.moveTo(x, y); } for (let j = 3; j >= 0; j--) { const a = lerp(a1, a2, j / 3); w.lineTo(c + cos(a) * ra, yb + sin(a) * rb2); } w.closePath();
-        const g = new T.ExtrudeGeometry(w, { depth: 2 * hw + 2 * pr, bevelEnabled: false }); g.translate(0, 0, -hw - pr); g.rotateY(-PI / 2); const uv = g.attributes.uv, am = (a1 + a2) / 2; for (let q = 0; q < uv.count; q++) { const dx = uv.getX(q) - c, dy = (uv.getY(q) - yb) * ra / rb2; uv.setXY(q, hypot(dx, dy) / 3 + i * 0.37, Math.atan2(dy, dx) * ra / 3); } B.add('slab', g, 0, 0, 0, { c: [kk, kk, kk * 0.97] }); }
-      // impost blocks where the ring springs from the water
-      for (const e of [-1, 1]) B.box('slab', 2 * hw + 0.3, 0.3, 1.0, 0, wl + 0.55, c + e * (ra * cos(a0) + 0.25), { tile: 5, c: [0.84, 0.86, 0.8] });
-      
-      if (nA > 1) for (const e of [1]) { const pc = c + e * (sp + pier) / 2; if (abs(pc) < L / 2 - 3) for (const sx of [-1, 1]) B.cyl('slab', 0.95, 1.1, wl + 1.6 - yb, sx * (hw + 0.35), (wl + 1.6 + yb) / 2, pc, { seg: 3, ry: sx > 0 ? PI / 2 : -PI / 2, tile: 5, c: [0.7, 0.7, 0.68] }).add('slab', new T.ConeGeometry(0.95, 0.7, 3).rotateY(sx > 0 ? PI / 2 : -PI / 2), sx * (hw + 0.35), wl + 1.95, pc, { c: [0.86, 0.86, 0.83] }); } }
+    // main ring: long thin stones laid side by side along the arc, a keystone, and a slim protecting course riding on its back
+    { const ph1 = min(phi0, Math.acos(min(1, max(-1, (wl - 0.5 - cy) / Rc)))), nV = 2 * Math.round(ph1 * Rc / 0.95) + 1;
+      for (let i = 0; i < nV; i++) { const p1 = lerp(-ph1, ph1, i / nV), p2 = lerp(-ph1, ph1, (i + 1) / nV), w = new T.Shape(), key = i == (nV - 1) / 2, th = key ? TH + 0.16 : TH, pr = key ? 0.14 : 0.05 + 0.03 * (i % 2), kk = key ? 1.12 : 0.98 + 0.08 * r();
+        for (let j = 0; j <= 2; j++) { const ph = lerp(p1, p2, j / 2); j ? w.lineTo((Rc + th) * sin(ph), cy + (Rc + th) * cos(ph)) : w.moveTo((Rc + th) * sin(ph), cy + (Rc + th) * cos(ph)); } for (let j = 2; j >= 0; j--) { const ph = lerp(p1, p2, j / 2); w.lineTo(Rc * sin(ph), cy + Rc * cos(ph)); } w.closePath();
+        const g = new T.ExtrudeGeometry(w, { depth: 2 * hw + 2 * pr, bevelEnabled: false }); g.translate(0, 0, -hw - pr); g.rotateY(-PI / 2); const uv = g.attributes.uv; for (let q = 0; q < uv.count; q++) { const dx = uv.getX(q), dy = uv.getY(q) - cy; uv.setXY(q, hypot(dx, dy) / 3 + i * 0.37, Math.atan2(dx, dy) * Rc / 3); } B.add('slab', g, 0, 0, 0, { c: [kk, kk, kk * 0.97] }); }
+      const q = new T.Shape(); for (let j = 0; j <= 40; j++) { const ph = lerp(-ph1, ph1, j / 40); j ? q.lineTo((Rc + TH + 0.2) * sin(ph), cy + (Rc + TH + 0.2) * cos(ph)) : q.moveTo((Rc + TH + 0.2) * sin(ph), cy + (Rc + TH + 0.2) * cos(ph)); } for (let j = 40; j >= 0; j--) { const ph = lerp(-ph1, ph1, j / 40); q.lineTo((Rc + TH) * sin(ph), cy + (Rc + TH) * cos(ph)); } q.closePath();
+      const g = new T.ExtrudeGeometry(q, { depth: 2 * hw + 0.34, bevelEnabled: false }); g.translate(0, 0, -hw - 0.17); g.rotateY(-PI / 2); const uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) / 5, uv.getY(i) / 5); B.add('slab', g, 0, 0, 0, { c: [0.9, 0.9, 0.87] }); }
     // stone treads climbing the hump, flat landing on the crown
     { const nS = Math.round(L / 0.42), run = L / nS; for (let i = 0; i < nS; i++) { const u0 = -L / 2 + i * run, u1 = u0 + run, y = max(top(u0), top(u1)); B.box('slab', 2 * hw - 0.74, 0.3, run + 0.02, 0, y - 0.1, (u0 + u1) / 2, { tile: 5, c: [0.9 + 0.1 * r(), 0.92, 0.9] }); } }
     // posts with bud finials, stone lanterns on the four end posts
@@ -320,7 +316,7 @@ export function buildWorld(scene, mats) {
         if (!end) B.add('slab', new T.SphereGeometry(0.13, 8, 6).scale(1, 1.25, 1), x, y + ph + 0.2, u, { c: [1, 1, 0.97] });
         else { B.box('lampGlow', 0.24, 0.28, 0.24, x, y + ph + 0.2, u, { c: [1, 0.6, 0.35] }); for (const ax of [-1, 1]) for (const az of [-1, 1]) B.box('slab', 0.05, 0.3, 0.05, x + ax * 0.12, y + ph + 0.2, u + az * 0.12, { tile: 5 }); B.add('roof', lampRoof.top.clone().scale(0.72, 0.9, 0.72), x, y + ph + 0.36, u, { c: [0.7, 0.72, 0.76] }); B.add('slab', lampRoof.under.clone().scale(0.72, 0.9, 0.72), x, y + ph + 0.35, u, {});
           if (sx > 0) lamps.push({ p: new T.Vector3(0, y + ph + 0.9, u).applyMatrix4(B.base), t: b.t, w: 0.4 }); } } }
-    decks.push({ t: b.t, hw: hw - 0.25, z0, z1, h0: ends, h1: ends, arch: rise });
+    decks.push({ t: b.t, hw: hw - 0.25, z0, z1, h0: e0, h1: e1, arch: rise });
   }
   {
     const t = 3.28, sh = riverZ(t) + riverW(t) + 1.2, LKW = waterLevel(t, 0);
