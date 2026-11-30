@@ -98,7 +98,7 @@ export function pineGeo(seed, lo) {
   const tr0 = new T.CylinderGeometry(0.05, 0.38, H, 7, 6); { const p = tr0.attributes.position; for (let k = 0; k < p.count; k++) { const y = p.getY(k) / H + 0.5, fl = 1 + 1.3 * Math.pow(1 - y, 9); p.setX(k, p.getX(k) * fl); p.setZ(k, p.getZ(k) * fl); } tr0.computeVertexNormals(); } tr0.translate(0, H / 2 - 0.6, 0);
   const tr = merge([tr0, ...roots(0.5, 5, seed)]);
   const uv = tr.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setY(i, uv.getY(i) * H / 2);
-  return { leaf: g, trunk: tr, rad: 0.42, pine: 1 };
+  return { leaf: g, trunk: tr, trunkLo: new T.CylinderGeometry(0.05, 0.42, H, 5, 1).translate(0, H / 2 - 0.6, 0), rad: 0.42, pine: 1 };
 }
 const AY_ = new T.Vector3(0, 1, 0), AZ_ = new T.Vector3(0, 0, 1);
 
@@ -132,5 +132,5 @@ export function leafGeo(seed, bush, red, lo) {
     const len = cr * (0.7 + 0.3 * r()), b = new T.CylinderGeometry(0.03, 0.1, len, 5, 1); b.translate(0, len / 2, 0);
     M.compose(V.set(0, H * (0.7 + 0.3 * r()), 0), Q.setFromUnitVectors(AYv, d), ONE); b.applyMatrix4(M); tp.push(b);
   }
-  return { leaf: g, trunk: merge(tp), rad: 0.4 };
+  return { leaf: g, trunk: merge(tp), trunkLo: new T.CylinderGeometry(0.13, 0.4, th, 5, 1).translate(0, th / 2 - 0.55, 0), rad: 0.4 };
 }

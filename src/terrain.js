@@ -200,6 +200,11 @@ export function buildTerrain(scene, tex) {
         c = mix(vec3(l), c, .35) * vec3(1.06, 1., .92) * (.55 + .9 * smoothstep(.25, .75, streak)) * (1. + .3 * ledge);
         return vec4(c * 1.85, 1.);
       }
+      // the cliff's bump detail uses the same sideways projection as its colour, so rock faces keep their relief instead of smearing
+      vec4 cliffN(){ float rr = length(vWp.xy), hg = ${R.toFixed(1)} - rr, s = atan(vWp.x, -vWp.y) * ${R.toFixed(1)}; vec3 n = normalize(vWn); vec2 et = vec2(-vWp.y, vWp.x) / rr;
+        float wt = abs(dot(n.xy, et)) + 1e-3, wz = abs(n.z) + 1e-3;
+        vec4 a = texture2D(tN2, vec2(vWp.z, hg * .6) * .16), b = texture2D(tN2, vec2(s, hg * .6) * .16);
+        vec4 m = (a * wt + b * wz) / (wt + wz); m.xy = (m.xy - .5) * 1.8 + .5; return m; }
       vec4 splatC(vec2 uv){
         vec4 c0 = mix(texture2D(map, uv), texture2D(map, uv * .28 + .37), .45) * vec4(.9, 1.08, .86, 1.);
         vec4 c1 = texture2D(tC1, uv) * vec4(.78, .74, .68, 1.), c2 = cliffRock(), c3 = texture2D(tC3, uv) * (.9 + .2 * texture2D(tC2, uv * .07).g);
@@ -210,7 +215,7 @@ export function buildTerrain(scene, tex) {
         return c0 * gBw.x + c1 * gBw.y + c2 * gBw.z + c3 * gBw.w;
       }
       vec4 splatN(vec2 uv){
-        return texture2D(normalMap, uv) * gBw.x + texture2D(tN1, uv) * gBw.y + texture2D(tN2, uv * .5) * gBw.z + texture2D(tN3, uv) * gBw.w;
+        return texture2D(normalMap, uv) * gBw.x + texture2D(tN1, uv) * gBw.y + cliffN() * gBw.z + texture2D(tN3, uv) * gBw.w;
       }`,
     frag: s => {
       s.fragmentShader = s.fragmentShader
