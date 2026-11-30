@@ -1,16 +1,16 @@
 import * as T from 'three';
 import { R, HW, W, PI, TAU, WATER, sin, cos, abs, max, min, exp, hypot, floor, sm, lerp, clamp, wrap, noise, fbm, P, patch } from './common.js';
 
-export const NT = 1280, NZ = 128, UN = 250;
-export const riverZ = t => 9 * sin(2 * t) + 4 * sin(5 * t + 1.3);
-const lake = t => exp(-((wrap(t - PI) / 0.2) ** 2));
-export const riverW = t => 4.2 + 1.1 * sin(7 * t) + 9 * lake(t);
-export const pathZ = t => min(HW - 10, riverZ(t) + riverW(t) + 6.5 + 1.5 * sin(9 * t));
+export const NT = 2560, NZ = 176, UN = 542;
+export const riverZ = t => 13 * sin(2 * t) + 6 * sin(5 * t + 1.3) + 2 * sin(11 * t);
+const lake = t => exp(-((wrap(t - PI) / 0.16) ** 2));
+export const riverW = t => 4.6 + 1.3 * sin(7 * t) + 0.8 * sin(17 * t) + 15 * lake(t);
+export const pathZ = t => min(HW - 12, riverZ(t) + riverW(t) + 7 + 2 * sin(9 * t) + 1.5 * sin(23 * t));
 
 // flattened sites: villages (v) and spoke stations (s)
 export const sites = [
-  { t: 0.42, r: 15, k: 'v' }, { t: 1.72, r: 14, k: 'v' }, { t: 2.86, r: 15, k: 'v' }, { t: 4.2, r: 14, k: 'v' }, { t: 5.42, r: 15, k: 'v' },
-  { t: 1.05, r: 9, k: 's' }, { t: 1.05 + TAU / 3, r: 9, k: 's' }, { t: 1.05 + 2 * TAU / 3, r: 9, k: 's' },
+  { t: 0.42, r: 15, k: 'v' }, { t: 1.72, r: 14, k: 'v' }, { t: 2.86, r: 15, k: 'v' }, { t: 4.2, r: 14, k: 'v' }, { t: 5.42, r: 15, k: 'v' }, { t: 2.27, r: 13, k: 'v' }, { t: 4.84, r: 14, k: 'v' }, { t: 3.6, r: 13, k: 'v' }, { t: 6.0, r: 13, k: 'v' },
+  { t: 1.05, r: 13, k: 's' }, { t: 1.05 + TAU / 3, r: 13, k: 's' }, { t: 1.05 + 2 * TAU / 3, r: 13, k: 's' },
 ];
 export const bridges = [0.05, 1.38, 2.3, 3.75, 4.8, 5.8].map(t => ({ t }));
 export const decks = []; // {t, hw, z0, z1, h0, h1, arch}
@@ -21,7 +21,7 @@ function rawH(t, z) {
   const rz = riverZ(t), w = riverW(t), d = abs(z - rz), clear = sm(w, w + 10, d);
   h = h * (0.25 + 0.75 * clear) + 0.55;
   const m = sm(-5, -HW, z), ridge = 1 - abs(fbm(x * 0.028 + 7, y * 0.028, z * 0.028, 4)) * 2.2;
-  h += Math.pow(m, 1.5) * (4 + 12 * max(0, ridge)) * clear;
+  h += Math.pow(m, 1.5) * (6 + 26 * max(0, ridge)) * clear;
   h += 1.3 * sm(HW - 7, HW, z);
   h -= 3.5 * (1 - sm(w * 0.3, w + 2.2, d));
   return h;
@@ -78,7 +78,7 @@ export function buildTerrain(scene, tex) {
     for (const b of bridges) { const ds = abs(wrap(t - b.t)) * R; if (ds < 3 && z > riverZ(t) - riverW(t) - 9 && z < pathZ(t)) dirt = max(dirt, 1 - sm(0.8, 1.8, ds + 0.4 * n1)); }
     if (s.k == 'v') dirt = max(dirt, (1 - sm(s.r * 0.6, s.r * 0.95, sd + 2 * n1)) * 0.75);
     dirt = max(dirt, 1 - sm(WATER + 0.05, WATER + 0.55, h + 0.15 * n1));
-    let rock = max(sm(0.55, 1.0, slope + 0.15 * n1), sm(9, 13, h + 2 * n2));
+    let rock = max(sm(0.55, 1.0, slope + 0.15 * n1), sm(13, 20, h + 3 * n2));
     dirt *= 1 - pave; rock *= 1 - pave; rock *= 1 - dirt * (h < WATER + 0.6 ? 0.3 : 1);
     const sum = pave + dirt + rock; if (sum > 1) { pave /= sum; dirt /= sum; rock /= sum; }
     SP[a * 3] = dirt; SP[a * 3 + 1] = rock; SP[a * 3 + 2] = pave;
@@ -147,7 +147,7 @@ export function buildWater(scene) {
   const n = NT / 2, m = 28, pos = [], uv = [], col = [], idx = [], v = new T.Vector3();
   for (let i = 0; i <= n; i++) for (let j = 0; j <= m; j++) {
     const t = i / n * TAU, w = riverW(t) + 3.5, z = riverZ(t) + (j / m * 2 - 1) * w;
-    P(t, z, WATER, v); pos.push(v.x, v.y, v.z); uv.push(i / n * 126, z / 6);
+    P(t, z, WATER, v); pos.push(v.x, v.y, v.z); uv.push(i / n * 272, z / 6);
     const d = WATER - terrain(t, z), x = R * cos(t), y = R * sin(t);
     const k = sm(0, 1.7, d), foam = (1 - sm(0.02, 0.22, d)) * (0.5 + 0.5 * noise(x * 0.8, y * 0.8, z * 0.8)) * (d > -0.05 ? 1 : 0);
     const ab = 1 - Math.exp(-max(d, 0) * 1.15), fo = foam * 0.3;

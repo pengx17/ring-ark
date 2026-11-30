@@ -209,13 +209,13 @@ export function buildWorld(scene, mats) {
   });
 
   // ---- path lamps and fences
-  for (let i = 0; i < 60; i++) {
-    const t = i / 60 * TAU + 0.03, side = i % 2 ? 1 : -1, z = pathZ(t) + side * 2.1;
+  for (let i = 0; i < 130; i++) {
+    const t = i / 130 * TAU + 0.03, side = i % 2 ? 1 : -1, z = pathZ(t) + side * 2.1;
     if (sites.some(s => hypot(wrap(t - s.t) * R, z - s.z) < s.r * 0.6) || abs(z) > HW - 3) continue;
     lamp(B, lamps, t, z, side > 0 ? PI : 0); colliders.push({ t, z, r: 0.2 });
   }
   {
-    const n = 420; let prev = null;
+    const n = 900; let prev = null;
     for (let i = 0; i <= n; i++) {
       const t = i / n * TAU, z = pathZ(t) - 2.6, x = R * cos(t), y = R * sin(t);
       const on = noise(x * 0.025, y * 0.025, 3.3) > 0.02 && !sites.some(s => hypot(wrap(t - s.t) * R, z - s.z) < s.r * 1.05) && !bridges.some(b => abs(wrap(t - b.t)) * R < 3);
@@ -270,8 +270,8 @@ export function buildWorld(scene, mats) {
 
   // ---- spoke stations
   for (const s of sites.filter(s => s.k == 's')) {
-    const fm = frame(s.t, s.z, s.h - 0.2); B.at(fm);
-    const L = R - s.h - 5;
+    const fm = frame(s.t, s.z, s.h - 0.2, 0, 1.6); B.at(fm);
+    const L = (R - s.h - 9) / 1.6;
     B.cyl('stone', 7.2, 7.6, 0.9, 0, 0.25, 0, { seg: 8 }).cyl('stone', 6.2, 6.6, 0.3, 0, 0.8, 0, { seg: 8 });
     B.cyl('metal', 2.3, 2.3, L, 0, L / 2 + 0.8, 0, { seg: 20, tile: 4, c: [0.85, 0.87, 0.9] });
     B.cyl('metal', 3.1, 3.4, 4.2, 0, 2.9, 0, { seg: 8, tile: 4, c: [0.7, 0.72, 0.76] });
@@ -288,62 +288,63 @@ export function buildWorld(scene, mats) {
       for (let i = 0; i < 4; i++) { const a = i / 4 * TAU; B.box('strip', 0.12, 0.7, 0.05, cos(a) * 2.34, y + 1.5, sin(a) * 2.34, { ry: PI / 2 - a }); }
       for (let i = 0; i < 4; i++) { const a = i / 4 * TAU + PI / 2, b = PI / 4; B.box('metalDark', 0.07, 9.2, 0.07, cos(a + b) * 2.36 + 0, y - 4, sin(a + b) * 2.36, { ry: -a - b, rz: ((y / 8) | 0) % 2 ? 0.52 : -0.52 }); }
     }
-    colliders.push({ t: s.t, z: s.z, r: 3.7 });
-    for (let i = 0; i < 4; i++) { const a = i / 4 * TAU + 0.3, t = s.t + cos(a) * 6.3 / R, z = s.z + sin(a) * 6.3; lamp(B, lamps, t, z, Math.atan2((s.t - t) * R, s.z - z)); B.at(fm); colliders.push({ t, z, r: 0.2 }); }
+    colliders.push({ t: s.t, z: s.z, r: 5.8 });
+    for (let i = 0; i < 4; i++) { const a = i / 4 * TAU + 0.3, t = s.t + cos(a) * 10.4 / R, z = s.z + sin(a) * 10.4; lamp(B, lamps, t, z, Math.atan2((s.t - t) * R, s.z - z)); B.at(fm); colliders.push({ t, z, r: 0.2 }); }
   }
 
   // ---- hub, walls, hull (world space)
   B.at(new T.Matrix4());
-  B.cyl('metal', 6, 6, W + 34, 0, 0, 0, { seg: 40, rx: PI / 2, tile: 6, c: [0.8, 0.82, 0.86] });
-  for (const z of [-HW - 17, -HW - 2, -12, 12, HW + 2, HW + 17]) B.add('metalDark', new T.TorusGeometry(6.4, 0.5, 6, 40), 0, 0, z);
+  B.cyl('metal', 10, 10, W + 44, 0, 0, 0, { seg: 48, rx: PI / 2, tile: 6, c: [0.8, 0.82, 0.86] });
+  for (const z of [-HW - 22, -HW - 2, -30, -10, 10, 30, HW + 2, HW + 22]) B.add('metalDark', new T.TorusGeometry(10.6, 0.8, 6, 48), 0, 0, z);
   for (const s of [-1, 1]) {
-    B.cyl('metal', 9, 6, 6, 0, 0, s * (HW + 20), { seg: 24, rx: s * PI / 2, tile: 6, c: [0.6, 0.62, 0.66] });
-    B.cyl('strip', 7.2, 7.2, 0.3, 0, 0, s * (HW + 23.1), { seg: 24, rx: PI / 2 });
-    for (let i = 0; i < 16; i++) { const a = i / 16 * TAU; B.box('strip', 0.25, 0.08, 5, cos(a) * 6.02, sin(a) * 6.02, s * 24, { rz: a + PI / 2 }); }
+    B.cyl('metal', 15, 10, 9, 0, 0, s * (HW + 26), { seg: 24, rx: s * PI / 2, tile: 6, c: [0.6, 0.62, 0.66] });
+    B.cyl('strip', 12, 12, 0.4, 0, 0, s * (HW + 30.6), { seg: 24, rx: PI / 2 });
+    for (let i = 0; i < 16; i++) { const a = i / 16 * TAU; B.box('strip', 0.3, 0.08, 7, cos(a) * 10.03, sin(a) * 10.03, s * 34, { rz: a + PI / 2 }); }
   }
-  const HC = [0.72, 0.74, 0.78], WH = 34, WT = R - WH;
+  const HC = [0.72, 0.74, 0.78], WH = 64, WT = R - WH;
   // -z solid wall
   B.band('hull', R + 4, -HW, WT, -HW, { c: [0.8, 0.78, 0.74], tile: 6, flip: 1 }).band('hull', WT, -HW, WT, -HW - 3, { c: HC, flip: 1 }).band('hull', WT, -HW - 3, R + 4, -HW - 3, { c: HC, tile: 8, flip: 1 });
-  for (const [hh, tb] of [[33.2, 0.9], [11.5, 0.7], [9.9, 0.45]]) B.add('frame', new T.TorusGeometry(R - hh, tb, 7, 240), 0, 0, -HW + 2.4);
+  for (const [hh, tb] of [[63.2, 1.1], [40, 0.8], [11.5, 0.8], [9.7, 0.5]]) B.add('frame', new T.TorusGeometry(R - hh, tb, 7, 240), 0, 0, -HW + 2.4);
   // +z glass wall with solid base
   B.band('hull', R + 4, HW, R - 3.2, HW, { c: [0.8, 0.78, 0.74], tile: 6 }).band('hull', R - 3.2, HW, R - 3.2, HW + 1.2, { c: HC }).band('hull', R - 3.2, HW + 1.2, R + 4, HW + 1.2, { c: HC, tile: 8 });
   B.band('glass', R - 3.2, HW + 0.6, WT, HW + 0.6, {});
-  for (const h of [3.2, 13.5, 23.8, WH]) B.add('frame', new T.TorusGeometry(R - h, h == WH ? 0.7 : 0.3, 6, 240), 0, 0, HW + 0.6);
+  for (const h of [3.2, 18, 33, 48, WH]) B.add('frame', new T.TorusGeometry(R - h, h == WH ? 0.7 : 0.3, 6, 240), 0, 0, HW + 0.6);
   B.add('frame', new T.TorusGeometry(WT, 0.9, 6, 240), 0, 0, -HW - 1.5);
   // hull
   B.band('hull', R + 4, -HW - 3, R + 4, HW + 1.2, { c: HC, tile: 8, flip: 1 });
   for (const z of [-HW - 3, -HW / 2, 0, HW / 2, HW + 1.2]) B.add('metalDark', new T.TorusGeometry(R + 4, 1.1, 6, 240), 0, 0, z);
-  for (let i = 0; i < 72; i++) {
-    const t = i / 72 * TAU;
+  for (let i = 0; i < 144; i++) {
+    const t = i / 144 * TAU;
     B.at(frame(t, HW + 0.6, 0)); B.box('frame', 0.45, WH - 3, 0.7, 0, 3 + (WH - 3) / 2, 0);
     if (i % 3 == 0) B.box('frame', 0.9, WH - 3, 1.5, 0, 3 + (WH - 3) / 2, 0.5);
   }
-  for (let i = 0; i < 48; i++) {
-    const t = (i + 0.5) / 48 * TAU, bay = TAU / 48 * (R - 20);
-    B.at(frame(t - TAU / 96, -HW, 0)); B.box('hull', 1.6, WH, 1.3, 0, WH / 2, 0.6, { c: [0.6, 0.6, 0.6], tile: 6 }).box('hull', 2.6, 12, 3.2, 0, 6, 1.6, { c: [0.55, 0.55, 0.56], tile: 6 }).box('hull', 2.2, 9, 2.6, 0, 14, 1.3, { c: [0.58, 0.58, 0.6], tile: 6, rx: 0.12 });
+  for (let i = 0; i < 96; i++) {
+    const t = (i + 0.5) / 96 * TAU, bay = TAU / 96 * (R - 30);
+    B.at(frame(t - TAU / 192, -HW, 0)); B.box('hull', 1.6, WH, 1.3, 0, WH / 2, 0.6, { c: [0.6, 0.6, 0.6], tile: 6 }).box('hull', 2.6, 12, 3.2, 0, 6, 1.6, { c: [0.55, 0.55, 0.56], tile: 6 }).box('hull', 2.2, 9, 2.6, 0, 14, 1.3, { c: [0.58, 0.58, 0.6], tile: 6, rx: 0.12 });
     B.at(frame(t, -HW, 0));
     B.box('metalDark', bay - 1.5, 0.14, 1.5, 0, 18, 0.75).box('metalDark', bay - 1.5, 0.06, 0.06, 0, 19.1, 1.45).box('metalDark', bay - 1.5, 0.14, 1.5, 0, 26, 0.75).box('metalDark', bay - 1.5, 0.06, 0.06, 0, 27.1, 1.45);
     const bayLit = r() < 0.3 ? 0.55 : 0.05, bayCool = r() < 0.25;
-    for (let rw = 0; rw < 5; rw++) for (let cl = 0; cl < 6; cl++) {
-      const q = r(), y = 15 + rw * 4 - (rw > 2 ? 1 : 0), x = (cl - 2.5) * 1.7;
+    for (let rw = 0; rw < 11; rw++) for (let cl = 0; cl < 7; cl++) {
+      const q = r(), y = 15 + rw * 4 - (rw > 2 ? 1 : 0), x = (cl - 3) * 1.8;
       if (q > 0.6) continue;
       if (r() < bayLit) { const k = 0.25 + r() * 0.8, cool = bayCool; B.box('winLit', 0.8, 1.3, 0.1, x, y, 0.05, { c: cool ? [k * 0.55, k * 0.8, k] : [k, k * 0.7, k * 0.4] }); } else B.box('winDark', 0.8, 1.3, 0.1, x, y, 0.05);
     }
-    if (i % 4 == 0) B.box('strip', 0.25, 6, 0.1, bay / 2 - 1.4, 30, 0.1);
+    if (i % 4 == 0) B.box('strip', 0.25, 9, 0.1, bay / 2 - 1.4, 56, 0.1);
+    B.box('metalDark', bay - 1.5, 0.14, 1.5, 0, 38, 0.75).box('metalDark', bay - 1.5, 0.06, 0.06, 0, 39.1, 1.45).box('metalDark', bay - 1.5, 0.14, 1.5, 0, 50, 0.75).box('metalDark', bay - 1.5, 0.06, 0.06, 0, 51.1, 1.45);
   }
   // exterior: tank farms and service modules in 24 sectors, radiators behind the solid wall
-  for (let i = 0; i < 24; i++) {
-    const t = i / 24 * TAU;
-    for (const zz of [-17, 17]) {
+  for (let i = 0; i < 48; i++) {
+    const t = i / 48 * TAU;
+    for (const zz of [-26, 26]) {
       B.at(frame(t, zz, -6.6));
-      B.cyl('hull', 2.3, 2.3, 22, 0, 0, 0, { seg: 14, rx: PI / 2, tile: 8, c: i % 3 ? [0.82, 0.83, 0.85] : [0.75, 0.6, 0.42] });
-      for (const s of [-1, 1]) { B.add('hull', new T.SphereGeometry(2.3, 14, 8).scale(1, 1, 0.6), 0, 0, s * 11); B.box('metalDark', 5.4, 2.6, 0.6, 0, 1.4, s * 6); }
+      B.cyl('hull', 2.3, 2.3, 34, 0, 0, 0, { seg: 14, rx: PI / 2, tile: 8, c: i % 3 ? [0.82, 0.83, 0.85] : [0.75, 0.6, 0.42] });
+      for (const s of [-1, 1]) { B.add('hull', new T.SphereGeometry(2.3, 14, 8).scale(1, 1, 0.6), 0, 0, s * 17); B.box('metalDark', 5.4, 2.6, 0.6, 0, 1.4, s * 9); }
     }
-    B.at(frame(t + TAU / 48, 0, -5.2)); B.box('hull', 7, 2.4, 30, 0, 0, 0, { tile: 8, c: [0.7, 0.72, 0.75] }).box('metalDark', 8.2, 0.5, 4, 0, -1.2, -9).box('metalDark', 8.2, 0.5, 4, 0, -1.2, 9);
-    B.at(frame(t + TAU / 48, 0, -6.8)); B.box('nav', 0.4, 0.4, 0.4, 0, 0, i % 2 ? 14 : -14);
+    B.at(frame(t + TAU / 96, 0, -5.2)); B.box('hull', 7, 2.4, 44, 0, 0, 0, { tile: 8, c: [0.7, 0.72, 0.75] }).box('metalDark', 8.2, 0.5, 4, 0, -1.2, -9).box('metalDark', 8.2, 0.5, 4, 0, -1.2, 9);
+    B.at(frame(t + TAU / 96, 0, -6.8)); B.box('nav', 0.4, 0.4, 0.4, 0, 0, i % 2 ? 14 : -14);
     if (i % 2 == 0) { B.at(frame(t, -HW - 3, -1)); B.box('metalDark', 12, 0.25, 15, 0, 0, -7.5, { c: [0.5, 0.5, 0.55] }); for (let k = -5; k <= 5; k += 2) B.box('hull', 0.3, 0.35, 15, k, 0.1, -7.5, { c: [0.9, 0.5, 0.3] }); }
   }
-  for (const zz of [-28, -6, 6, 28]) B.add('metalDark', new T.TorusGeometry(R + 5, 0.4, 5, 240), 0, 0, zz);
+  for (const zz of [-42, -9, 9, 42]) B.add('metalDark', new T.TorusGeometry(R + 5, 0.4, 5, 240), 0, 0, zz);
 
   const meshes = B.finish(scene, mats, ['glass', 'winLit', 'lampGlow', 'strip', 'beacon', 'nav']);
   return { colliders, lamps, anim, blocked, meshes };

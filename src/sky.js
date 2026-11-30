@@ -57,7 +57,7 @@ export function buildSky(scene) {
     const q = sm(0.2, 0.8, b + st * 0.25);
     o[0] = lerp(0.2, 0.86, q) * (0.9 + 0.1 * st); o[1] = lerp(0.36, 0.8, q); o[2] = lerp(0.5, 0.72, q * q);
   });
-  const PR = 1500, pdir = new T.Vector3(0.38, 0.3, -1).normalize();
+  const PR = 3300, pdir = new T.Vector3(0.3, 0.42, -1).normalize();
   const planet = new T.Mesh(new T.SphereGeometry(PR, 64, 40), patch(new T.MeshStandardMaterial({ map: pt, roughness: 1, fog: false }), { key: 'planet', light: 'reflectedLight.indirectDiffuse *= .04;' }));
   planet.position.copy(pdir).multiplyScalar(D); planet.rotation.set(0.4, 0, 0.3); sky.add(planet);
   const atmo = new T.Mesh(new T.SphereGeometry(PR * 1.045, 64, 40), new T.ShaderMaterial({
@@ -67,9 +67,9 @@ export function buildSky(scene) {
   }));
   atmo.position.copy(planet.position); sky.add(atmo);
   const rc = document.createElement('canvas'); rc.width = 512; rc.height = 4;
-  { const x = rc.getContext('2d'), im = x.createImageData(512, 4); for (let i = 0; i < 512; i++) { const a = max(0, noise(i * 0.045, 1.5, 0) * 0.6 + noise(i * 0.2, 3, 0) * 0.4 + 0.45) * sm(0, 30, i) * sm(512, 470, i) * (i > 300 && i < 325 ? 0.1 : 1); for (let j = 0; j < 4; j++) { const k = (j * 512 + i) * 4; im.data[k] = 225; im.data[k + 1] = 205; im.data[k + 2] = 175; im.data[k + 3] = min(255, a * 190); } } x.putImageData(im, 0, 0); }
-  const rg = new T.RingGeometry(PR * 1.35, PR * 2.3, 128, 1), ruv = rg.attributes.uv, rp = rg.attributes.position;
-  for (let i = 0; i < ruv.count; i++) ruv.setXY(i, (Math.hypot(rp.getX(i), rp.getY(i)) - PR * 1.35) / (PR * 0.95), 0.5);
+  { const x = rc.getContext('2d'), im = x.createImageData(512, 4); for (let i = 0; i < 512; i++) { const a = max(0, noise(i * 0.045, 1.5, 0) * 0.6 + noise(i * 0.2, 3, 0) * 0.4 + 0.45) * sm(0, 30, i) * sm(512, 470, i) * (i > 300 && i < 325 ? 0.1 : 1); for (let j = 0; j < 4; j++) { const k = (j * 512 + i) * 4; im.data[k] = 150; im.data[k + 1] = 135; im.data[k + 2] = 115; im.data[k + 3] = min(255, a * 190); } } x.putImageData(im, 0, 0); }
+  const rg = new T.RingGeometry(PR * 1.4, PR * 2.05, 128, 1), ruv = rg.attributes.uv, rp = rg.attributes.position;
+  for (let i = 0; i < ruv.count; i++) ruv.setXY(i, (Math.hypot(rp.getX(i), rp.getY(i)) - PR * 1.4) / (PR * 0.65), 0.5);
   const rt = new T.CanvasTexture(rc); rt.colorSpace = T.SRGBColorSpace;
   const ring = new T.Mesh(rg, patch(new T.MeshStandardMaterial({ map: rt, transparent: true, side: T.DoubleSide, fog: false, depthWrite: false, roughness: 1 }), { key: 'planet', light: 'reflectedLight.indirectDiffuse *= .04;' }));
   ring.position.copy(planet.position); ring.rotation.set(1.25, 0.35, 0); sky.add(ring);

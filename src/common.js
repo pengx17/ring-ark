@@ -1,7 +1,7 @@
 import * as T from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
-export const R = 120, W = 72, HW = W / 2, EYE = 1.7, PI = Math.PI, TAU = 2 * PI, WATER = -0.9, ALPHA = 58 * PI / 180;
+export const R = 260, W = 104, HW = W / 2, EYE = 1.7, PI = Math.PI, TAU = 2 * PI, WATER = -0.9, ALPHA = 58 * PI / 180;
 export const { sin, cos, abs, max, min, sqrt, floor, exp, atan2, hypot, tan } = Math;
 
 export function rng(seed) {
@@ -71,8 +71,6 @@ float insideF(vec3 p){ return step(length(p.xy), ${(R + 1.5).toFixed(1)}) * step
 const LIGHT = o => `#include <lights_fragment_end>
 {
   float e_ = sunE(vWp), in_ = insideF(vWp), dk_ = mix(1., smoothstep(-.08, .3, e_), in_);
-  vec3 tint_ = mix(vec3(1.), mix(vec3(1., .42, .16), vec3(1.), smoothstep(.0, .6, e_)), in_ * smoothstep(-.14, -.03, e_));
-  reflectedLight.directDiffuse *= tint_; reflectedLight.directSpecular *= tint_;
   vec3 upV_ = normalize((viewMatrix * vec4(-vWp.xy, 0., 0.)).xyz); float hm_ = .5 + .5 * dot(normal, upV_);
   reflectedLight.indirectDiffuse *= mix(vec3(1.), mix(vec3(.42, .46, .34), vec3(1.12, 1.14, 1.22), hm_), in_);
   reflectedLight.indirectDiffuse *= mix(.13, 1., dk_) * mix(vec3(.5, .68, 1.), vec3(1.), dk_) * mix(.7, 1., in_);
@@ -82,7 +80,7 @@ const LIGHT = o => `#include <lights_fragment_end>
 const FOG = `
 #ifdef USE_FOG
   float ff_ = 1. - exp(-fogDensity * fogDensity * vFogDepth * vFogDepth);
-  float mist_ = (1. - exp(-vFogDepth * .011)) * smoothstep(8., -1.5, 120. - length(vWp.xy)) * .45 * insideF(vWp);
+  float mist_ = (1. - exp(-vFogDepth * .006)) * smoothstep(10., -1.5, ${R.toFixed(1)} - length(vWp.xy)) * .45 * insideF(vWp);
   ff_ = 1. - (1. - ff_) * (1. - mist_);
   float fd_ = mix(dayF(vWp), uCamDay, .25); float sg_ = pow(max(dot(normalize(vWp - cameraPosition), uSun), 0.), 6.);
   gl_FragColor.rgb = mix(gl_FragColor.rgb, mix(uFogNight, uFogDay + vec3(1.1, .7, .35) * sg_, fd_), ff_);
@@ -102,7 +100,7 @@ export function patch(m, o = {}) {
       vWp = (modelMatrix * wp_).xyz;`);
     let f = FPARS + (o.fpars || '') + s.fragmentShader;
     if (o.fdefs) f = f.replace('void main() {', o.fdefs + '\nvoid main() {');
-    f = f.replace('#include <lights_fragment_end>', LIGHT(o)).replace('#include <fog_fragment>', (o.nightAll ? NIGHT + 'gl_FragColor.rgb *= nk_;' : '') + FOG);
+    f = f.replace('#include <lights_fragment_begin>', 'vec3 sunK_ = mix(vec3(1.), mix(vec3(1., .42, .16), vec3(1.), smoothstep(.0, .6, sunE(vWp))) * smoothstep(-.05, .05, sunE(vWp)), insideF(vWp));\n' + T.ShaderChunk.lights_fragment_begin.replace('getDirectionalLightInfo( directionalLight, directLight );', 'getDirectionalLightInfo( directionalLight, directLight ); directLight.color *= sunK_;')).replace('#include <lights_fragment_end>', LIGHT(o)).replace('#include <fog_fragment>', (o.nightAll ? NIGHT + 'gl_FragColor.rgb *= nk_;' : '') + FOG);
     if (o.macro) f = f.replace('#include <map_fragment>', '#include <map_fragment>\n float mc_ = vn_(vWp * .4) * .6 + vn_(vWp * 1.9) * .4; diffuseColor.rgb *= ' + (o.macro === true ? '.78 + .44 * mc_' : o.macro) + ';').replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n roughnessFactor = clamp(roughnessFactor * (.82 + .36 * mc_), 0., 1.);');
     if (o.night) f = f.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n' + NIGHT + 'totalEmissiveRadiance *= nk_;\n#ifdef USE_COLOR\n totalEmissiveRadiance *= vColor.rgb;\n#endif\n');
     s.fragmentShader = f;
@@ -190,7 +188,7 @@ export class Builder {
   }
   // band of revolution around Z between (r0,z0) and (r1,z1), world space
   band(mat, r0, z0, r1, z1, o = {}) {
-    const n = o.seg || 240, tl = o.tile || 4, pos = [], uv = [], idx = [], len = hypot(r1 - r0, z1 - z0);
+    const n = o.seg || 400, tl = o.tile || 4, pos = [], uv = [], idx = [], len = hypot(r1 - r0, z1 - z0);
     const t0 = o.t0 || 0, t1 = o.t1 ?? TAU, un = Math.round((t1 - t0) * max(r0, r1) / tl) || 1;
     for (let i = 0; i <= n; i++) {
       const t = t0 + (t1 - t0) * i / n;

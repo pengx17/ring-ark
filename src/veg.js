@@ -50,7 +50,7 @@ export function buildVeg(scene, tex, colliders, blocked) {
   const placed = [];
   const ok = (t, z, minD) => { for (const p of placed) if (abs(wrap(t - p[0])) * R < minD && abs(z - p[1]) < minD && hypot(wrap(t - p[0]) * R, z - p[1]) < minD) return false; return true; };
   let tries = 0;
-  while (placed.length < 1300 && tries++ < 60000) {
+  while (placed.length < 3200 && tries++ < 200000) {
     const t = r() * TAU, z = (r() * 2 - 1) * (HW - 1.5);
     if (grassMask(t, z) < 0.55 || blocked(t, z, 2.5)) continue;
     const [s, sd] = siteDist(t, z); if (sd < s.r * (s.k == 'v' ? 1.0 : 1.05)) continue;
@@ -65,16 +65,16 @@ export function buildVeg(scene, tex, colliders, blocked) {
     k.list.push(frame(t, z, h - 0.25, r() * TAU, sc).clone());
     colliders.push({ t, z, r: k.rad * sc + 0.1 });
   }
-  for (let i = 0; i < 1400; i++) {
+  for (let i = 0; i < 3200; i++) {
     const t = r() * TAU, z = (r() * 2 - 1) * (HW - 1);
     if (grassMask(t, z) < 0.5 || abs(z - pathZ(t)) < 2.2 || blocked(t, z, 1.2)) continue;
     const [s, sd] = siteDist(t, z); if (sd < s.r * 0.55) continue;
     const x = R * cos(t), y = R * sin(t); if (fbm(x * 0.03 + 5, y * 0.03, z * 0.03, 3) < -0.05 && r() < 0.8) continue;
     bushes[floor(r() * 2)].list.push(frame(t, z, terrain(t, z) - 0.1, r() * TAU, 0.7 + r() * 0.8).clone());
   }
-  for (let i = 0; i < 900; i++) {
+  for (let i = 0; i < 2200; i++) {
     const t = r() * TAU, z = (r() * 2 - 1) * (HW - 1), h = terrain(t, z), d = abs(z - riverZ(t)) - riverW(t);
-    const near = d > -2 && d < 3, mt = z < -12 && r() < 0.5;
+    const near = d > -2 && d < 3, mt = z < -18 && r() < 0.5;
     if (!(near || mt || r() < 0.06) || blocked(t, z, 1.5) || abs(z - pathZ(t)) < 2) continue;
     const [s, sd] = siteDist(t, z); if (sd < s.r) continue;
     const sc = (mt ? 0.6 + r() * 2.2 : 0.3 + r() * 0.9);
@@ -91,7 +91,7 @@ export function buildVeg(scene, tex, colliders, blocked) {
   for (const k of rocks) inst(k.leaf, rockMat, k.list);
 
   // grass in sectors
-  const NS = 72, grassMat = patch(new T.MeshLambertMaterial({ vertexColors: true, side: T.DoubleSide }), {
+  const NS = 150, grassMat = patch(new T.MeshLambertMaterial({ vertexColors: true, side: T.DoubleSide }), {
     key: 'grass', light: TRANSLUCENT,
     vert: SWAY('.32') + `transformed *= 1. - smoothstep(42., 62., distance(cameraPosition, (modelMatrix * vec4(ip_, 1.)).xyz));`,
     frag: s => { s.fragmentShader = s.fragmentShader.replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n normal = normalize(vNormal);'); },
@@ -100,7 +100,7 @@ export function buildVeg(scene, tex, colliders, blocked) {
   const fcols = [[1, 1, 1], [1, 0.85, 0.2], [0.75, 0.45, 1], [1, 0.4, 0.45], [0.5, 0.7, 1]];
   for (let s = 0; s < NS; s++) {
     const lists = tufts.map(() => []), fl = flowers.map(() => []), sec = { t: (s + 0.5) / NS * TAU, meshes: [] };
-    for (let i = 0; i < 9500; i++) {
+    for (let i = 0; i < 12500; i++) {
       const t = (s + r()) / NS * TAU, z = (r() * 2 - 1) * (HW - 0.5), gm = grassMask(t, z);
       if (gm < 0.25 || r() > gm * 1.2) continue;
       const x = R * cos(t), y = R * sin(t), n = fbm(x * 0.05, y * 0.05, z * 0.05, 2), sc = 0.7 + r() * 0.8 + n * 0.6, b = 0.8 + 0.5 * r() + n * 0.5;

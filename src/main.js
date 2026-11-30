@@ -6,7 +6,7 @@ import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { R, HW, EYE, PI, TAU, WATER, ALPHA, sin, cos, abs, max, min, hypot, floor, sm, lerp, clamp, wrap, P, AX, AY, AZ, U, patch } from './common.js';
-import { buildTerrain, buildWater, ground, sites, pathZ } from './terrain.js';
+import { buildTerrain, buildWater, ground, sites, pathZ, riverZ, riverW } from './terrain.js';
 import { buildWorld } from './build.js';
 import { buildVeg } from './veg.js';
 import { buildSky } from './sky.js';
@@ -17,6 +17,34 @@ const Q = new URLSearchParams(location.search), qn = (k, d) => Q.has(k) ? parseF
 const hud = document.getElementById('hud'), intro = document.getElementById('intro'), prog = document.getElementById('prog');
 const tick = s => new Promise(r => { prog.textContent = s; setTimeout(r, 0); });
 
+function makeAudio() {
+  let ac = null, g = {}, on = true, master;
+  const noise = (len, brown) => { const b = ac.createBuffer(1, ac.sampleRate * len, ac.sampleRate), d = b.getChannelData(0); let l = 0; for (let i = 0; i < d.length; i++) { const w = Math.random() * 2 - 1; if (brown) { l = (l + 0.02 * w) / 1.02; d[i] = l * 3.5; } else d[i] = w; } const s = ac.createBufferSource(); s.buffer = b; s.loop = true; s.start(); return s; };
+  const chain = (src, type, f, q) => { const fl = ac.createBiquadFilter(); fl.type = type; fl.frequency.value = f; fl.Q.value = q; const gn = ac.createGain(); gn.gain.value = 0; src.connect(fl).connect(gn).connect(master); return gn; };
+  return {
+    start() {
+      if (ac) return; try { ac = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { return; }
+      master = ac.createGain(); master.gain.value = 0.9; master.connect(ac.destination);
+      g.hum = ac.createGain(); g.hum.gain.value = 0; g.hum.connect(master);
+      for (const [f, a] of [[41, 0.5], [61.5, 0.3], [82.4, 0.16], [123, 0.05]]) { const o = ac.createOscillator(); o.frequency.value = f; const og = ac.createGain(); og.gain.value = a; o.connect(og).connect(g.hum); o.start(); }
+      g.rumble = chain(noise(4, true), 'lowpass', 160, 0.5);
+      g.wind = chain(noise(5, false), 'bandpass', 480, 0.5);
+      const lfo = ac.createOscillator(); lfo.frequency.value = 0.07; const lg = ac.createGain(); lg.gain.value = 0.012; lfo.connect(lg).connect(g.wind.gain); lfo.start();
+      g.water = chain(noise(3, false), 'bandpass', 1500, 0.7);
+      const cr = ac.createOscillator(); cr.type = 'triangle'; cr.frequency.value = 4300; const am = ac.createGain(); am.gain.value = 0;
+      const tr = ac.createOscillator(); tr.type = 'square'; tr.frequency.value = 31; const trg = ac.createGain(); trg.gain.value = 0.5; tr.connect(trg).connect(am.gain); tr.start();
+      const gate = ac.createGain(); gate.gain.value = 0; const sl = ac.createOscillator(); sl.type = 'square'; sl.frequency.value = 0.9; const slg = ac.createGain(); slg.gain.value = 0.5; sl.connect(slg).connect(gate.gain); sl.start();
+      g.cricket = ac.createGain(); g.cricket.gain.value = 0; cr.connect(am).connect(gate).connect(g.cricket).connect(master); cr.start();
+    },
+    toggle() { on = !on; if (master) master.gain.setTargetAtTime(on ? 0.9 : 0, ac.currentTime, 0.1); },
+    update(inside, day, water, speed) {
+      if (!ac) return; const t = ac.currentTime, set = (n, v) => n.gain.setTargetAtTime(v, t, 0.4);
+      set(g.hum, inside ? 0.035 : 0.06); set(g.rumble, inside ? 0.16 : 0.3);
+      set(g.wind, inside ? 0.02 + 0.03 * day + min(0.03, speed * 0.002) : 0); set(g.water, inside ? water * 0.07 : 0); set(g.cricket, inside ? (1 - day) * 0.012 : 0);
+    },
+  };
+}
+
 async function main() {
   const renderer = new T.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' });
   renderer.setPixelRatio(min(devicePixelRatio, qn('dpr', 1.5)));
@@ -24,7 +52,7 @@ async function main() {
   renderer.toneMapping = T.ACESFilmicToneMapping;
   document.body.prepend(renderer.domElement);
   const scene = new T.Scene(), cam = new T.PerspectiveCamera(68, 1, 0.2, 16000);
-  scene.fog = new T.FogExp2(0x000000, 0.0026);
+  scene.fog = new T.FogExp2(0x000000, 0.00125);
 
   await tick('载入贴图');
   const loader = new T.TextureLoader(), tex = {}, aniso = renderer.capabilities.getMaxAnisotropy();
@@ -104,7 +132,7 @@ async function main() {
   const amb = new T.AmbientLight(0xcfe0ff, 0.95); scene.add(amb);
   const sun = new T.DirectionalLight(0xffdcae, 5.6); sun.castShadow = true;
   const SM = qn('sm', 4096); sun.shadow.mapSize.set(SM, SM);
-  Object.assign(sun.shadow.camera, { left: -150, right: 150, top: 150, bottom: -150, near: 100, far: 700 });
+  Object.assign(sun.shadow.camera, { left: -110, right: 110, top: 110, bottom: -110, near: 50, far: 1500 });
   sun.shadow.bias = -0.0002; sun.shadow.normalBias = 0.07; sun.shadow.radius = 2.5;
   scene.add(sun, sun.target);
   const pool = [0, 1, 2, 3, 4, 5].map(() => { const l = new T.PointLight(0xffc78a, 0, 22, 1.6); scene.add(l); return l; });
@@ -125,6 +153,20 @@ async function main() {
     ao.updatePdMaterial({ lumaPhi: 10, depthPhi: 2, normalPhi: 3, radius: 6, radiusExponent: 1.5, rings: 2, samples: 12 });
     ao.blendIntensity = 0.95; composer.addPass(ao);
   }
+  const rays = new ShaderPass({
+    uniforms: { tDiffuse: { value: null }, uSunUv: { value: new T.Vector2(0.5, 0.5) }, uVis: { value: 0 }, uT: U.uTime },
+    vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
+    fragmentShader: `uniform sampler2D tDiffuse; uniform vec2 uSunUv; uniform float uVis, uT; varying vec2 vUv;
+      void main(){
+        vec3 base = texture2D(tDiffuse, vUv).rgb;
+        if (uVis < .002) { gl_FragColor = vec4(base, 1.); return; }
+        vec2 d = (uSunUv - vUv) / 56.; float j = fract(52.9829189 * fract(dot(gl_FragCoord.xy + fract(uT) * 31., vec2(.06711056, .00583715))));
+        vec2 uv = vUv + d * j; vec3 acc = vec3(0.); float ill = 1.;
+        for (int i = 0; i < 56; i++) { vec3 s = texture2D(tDiffuse, uv).rgb; float l = max(max(s.r, s.g), s.b); acc += min(s, vec3(12.)) * smoothstep(1.6, 5., l) * ill; ill *= .972; uv += d; }
+        gl_FragColor = vec4(base + acc / 56. * 1.15 * uVis * vec3(1., .86, .66), 1.);
+      }`,
+  });
+  composer.addPass(rays);
   const bloom = new UnrealBloomPass(new T.Vector2(1, 1), 0.06, 0.75, 0.0); composer.addPass(bloom);
   composer.addPass(new OutputPass());
   composer.addPass(new ShaderPass({
@@ -159,9 +201,16 @@ async function main() {
   hf = ground(th, z);
   if (Q.has('fly')) { fly = true; const a = Q.get('fly').split(',').map(Number), b = (Q.get('look') || '0,0,0').split(',').map(Number); cam.position.set(...a); cam.up.set(0, 0, 1); cam.lookAt(...b); fq.copy(cam.quaternion); }
 
+  const sAx = new T.Vector3(), sAy = new T.Vector3(), sC = new T.Vector3();
   const setSun = () => {
     U.uSun.value.set(sin(ALPHA) * cos(phi), sin(ALPHA) * sin(phi), cos(ALPHA));
-    sun.position.copy(U.uSun.value).multiplyScalar(400); sun.target.position.set(0, 0, 0);
+    // shadow frustum follows the camera (snapped to texels); wide and coarse when viewing from outside
+    const cp = cam.position, far_ = hypot(cp.x, cp.y) > R + 3 || abs(cp.z) > HW + 1, half = far_ ? R + 40 : 110, sc = sun.shadow.camera;
+    if (sc.right != half) { sc.left = sc.bottom = -half; sc.right = sc.top = half; sc.updateProjectionMatrix(); }
+    const sd = U.uSun.value, ux = sAx.set(-sd.y, sd.x, 0).normalize(), uy = sAy.crossVectors(sd, ux).normalize(), tx = 2 * half / SM;
+    const c0 = far_ ? sC.set(0, 0, 0) : cp, a1 = Math.round(c0.dot(ux) / tx) * tx, a2 = Math.round(c0.dot(uy) / tx) * tx, a3 = c0.dot(sd);
+    sun.target.position.set(0, 0, 0).addScaledVector(ux, a1).addScaledVector(uy, a2).addScaledVector(sd, a3);
+    sun.position.copy(sun.target.position).addScaledVector(sd, 750);
     sky.rotation.z = phi;
   };
   setSun();
@@ -171,7 +220,7 @@ async function main() {
   const phi0 = phi;
   {
     const crt = new T.WebGLCubeRenderTarget(256, { type: T.HalfFloatType, generateMipmaps: true, minFilter: T.LinearMipmapLinearFilter });
-    const cc = new T.CubeCamera(1, 16000, crt); P(phi - PI / 2, 4, 50, cc.position);
+    const cc = new T.CubeCamera(1, 16000, crt); P(phi - PI / 2, 4, 90, cc.position);
     sunSprite.visible = false; U.uCamDay.value = 1; scene.updateMatrixWorld(true);
     cc.update(renderer, scene); sunSprite.visible = true;
     scene.environment = crt.texture; scene.environmentIntensity = 0.55;
@@ -192,7 +241,28 @@ async function main() {
     else { yaw -= dx; pitch = clamp(pitch - dy, -1.5, 1.5); }
   };
   const locked = () => document.pointerLockElement == el;
-  intro.onclick = () => { intro.style.display = 'none'; };
+  // ---- fly-in: from space, past the hub, down into the valley
+  let cine = null;
+  const walkQuat = o => o.setFromAxisAngle(AZ, th).multiply(qa.setFromAxisAngle(AY, yaw)).multiply(qa.setFromAxisAngle(AX, pitch));
+  const startCine = fixed => {
+    const pd = new T.Vector3(0.3, 0.42, -1).normalize().applyAxisAngle(AZ, phi), p0 = pd.clone().multiplyScalar(-1250);
+    const pts = [p0, new T.Vector3(p0.x * 0.3, p0.y * 0.3, HW + 190), P(th - 0.3, HW * 0.3, R * 0.52), P(th + 0.3, z + 8, 46), P(th + 0.07, z, hf + EYE + 4), P(th, z, hf + EYE)];
+    cine = { t: fixed != null ? fixed * 18 : 0, dur: 18, fixed: fixed != null, curve: new T.CatmullRomCurve3(pts, false, 'centripetal'), q1: walkQuat(new T.Quaternion()), tg: P(th - 0.35, z, hf + EYE + 3), tv: new T.Vector3() };
+    hud.style.opacity = 0;
+  };
+  const stepCine = dt => {
+    if (!cine.fixed) cine.t += dt;
+    const u = min(1, cine.t / cine.dur), e = u * u * u * (u * (u * 6 - 15) + 10);
+    cine.curve.getPoint(e, cam.position);
+    cine.tv.set(0, 0, 0).lerp(cine.tg, sm(0.3, 0.75, e));
+    cam.up.set(-sin(th), cos(th), 0); cam.lookAt(cine.tv);
+    cam.quaternion.slerp(cine.q1, sm(0.82, 1, e));
+    if (u >= 1) { cine = null; hud.style.opacity = ''; }
+  };
+  const audio = makeAudio();
+  intro.onclick = () => { intro.style.display = 'none'; audio.start(); if (!Q.has('nocine')) startCine(); };
+  addEventListener('keydown', e => { if (cine && !cine.fixed && (e.code == 'Escape' || e.code == 'Enter' || e.code == 'Space')) cine.t = cine.dur; if (e.code == 'KeyM') audio.toggle(); });
+  if (Q.has('cine')) startCine(qn('cine', 0));
   let drag = false, lx = 0, ly = 0, pdx = 0, pdy = 0;
   el.onmousedown = e => { drag = true; lx = e.clientX; ly = e.clientY; };
   addEventListener('mouseup', () => drag = false);
@@ -238,8 +308,9 @@ async function main() {
     U.uTime.value = tm;
     const f = K('KeyW', 'KeyS'), s = K('KeyD', 'KeyA'), run = keys.ShiftLeft || keys.ShiftRight;
     look(K('ArrowRight', 'ArrowLeft') * dt * 900, K('ArrowDown', 'ArrowUp') * dt * 600);
-    if (fly) {
-      const sp = (run ? 160 : 35) * dt;
+    if (cine) stepCine(dt);
+    else if (fly) {
+      const sp = (run ? 280 : 60) * dt;
       fq.multiply(qa.setFromAxisAngle(AZ, K('KeyQ', 'KeyE') * dt)).normalize();
       cam.position.add(v.set(s, K('Space', 'KeyC'), -f).multiplyScalar(sp).applyQuaternion(fq));
       cam.quaternion.copy(fq);
@@ -259,7 +330,7 @@ async function main() {
     const p = cam.position, rr = hypot(p.x, p.y), inside = rr < R + 3 && abs(p.z) < HW + 1, ct = Math.atan2(p.x, -p.y);
     const e = sin(ALPHA) * sin(phi - ct), camDay = inside ? sm(-0.08, 0.3, e) : 0.5;
     U.uCamDay.value = camDay; air.visible = inside; air.material.uniforms.uE.value = e; air.material.uniforms.uUp.value.set(-sin(ct), cos(ct), 0);
-    scene.fog.density = inside ? 0.0026 : 0.00002;
+    scene.fog.density = inside ? 0.00125 : 0.00002;
     motes.visible = inside;
     scene.environmentRotation.z = phi - phi0;
     expo += ((inside ? lerp(1.2, 1.3, camDay) : 1.0) - expo) * min(1, dt * 1.5);
@@ -277,6 +348,11 @@ async function main() {
     }
     for (const a of world.anim) a(tm);
     updateGrass(cam);
+    v.copy(p).addScaledVector(U.uSun.value, 6000).project(cam);
+    const front = v.z < 1 && v.z > -1, sr = hypot(v.x, v.y);
+    rays.uniforms.uSunUv.value.set(v.x * 0.5 + 0.5, v.y * 0.5 + 0.5);
+    rays.uniforms.uVis.value += ((front ? (1 - sm(0.9, 1.7, sr)) : 0) * (inside ? 1 : 0.5) - rays.uniforms.uVis.value) * min(1, dt * 4);
+    audio.update(inside, camDay, sm(22, 2, abs((inside ? p.z : 99) - riverZ(ct)) - riverW(ct)), hypot(vel.x, vel.y));
     composer.render(dt);
     if (++frames == 3) document.title = 'ready';
   });
