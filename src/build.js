@@ -166,12 +166,12 @@ function lockAt(B, scene, mats, t, zl, lo, hi, crest) {
   const M = new T.Matrix4(), mk = (g, m) => { const o = new T.Mesh(g, m); o.matrixAutoUpdate = false; o.castShadow = true; scene.add(o); return o; };
   const water = mk(new T.PlaneGeometry(6, 12.6).rotateX(-PI / 2), new T.MeshStandardMaterial({ color: 0x1f5d6e, roughness: 0.35, metalness: 0 })); water.castShadow = false;
   const gm = new T.MeshStandardMaterial({ color: 0x5a4632, roughness: 0.9 }), gH = hi - lo + 3.5, gU = mk(new T.BoxGeometry(6, gH, 0.5), gm), gD = mk(new T.BoxGeometry(6, gH, 0.5), gm);
-  const L = { t, z: zl, lo, hi, level: lo, up: 1, dn: 0, base, water, gU, gD };
+  const L = { t, z: zl, lo, hi, level: lo, up: 1, dn: 0, base, water, gU, gD }, pD = new T.Vector3(0, 0, 7.2).applyMatrix4(base), zU = wrap(Math.atan2(pD.x, -pD.y) - t) > 0 ? -5.2 : 7.2, zD = 2 - zU; // zU: the gate the boat meets first
   L.set = (level, up, dn) => { L.level = level; L.up = up; L.dn = dn;
     water.matrix.copy(base).multiply(M.makeTranslation(0, level, 1)); water.matrixWorldNeedsUpdate = true;
-    gU.matrix.copy(base).multiply(M.makeTranslation(0, lo - 3 + gH / 2 + up * (gH - 1), -5.2)); gU.matrixWorldNeedsUpdate = true;
-    gD.matrix.copy(base).multiply(M.makeTranslation(0, lo - 3 + gH / 2 + dn * (gH - 1), 7.2)); gD.matrixWorldNeedsUpdate = true; };
-  L.idle = () => L.set(t == TD ? hi : lo, 1, 0); L.idle();
+    gU.matrix.copy(base).multiply(M.makeTranslation(0, lo - 3 + gH / 2 - up * (gH - 0.4), zU)); gU.matrixWorldNeedsUpdate = true;
+    gD.matrix.copy(base).multiply(M.makeTranslation(0, lo - 3 + gH / 2 - dn * (gH - 0.4), zD)); gD.matrixWorldNeedsUpdate = true; };
+  L.idle = () => L.set(abs(wrap(t - TD)) < 0.01 ? hi : lo, 1, 0); L.idle(); // gates are open when sunk into the sill
   return L;
 }
 
@@ -437,7 +437,7 @@ export function buildWorld(scene, mats) {
     for (const sz of [-1, 1]) { B.box('metalDark', sp2 + 3, 0.08, 0.08, 0, ptop + 2.1, sz * 5, {}).box('metalDark', sp2 + 3, 0.06, 0.06, 0, ptop + 1.55, sz * 5, {}); for (let x = -sp2 / 2 - 1; x <= sp2 / 2 + 1; x += 3) B.box('metalDark', 0.08, 1.1, 0.08, x, ptop + 1.55, sz * 5); }
     for (const sx of [-1, 1]) { B.cyl('frame', 1.3, 1.3, PH + 6, sx * (sp2 / 2 - 2), botP + (PH + 6) / 2, -5.6, { seg: 14 }); B.box('nav', 0.4, 0.4, 0.4, sx * (sp2 / 2 - 2), ptop + 6.4, -5.6); }
     decks.push({ t: TP, hw: 4.6, z0: zp - sp2 / 2 - 1.5, z1: zp + sp2 / 2 + 1.5, h0: ptop + 1.0, h1: ptop + 1.0, arch: 0 });
-    locks.push(lockAt(B, scene, mats, TP, zp, WATER, RES, ptop - 0.2));
+    locks.push(lockAt(B, scene, mats, TP - 6.5 / R, zp, WATER, RES, ptop - 0.2));
   }
 
   // ---- five-storey pagoda on the largest island of the lake, a small pavilion on the second

@@ -7,6 +7,7 @@ import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { Pass, FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { LOW, R, HW, EYE, PI, TAU, WATER, ALPHA, sin, cos, abs, max, min, hypot, floor, sm, lerp, clamp, wrap, P, AX, AY, AZ, U, patch, frame } from './common.js';
+import { terrainCheck, reportText } from './check.js';
 import { buildTerrain, buildWater, foamTex, REFL, waterLevel, biome, terrain, ground, sites, pathZ, riverZ, riverW, TD } from './terrain.js';
 import { buildWorld } from './build.js';
 import { buildVeg } from './veg.js';
@@ -97,6 +98,7 @@ async function main() {
   if (world.meshes.glass) world.meshes.glass.renderOrder = 3;
   await tick('种植植被');
   const updateGrass = buildVeg(scene, tex, world.colliders, world.blocked, MD);
+  if (Q.has('tcheck')) { const rs = terrainCheck(world, updateGrass); console.log('TCHECK\n' + reportText(rs)); window.__tcheck = rs; }
   await tick('点亮星空');
   const { sky, sun: sunSprite, starMat } = buildSky(scene);
   for (const o of [sky, sunSprite]) if (o) reflBase.add(o);
@@ -325,7 +327,7 @@ async function main() {
   // ---- fly-in: from space, past the hub, down into the valley
   let cine = null;
   const walkQuat = o => o.setFromAxisAngle(AZ, th).multiply(qa.setFromAxisAngle(AY, yaw)).multiply(qa.setFromAxisAngle(AX, pitch));
-  let last = performance.now(), frames = 0, expo = 1; const EXK = qn('ex', 1), FOGK = qn('fogk', 1);
+  let last = performance.now(), frames = 0, expo = 1; const EXK = qn('ex', 1), FOGK = qn('fogk', 0.65);
   const INK = qn('ink', 0), inkFog = new T.Color(0.86, 0.86, 0.8);
   const fogD0 = U.uFogDay.value.clone(), fogN0 = U.uFogNight.value.clone(), fogUW = new T.Color(0.03, 0.2, 0.19), fogUWn = new T.Color(0.004, 0.02, 0.025), fogB = new T.Color(0.32, 0.5, 0.36), fogMp = new T.Color(0.6, 0.68, 0.7), fogA = new T.Color(0.74, 0.8, 0.88), fogF = new T.Color(0.7, 0.72, 0.56), fogMs = new T.Color(0.5, 0.56, 0.5); let wasUnder = false;
   // touch: left half of the screen is a movement stick, right half drags the view
@@ -450,7 +452,7 @@ async function main() {
     else if (raft && !fly) { // drift downstream on the river, free to look around
       // at the dam and the pump station the boat leaves the river for the ship lock beside it: in, gate shut, water down (or up), gate open, out
       let L = null, d = 9; for (const l of world.locks) { const dd = wrap(th - l.t); if (abs(dd) < abs(d)) { d = dd; L = l; } }
-      const stop = 1 / R, upL = L.t == TD ? L.hi : L.lo, dnL = L.t == TD ? L.lo : L.hi;
+      const stop = 1 / R, isDam = abs(wrap(L.t - TD)) < 0.01, upL = isDam ? L.hi : L.lo, dnL = isDam ? L.lo : L.hi;
       if (lockS) { lockS.k += dt; const k = lockS.k; L.set(lerp(upL, dnL, sm(2.5, 9.5, k)), 1 - sm(0, 2, k), sm(10, 12, k)); if (k > 12.5) { lockS = null; L.done = true; } }
       else { const nth = wrap(th + 3.2 * dt / R); if (!L.done && d < stop && wrap(nth - L.t) >= stop && abs(d) < 0.05) { th = wrap(L.t + stop); lockS = { k: 0 }; } else th = nth; }
       const dd = wrap(th - L.t); if (L.done && abs(dd) > 0.1) { L.done = false; L.idle(); }

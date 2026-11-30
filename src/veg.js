@@ -2,7 +2,7 @@ import { ConvexGeometry } from 'three/examples/jsm/geometries/ConvexGeometry.js'
 import * as T from 'three';
 import { LOW, STY, BAND, R, HW, PI, TAU, WATER, sin, cos, abs, max, min, hypot, floor, sm, lerp, wrap, noise, fbm, rng, P, frame, patch, SWAY, TRANSLUCENT, colorize, merge } from './common.js';
 import { pineGeo, leafGeo, ezGeo, styTree, styRock, lpPine, lpRock, hullTree, clumpTex, leafTex, needleTex } from './trees.js';
-import { stamp, terrain, grassMask, siteDist, waterLevel, TD, biome, riverZ, riverW, pathZ } from './terrain.js';
+import { stamp, terrain, grassMask, siteDist, waterLevel, TD, biome, riverZ, riverW, pathZ, falls, fallC } from './terrain.js';
 
 const V = new T.Vector3();
 
@@ -66,6 +66,8 @@ export function buildVeg(scene, tex, colliders, blocked, MD) {
   const rocks = [MD.rock_07, MD.rock_09, MD.rock_moss_set_01, MD.rock_moss_set_02, MD.stone_01].map(g => ({ leaf: g.geo, mat: g.mat, list: [] }));
   if (STY == 2) { rocks.forEach((k, j) => { k.leaf = styRock(j + 1); k.leaf.scale(0.55, 0.55, 0.55); k.mat = styS; }); [[0, 21, [0.2, 0.42, 0.1]], [3, 22, [0.14, 0.34, 0.12]]].forEach(([bi, sd, tn]) => { const b = hullTree(sd, 1.4, 2.2, 4, tn, 'bush'); bushes[bi].leaf = b.leaf; bushes[bi].mat = pLeaf; bushes.push({ leaf: b.core, mat: pCore, list: bushes[bi].list }); }); }
   else if (STY) { rocks.forEach((k, j) => { k.leaf = lpRock(j + 1); k.leaf.scale(0.55, 0.55, 0.55); k.mat = styS; }); const sb = styTree(21, 'bush', [0.14, 0.33, 0.09]); bushes[0].leaf = sb.leaf; bushes[0].mat = styM; bushes[3].leaf = styTree(22, 'bush', [0.1, 0.28, 0.1]).leaf; bushes[3].mat = styM; }
+  const slopeDeg = (t, z, d = 1.5) => Math.atan(Math.hypot((terrain(t + d / R, z) - terrain(t - d / R, z)) / (2 * d), (terrain(t, z + d) - terrain(t, z - d)) / (2 * d))) * 57.3;
+  const inFall = (t, z) => z < riverZ(t) && falls.some(f => abs(wrap(t - f.t) * R - fallC(f, z)) < 6);
   const stp = (t, z, d = 1.2) => abs(terrain(t + d / R, z) - terrain(t - d / R, z)) + abs(terrain(t, z + d) - terrain(t, z - d));
   // seat a rock: lowest ground under its footprint, then bury a little, so no edge ever hangs in the air
   const seat = (t, z, sc) => { let g = terrain(t, z); for (let k = 0; k < 6; k++) { const a = k / 6 * TAU; g = min(g, terrain(t + cos(a) * sc * 0.8 / R, z + sin(a) * sc * 0.8)); } return g - 0.1 * sc; };
@@ -87,6 +89,7 @@ export function buildVeg(scene, tex, colliders, blocked, MD) {
     // forests are zoned, not mixed: conifers hold the alpine reach and the high slopes, broadleaf the valleys; the line between them wanders but each stand is pure
     const pine = max(bA * 2.4 - 1.2, (h - 17) / 6) + 0.5 * (fbm(x * 0.012 + 40, y * 0.012, z * 0.012, 2)) + 0.1 * (r() - 0.5) > 0;
     if (!ok(t, z, pine ? (STY == 1 ? 4.2 : 2.6) : STY == 1 ? 4.2 : 5.2)) continue;
+    if (slopeDeg(t, z) > 40 || h < waterLevel(t, z) + 0.4 || inFall(t, z)) continue; // soil does not hold a big tree on a cliff, and trees do not stand in water
     if (STY == 1 && pine && r() < 0.35) continue;
     placed.push([t, z]);
     const k = kinds[pine ? floor(r() * nP) : r() < (STY >= 1 ? 0.7 * sm(0.3, 0.7, bMp) : 0.05 + 0.2 * bMp) ? nP + nG + floor(r() * 3) : nP + floor(r() * nG)], sc = STY == 1 ? (pine ? 0.85 : 0.95) + r() * 0.35 : (pine ? 0.7 : 0.8) + r() * 0.6;
@@ -180,7 +183,8 @@ export function buildVeg(scene, tex, colliders, blocked, MD) {
       const t = r() * TAU, z = (r() * 2 - 1) * (HW - 2), h = terrain(t, z), wl = waterLevel(t, z);
       if (h < wl + 7 || blocked(t, z, 3)) continue;
       const s = stp(t, z, 1.5); if (s < 1.6 || s > 9) continue;
-      kinds[floor(r() * nP)].list.push(frame(t, z, h - 0.5, r() * TAU, 0.32 + r() * 0.38).clone()); n++;
+      if (inFall(t, z)) continue;
+      kinds[floor(r() * nP)].list.push(frame(t, z, h - 0.5, r() * TAU, 0.3 + r() * 0.25).clone()); n++;
     }
   }
   const nearMeshes = [];
@@ -277,5 +281,5 @@ export function buildVeg(scene, tex, colliders, blocked, MD) {
     const p = cam.position, rr = hypot(p.x, p.y), out = rr > R + 8 || abs(p.z) > HW + 40, ct = Math.atan2(p.x, -p.y);
     for (const n of nearMeshes) { const ad = abs(wrap(n.t - ct)) * R; n.m.visible = n.d > 0 ? !out && ad < n.d + 35 : out || ad >= -n.d + 35; }
     for (const s of sectors) { const vis = !out && abs(wrap(s.t - ct)) * R < 54; for (const m of s.meshes) m.visible = vis; }
-  }, { sectors, nearMeshes });
+  }, { sectors, nearMeshes, kinds, bushes, rocks });
 }
