@@ -6,7 +6,7 @@ import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { R, HW, EYE, PI, TAU, WATER, ALPHA, sin, cos, abs, max, min, hypot, floor, sm, lerp, clamp, wrap, P, AX, AY, AZ, U, patch } from './common.js';
-import { buildTerrain, buildWater, foamTex, waterLevel, ground, sites, pathZ, riverZ, riverW } from './terrain.js';
+import { buildTerrain, buildWater, foamTex, waterLevel, biome, terrain, ground, sites, pathZ, riverZ, riverW } from './terrain.js';
 import { buildWorld } from './build.js';
 import { buildVeg } from './veg.js';
 import { buildSky } from './sky.js';
@@ -18,7 +18,8 @@ import { leafTex } from './trees.js';
 
 const Q = new URLSearchParams(location.search), qn = (k, d) => Q.has(k) ? parseFloat(Q.get(k)) : d;
 const hud = document.getElementById('hud'), intro = document.getElementById('intro'), prog = document.getElementById('prog');
-const tick = s => new Promise(r => { prog.textContent = s; setTimeout(r, 0); });
+let stage = 0; const barEl = document.querySelector('#bar u');
+const tick = s => new Promise(r => { prog.textContent = s; if (barEl) barEl.style.width = Math.min(100, ++stage / 9 * 100) + '%'; setTimeout(r, 30); });
 
 async function main() {
   const renderer = new T.WebGLRenderer({ antialias: false, reversedDepthBuffer: !Q.has('norev'), powerPreference: 'high-performance' });
@@ -28,7 +29,7 @@ async function main() {
   renderer.shadowMap.enabled = true; renderer.shadowMap.autoUpdate = false; renderer.shadowMap.type = T.PCFSoftShadowMap;
   renderer.toneMapping = T.ACESFilmicToneMapping;
   document.body.prepend(renderer.domElement);
-  const scene = new T.Scene(), cam = new T.PerspectiveCamera(68, 1, 0.35, 9800);
+  const scene = new T.Scene(), cam = new T.PerspectiveCamera(68, 1, 0.35, 15000);
   scene.fog = new T.FogExp2(0x000000, 0.00125);
 
   await tick('载入贴图');
@@ -245,7 +246,7 @@ async function main() {
   let cine = null;
   const walkQuat = o => o.setFromAxisAngle(AZ, th).multiply(qa.setFromAxisAngle(AY, yaw)).multiply(qa.setFromAxisAngle(AX, pitch));
   let last = performance.now(), frames = 0, expo = 1;
-  const fogD0 = U.uFogDay.value.clone(), fogN0 = U.uFogNight.value.clone(), fogUW = new T.Color(0.03, 0.2, 0.19), fogUWn = new T.Color(0.004, 0.02, 0.025); let wasUnder = false;
+  const fogD0 = U.uFogDay.value.clone(), fogN0 = U.uFogNight.value.clone(), fogUW = new T.Color(0.03, 0.2, 0.19), fogUWn = new T.Color(0.004, 0.02, 0.025), fogB = new T.Color(0.32, 0.5, 0.36), fogMp = new T.Color(0.72, 0.56, 0.4), fogA = new T.Color(0.74, 0.8, 0.88), fogF = new T.Color(0.7, 0.72, 0.56), fogMs = new T.Color(0.5, 0.56, 0.5); let wasUnder = false;
   const WH_ = 64;
   const startCine = fixed => {
     // from space to the lake, then low over the water: across the lake, over the dam, down the gorge, out to the path
@@ -260,14 +261,15 @@ async function main() {
     }
     Bp.push(P(th, z, hf + EYE));
     const cA = new T.CatmullRomCurve3([...A, Bp[0]], false, 'centripetal'), curve = new T.CatmullRomCurve3([...A, ...Bp], false, 'centripetal');
-    curve.arcLengthDivisions = 1200; cA.arcLengthDivisions = 400;
-    const L = curve.getLength(), La = cA.getLength(), Lb = L - La, vB = 10.5, dA = 13, vp = 2 * (La - vB * dA) / dA, dE = 3.5, dB = (Lb - (vB + 0.6) / 2 * dE) / vB + dE, dur = dA + dB;
+    curve.arcLengthDivisions = 24000; cA.arcLengthDivisions = 8000;
+    const L = curve.getLength(), La = cA.getLength(), Lb = L - La, vB = 10.5, dA = 16, vp = 2 * (La - vB * dA) / dA, dE = 3.5, dB = (Lb - (vB + 0.6) / 2 * dE) / vB + dE, dur = dA + dB;
     const tab = [0]; for (let t = 0, x = 0; t < dur; t += 0.05) { const v = t < dA ? vB + vp * sin(PI * t / dA) ** 2 : t < dur - dE ? vB : lerp(vB, 0.6, (t - (dur - dE)) / dE); x += v * 0.05; tab.push(min(1, x / L)); }
     cine = { t: fixed != null ? fixed * dur : 0, dur, fixed: fixed != null, curve, tab, L, uA: La / L, q1: walkQuat(new T.Quaternion()), tv: new T.Vector3(), up0: new T.Vector3(-sin(T0), cos(T0), 0), up: new T.Vector3(), tg: Bp[2].clone() };
     hud.style.opacity = 0;
   };
+  const cineObj = new T.PerspectiveCamera();
   const stepCine = dt => {
-    if (!cine.fixed) cine.t += dt;
+    if (!cine.fixed) cine.t += dt; else if (!Q.has('cinecheck')) dt = 0;
     const x = clamp(cine.t, 0, cine.dur) / 0.05, i0 = min(cine.tab.length - 2, floor(x)), u = lerp(cine.tab[i0], cine.tab[i0 + 1], x - i0), c = cam.position;
     cine.curve.getPointAt(u, c); cine.curve.getPointAt(min(1, u + 50 / cine.L), cine.tv);
     // keep the horizon level: up follows the ring's local up, eased in from a fixed up while still outside
@@ -276,19 +278,33 @@ async function main() {
     // look far ahead along the route and flatten most of the pitch, so climbs and drops do not swing the view
     cine.tv.lerp(cine.tg, 1 - sm(cine.uA * 0.55, cine.uA * 1.02, u));
     v.copy(cine.tv).sub(c); v.addScaledVector(cine.up, -0.7 * v.dot(cine.up) * sm(cine.uA * 0.8, cine.uA * 1.05, u));
-    cam.up.copy(cine.up); cam.lookAt(cine.tv.copy(c).add(v));
-    cam.quaternion.slerp(cine.q1, sm(0.955, 1, u));
+    // aim is low-pass filtered so the view swings gently even where the route bends hard
+    cineObj.position.copy(c); cineObj.up.copy(cine.up); cineObj.lookAt(cine.tv.copy(c).add(v)); cineObj.quaternion.slerp(cine.q1, sm(0.955, 1, u));
+    if (!cine.init || dt <= 0) { cam.quaternion.copy(cineObj.quaternion); cine.init = dt > 0; } else cam.quaternion.slerp(cineObj.quaternion, 1 - Math.exp(-dt / 1.1));
     if (cine.t >= cine.dur) { cine = null; hud.style.opacity = ''; }
   };
   const audio = makeAudio();
   await tick('载入声音');
   await Promise.race([audio.preload(), new Promise(r => setTimeout(r, 8000))]);
-  let entered = false;
-  const enter = () => { if (entered) return; entered = true; intro.style.display = 'none'; lockMouse(); audio.start(!Q.has('nocine')); if (!Q.has('nocine')) { try { startCine(); } catch (err) { console.error('CINE-ERR ' + err.message); cine = null; hud.style.opacity = ''; hud.textContent = '开场镜头出错：' + err.message; } } if (Q.has('probe')) setTimeout(() => console.log('PROBE cine=' + (cine ? 'on t=' + cine.t.toFixed(2) + ' dur=' + cine.dur.toFixed(1) : 'off') + ' cam=' + cam.position.toArray().map(v => v.toFixed(0)).join(',')), 2500); };
+  let entered = false, idleHold = false;
+  const enter = () => { if (entered) return; entered = true; intro.style.display = 'none'; lockMouse(); audio.start(!Q.has('nocine')); if (!Q.has('nocine')) { try { if (cine && cine.fixed) { cine.fixed = false; cine.t = 0; } else startCine(); } catch (err) { console.error('CINE-ERR ' + err.message); cine = null; hud.style.opacity = ''; hud.textContent = '开场镜头出错：' + err.message; } } if (Q.has('probe')) setTimeout(() => console.log('PROBE cine=' + (cine ? 'on t=' + cine.t.toFixed(2) + ' dur=' + cine.dur.toFixed(1) : 'off') + ' cam=' + cam.position.toArray().map(v => v.toFixed(0)).join(',')), 2500); };
   if (Q.has('probe')) setTimeout(enter, qn('probe', 300));
   intro.onclick = enter; addEventListener('keydown', e => { if (!entered && (e.code == 'Enter' || e.code == 'Space')) { e.stopImmediatePropagation(); enter(); } }, true);
   addEventListener('keydown', e => { if (cine && !cine.fixed && (e.code == 'Escape' || e.code == 'Enter' || e.code == 'Space')) cine.t = cine.dur; if (e.code == 'KeyM') audio.toggle(); });
+  if (Q.has('cinecheck')) { // numeric acceptance test of the arrival flight: clearance, speed and turn rate, sampled at 30 fps
+    startCine(0); const dur0 = cine.dur, n = Math.floor(cine.dur * 30) - 1, pp = new T.Vector3(), pq = new T.Quaternion(), fw = new T.Vector3(), pf = new T.Vector3(); const series = []; let minC = 1e9, minT = 0, maxTurn = 0, turnT = 0, maxAcc = 0, accT = 0, pv = 0, maxRoll = 0;
+    for (let i = 0; i <= n; i++) {
+      cine.t = i / 30; stepCine(1 / 30); const c = cam.position, r = hypot(c.x, c.y), tt = Math.atan2(c.x, -c.y);
+      if (r < R && abs(c.z) < HW) { const cl = (R - r) - max(terrain(tt, c.z), abs(c.z - riverZ(tt)) < riverW(tt) + 3 ? waterLevel(tt, c.z) : -99); if (cl < minC) { minC = cl; minT = i / 30; } }
+      cam.getWorldDirection(fw);
+      if (i) { const turn = fw.angleTo(pf) * 30 * 57.3, v = c.distanceTo(pp) * 30, acc = abs(v - pv) * 30; if (turn > maxTurn) { maxTurn = turn; turnT = i / 30; } if (i > 1 && acc > maxAcc) { maxAcc = acc; accT = i / 30; } pv = v; if (i % 15 == 0) series.push((i / 30).toFixed(1) + ':' + v.toFixed(0) + '/' + turn.toFixed(0)); }
+      pp.copy(c); pf.copy(fw);
+    }
+    console.log('CINECHECK dur=' + dur0.toFixed(1) + ' minClear=' + minC.toFixed(2) + '@' + minT.toFixed(1) + 's maxTurn=' + maxTurn.toFixed(0) + 'deg/s@' + turnT.toFixed(1) + 's maxAccel=' + maxAcc.toFixed(1) + 'm/s2@' + accT.toFixed(1) + 's | t:speed/turn ' + series.join(' '));
+    cine = null;
+  }
   if (Q.has('cine')) startCine(qn('cine', 0));
+  else if (!Q.has('shot') && !Q.has('nocine') && !Q.has('fly') || Q.has('idle')) { startCine(0); idleHold = true; } // wait in space, looking at the wheel, until the visitor enters
   let drag = false, lx = 0, ly = 0, pdx = 0, pdy = 0;
   const lockMouse = () => { if (Q.has('nolock') || Q.has('shot') || locked()) return; try { const pr = el.requestPointerLock({ unadjustedMovement: true }); if (pr && pr.catch) pr.catch(() => { try { el.requestPointerLock(); } catch (e) {} }); } catch (e) { try { el.requestPointerLock(); } catch (e2) {} } };
   el.onmousedown = e => { drag = true; lx = e.clientX; ly = e.clientY; lockMouse(); };
@@ -363,7 +379,13 @@ async function main() {
     U.uCamDay.value = camDay; hubLight.intensity = inside ? lerp(0.75, 0.12, camDay) : 0.3; air.visible = inside; air.material.uniforms.uE.value = e; air.material.uniforms.uUp.value.set(-sin(ct), cos(ct), 0);
     const under = inside && R - rr < waterLevel(ct, p.z) - 0.02 && abs(p.z - riverZ(ct)) < riverW(ct) + 3.5;
     scene.fog.density = under ? 0.085 : inside ? 0.0021 : 0.00002;
-    if (under != wasUnder) { wasUnder = under; U.uFogDay.value.copy(under ? fogUW : fogD0); U.uFogNight.value.copy(under ? fogUWn : fogN0); }
+    if (under != wasUnder) { wasUnder = under; U.uFogNight.value.copy(under ? fogUWn : fogN0); }
+    if (under) U.uFogDay.value.copy(fogUW);
+    else { // each biome has its own air: green shade, amber haze, cold white, pale gold, grey-green damp
+      const fd = U.uFogDay.value.copy(fogD0), wB = biome(ct, 'bamboo'), wMp = biome(ct, 'maple'), wA = biome(ct, 'alpine'), wF = biome(ct, 'meadow'), wMs = biome(ct, 'marsh');
+      fd.lerp(fogB, wB).lerp(fogMp, wMp).lerp(fogA, wA).lerp(fogF, wF).lerp(fogMs, wMs);
+      if (inside) scene.fog.density = 0.0021 * (1 + 0.5 * wA + 0.9 * wMs + 0.3 * wB - 0.35 * wF);
+    }
     motes.visible = inside;
     scene.environmentRotation.z = phi - phi0;
     expo += ((inside ? lerp(1.75, 1.3, camDay) : 1.0) - expo) * min(1, dt * 1.5);

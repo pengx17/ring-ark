@@ -49,22 +49,24 @@ export function buildVeg(scene, tex, colliders, blocked, MD) {
   const bushes = [leafGeo(21, 1), MD.fern_02, MD.fern_02, MD.shrub_03, MD.shrub_sorrel_01].map(g => ({ leaf: g.leaf || g.geo, mat: g.mat, list: [] }));
   const rocks = [MD.rock_07, MD.rock_09, MD.rock_moss_set_01, MD.rock_moss_set_02, MD.stone_01].map(g => ({ leaf: g.geo, mat: g.mat, list: [] }));
   const stp = (t, z, d = 1.2) => abs(terrain(t + d / R, z) - terrain(t - d / R, z)) + abs(terrain(t, z + d) - terrain(t, z - d));
+  // seat a rock: lowest ground under its footprint, then bury a little, so no edge ever hangs in the air
+  const seat = (t, z, sc) => { let g = terrain(t, z); for (let k = 0; k < 6; k++) { const a = k / 6 * TAU; g = min(g, terrain(t + cos(a) * sc * 0.8 / R, z + sin(a) * sc * 0.8)); } return g - 0.1 * sc; };
   const placed = [];
   const ok = (t, z, minD) => { for (const p of placed) if (abs(wrap(t - p[0])) * R < minD && abs(z - p[1]) < minD && hypot(wrap(t - p[0]) * R, z - p[1]) < minD) return false; return true; };
   let tries = 0;
-  while (placed.length < 3200 && tries++ < 200000) {
+  while (placed.length < 5200 && tries++ < 320000) {
     const t = r() * TAU, z = (r() * 2 - 1) * (HW - 1.5);
     if (grassMask(t, z) < 0.3 || blocked(t, z, 4.2)) continue;
     const [s, sd] = siteDist(t, z); if (sd < s.r * (s.k == 'v' ? 1.0 : 1.05)) continue;
     if (abs(z - pathZ(t)) < 3.2) continue;
     const x = R * cos(t), y = R * sin(t), f = fbm(x * 0.022 + 11, y * 0.022, z * 0.022, 3), m = sm(-4, -HW + 6, z), h = terrain(t, z);
     const bB = biome(t, 'bamboo'), bMp = biome(t, 'maple'), bA = biome(t, 'alpine'), bMs = biome(t, 'marsh'), bF = biome(t, 'meadow');
-    const dens = max(0.4, sm(-0.05, 0.2, f) * 0.85) * sm(3, 9, abs(z - pathZ(t))) * (1 - 0.8 * bB) * (1 - 0.75 * bMs) * (1 - 0.92 * bF * sm(-HW + 4, -HW + 16, z));
+    const dens = max(0.5 + 0.4 * bMp + 0.3 * bA, sm(-0.05, 0.2, f) * 0.9) * sm(3, 9, abs(z - pathZ(t))) * (1 - 0.9 * bB) * (1 - 0.93 * bMs) * (1 - bF * sm(-HW + 2, -HW + 10, z));
     if (r() > dens) continue;
-    const pine = r() < (0.22 + 0.4 * m) * (1 - bMp) * (1 - bMs) + 0.75 * bA;
+    const pine = r() < (0.22 + 0.4 * m) * (1 - bMp) * (1 - bMs) + 0.95 * bA;
     if (!ok(t, z, pine ? 2.4 : 5.2)) continue;
     placed.push([t, z]);
-    const k = kinds[pine ? floor(r() * 3) : r() < 0.06 + 0.8 * bMp ? 7 + floor(r() * 3) : 3 + floor(r() * 4)], sc = (pine ? 0.7 : 0.8) + r() * 0.6;
+    const k = kinds[pine ? floor(r() * 3) : r() < 0.05 + 0.93 * bMp ? 7 + floor(r() * 3) : 3 + floor(r() * 4)], sc = (pine ? 0.7 : 0.8) + r() * 0.6;
     k.list.push(frame(t, z, h - 0.25, r() * TAU, sc).clone());
     colliders.push({ t, z, r: k.rad * sc + 0.1 });
   }
@@ -81,18 +83,18 @@ export function buildVeg(scene, tex, colliders, blocked, MD) {
     if (!(near || mt || r() < 0.06) || blocked(t, z, 1.5) || abs(z - pathZ(t)) < 2) continue;
     const [s, sd] = siteDist(t, z); if (sd < s.r) continue;
     const sc = (mt ? 0.6 + r() * 2.2 : 0.3 + r() * 0.9); if (stp(t, z) > 1.1 + sc * 0.5) continue;
-    rocks[floor(r() * 5)].list.push(frame(t, z, h - (mt ? 0.45 : 0.2) * sc, r() * TAU, sc * 1.25).clone());
+    rocks[floor(r() * 5)].list.push(frame(t, z, seat(t, z, sc * 1.25), r() * TAU, sc * 1.25).clone());
     if (sc > 1) colliders.push({ t, z, r: sc * 0.8 });
   }
   for (let i = 0; i < 260; i++) { // boulders in the rapids below the dam
     const t = TD + 0.02 + r() * 0.5, w = riverW(t), z = riverZ(t) + (r() * 2 - 1) * (w + 1), sc = 0.5 + r() * 1.3;
-    rocks[floor(r() * 5)].list.push(frame(t, z, terrain(t, z) - 0.3 * sc, r() * TAU, sc * 1.4).clone());
+    rocks[floor(r() * 5)].list.push(frame(t, z, seat(t, z, sc * 1.4), r() * TAU, sc * 1.4).clone());
   }
   for (let i = 0; i < 520; i++) { // crags at the foot of the far-bank cliffs and along the lake
     const t = r() * TAU, w = riverW(t), z = riverZ(t) - w - 2 - r() * 26; if (z < -HW + 3 || blocked(t, z, 3)) continue;
     if (stp(t, z, 2) > 3) continue;
     const sc = 1.8 + r() * 2.6, k = r() < 0.4 ? 4 : 2 + floor(r() * 2);
-    rocks[k].list.push(frame(t, z, terrain(t, z) - 0.28 * sc, r() * TAU, sc).clone());
+    rocks[k].list.push(frame(t, z, seat(t, z, sc), r() * TAU, sc).clone());
   }
   const steep = (t, z, d = 1.2) => abs(terrain(t + d / R, z) - terrain(t - d / R, z)) + abs(terrain(t, z + d) - terrain(t, z - d));
   const inst = (g, m, list, shadow = true) => {
@@ -122,12 +124,12 @@ export function buildVeg(scene, tex, colliders, blocked, MD) {
     const culmMat = patch(new T.MeshStandardMaterial({ color: 0x55703a, roughness: 0.55 }), { key: 'bamboo', vert: SWAY('.0022') });
     const leafB = patch(new T.MeshStandardMaterial({ map: lt, ...fol }), { key: 'bambooleaf', vert: SWAY('.0022'), light: TRANSLUCENT });
     const groves = [];
-    for (let i = 0; i < 9000; i++) {
-      const t = r() < 0.6 ? 4.5 + (r() * 2 - 1) * 0.6 : r() * TAU, z = (r() * 2 - 1) * (HW - 3), bB = biome(t, 'bamboo');
+    for (let i = 0; i < 26000; i++) {
+      const t = r() < 0.82 ? 4.52 + (r() * 2 - 1) * 0.6 : r() * TAU, z = (r() * 2 - 1) * (HW - 3), bB = biome(t, 'bamboo');
       if (grassMask(t, z) < 0.5 || blocked(t, z, 2.6) || abs(z - pathZ(t)) < 2.4 || r() < biome(t, 'meadow') + biome(t, 'alpine') + biome(t, 'marsh') * 0.7) continue;
       const [s, sd] = siteDist(t, z), x = R * cos(t), y = R * sin(t);
       if (sd < s.r * 0.6) continue;
-      if (!(sd < s.r * 1.5 && r() < 0.5) && fbm(x * 0.03 + 40, y * 0.03, z * 0.03, 2) < 0.16 - 0.5 * bB) continue;
+      if (!(sd < s.r * 1.5 && r() < 0.5) && fbm(x * 0.03 + 40, y * 0.03, z * 0.03, 2) < 0.16 - 1.2 * bB) continue;
       groves.push(frame(t, z, terrain(t, z) - 0.1, r() * TAU, 0.8 + r() * 0.5).clone());
     }
     inst(cg, culmMat, groves); inst(lg, leafB, groves);
@@ -164,8 +166,9 @@ export function buildVeg(scene, tex, colliders, blocked, MD) {
       const x = R * cos(t), y = R * sin(t), n = fbm(x * 0.05, y * 0.05, z * 0.05, 2), sc = 0.7 + r() * 0.8 + n * 0.6, b = 0.8 + 0.5 * r() + n * 0.5;
       const mm = frame(t, z, terrain(t, z) - 0.03, r() * TAU, max(0.4, sc)).clone();
       const bF = biome(t, 'meadow');
-      if (r() < 0.008 + 0.16 * bF && noise(x * 0.07 + 9, y * 0.07, z * 0.07) > 0.05 - bF) { const fc = fcols[floor((noise(x * 0.02, y * 0.02, z * 0.02 + 4) * 0.5 + 0.5 + r() * 0.25) * 5) % 5]; fl[floor(r() * 2)].push([mm, [fc[0] * 0.45, fc[1] * 0.45, fc[2] * 0.45]]); }
-      else lists[floor(r() * 3)].push([mm, [b * (1 + 0.5 * max(0, -n)) * (1 + 0.35 * bF), b * (1 + 0.1 * bF), b * 0.8]]);
+      if (r() < 0.008 + 0.3 * bF * sm(-0.15, 0.2, noise(x * 0.035 + 9, y * 0.035, z * 0.035)) && noise(x * 0.07 + 9, y * 0.07, z * 0.07) > 0.05 - bF) { const fc = fcols[floor((noise(x * 0.02, y * 0.02, z * 0.02 + 4) * 0.5 + 0.5 + r() * 0.25) * 5) % 5]; fl[floor(r() * 2)].push([mm, [fc[0] * 0.45, fc[1] * 0.45, fc[2] * 0.45]]); }
+      else { const bMp = biome(t, 'maple'), bA = biome(t, 'alpine'), bMs = biome(t, 'marsh'), bB = biome(t, 'bamboo'); if (r() < 0.55 * bA) continue;
+        lists[floor(r() * 3)].push([mm, [b * (1 + 0.5 * max(0, -n)) * (1 + 0.35 * bF + 0.6 * bMp + 0.45 * bMs - 0.25 * bB - 0.2 * bA), b * (1 + 0.1 * bF - 0.05 * bMp + 0.05 * bMs - 0.2 * bB - 0.1 * bA), b * (0.8 - 0.25 * bMp - 0.3 * bMs + 0.15 * bA)]]); }
     }
     for (let i = 0, nR = 520 + 2600 * biome(sec.t, 'marsh'); i < nR; i++) { // reeds along the banks, dense beds in the marsh
       const t = (s + r()) / NS * TAU, z = riverZ(t) + (r() < 0.5 ? 1 : -1) * (riverW(t) + (r() * 3.2 - 1.2)), h = terrain(t, z);

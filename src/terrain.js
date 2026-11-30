@@ -56,6 +56,9 @@ function rawH(t, z) {
   // the sunward side stays low so light reaches the valley floor
   const pz = min(HW - 12, rz + w + 7), m2 = sm(pz + 10, pz + 30, z);
   h += m2 * (2.5 + 5 * max(0, 1 - abs(fbm(x * 0.022 - 5, y * 0.022, z * 0.022, 5)) * 2.0) + sm(0.16, 0.24, tw2) * 16) + 1.3 * sm(HW - 7, HW, z);
+  // marsh: ponds and side channels break up the flat ground; alpine: the near side rises too, closing the valley in
+  { const pond = fbm(x * 0.045 + 60, y * 0.045, z * 0.045, 3); if (bM > 0.01) h -= bM * 2.4 * sm(0.04, 0.16, pond) * sm(pz + 2.5, pz + 5, abs(z - pz) + pz) * sm(HW - 6, HW - 16, abs(z)); }
+  h += bA * sm(pz + 8, pz + 26, z) * (8 + 18 * max(0, 1 - abs(fbm(x * 0.03 - 15, y * 0.03, z * 0.03, 4)) * 2));
   h -= (3.5 + 4.5 * lake(t) - 1.6 * biome(t, 'marsh')) * (1 - sm(w * 0.3, w + 2.2, d));
   if (z < rz) for (const f of falls) { const ds = abs(wrap(t - f.t) * R - fallC(f, z)), wd = 1; if (ds < 40) h = lerp(WATER - 1.1, h, sm(1.4 * wd, (5.5 + 0.55 * max(h, 0)) * wd, ds)); }
   for (const [it, iz, ir, ih] of [[3.24, -14, 9, 4.6], [3.34, 8, 6, 3.6], [3.2, 12, 4.5, 2.9]]) { const dd = hypot(wrap(t - it) * R, z - iz); if (dd < ir) h = lerp(h, WATER + 0.35 * ih, 1 - sm(ir * 0.5, ir, dd)); }
@@ -121,8 +124,10 @@ export function buildTerrain(scene, tex) {
     GM[a] = h < wl + 0.3 ? 0 : max(0, 1 - 1.6 * (pave + dirt + rock));
     const b = 0.86 + 0.5 * n2 + 0.06 * n1, wet = 1 - 0.45 * (1 - sm(wl - 0.2, wl + 0.5, h));
     const hh = h - lift(t, z), sn = sm(25, 31, hh + 5 * n2 + 2 * n1) * (1 - sm(0.9, 1.5, slope));
-    { const hh = h - lift(t, z), sn = biome(t, 'alpine') * sm(30, 38, hh + 6 * n2 + 2 * n1) * (1 - sm(1.1, 1.8, slope)), mdw = biome(t, 'meadow'), bb = biome(t, 'bamboo');
-      if (sn > 0.5) col.push(1.9, 1.95, 2.05); else col.push(b * wet * (0.9 + 0.12 * mdw - 0.1 * bb), b * wet * (0.98 + 0.04 * mdw - 0.06 * bb), b * wet * (0.88 - 0.1 * mdw - 0.06 * bb)); }
+    { const hh = h - lift(t, z), bA = biome(t, 'alpine'), bF = biome(t, 'meadow'), bB = biome(t, 'bamboo'), bMp = biome(t, 'maple'), bMs = biome(t, 'marsh');
+      const sn = bA * sm(5, 11, hh + 9 * n2 + 3 * n1) * (1 - sm(1.2, 1.9, slope));
+      if (sn > 0.5) col.push(1.9, 1.95, 2.05);
+      else col.push(b * wet * (0.9 + 0.14 * bF - 0.22 * bB + 0.5 * bMp - 0.08 * bMs - 0.1 * bA), b * wet * (0.98 + 0.06 * bF - 0.14 * bB - 0.1 * bMp - 0.12 * bMs - 0.08 * bA), b * wet * (0.88 - 0.14 * bF - 0.14 * bB - 0.4 * bMp - 0.25 * bMs + 0.06 * bA)); }
     if (i < NT && j < NZ) { const c = a + N1; idx.push(a, a + 1, c, a + 1, c + 1, c); }
   }
   const g = new T.BufferGeometry();

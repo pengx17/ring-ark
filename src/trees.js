@@ -90,12 +90,12 @@ export function pineGeo(seed) {
 const AY_ = new T.Vector3(0, 1, 0), AZ_ = new T.Vector3(0, 0, 1);
 
 export function leafGeo(seed, bush, red) {
-  const r = rng(seed), H = bush ? 0.15 : 3.6 + r() * 2.2, cr = bush ? 0.75 + r() * 0.35 : 2.4 + r() * 1.1, parts = [], cy = H + cr * (bush ? 0.55 : 0.75), n = bush ? 9 : 30, hue = r();
+  const r = rng(seed), H = bush ? 0.15 : 3.6 + r() * 2.2, cr = bush ? 0.75 + r() * 0.35 : 2.4 + r() * 1.1, parts = [], cy = H + cr * (bush ? 0.55 : 0.75), n = bush ? 9 : 48, hue = r();
   const dirs = [];
   for (let i = 0; i < n; i++) {
     const a = i * 2.39996 + r() * 0.5, yy = lerp(bush ? 0.05 : -0.35, 1, (i + 0.5) / n), rr = Math.sqrt(max(0, 1 - yy * yy));
     const d = new T.Vector3(cos(a) * rr, yy, sin(a) * rr).normalize(); dirs.push(d);
-    const L = cr * (0.72 + 0.4 * r()), o = d.clone().multiplyScalar(cr * (0.12 + 0.3 * r())); o.y = o.y * 0.8 + cy;
+    const L = cr * (0.9 + 0.45 * r()), o = d.clone().multiplyScalar(cr * (0.12 + 0.3 * r())); o.y = o.y * 0.8 + cy;
     Q.setFromUnitVectors(AX, d);
     for (let k = 0; k < 2; k++) {
       const g = card(L, L * 0.95, L * 0.12 * (r() - 0.2));

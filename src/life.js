@@ -35,7 +35,7 @@ export function buildLife(scene, smokes) {
       void main(){ vK = aK; float a = fract(uTime * mix(.07, .16, aK) + aPh); vec3 side = normalize(cross(aUp, vec3(0., 0., 1.)));
         vec3 p = position + aUp * (a * mix(9., 5., aK)) + side * (a * a * 5. * (1. - aK) + sin(a * 9. + aPh * 40.) * mix(.35, 1.6, aK)) + vec3(0., 0., 1.) * a * mix(1.5, 5., aK);
         vec4 mv = viewMatrix * vec4(p, 1.); gl_Position = projectionMatrix * mv;
-        gl_PointSize = uPx * uH * (.5 + 2.4 * a) * (1. + 2.2 * aK) / max(1., -mv.z); vA = smoothstep(0., .08, a) * (1. - a) * (1. - a);
+        gl_PointSize = uPx * uH * (.5 + 2.4 * a) * (1. + 2.2 * aK) / max(1., -mv.z); vA = smoothstep(0., .08, a) * (1. - a) * (1. - a) * smoothstep(2., 11., -mv.z) * mix(1., .6, aK);
         vL = mix(.025, 1., smoothstep(-.08, .3, dot(aUp, uSun))); }`,
     fragmentShader: `uniform sampler2D tMap; varying float vA, vL, vK; void main(){ gl_FragColor = vec4(mix(vec3(.55, .56, .58), vec3(.95, .97, 1.), vK) * vL, texture2D(tMap, gl_PointCoord).a * vA * .8); }`,
   }));
