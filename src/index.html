@@ -1,19 +1,17 @@
 <!doctype html>
 <html lang="zh"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>星海山水 · 东方青铜星轮</title>
+<title>星海山水</title>
 <style>
-html,body{margin:0;height:100%;overflow:hidden;background:#04080a;font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif}
+html,body{margin:0;height:100%;overflow:hidden;background:#000;font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif}
 canvas{display:block}
-#sector{position:fixed;top:16px;left:18px;color:#e4e8dc;font-size:13px;letter-spacing:.14em;padding:6px 13px;border-radius:999px;background:rgba(12,24,24,.58);border:1px solid rgba(206,174,114,.32);backdrop-filter:blur(6px);pointer-events:none}
-#hud{position:fixed;left:16px;bottom:14px;color:#e5e6dc;opacity:.84;font-size:12px;line-height:1.7;padding:7px 13px;border-radius:10px;background:rgba(10,20,20,.62);border:1px solid rgba(206,174,114,.25);backdrop-filter:blur(6px);pointer-events:none;transition:opacity .6s}
-#intro{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;color:#f0eadb;background:radial-gradient(ellipse at center,rgba(18,38,38,.74),rgba(4,9,10,.95));text-align:center}
-#intro.ready{cursor:pointer}
-#intro h1{font-weight:200;letter-spacing:.55em;font-size:40px;margin:0 0 12px .55em;color:#f2e6c8;text-shadow:0 0 28px rgba(218,176,96,.38)}
-#intro p{opacity:.8;font-size:14px;line-height:2;margin:0;color:#bfd8d0}
-#prog{margin-top:28px;font-size:14px;letter-spacing:.26em;padding:10px 26px;border-radius:999px;border:1px solid rgba(218,178,104,.5);background:rgba(48,38,22,.45);color:#f4dfae}
+#hud{position:fixed;left:14px;bottom:12px;color:#fff;opacity:.72;font-size:12px;line-height:1.6;text-shadow:0 1px 3px #000;pointer-events:none}
+#intro{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;color:#fff;background:radial-gradient(#0008,#000d);text-align:center}
+#intro.ready{cursor:pointer;background:radial-gradient(#0003,#000a)}
+#intro h1{font-weight:200;letter-spacing:.6em;font-size:38px;margin:0 0 10px .6em}
+#intro p{opacity:.75;font-size:14px;line-height:2;margin:0}
+#prog{margin-top:26px;font-size:15px;letter-spacing:.2em;opacity:.9}
 </style></head><body>
-<div id="sector">翠水泊岸 · 水城廊桥</div>
-<div id="hud">WASD 移动 · 鼠标拖动 / 方向键 转视角 · L 锁定鼠标 · <b>B</b> 乌篷泛舟 · <b>1–5</b> 景点（泊岸 / 古塔 / 峡谷 / 水库巨坝 / 深空玻璃星轮）· <b>F</b> 自由飞行 · <b>N</b> 昼夜切换 · <b>R</b> 重播开场运镜 · M 静音 · H 隐藏</div>
-<div id="intro"><h1>星海山水</h1><p>悬于星海的透明青铜玻璃巨轮 · 浑天仪金阳、翡翠河谷、五层古塔与弧形石木巨坝</p><div id="prog">载入中</div><p style="margin-top:16px;font-size:12px;opacity:.55">开场运镜按 空格 跳过 · 建议打开声音</p></div>
+<div id="hud">WASD 移动 · 按住鼠标拖动 或 方向键 转视角（L 锁定鼠标）· 空格 跳 · Shift 加速 · F 飞行 · B 乘舟顺流 · 1–5 景点 · N 昼夜 · T 时间加速 · R 重播开场 · M 静音 · H 隐藏提示</div>
+<div id="intro"><h1>星海山水</h1><p>一只青铜与玻璃的巨轮，轮中是一圈山水：湖、塔、石坝、峡谷与长河。</p><div id="prog">载入中</div><p style="margin-top:14px;font-size:12px;opacity:.5">开场镜头可按 空格 跳过 · 建议打开声音</p></div>
 <script>/*JS*/</script>
 </body></html>

@@ -1,176 +1,77 @@
 import * as T from 'three';
-import { R, HW, W, PI, TAU, WATER, sin, cos, abs, max, min, exp, hypot, floor, sm, lerp, clamp, wrap, noise, fbm, ridged, P, patch } from './common.js';
+import { R, HW, W, PI, TAU, WATER, sin, cos, abs, max, min, exp, hypot, floor, sm, lerp, clamp, wrap, noise, fbm, P, patch } from './common.js';
 
-export const NT = 768, NZ = 72, UN = 520;
+export const NT = 1920, NZ = 144, UN = 542;
+export const riverZ = t => 13 * sin(2 * t) + 6 * sin(5 * t + 1.3) + 2 * sin(11 * t);
+const lake = t => sm(3.08, 3.2, t) * (1 - sm(3.36, 3.485, t));
+export const riverW = t => 4.6 + 1.3 * sin(7 * t) + 0.8 * sin(17 * t) + 31 * lake(t);
+export const pathZ = t => min(HW - 12, riverZ(t) + riverW(t) + 7 + 2 * sin(9 * t) + 1.5 * sin(23 * t));
 
-// Celestial Shan-Shui Ring-Wheel layout (continuous jade river flowing in +t direction):
-//  0.00 - 1.05 : Waterside Village & Docks (河谷水岸聚落 + 拱形风雨廊桥)
-//  1.05 - 2.35 : Pagoda Island Basin (河心古塔孤岛 + 水岸悬挑阁楼 + 曲桥)
-//  2.35 - 3.95 : Misty Karst Gorge (青绿山水绝壁峡谷 + 悬崖栈道阁楼 + 瀑布)
-//  3.95 - 4.18 : Stone Aqueduct Lock (水力提水石闸)
-//  4.18 - 5.24 : Jade Mountain Reservoir (翡翠高地水库 + 岸边木阁码头)
-//  5.24        : Sweeping Curved Stone-Timber Dam (弧形石木巨坝 + 中央泄洪木架 + 下游急流)
-
-export const TP = 4.06, TD = 5.24, LIFT = 14.5, MID = 5.5;
-const norm = t => ((t % TAU) + TAU) % TAU;
-
-const isReservoir = t => sm(4.09, 4.24, norm(t)) * (1 - sm(5.06, 5.23, norm(t)));
-const isPagoda = t => sm(1.12, 1.38, norm(t)) * (1 - sm(2.02, 2.32, norm(t)));
-const isGorge = t => sm(2.42, 2.68, norm(t)) * (1 - sm(3.62, 3.94, norm(t)));
-
-export const riverZ = t => {
-  const tt = norm(t);
-  const base = 9.5 * sin(2 * tt + 0.4) + 5.2 * sin(5 * tt + 1.1) + 2.0 * sin(9 * tt);
-  return base * (1 - 0.85 * isReservoir(tt)) * (1 - 0.65 * isPagoda(tt));
-};
-
-export const riverW = t => {
-  const tt = norm(t);
-  let w = 9.8 + 1.8 * sin(6 * tt + 0.3) + 1.0 * sin(13 * tt);
-  w += 15.0 * isPagoda(tt);
-  w -= 3.2 * isGorge(tt);
-  w += 24.0 * isReservoir(tt);
-  return max(5.8, w);
-};
-
-export const pathZ = t => {
-  const tt = norm(t);
-  const rz = riverZ(tt), rw = riverW(tt);
-  return min(HW - 9, rz + rw + 5.2 + 1.6 * sin(7 * tt));
-};
-
-export function riverLift(t) {
-  const tt = norm(t);
-  if (tt < TP - 0.02 || tt > TD + 0.62) return 0;
-  if (tt < TD) return LIFT * sm(TP - 0.01, TP + 0.01, tt);
-  let v = MID;
-  for (let i = 0; i < 5; i++) {
-    const c = TD + 0.09 + i * 0.105;
-    v -= (MID / 5) * sm(c - 0.02, c + 0.02, tt);
-  }
-  return lerp(LIFT, v, sm(TD, TD + 0.012, tt));
-}
-
-export function lift(t, z) {
-  const tt = norm(t);
-  if (tt < TP - 0.36 || tt > TD + 0.90) return 0;
-  const land = LIFT * sm(TP - 0.34, TP - 0.03, tt) * (1 - sm(TD + 0.04, TD + 0.86, tt));
-  const rv = riverLift(tt);
-  if (abs(land - rv) < 0.01) return land;
-  const w = riverW(tt), d = abs(z - riverZ(tt)) + 1.8 * noise(R * cos(tt) * 0.14, R * sin(tt) * 0.14, z * 0.14);
-  return lerp(rv, land, sm(w + 1.0, w + 6.5, d));
-}
-
-export const waterLevel = (t, z) => WATER + riverLift(t);
-
+// flattened sites: villages (v) and spoke stations (s)
 export const sites = [
-  { t: 0.34, r: 15, k: 'village' },
-  { t: 0.78, r: 14, k: 'village' },
-  { t: 1.68, r: 12, k: 'pagoda_island' },
-  { t: 3.12, r: 13, k: 'gorge_temple' },
-  { t: 4.55, r: 14, k: 'res_shore' },
-  { t: 5.95, r: 14, k: 'village' },
+  { t: 0.42, r: 15, k: 'v' }, { t: 1.72, r: 14, k: 'v' }, { t: 2.86, r: 15, k: 'v' }, { t: 4.2, r: 14, k: 'v' }, { t: 5.42, r: 15, k: 'v' }, { t: 2.27, r: 13, k: 'v' }, { t: 4.84, r: 14, k: 'v' }, { t: 3.69, r: 13, k: 'v' }, { t: 6.0, r: 13, k: 'v' },
+  { t: 1.05, r: 13, k: 's' }, { t: 1.05 + TAU / 3, r: 13, k: 's' }, { t: 1.05 + 2 * TAU / 3, r: 13, k: 's' },
 ];
-
-export const bridges = [
-  { t: 0.54, hi: 2.8, covered: true },
-  { t: 1.38, hi: 4.6, covered: true },
-  { t: 2.02, hi: 4.8, covered: true },
-  { t: 2.86, hi: 11.2, covered: true },
-  { t: 3.44, hi: 11.8, covered: false },
-  { t: 5.76, hi: 6.2, covered: true },
-];
-
-export const falls = [{ t: 0.96 }, { t: 2.52 }, { t: 3.68 }, { t: 4.82 }];
-export const fallC = (f, z) => 4.2 * sin(z * 0.14 + f.t * 5) * sm(-HW, -HW + 14, z);
-export const decks = [];
+export const bridges = [0.05, 1.38, 2.3, 3.75, 4.8, 5.8].map(t => ({ t }));
+export const falls = [0.78, 1.5, 2.55, 3.95, 5.05].map(t => ({ t }));
+export const fallC = (f, z) => 5 * sin(z * 0.13 + f.t * 7) * sm(-HW, -HW + 14, z);
+export const LIFT = 16, MID = 7, TP = 3.06, TD = 3.5; // pump station at TP lifts the river into the lake; the dam at TD drops it into a gorge
+const norm = t => ((t % TAU) + TAU) % TAU;
+// water surface height along the river: lake level between pump and dam, then a staircase of rapids through the gorge
+export function riverLift(t) {
+  const tt = norm(t); if (tt < TP - 0.01 || tt > TD + 0.52) return 0;
+  if (tt < TD) return LIFT * sm(TP - 0.006, TP + 0.006, tt);
+  let v = MID; for (let i = 0; i < 5; i++) { const c = TD + 0.07 + i * 0.09; v -= MID / 5 * sm(c - 0.016, c + 0.016, tt); }
+  return lerp(LIFT, v, sm(TD, TD + 0.01, tt));
+}
+// the land rises and falls gently; where it stands above the river, the banks become cliffs
+export function lift(t, z) {
+  const tt = norm(t); if (tt < TP - 0.34 || tt > TD + 0.82) return 0;
+  const land = LIFT * sm(TP - 0.32, TP - 0.02, tt) * (1 - sm(TD + 0.03, TD + 0.8, tt)), rv = riverLift(tt);
+  if (abs(land - rv) < 0.01) return land;
+  const w = riverW(t), d = abs(z - riverZ(t)) + 1.6 * noise(R * cos(t) * 0.16, R * sin(t) * 0.16, z * 0.16);
+  return lerp(rv, land, sm(w + 1.2, w + 5.8, d));
+}
+export const waterLevel = (t, z) => WATER + riverLift(t);
+export const decks = []; // {t, hw, z0, z1, h0, h1, arch}
 
 function rawH(t, z) {
-  const tt = norm(t), x = R * cos(tt), y = R * sin(tt);
-  const rz = riverZ(tt), w = riverW(tt), d = abs(z - rz);
-  const clear = sm(w * 0.88, w + 8.0, d);
-  const gorge = isGorge(tt), res = isReservoir(tt), pag = isPagoda(tt);
-
-  // Subtle shan-shui terraced green hills + dramatic towering karst ridges (v2_b_int.jpg!)
-  let h = 0.85 + 1.5 * fbm(x * 0.022, y * 0.022, z * 0.022, 4) + 0.28 * noise(x * 0.1, y * 0.1, z * 0.1);
-  h = h * (0.28 + 0.72 * clear);
-
-  const rdg1 = ridged(x * 0.024 + 5.1, y * 0.024 + 1.3, z * 0.024, 4);
-  const rdg2 = ridged(x * 0.058 - 2.7, y * 0.058 + 4.1, z * 0.058, 3);
-  const crag = fbm(x * 0.09, y * 0.09, z * 0.09, 3);
-
-  const edgeNeg = max(-HW, rz - w - lerp(11, 3.5, gorge));
-  const mNeg = sm(edgeNeg + 10, max(-HW, edgeNeg - 25), z);
-  const cliffNegH = (16 + 38 * rdg1 + 9 * rdg2 + 16 * gorge) * Math.pow(mNeg, 0.72);
-  // Gentle terraced steps on lower green slopes (shan-shui terrace motif!)
-  const terracedNeg = cliffNegH - 0.85 * sin(cliffNegH * 0.85) * mNeg;
-  h += (terracedNeg + mNeg * 4.0 * crag) * clear;
-
-  const edgePos = min(HW, rz + w + lerp(14, 4.5, gorge));
-  const mPos = sm(edgePos - 4, min(HW, edgePos + 23), z);
-  const cliffPosH = (lerp(12, 34, gorge) + lerp(22, 30, gorge) * rdg1 + 7 * rdg2) * Math.pow(mPos, 0.76);
-  const terracedPos = cliffPosH - 0.8 * sin(cliffPosH * 0.82) * mPos;
-  h += (terracedPos + mPos * 3.2 * crag) * clear;
-
-  // Clean outer rim rise up to the bronze glass drum collars
-  const rim = sm(HW - 10, HW, abs(z));
-  h += rim * (8.0 + 7.5 * rdg1);
-
-  const depth = 3.8 + 3.2 * res + 1.2 * pag;
-  h -= depth * (1 - sm(w * 0.35, w + 2.4, d));
-
-  // Rocky mid-river Pagoda Island (t=1.68, z=-1) + flanking pine islets
-  const islets = [
-    [1.68, -1.0, 12.5, 6.4],
-    [1.46, 8.2, 6.4, 3.3],
-    [1.92, -8.5, 7.2, 3.7],
-    [4.42, -16, 8.5, 4.8],
-    [5.02, 17, 7.5, 4.2],
-  ];
-  for (const [it, iz, ir, ih] of islets) {
-    const dd = hypot(wrap(tt - it) * R, z - iz);
-    if (dd < ir) h += ih * (1 - sm(ir * 0.22, ir, dd));
-  }
-
-  if (z < rz - w * 0.5) {
-    for (const f of falls) {
-      const ds = abs(wrap(tt - f.t) * R - fallC(f, z));
-      if (ds < 32) h = lerp(WATER - 0.8, h, sm(1.6, 5.8 + 0.45 * max(h, 0), ds));
-    }
-  }
-
-  return h + lift(tt, z);
+  const x = R * cos(t), y = R * sin(t);
+  let h = 1.3 * fbm(x * 0.02, y * 0.02, z * 0.02, 4) + 0.22 * noise(x * 0.11, y * 0.11, z * 0.11);
+  const rz = riverZ(t), w = riverW(t), d = abs(z - rz), clear = sm(w, w + 10, d);
+  h = h * (0.25 + 0.75 * clear) + 0.55;
+  // fjord walls: rock rising straight from the far bank, and a lower wall beyond the path on the near side
+  const ridge = 1 - abs(fbm(x * 0.022 + 7, y * 0.022, z * 0.022, 5)) * 2.0, crag = fbm(x * 0.09 + 3, y * 0.09, z * 0.09, 3);
+  const m = sm(rz - w - 5, max(-HW, rz - w - 34), z);
+  // karst: steep-sided towers with rounded, wooded tops, crowding the far bank
+  const tw = fbm(x * 0.026 + 20, y * 0.026, z * 0.026, 3), tw2 = fbm(x * 0.05 - 9, y * 0.05, z * 0.05, 3);
+  h += (Math.pow(m, 0.8) * (7 + 12 * max(0, ridge)) + m * (sm(0.0, 0.11, tw) * (16 + 30 * max(0, ridge)) + sm(0.1, 0.19, tw2) * 13) + m * 3 * crag) * clear;
+  // the sunward side stays low so light reaches the valley floor
+  const pz = min(HW - 12, rz + w + 7), m2 = sm(pz + 10, pz + 30, z);
+  h += m2 * (2.5 + 5 * max(0, 1 - abs(fbm(x * 0.022 - 5, y * 0.022, z * 0.022, 5)) * 2.0) + sm(0.16, 0.24, tw2) * 16) + 1.3 * sm(HW - 7, HW, z);
+  h -= 3.5 * (1 - sm(w * 0.3, w + 2.2, d));
+  if (z < rz) for (const f of falls) { const ds = abs(wrap(t - f.t) * R - fallC(f, z)), wd = 1; if (ds < 40) h = lerp(WATER - 1.1, h, sm(1.4 * wd, (5.5 + 0.55 * max(h, 0)) * wd, ds)); }
+  for (const [it, iz, ir, ih] of [[3.24, -14, 9, 4.6], [3.34, 8, 6, 3.6], [3.2, 12, 4.5, 2.9]]) { const dd = hypot(wrap(t - it) * R, z - iz); if (dd < ir) h += ih * (1 - sm(ir * 0.25, ir, dd)); }
+  return h + lift(t, z);
 }
-
-for (const s of sites) {
-  if (s.k == 'pagoda_island') { s.z = -1.0; s.h = 3.4; }
-  else if (s.k == 'gorge_temple') { s.z = riverZ(s.t) + riverW(s.t) + 11.5; s.h = max(rawH(s.t, s.z), 8.5); }
-  else { s.z = min(pathZ(s.t), HW - 15); s.h = max(rawH(s.t, s.z), 1.0); }
-}
-
-export function siteDist(t, z) {
+for (const s of sites) { s.z = s.k == 'v' ? min(pathZ(s.t), HW - 17) : pathZ(s.t); s.h = max(rawH(s.t, s.z), 0.7); }
+export function siteDist(t, z) { // returns [site, dist]
   let best = null, bd = 1e9;
-  for (const s of sites) {
-    const d = hypot(wrap(t - s.t) * R, z - s.z);
-    if (d - s.r < bd) { bd = d - s.r; best = s; }
-  }
+  for (const s of sites) { const d = hypot(wrap(t - s.t) * R, z - s.z); if (d - s.r < bd) { bd = d - s.r; best = s; } }
   return [best, bd + best.r];
 }
-
 function terrainH(t, z) {
   let h = rawH(t, z);
   for (const s of sites) {
-    if (s.k == 'pagoda_island') continue;
     const d = hypot(wrap(t - s.t) * R, z - s.z);
-    if (d < s.r * 1.2) h = lerp(h, s.h, 1 - sm(s.r * 0.65, s.r * 1.2, d));
+    if (d < s.r * 1.25) h = lerp(h, s.h, 1 - sm(s.r * 0.7, s.r * 1.25, d));
   }
   return h;
 }
 
 const N1 = NZ + 1;
-export const HF = new Float32Array((NT + 1) * N1), GM = new Float32Array((NT + 1) * N1);
+export const HF = new Float32Array((NT + 1) * N1), GM = new Float32Array((NT + 1) * N1); // height, grass mask
 const SP = new Float32Array((NT + 1) * N1 * 3);
-
 function sample(a, t, z) {
   let u = ((t / TAU) % 1 + 1) % 1 * NT, v = clamp((z + HW) / W * NZ, 0, NZ - 1e-4);
   const i = floor(u), j = floor(v); u -= i; v -= j;
@@ -195,78 +96,57 @@ export function buildTerrain(scene, tex) {
   const pos = [], uv = [], col = [], idx = [], v = new T.Vector3(), dt = TAU / NT * R, dz = W / NZ;
   for (let i = 0; i <= NT; i++) for (let j = 0; j <= NZ; j++) {
     const t = (i % NT) / NT * TAU, tt = i / NT * TAU, z = -HW + j / NZ * W, a = i * N1 + j, h = HF[a];
-    P(tt, z, h, v); pos.push(v.x, v.y, v.z); uv.push(i / NT * UN, z / 3.2);
-    const hx = HF[((i + 1) % NT) * N1 + j] - HF[((i + NT - 1) % NT) * N1 + j];
-    const hz = HF[i * N1 + min(NZ, j + 1)] - HF[i * N1 + max(0, j - 1)];
+    P(tt, z, h, v); pos.push(v.x, v.y, v.z); uv.push(i / NT * UN, z / 3.016);
+    const hx = HF[((i + 1) % NT) * N1 + j] - HF[((i + NT - 1) % NT) * N1 + j], hz = HF[i * N1 + min(NZ, j + 1)] - HF[i * N1 + max(0, j - 1)];
     const slope = hypot(hx / (2 * dt), hz / (2 * dz));
-    const x = R * cos(t), y = R * sin(t);
-    const n1 = noise(x * 0.25, y * 0.25, z * 0.25), n2 = fbm(x * 0.04 + 3, y * 0.04, z * 0.04, 3);
+    const x = R * cos(t), y = R * sin(t), n1 = noise(x * 0.3, y * 0.3, z * 0.3), n2 = fbm(x * 0.04 + 3, y * 0.04, z * 0.04, 3);
     const [s, sd] = siteDist(t, z);
+    let pave = 1 - sm(s.r * (s.k == 'v' ? 0.42 : 0.8), s.r * (s.k == 'v' ? 0.5 : 0.9), sd + n1);
+    let dirt = 1 - sm(1.0, 2.3, abs(z - pathZ(t)) + 0.6 * n1);
+    for (const b of bridges) { const ds = abs(wrap(t - b.t)) * R; if (ds < 3 && z > riverZ(t) - riverW(t) - 9 && z < pathZ(t)) dirt = max(dirt, 1 - sm(0.8, 1.8, ds + 0.4 * n1)); }
+    if (s.k == 'v') dirt = max(dirt, (1 - sm(s.r * 0.6, s.r * 0.95, sd + 2 * n1)) * 0.75);
     const wl = waterLevel(t, z);
-
-    let pave = s.k == 'village' ? 1 - sm(s.r * 0.34, s.r * 0.44, sd + n1) : 0;
-    let dirt = 1 - sm(wl + 0.12, wl + 1.25, h + 0.32 * n1);
-    dirt = max(dirt, (1 - sm(0.85, 2.0, abs(z - pathZ(t)) + 0.5 * n1)) * (1 - sm(0.55, 0.85, slope)));
-    let rock = max(sm(0.62, 1.05, slope + 0.14 * n1), sm(22, 34, h - lift(t, z) + 4 * n2));
-    dirt *= 1 - pave; rock *= 1 - pave; rock *= 1 - dirt * (h < wl + 0.8 ? 0.25 : 0.9);
-    const sum = pave + dirt + rock;
-    if (sum > 1) { pave /= sum; dirt /= sum; rock /= sum; }
+    dirt = max(dirt, 1 - sm(wl + 0.05, wl + 0.55, h + 0.15 * n1));
+    let rock = sm(0.6, 1.0, slope + 0.15 * n1);
+    dirt *= 1 - pave; rock *= 1 - pave; rock *= 1 - dirt * (h < wl + 0.6 ? 0.3 : 1);
+    const sum = pave + dirt + rock; if (sum > 1) { pave /= sum; dirt /= sum; rock /= sum; }
     SP[a * 3] = dirt; SP[a * 3 + 1] = rock; SP[a * 3 + 2] = pave;
-    GM[a] = h < wl + 0.4 ? 0 : max(0, 1 - 1.5 * (pave + dirt + rock));
-
-    const b = 0.86 + 0.34 * n2 + 0.06 * n1;
-    const wet = 1 - 0.35 * (1 - sm(wl - 0.2, wl + 0.6, h));
-    const coolRock = sm(0.35, 0.85, rock);
-    const cr = lerp(0.76, 0.62, coolRock) * b * wet;
-    const cg = lerp(1.02, 0.84, coolRock) * b * wet;
-    const cb = lerp(0.80, 0.88, coolRock) * b * wet;
-    col.push(cr, cg, cb);
-
+    GM[a] = h < wl + 0.3 ? 0 : max(0, 1 - 1.6 * (pave + dirt + rock));
+    const b = 0.86 + 0.5 * n2 + 0.06 * n1, wet = 1 - 0.45 * (1 - sm(wl - 0.2, wl + 0.5, h));
+    const hh = h - lift(t, z), sn = sm(25, 31, hh + 5 * n2 + 2 * n1) * (1 - sm(0.9, 1.5, slope));
+    col.push(b * wet * 0.9, b * wet * 0.98, b * wet * 0.88);
     if (i < NT && j < NZ) { const c = a + N1; idx.push(a, a + 1, c, a + 1, c + 1, c); }
   }
-  const fullG = new T.BufferGeometry();
-  fullG.setAttribute('position', new T.Float32BufferAttribute(pos, 3));
-  fullG.setAttribute('uv', new T.Float32BufferAttribute(uv, 2));
-  fullG.setAttribute('color', new T.Float32BufferAttribute(col, 3));
-  fullG.setAttribute('splat', new T.BufferAttribute(SP, 3));
-  fullG.setIndex(idx); fullG.computeVertexNormals();
-  const nr = fullG.attributes.normal;
+  const g = new T.BufferGeometry();
+  g.setAttribute('position', new T.Float32BufferAttribute(pos, 3));
+  g.setAttribute('uv', new T.Float32BufferAttribute(uv, 2));
+  g.setAttribute('color', new T.Float32BufferAttribute(col, 3));
+  g.setAttribute('splat', new T.BufferAttribute(SP, 3));
+  g.setIndex(idx); g.computeVertexNormals();
+  const nr = g.attributes.normal;
   for (let j = 0; j <= NZ; j++) {
-    const a = j, b = NT * N1 + j, x = nr.getX(a) + nr.getX(b), y = nr.getY(a) + nr.getY(b), z = nr.getZ(a) + nr.getZ(b), l = hypot(x, y, z) || 1;
+    const a = j, b = NT * N1 + j, x = nr.getX(a) + nr.getX(b), y = nr.getY(a) + nr.getY(b), z = nr.getZ(a) + nr.getZ(b), l = hypot(x, y, z);
     nr.setXYZ(a, x / l, y / l, z / l); nr.setXYZ(b, x / l, y / l, z / l);
   }
-  const mat = patch(new T.MeshStandardMaterial({ map: tex.grass_c, normalMap: tex.grass_n, roughness: 0.92, vertexColors: true, side: T.FrontSide, shadowSide: T.DoubleSide }), {
-    key: 'terrain',
-    macro: '.84 + .32 * mc_',
-    diffuse: `{
-      float hg_ = ${R.toFixed(1)} - length(vWp.xy);
-      float uw_ = smoothstep(${(WATER + 0.1).toFixed(2)}, ${(WATER - 0.6).toFixed(2)}, hg_);
-      float ca_ = pow(max(.5 + .5 * sin(vn_(vWp * 1.2 + uTime * .22) * 12.566), 1e-4), 6.);
-      diffuseColor.rgb *= 1. + uw_ * ca_ * 0.9 * uSunPower * insideF(vWp);
-    }`,
+  const mat = patch(new T.MeshStandardMaterial({ map: tex.grass_c, normalMap: tex.grass_n, roughness: 0.92, vertexColors: true, shadowSide: T.DoubleSide }), {
+    key: 'terrain', macro: '.86 + .28 * mc_; { float sn_ = smoothstep(1.5, 1.85, vColor.g); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.36, .38, .4), sn_); }',
+    diffuse: `{ float hg_ = ${R.toFixed(1)} - length(vWp.xy); float uw_ = smoothstep(${(WATER + 0.05).toFixed(2)}, ${(WATER - 0.5).toFixed(2)}, hg_); float ca_ = pow(.5 + .5 * sin(vn_(vWp * 1.3 + uTime * .22) * 12.566), 6.) + .5 * pow(.5 + .5 * sin(vn_(vWp * 2.1 - uTime * .17) * 12.566), 6.); diffuseColor.rgb *= 1. + uw_ * ca_ * 1.3 * dayF(vWp) * insideF(vWp); }`,
     uniforms: { tC1: { value: tex.dirt_c }, tC2: { value: tex.rock_c }, tC3: { value: tex.pave_c }, tN1: { value: tex.dirt_n }, tN2: { value: tex.rock_n }, tN3: { value: tex.pave_n } },
     vpars: 'attribute vec3 splat; varying vec3 vSplat;\n', vert: 'vSplat = splat;',
     fpars: 'uniform sampler2D tC1, tC2, tC3, tN1, tN2, tN3; varying vec3 vSplat;\n',
     fdefs: `
       vec4 gBw;
       vec4 splatC(vec2 uv){
-        vec4 c0 = mix(texture2D(map, uv), texture2D(map, uv * .26 + .37), .45) * vec4(.52, .94, .66, 1.);
-        vec4 c1 = texture2D(tC1, uv) * vec4(.86, .82, .68, 1.);
-        vec4 c2 = mix(texture2D(tC2, uv * .45), texture2D(tC2, uv * .11), .45) * vec4(.58, .78, .80, 1.);
-        vec4 c3 = texture2D(tC3, uv) * vec4(.78, .77, .74, 1.);
+        vec4 c0 = mix(texture2D(map, uv), texture2D(map, uv * .28 + .37), .45) * vec4(.9, 1.08, .86, 1.);
+        vec4 c1 = texture2D(tC1, uv) * vec4(.78, .74, .68, 1.), c2 = mix(texture2D(tC2, uv * .5), texture2D(tC2, uv * .12), .4) * vec4(.95, 1.2, 1.08, 1.), c3 = texture2D(tC3, uv) * (.9 + .2 * texture2D(tC2, uv * .07).g);
         float w0 = max(0., 1. - vSplat.x - vSplat.y - vSplat.z); vec3 L = vec3(.3, .6, .1);
-        vec4 m = vec4(w0 + dot(c0.rgb, L) * .32, vSplat.x + dot(c1.rgb, L) * .32, vSplat.y + dot(c2.rgb, L) * .32, vSplat.z + dot(c3.rgb, L) * .32) * step(.004, vec4(w0, vSplat));
+        vec4 m = vec4(w0 + dot(c0.rgb, L) * .35, vSplat.x + dot(c1.rgb, L) * .35, vSplat.y + dot(c2.rgb, L) * .35, vSplat.z + dot(c3.rgb, L) * .35) * step(.004, vec4(w0, vSplat));
         float mx = max(max(m.x, m.y), max(m.z, m.w)) - .14;
         gBw = max(m - mx, 0.); gBw /= max(gBw.x + gBw.y + gBw.z + gBw.w, 1e-4);
         return c0 * gBw.x + c1 * gBw.y + c2 * gBw.z + c3 * gBw.w;
       }
       vec4 splatN(vec2 uv){
-        vec4 n = vec4(0.);
-        if (gBw.x > .01) n += texture2D(normalMap, uv) * gBw.x;
-        if (gBw.y > .01) n += texture2D(tN1, uv) * gBw.y;
-        if (gBw.z > .01) n += texture2D(tN2, uv * .45) * gBw.z;
-        if (gBw.w > .01) n += texture2D(tN3, uv) * gBw.w;
-        return n;
+        return texture2D(normalMap, uv) * gBw.x + texture2D(tN1, uv) * gBw.y + texture2D(tN2, uv * .5) * gBw.z + texture2D(tN3, uv) * gBw.w;
       }`,
     frag: s => {
       s.fragmentShader = s.fragmentShader
@@ -274,52 +154,25 @@ export function buildTerrain(scene, tex) {
         .replace('#include <normal_fragment_maps>', T.ShaderChunk.normal_fragment_maps.replaceAll('texture2D( normalMap, vNormalMapUv )', 'splatN( vNormalMapUv )'));
     },
   });
-
-  // Perf: split ring terrain into 12 angular frustum-cullable chunks (eliminates ~60% off-screen vertex/shadow work!)
-  const grp = new T.Group(), CHUNKS = 12, step = NT / CHUNKS;
-  const pArr = fullG.attributes.position.array, nArr = fullG.attributes.normal.array;
-  const uArr = fullG.attributes.uv.array, cArr = fullG.attributes.color.array;
-  for (let ch = 0; ch < CHUNKS; ch++) {
-    const i0 = ch * step, i1 = (ch + 1) * step, rows = i1 - i0 + 1, verts = rows * N1;
-    const cp = new Float32Array(verts * 3), cn = new Float32Array(verts * 3);
-    const cu = new Float32Array(verts * 2), cc = new Float32Array(verts * 3), cs = new Float32Array(verts * 3);
-    const ci = [];
-    for (let li = 0; li < rows; li++) {
-      const gi = i0 + li;
-      for (let j = 0; j <= NZ; j++) {
-        const ga = gi * N1 + j, la = li * N1 + j;
-        cp[la * 3] = pArr[ga * 3]; cp[la * 3 + 1] = pArr[ga * 3 + 1]; cp[la * 3 + 2] = pArr[ga * 3 + 2];
-        cn[la * 3] = nArr[ga * 3]; cn[la * 3 + 1] = nArr[ga * 3 + 1]; cn[la * 3 + 2] = nArr[ga * 3 + 2];
-        cu[la * 2] = uArr[ga * 2]; cu[la * 2 + 1] = uArr[ga * 2 + 1];
-        cc[la * 3] = cArr[ga * 3]; cc[la * 3 + 1] = cArr[ga * 3 + 1]; cc[la * 3 + 2] = cArr[ga * 3 + 2];
-        cs[la * 3] = SP[ga * 3]; cs[la * 3 + 1] = SP[ga * 3 + 1]; cs[la * 3 + 2] = SP[ga * 3 + 2];
-        if (li < rows - 1 && j < NZ) { const cc_ = la + N1; ci.push(la, la + 1, cc_, la + 1, cc_ + 1, cc_); }
-      }
-    }
-    const cg = new T.BufferGeometry();
-    cg.setAttribute('position', new T.BufferAttribute(cp, 3));
-    cg.setAttribute('normal', new T.BufferAttribute(cn, 3));
-    cg.setAttribute('uv', new T.BufferAttribute(cu, 2));
-    cg.setAttribute('color', new T.BufferAttribute(cc, 3));
-    cg.setAttribute('splat', new T.BufferAttribute(cs, 3));
-    cg.setIndex(ci);
-    cg.computeBoundingSphere();
-    const cm = new T.Mesh(cg, mat);
-    cm.receiveShadow = true; cm.castShadow = true;
-    grp.add(cm);
+  // split into sectors that share the vertex buffers, so only the part of the ring in view is drawn
+  const NC = 32, per = NT / NC, group = new T.Group(), c = new T.Vector3();
+  for (let k = 0; k < NC; k++) {
+    const cg = new T.BufferGeometry(); for (const n in g.attributes) cg.setAttribute(n, g.attributes[n]);
+    cg.setIndex(new T.BufferAttribute(new Uint32Array(idx.slice(k * per * NZ * 6, (k + 1) * per * NZ * 6)), 1));
+    P((k + 0.5) / NC * TAU, 0, 18, c); cg.boundingSphere = new T.Sphere(c.clone(), hypot(PI * R / NC + 2, HW + 2, 40));
+    const mesh = new T.Mesh(cg, mat); mesh.receiveShadow = true; mesh.castShadow = true; group.add(mesh);
   }
-  fullG.dispose();
-  scene.add(grp);
-  return grp;
+  scene.add(group);
+  return group;
 }
 
+// streaky foam: fbm stretched along u, tileable
 export function foamTex() {
-  const n = 512, c = document.createElement('canvas'); c.width = c.height = n;
-  const x = c.getContext('2d'), im = x.createImageData(n, n), d = im.data;
+  const n = 512, c = document.createElement('canvas'); c.width = c.height = n; const x = c.getContext('2d'), im = x.createImageData(n, n), d = im.data;
   for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
-    const a = i / n * TAU, b = j / n * TAU, X = cos(a) * 1.1, Y = sin(a) * 1.1, Z = cos(b) * 4.5, W2 = sin(b) * 4.5;
+    const a = i / n * TAU, b = j / n * TAU, X = cos(a) * 0.9, Y = sin(a) * 0.9, Z = cos(b) * 5, W2 = sin(b) * 5;
     const f = fbm(X + W2 * 0.31, Y + Z * 0.27, Z * 0.6 + W2 * 0.5 + X, 5) + 0.35 * fbm(X * 4 + 3, Y * 4 + W2, Z * 2, 3);
-    const v = sm(0.0, 0.28, f) * 255, k = (j * n + i) * 4; d[k] = d[k + 1] = d[k + 2] = v; d[k + 3] = 255;
+    const v = sm(0.02, 0.32, f) * 255, k = (j * n + i) * 4; d[k] = d[k + 1] = d[k + 2] = v; d[k + 3] = 255;
   }
   x.putImageData(im, 0, 0);
   const t = new T.CanvasTexture(c); t.wrapS = t.wrapT = T.RepeatWrapping; t.anisotropy = 8;
@@ -327,33 +180,24 @@ export function foamTex() {
 }
 
 export function buildWater(scene, tex, foam) {
-  const n = NT / 2, m = 22, pos = [], uv = [], col = [], dep = [], flow = [], idx = [], v = new T.Vector3();
+  const n = NT / 2, m = 40, pos = [], uv = [], col = [], dep = [], flow = [], idx = [], v = new T.Vector3();
   const push = (t, z, u, w, fl) => {
     const lv = WATER + lift(t, z);
     P(t, z, lv, v); pos.push(v.x, v.y, v.z); uv.push(u, w);
-    const d = lv - terrain(t, z), ab = 1 - Math.exp(-max(d, 0) * 0.62);
+    const d = lv - terrain(t, z), ab = 1 - Math.exp(-max(d, 0) * 0.9);
     dep.push(d); flow.push(fl);
-    // Luminous jade-emerald shan-shui water (matching v2_b_ext.jpg & v2_b_int.jpg!)
-    col.push(
-      lerp(0.10, 0.025, ab),
-      lerp(0.46, 0.22, ab),
-      lerp(0.42, 0.23, ab),
-      d < -0.02 ? 0 : sm(-0.02, 0.72, d) * lerp(0.58, 0.94, ab)
-    );
+    col.push(lerp(0.06, 0.006, ab), lerp(0.25, 0.075, ab), lerp(0.2, 0.07, ab), d < -0.02 ? 0 : sm(-0.02, 0.9, d) * lerp(0.35, 0.9, ab));
   };
   for (let i = 0; i <= n; i++) for (let j = 0; j <= m; j++) {
-    const t = i / n * TAU, w0 = riverW(t), w = w0 + 4.0, q = j / m * 2 - 1;
-    const slopeDrop = abs(riverLift(t + 0.008) - riverLift(t - 0.008)) * 3.8;
-    const inRapids = (riverLift(t) > 0.05 && riverLift(t) < LIFT - 0.5) ? 1.15 : 0;
-    const fl = (0.35 + 1.8 / w0 + min(3.4, slopeDrop) + inRapids) * (1 - 0.68 * q * q);
-    push(t, riverZ(t) + q * w, i / n * 240, q * w / 6, fl);
+    const t = i / n * TAU, w0 = riverW(t), w = w0 + 3.5, q = j / m * 2 - 1;
+    push(t, riverZ(t) + q * w, i / n * 272, q * w / 6, (0.25 + 1.5 / w0 + min(3.2, abs(riverLift(t + 0.006) - riverLift(t - 0.006)) * 3.2) + (riverLift(t) > 0.05 && riverLift(t) < LIFT - 0.5 ? 0.9 : 0)) * (1 - 0.75 * q * q));
     if (i < n && j < m) { const a = i * (m + 1) + j, c = a + m + 1; idx.push(a, a + 1, c, a + 1, c + 1, c); }
   }
   for (const f of falls) {
-    const base = pos.length / 3, z1 = riverZ(f.t), nz = Math.ceil((z1 + HW) / 0.9), mm = 10;
+    const base = pos.length / 3, z1 = riverZ(f.t), nz = Math.ceil((z1 + HW) / 0.8), mm = 10;
     for (let i = 0; i <= nz; i++) for (let j = 0; j <= mm; j++) {
-      const z = -HW + 0.3 + (z1 + HW - 0.3) * i / nz, q = j / mm * 2 - 1, off = fallC(f, z) + q * 5.8;
-      push(f.t + off / R, z, z / 6, off / 6, 1.4 * (1 - 0.6 * q * q) * (1 + 1.1 * sm(-HW + 14, -HW, z)));
+      const z = -HW + 0.3 + (z1 + HW - 0.3) * i / nz, q = j / mm * 2 - 1, off = fallC(f, z) + q * 6.5;
+      push(f.t + off / R, z, z / 6, off / 6, 1.5 * (1 - 0.6 * q * q) * (1 + 1.2 * sm(-HW + 14, -HW, z)));
       if (i < nz && j < mm) { const a = base + i * (mm + 1) + j, c = a + mm + 1; idx.push(a, c, a + 1, a + 1, c, c + 1); }
     }
   }
@@ -364,45 +208,30 @@ export function buildWater(scene, tex, foam) {
   g.setAttribute('aDepth', new T.Float32BufferAttribute(dep, 1));
   g.setAttribute('aFlow', new T.Float32BufferAttribute(flow, 1));
   g.setIndex(idx); g.computeVertexNormals();
-
-  const mat = patch(new T.MeshStandardMaterial({
-    vertexColors: true, transparent: true, roughness: 0.07, metalness: 0.05,
-    normalMap: tex.water1_n, normalScale: new T.Vector2(0.42, 0.42), depthWrite: false, envMapIntensity: 0.85
-  }), {
+  const mat = patch(new T.MeshStandardMaterial({ vertexColors: true, transparent: true, roughness: 0.04, metalness: 0, normalMap: tex.water1_n, normalScale: new T.Vector2(0.55, 0.55), depthWrite: false, envMapIntensity: 0.9 }), {
     key: 'water', noMist: true,
     uniforms: { tN2: { value: tex.water2_n }, tFoam: { value: foam } },
     vpars: 'attribute float aDepth, aFlow; varying float vDp, vFl;\n', vert: 'vDp = aDepth; vFl = aFlow;',
     fpars: 'varying float vDp, vFl; uniform sampler2D tN2, tFoam;\n',
     fdefs: `
+      // two-phase advection along the stream (u), so the surface really travels instead of sliding in place
       vec4 flowS(sampler2D s, vec2 uv, float sc, float sp){
-        float p0 = fract(uTime * .14 * sp), p1 = fract(uTime * .14 * sp + .5);
-        vec2 fl = vec2(vFl * 2.5, 0.);
+        float p0 = fract(uTime * .11 * sp), p1 = fract(uTime * .11 * sp + .5); vec2 fl = vec2(vFl * 2.4, 0.);
         return mix(texture2D(s, uv * sc - fl * p0), texture2D(s, uv * sc + vec2(.37, .61) - fl * p1), abs(2. * p0 - 1.));
       }
-      vec4 waterN(vec2 uv){ return flowS(normalMap, uv, .48, 1.) * .52 + flowS(tN2, uv, 1.5, 1.35) * .48; }`,
-    diffuse: `{
-      float edge_ = 1. - smoothstep(.0, .42, vDp);
-      float st_ = flowS(tFoam, vMapUvW, .95, 1.15).r * .62 + flowS(tFoam, vMapUvW, 2.5, 1.6).r * .38;
-      float streak_ = smoothstep(.56, .82, st_) * smoothstep(.35, 1.2, vFl) * .28;
-      float rapid_ = smoothstep(.95, 2.3, vFl) * smoothstep(.36, .68, st_) * .90;
-      float shore_ = edge_ * smoothstep(.24, .58, st_ + edge_ * .32) * .76;
-      float foam_ = clamp(shore_ + rapid_ + streak_, 0., 1.) * step(-.02, vDp);
-      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.84, .96, .94), foam_ * .92);
-      diffuseColor.a = max(diffuseColor.a, foam_ * .95);
-    }`,
-    light: `{
-      float fr_ = .04 + .96 * pow(max(1. - max(dot(normal, geometryViewDir), 0.), 1e-4), 4.5);
-      vec3 rw_ = normalize((vec4(reflect(-geometryViewDir, normal), 0.) * viewMatrix).xyz + vec3(1e-4));
-      vec3 toS_ = normalize(uSunPos - vWp + vec3(1e-4));
-      vec3 envC_ = mix(vec3(.02, .08, .09), vec3(.24, .54, .52), uSunPower);
-      envC_ += vec3(1.0, .92, .72) * (pow(max(dot(rw_, toS_), 1e-4), 160.) * 2.2 + pow(max(dot(rw_, toS_), 1e-4), 18.) * .22) * uSunPower;
-      reflectedLight.indirectSpecular += envC_ * fr_ * .85;
-      diffuseColor.a = mix(diffuseColor.a, 1., fr_ * .88) * step(.004, diffuseColor.a);
-    }`,
+      vec4 waterN(vec2 uv){ return flowS(normalMap, uv, .55, 1.) * .5 + flowS(tN2, uv, 1.7, 1.35) * .5; }`,
+    diffuse: `{ float edge_ = 1. - smoothstep(.0, .32, vDp);
+      float st_ = flowS(tFoam, vMapUvW, 1.1, 1.2).r * .6 + flowS(tFoam, vMapUvW, 2.9, 1.6).r * .4;
+      float foam_ = clamp(edge_ * smoothstep(.2, .55, st_ + edge_ * .35) + smoothstep(.9, 2.6, vFl) * smoothstep(.45, .8, st_) * .8, 0., 1.) * step(-.02, vDp);
+      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.8, .86, .86), foam_ * .9); diffuseColor.a = max(diffuseColor.a, foam_ * .92); }`,
+    light: `{ float fr_ = .025 + .975 * pow(1. - max(dot(normal, geometryViewDir), 0.), 5.);
+      vec3 rw_ = normalize((vec4(reflect(-geometryViewDir, normal), 0.) * viewMatrix).xyz); float hh_ = max(dot(rw_, vec3(normalize(-vWp.xy), 0.)), 0.);
+      vec3 skyR_ = mix(vec3(.012, .018, .035), mix(vec3(.5, .64, .84), vec3(.14, .28, .6), smoothstep(0., .55, hh_)), dk_);
+      skyR_ += vec3(1., .8, .55) * (pow(max(dot(rw_, uSun), 0.), 260.) * 9. + pow(max(dot(rw_, uSun), 0.), 24.) * .35) * smoothstep(0., .1, e_);
+      reflectedLight.indirectSpecular += skyR_ * fr_ * .8; diffuseColor.a = mix(diffuseColor.a, 1., fr_ * .95) * step(.004, diffuseColor.a); }`,
     frag: s => {
       s.vertexShader = s.vertexShader.replace('void main() {', 'varying vec2 vMapUvW;\nvoid main() {\n vMapUvW = uv;');
-      s.fragmentShader = ('varying vec2 vMapUvW;\n' + s.fragmentShader)
-        .replace('#include <normal_fragment_maps>', T.ShaderChunk.normal_fragment_maps.replaceAll('texture2D( normalMap, vNormalMapUv )', 'waterN( vNormalMapUv )'));
+      s.fragmentShader = ('varying vec2 vMapUvW;\n' + s.fragmentShader).replace('#include <normal_fragment_maps>', T.ShaderChunk.normal_fragment_maps.replaceAll('texture2D( normalMap, vNormalMapUv )', 'waterN( vNormalMapUv )'));
     },
   });
   const mesh = new T.Mesh(g, mat); mesh.receiveShadow = true; mesh.renderOrder = 2; scene.add(mesh);
