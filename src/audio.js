@@ -1,58 +1,131 @@
-import forest from '../audio/n/forest.mp3';
-import stream from '../audio/n/stream2.mp3';
-import river from '../audio/n/river2.mp3';
-import rapids from '../audio/n/rapids2.mp3';
-import night from '../audio/n/night.mp3';
-import hum from '../audio/n/hum.mp3';
-import arrival from '../audio/n/arrival.mp3';
-import falls from '../audio/n/falls2.mp3';
-import bamboo from '../audio/n/bamboo.mp3';
-import lake from '../audio/n/lake.mp3';
-import frogs from '../audio/n/frogs.mp3';
-import glass from '../audio/n/glass.mp3';
-import bird1 from '../audio/n/bird1.mp3';
-import bird2 from '../audio/n/bird2.mp3';
-import bell from '../audio/n/bell.mp3';
-import chime from '../audio/n/chime.mp3';
-import owl from '../audio/n/owl.mp3';
-import bgmDay from '../audio/n/bgm_day.mp3';
-import bgmNight from '../audio/n/bgm_night.mp3';
+// Sound of the habitat. Composed music (an arrival cue, two day pieces, a night piece) is played as whole pieces with silences
+// between them, over ambience layers mixed from where the camera is: water by kind (calm river, brook, rapids, falls, lake, the
+// boat's hull), birds by day, insects and frogs by night, wind up high and in the snow, bamboo in the grove.
+// Files come from gen_audio4.sh (ElevenLabs) through audio/mix_audio4.mjs, which also makes every loop file periodic: it holds a
+// loop of P whole seconds followed by its own first TAIL s again, so playing [HEAD, HEAD + P) repeats with no seam even where a
+// decoder keeps the mp3's start delay (P is rounded to whole mp3 frames, see loopLen). Loops are mono; each plays twice at different
+// offsets, panned apart, for a wide field.
+import river from '../audio/n/v4/river.mp3';
+import rapids from '../audio/n/v4/rapids.mp3';
+import falls from '../audio/n/v4/falls.mp3';
+import lake from '../audio/n/v4/lake.mp3';
+import brook from '../audio/n/v4/brook.mp3';
+import boat from '../audio/n/v4/boat.mp3';
+import day from '../audio/n/v4/day.mp3';
+import night from '../audio/n/v4/night.mp3';
+import frogs from '../audio/n/v4/frogs.mp3';
+import wind from '../audio/n/v4/wind.mp3';
+import bamboo from '../audio/n/v4/bamboo.mp3';
+import hum from '../audio/n/v4/hum.mp3';
+import arrival from '../audio/n/v4/arrival.mp3';
+import bgmDay from '../audio/n/v4/bgm_day.mp3';
+import bgmDay2 from '../audio/n/v4/bgm_day2.mp3';
+import bgmNight from '../audio/n/v4/bgm_night.mp3';
+import oriole from '../audio/n/v4/oriole.mp3';
+import cuckoo from '../audio/n/v4/cuckoo.mp3';
+import bird1 from '../audio/n/v4/bird1.mp3';
+import bird2 from '../audio/n/v4/bird2.mp3';
+import splash from '../audio/n/v4/splash.mp3';
+import bell from '../audio/n/v4/bell.mp3';
+import chime from '../audio/n/v4/chime.mp3';
+import owl from '../audio/n/v4/owl.mp3';
 
-const LOOPS = { forest, stream, river, rapids, night, hum, falls, bamboo, lake, frogs, glass, bgmDay, bgmNight }, SHOTS = { arrival, bird1, bird2, bell, chime, owl };
+const LOOPS = { river, rapids, falls, lake, brook, boat, day, night, frogs, wind, bamboo, hum };
+const SHOTS = { oriole, cuckoo, bird1, bird2, splash, bell, chime, owl };
+const MUSIC = { arrival, day1: bgmDay, day2: bgmDay2, night: bgmNight };
+const HEAD = 0.5, TAIL = 1, loopLen = dur => Math.round(Math.round(dur - TAIL) * 44100 / 1152) * 1152 / 44100;
+const SPREAD = { boat: 0.35, falls: 0.5, rapids: 0.5, hum: 0.8 }; // how far apart the two copies of a loop are panned (default 0.65)
+// mix levels. Files are loudness-normalised (music -18.4 LUFS, loops and shots -20, except lake -24, bamboo -24 and boat -27, whose
+// transients would not take more gain); the gains below aim at roughly: falls -20, rapids -22, calm river / brook / boat / lake -26..-28,
+// birds, insects, frogs -30, music -27 (so a typical ambience bed sits 4-5 dB above it), arrival cue -20.
+const MUS = 0.37, ARRIVAL = 0.75;
+const sm = (a, b, x) => { const u = Math.min(1, Math.max(0, (x - a) / (b - a))); return u * u * (3 - 2 * u); };
 
 export function makeAudio() {
-  let ac = null, master, on = true, g = null, buf = {}, nextShot = 0, st = { inside: false, day: 1 }, musicAt = 1e9;
-  const decode = url => { const b = atob(url.slice(url.indexOf(',') + 1)), a = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) a[i] = b.charCodeAt(i); return ac.decodeAudioData(a.buffer); };
-  const loop = b => { const s = ac.createBufferSource(); s.buffer = b; s.loop = true; s.loopStart = 0.05; s.loopEnd = b.duration - 0.08; const gn = ac.createGain(); gn.gain.value = 0; s.connect(gn).connect(master); s.start(0, Math.random() * b.duration * 0.5); return gn; };
-  const shot = (name, vol, pan) => { const s = ac.createBufferSource(); s.buffer = buf[name]; const gn = ac.createGain(); gn.gain.value = vol; let n = s.connect(gn); if (ac.createStereoPanner) { const p = ac.createStereoPanner(); p.pan.value = pan; n = n.connect(p); } n.connect(master); s.start(); };
-  return {
-    // decode everything while the page loads (the context stays suspended until the first click), so the click starts sound at once
+  let ac = null, master, lp, musicBus, ambBus, on = true, g = null, buf = {}, nextShot = 0, lastShot = '';
+  let cur = null, nextMusic = 1e9, pending = false, dayTurn = Math.random() < 0.5 ? 1 : 2, ready = false, startAsked = null, askedAt = 0;
+  const mbuf = {}, decodeUrl = url => { const b = atob(url.slice(url.indexOf(',') + 1)), a = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) a[i] = b.charCodeAt(i); return ac.decodeAudioData(a.buffer); };
+  const music = name => mbuf[name] || (mbuf[name] = decodeUrl(MUSIC[name]).catch(e => { delete mbuf[name]; throw e; })); // decoded on demand, dropped after playing (a decoded piece is tens of MB)
+  const loop = (k, b) => {
+    const P = loopLen(b.duration), gn = ac.createGain(), sp = SPREAD[k] ?? 0.65, o = Math.random() * P;
+    gn.gain.value = 0; gn._v = 0; gn.connect(ambBus);
+    for (const [pan, off] of [[-sp, o], [sp, (o + P / 2) % P]]) {
+      const s = ac.createBufferSource(), c = ac.createGain(); s.buffer = b; s.loop = true; s.loopStart = HEAD; s.loopEnd = HEAD + P; c.gain.value = Math.SQRT1_2;
+      let n = s.connect(c); if (ac.createStereoPanner) { const p = ac.createStereoPanner(); p.pan.value = pan; n = n.connect(p); } n.connect(gn); s.start(0, HEAD + off);
+    }
+    return gn;
+  };
+  const shot = (name, vol, pan, rate = 1) => { if (!buf[name]) return; const s = ac.createBufferSource(); s.buffer = buf[name]; s.playbackRate.value = rate; const gn = ac.createGain(); gn.gain.value = vol; let n = s.connect(gn); if (ac.createStereoPanner) { const p = ac.createStereoPanner(); p.pan.value = pan; n = n.connect(p); } n.connect(ambBus); s.start(); };
+  const play = (name, b, vol) => { // one whole piece; when it ends the next one is chosen after a silence
+    const s = ac.createBufferSource(), gn = ac.createGain(), t = ac.currentTime; s.buffer = b; gn.gain.setValueAtTime(0, t); gn.gain.linearRampToValueAtTime(vol, t + 0.6);
+    s.connect(gn).connect(musicBus); s.start(t);
+    const me = { name, s, gn, fading: false }; cur = me;
+    s.onended = () => { if (cur != me) return; cur = null; delete mbuf[name]; nextMusic = ac.currentTime + (name == 'arrival' ? 4 : 25 + Math.random() * 35); };
+  };
+  const api = {
+    // decode the ambience, one-shots and arrival cue while the page loads (the context stays suspended until the first click)
     preload() {
       try { ac = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { return Promise.resolve(); }
-      master = ac.createGain(); master.gain.value = 1; master.connect(ac.destination);
-      const names = [...Object.keys(LOOPS), ...Object.keys(SHOTS)], urls = [...Object.values(LOOPS), ...Object.values(SHOTS)];
-      return Promise.all(urls.map(decode)).then(list => { list.forEach((b, i) => buf[names[i]] = b); }).catch(() => {});
+      const lim = ac.createDynamicsCompressor(); // safety limiter on the sum
+      lim.threshold.value = -6; lim.knee.value = 4; lim.ratio.value = 10; lim.attack.value = 0.004; lim.release.value = 0.3;
+      lp = ac.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = ac.sampleRate / 2 - 100; lp.Q.value = 0.6; lp._v = 1; // closes under water
+      master = ac.createGain(); master.gain.value = 1; musicBus = ac.createGain(); ambBus = ac.createGain(); musicBus._v = 1;
+      musicBus.connect(master); ambBus.connect(master); master.connect(lp).connect(lim).connect(ac.destination);
+      const all = { ...LOOPS, ...SHOTS }, names = Object.keys(all);
+      // a file that fails to decode only loses its own layer; a late start skips the arrival cue once the flight is well under way
+      return Promise.all([...names.map(k => decodeUrl(all[k]).catch(() => null)), music('arrival').catch(() => null)]).then(list => { names.forEach((k, i) => buf[k] = list[i]); ready = true; if (startAsked != null) api.start(startAsked && performance.now() - askedAt < 8000); });
     },
     start(playArrival) {
-      if (!ac || g || !buf.hum) { if (ac) ac.resume(); return; }
-      ac.resume();
-      g = {}; for (const k in LOOPS) g[k] = loop(buf[k]);
-      if (playArrival) shot('arrival', 0.85, 0);
-      musicAt = ac.currentTime + (playArrival ? 22 : 4); nextShot = ac.currentTime + 6;
+      if (!ac || g) return; ac.resume();
+      if (!ready) { startAsked = playArrival; askedAt = performance.now(); return; } // still decoding (main.js stops waiting after 8 s): start when done
+      g = {}; for (const k in LOOPS) if (buf[k]) g[k] = loop(k, buf[k]); else { g[k] = ac.createGain(); g[k]._v = 0; }
+      nextShot = ac.currentTime + 8;
+      if (playArrival) { nextMusic = 1e9; music('arrival').then(b => play('arrival', b, ARRIVAL)).catch(() => { nextMusic = ac.currentTime + 4; }); }
+      else nextMusic = ac.currentTime + 3;
     },
     toggle() { on = !on; if (master) master.gain.setTargetAtTime(on ? 1 : 0, ac.currentTime, 0.1); },
-    update(inside, day, water, fallNear, lakeNear, rapNear, brookNear) {
-      if (!g) return; const t = ac.currentTime, set = (n, v, tc = 0.6) => n.gain.setTargetAtTime(v, t, tc), i = inside ? 1 : 0;
-      set(g.hum, inside ? 0.06 : 0.4); set(g.glass, inside ? 0.16 : 0.1);
-      set(g.forest, i * 0.42 * (0.15 + 0.85 * day)); set(g.bamboo, i * 0.2 * (0.4 + 0.6 * day) * (1 - fallNear));
-      set(g.night, i * 0.45 * (1 - day)); set(g.frogs, i * 0.3 * (1 - day) * Math.max(water, lakeNear));
-      const calm = water * (1 - rapNear) * (1 - lakeNear) * (1 - 0.7 * fallNear);
-      set(g.river, i * calm * 0.5, 1.2); set(g.stream, i * Math.max(brookNear, calm * 0.25) * 0.5 * (1 - fallNear), 1.2); set(g.rapids, i * rapNear * 0.7, 1.2); set(g.falls, i * fallNear * 0.7, 1.2); set(g.lake, i * lakeNear * 0.5, 1.2);
-      const m = t > musicAt ? 1 : 0; set(g.bgmDay, m * 0.3 * (inside ? day : 0.5), 2.5); set(g.bgmNight, m * 0.32 * (inside ? 1 - day : 0.5), 2.5);
-      if (inside && t > nextShot) { // sparse one-shots so the ambience never repeats exactly
-        const pool = day > 0.5 ? ['bird1', 'bird1', 'bird2', 'chime', 'bell'] : ['owl', 'owl', 'bell', 'chime'], n = pool[Math.floor(Math.random() * pool.length)];
-        shot(n, n == 'bell' ? 0.22 : 0.3 + Math.random() * 0.25, Math.random() * 1.6 - 0.8); nextShot = t + 9 + Math.random() * 22;
+    // inside: in the drum; day 0 night..1 day; water: near the river; fallNear/lakeNear/rapNear/brookNear: near that kind of water (all 0..1)
+    // o (optional): boat 0..1 riding the boat; alt metres above the ground; alpine, bamboo, marsh biome weights 0..1; under: camera under water
+    update(inside, day, water, fallNear, lakeNear, rapNear, brookNear, o = {}) {
+      if (!g) return; const t = ac.currentTime, i = inside ? 1 : 0, nt = 1 - day;
+      const set = (n, v, tc = 0.6) => { if (Math.abs(n._v - v) < 0.002) return; n._v = v; n.gain.setTargetAtTime(v, t, tc); };
+      const boatW = o.boat || 0, alt = o.alt ?? 2, alpine = o.alpine || 0, bam = o.bamboo ?? 0.3, marsh = o.marsh || 0, under = o.under ? 1 : 0;
+      const low = sm(70, 12, alt), low2 = sm(140, 25, alt), roar = Math.max(fallNear, 0.8 * rapNear);
+      // water: each kind its own sound; the calm river is what is left where no other kind is near
+      const calm = water * (1 - rapNear) * (1 - lakeNear) * (1 - 0.8 * fallNear);
+      set(g.river, i * low * calm * 0.42, 1.2); set(g.lake, i * low * lakeNear * 0.75, 1.2);
+      set(g.brook, i * low * Math.max(brookNear, 0.25 * calm) * 0.5 * (1 - 0.7 * fallNear), 1.2);
+      set(g.rapids, i * low2 * rapNear * 0.8, 1.2); set(g.falls, i * low2 * fallNear * 1.0, 1.2);
+      set(g.boat, i * boatW * 0.9 * (1 - 0.5 * roar), 1.5);
+      // land and air
+      set(g.day, i * day * (0.22 + 0.13 * low) * (1 - 0.6 * roar) * (1 - 0.6 * alpine), 2);
+      set(g.night, i * nt * (0.24 + 0.08 * low) * (1 - 0.5 * roar) * (1 - 0.5 * alpine), 2);
+      set(g.frogs, i * low * nt * Math.max(water, lakeNear, marsh) * 0.3 * (1 - roar), 2);
+      set(g.bamboo, i * low * bam * (0.5 + 0.5 * day) * 0.6 * (1 - 0.7 * roar), 2);
+      set(g.wind, i * (0.05 + 0.35 * alpine + 0.25 * (1 - low)) * (1 - 0.5 * roar), 2);
+      set(g.hum, inside ? 0.02 : 0.3, 2);
+      if (Math.abs(lp._v - under) > 0.5) { lp._v = under; lp.frequency.setTargetAtTime(under ? 500 : ac.sampleRate / 2 - 100, t, 0.08); }
+      // music: under the ambience, a little lower where the water roars
+      set(musicBus, (inside ? 1 : 0.8) * (1 - 0.4 * roar) * (1 - 0.5 * under), 1.5);
+      if (cur && !cur.fading && cur.name != 'arrival' && inside && (cur.name == 'night' ? day > 0.75 : day < 0.25)) { // day turned to night (or back) mid-piece
+        cur.fading = true; cur.gn.gain.setTargetAtTime(0, t, 2.5); cur.s.stop(t + 12); nextMusic = Math.min(nextMusic, t + 18);
+      }
+      if (!cur && !pending && t > nextMusic) {
+        const name = inside && day >= 0.5 ? 'day' + (dayTurn = 3 - dayTurn) : 'night';
+        pending = true; music(name).then(b => { pending = false; if (!cur) play(name, b, MUS); }).catch(() => { pending = false; nextMusic = ac.currentTime + 30; });
+      }
+      // sparse one-shots so the ambience never repeats exactly
+      if (inside && t > nextShot && !under) {
+        const wet = Math.max(water, lakeNear) > 0.5 && roar < 0.3;
+        const pool = day > 0.5 ? ['oriole', 'oriole', 'bird1', 'bird1', 'cuckoo', 'bird2', 'chime', ...(wet ? ['splash'] : []), ...(Math.random() < 0.3 ? ['bell'] : [])]
+          : ['owl', 'owl', 'chime', ...(wet ? ['splash'] : []), ...(Math.random() < 0.4 ? ['bell'] : [])];
+        let n = pool[Math.floor(Math.random() * pool.length)]; if (n == lastShot) n = pool[Math.floor(Math.random() * pool.length)];
+        lastShot = n; const bird = n == 'oriole' || n == 'bird1' || n == 'cuckoo';
+        const vol = (n == 'bell' ? 0.28 : n == 'splash' ? 0.45 : 0.3 + Math.random() * 0.25) * (1 - 0.7 * roar) * (bird ? low : 1);
+        if (vol > 0.03) shot(n, vol, Math.random() * 1.6 - 0.8, bird ? 0.94 + Math.random() * 0.12 : 1);
+        nextShot = t + (day > 0.5 ? 7 + Math.random() * 16 : 12 + Math.random() * 24);
       }
     },
   };
+  return api;
 }

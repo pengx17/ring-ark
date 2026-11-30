@@ -191,10 +191,10 @@ async function main() {
   if (!LOW) composer.addPass(rays);
   const bloom = new UnrealBloomPass(new T.Vector2(1, 1), 0.16, 0.55, 1.2); composer.addPass(bloom);
   composer.addPass(new OutputPass());
-  composer.addPass(new ShaderPass({
-    uniforms: { tDiffuse: { value: null }, uT: U.uTime, uPx: { value: new T.Vector2(1, 1) }, uInk: { value: qn('ink', 0) }, uLk: { value: qn('grade', 0.35) } },
+  const grade = new ShaderPass({
+    uniforms: { uE: { value: 0.5 }, tDiffuse: { value: null }, uT: U.uTime, uPx: { value: new T.Vector2(1, 1) }, uInk: { value: qn('ink', 0) }, uLk: { value: qn('grade', 0.35) } },
     vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
-    fragmentShader: `uniform sampler2D tDiffuse; uniform float uT, uInk, uLk; uniform vec2 uPx; varying vec2 vUv;
+    fragmentShader: `uniform sampler2D tDiffuse; uniform float uT, uInk, uLk, uE; uniform vec2 uPx; varying vec2 vUv;
       float lum(vec2 o){ return dot(texture2D(tDiffuse, vUv + o * uPx).rgb, vec3(.299, .587, .114)); }
       float pn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); float a = fract(sin(dot(i, vec2(127.1, 311.7))) * 43758.5), b = fract(sin(dot(i + vec2(1, 0), vec2(127.1, 311.7))) * 43758.5), c2 = fract(sin(dot(i + vec2(0, 1), vec2(127.1, 311.7))) * 43758.5), d = fract(sin(dot(i + vec2(1, 1), vec2(127.1, 311.7))) * 43758.5); return mix(mix(a, b, f.x), mix(c2, d, f.x), f.y); }
       float ign(vec2 p){ return fract(52.9829189 * fract(dot(p, vec2(.06711056, .00583715)))); }
@@ -207,6 +207,9 @@ async function main() {
         c *= mix(vec3(.82, .98, 1.12), vec3(1.02, 1., .97), smoothstep(.03, .55, l));
         c = mix(c, c * c * (3. - 2. * c), .14 + .3 * uLk); { float l2 = dot(c, vec3(.299, .587, .114)); c = mix(vec3(l2), c, 1. + .32 * uLk); }
         c = mix(vec3(l), c, .97);
+        { float gold_ = smoothstep(-.06, .1, uE) * (1. - smoothstep(.12, .42, uE)), noon_ = smoothstep(.45, .85, uE), nt_ = 1. - smoothstep(-.14, .02, uE); // time of day: rosy-gold near sunrise and sunset, clear at noon, blue at night
+          c *= mix(vec3(1.), vec3(1.1, .97, .84), gold_ * .85) * mix(vec3(1.), vec3(.97, 1., 1.03), noon_) * mix(vec3(1.), vec3(.84, .92, 1.12), nt_ * .8);
+          c = mix(c, c * vec3(1.06, .94, .98), gold_ * smoothstep(.0, .5, dot(c, vec3(.3, .6, .1))) * .4); }
         c *= 1. - .3 * smoothstep(.15, .75, r2 * 2.2);
         float g = ign(gl_FragCoord.xy);
         if (uInk > 0.) { // ink-and-wash: soft tonal bands on paper, brushed contour lines, colour kept only as a faint tint with red and jade accents
@@ -237,7 +240,8 @@ async function main() {
         c += (g - .5) * .006 * (1. - .5 * l) + (ign(gl_FragCoord.xy * 1.7) - .5) / 255.;
         gl_FragColor = vec4(c, 1.);
       }`,
-  }));
+  });
+  composer.addPass(grade);
   const gradePass = composer.passes[composer.passes.length - 1];
   const reflOn = qn('refl', 0), reflRT = new T.WebGLRenderTarget(4, 4, { type: T.HalfFloatType }), rCam = new T.PerspectiveCamera(), rN = new T.Vector3(), rP0 = new T.Vector3(), rT = new T.Vector3(), rPlane = new T.Plane(), rHide = [], rLo = updateGrass.nearMeshes.filter(n => n.d < 0).map(n => n.m); let rInit = false, rSkip = 0; const RN = Q.has('shot') ? 1 : qn('refln', 6);
   REFL.tex.value = reflRT.texture;
@@ -481,7 +485,7 @@ async function main() {
       cam.quaternion.setFromAxisAngle(AZ, th).multiply(qa.setFromAxisAngle(AY, yaw)).multiply(qa.setFromAxisAngle(AX, pitch));
     }
     const p = cam.position, rr = hypot(p.x, p.y), inside = rr < R + 3 && abs(p.z) < HW + 1, ct = Math.atan2(p.x, -p.y);
-    const e = sin(ALPHA) * sin(phi - ct), camDay = inside ? sm(-0.08, 0.3, e) : 0.5;
+    const e = sin(ALPHA) * sin(phi - ct), camDay = inside ? sm(-0.08, 0.3, e) : 0.5; grade.uniforms.uE.value += ((inside ? e : 0.5) - grade.uniforms.uE.value) * min(1, dt * 2);
     U.uCamDay.value = camDay; hubLight.intensity = inside ? lerp(0.3, 0.12, camDay) : 0.3; air.visible = inside; air.material.uniforms.uE.value = e; air.material.uniforms.uUp.value.set(-sin(ct), cos(ct), 0);
     const under = inside && R - rr < waterLevel(ct, p.z) - 0.02 && abs(p.z - riverZ(ct)) < riverW(ct) + 3.5;
     scene.fog.density = under ? 0.085 : inside ? 0.0017 : 0.00002;

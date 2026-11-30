@@ -421,7 +421,12 @@ export function buildWorld(scene, mats) {
     const zp = riverZ(TP), wp = riverW(TP), sp2 = 2 * (wp + 13), botP = WATER - 2.6, ptop = RES + 5.5, PH = ptop - botP;
     B.at(frame(TP, zp, 0, PI / 2));
     for (const [xa, xb] of [[-sp2 / 2, -4.2], [4.2, sp2 / 2]]) B.box('ashlar', xb - xa, PH, 9, (xa + xb) / 2, botP + PH / 2, 0, { tile: 6, c: [0.72, 0.74, 0.78] });
-    B.box('ashlar', sp2 + 3, 1.2, 10.4, 0, ptop + 0.4, 0, { tile: 6, c: [0.6, 0.62, 0.66] }).box('ashlar', sp2 * 0.5, 4, 6, 0, ptop + 3, 0, { tile: 6, c: [0.66, 0.68, 0.72] });
+    B.box('ashlar', sp2 + 3, 1.2, 10.4, 0, ptop + 0.4, 0, { tile: 6, c: [0.6, 0.62, 0.66] });
+    { // the pump hall on the crest: whitewashed walls with tall windows and a tiled hipped roof, so it reads as a building, not a second dam
+      const hw = sp2 * 0.26, hy = ptop + 1, hh = 4.6; B.box('lime', 2 * hw, hh, 6.4, 0, hy + hh / 2, 0, { c: [0.92, 0.9, 0.85], tile: 3 }).box('beam', 2 * hw + 0.3, 0.35, 6.7, 0, hy + hh, 0, { c: [0.3, 0.2, 0.15] });
+      for (let x = -hw + 1.6; x < hw - 1; x += 2.6) for (const sz of [-1, 1]) B.box('winDark', 1.1, 2.4, 0.1, x, hy + 2.5, sz * 3.22).box('beam', 1.3, 0.12, 0.14, x, hy + 1.25, sz * 3.24, { c: [0.45, 0.16, 0.12] });
+      const rf = eastRoof(hw + 1.2, 4.2, hw - 1.5, 2.4, 0.7); B.add('roof', rf.top, 0, hy + hh + 0.15, 0, { c: [0.82, 0.86, 0.9] }); B.add('beam', rf.under, 0, hy + hh, 0, { c: [0.3, 0.22, 0.18] });
+      for (const sx of [-1, 1]) B.cyl('metalDark', 0.35, 0.35, 3, sx * (hw - 2), hy + hh + 3.2, 0, { seg: 8 }); }
     for (let k = -2; k <= 2; k++) if (k) B.box('ashlar', 1.6, PH + 1.5, 10.2, k * sp2 / 4.6, botP + (PH + 1.5) / 2, 0, { tile: 6, c: [0.55, 0.56, 0.6] });
     for (let k = -1; k <= 1; k += 2) {
       const x = k * sp2 / 4.6 * 1.0 + sp2 / 9.2 * (k == 0 ? 0 : 0); const xo = (k) * sp2 / 4.6 + (k == 0 ? 0 : -Math.sign(k) * 0) ;
