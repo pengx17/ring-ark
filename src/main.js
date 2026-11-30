@@ -11,39 +11,13 @@ import { buildWorld } from './build.js';
 import { buildVeg } from './veg.js';
 import { buildSky } from './sky.js';
 import * as TX from './tex.js';
+import { makeAudio } from './audio.js';
+import { buildLife } from './life.js';
 import { leafTex } from './trees.js';
 
 const Q = new URLSearchParams(location.search), qn = (k, d) => Q.has(k) ? parseFloat(Q.get(k)) : d;
 const hud = document.getElementById('hud'), intro = document.getElementById('intro'), prog = document.getElementById('prog');
 const tick = s => new Promise(r => { prog.textContent = s; setTimeout(r, 0); });
-
-function makeAudio() {
-  let ac = null, g = {}, on = true, master;
-  const noise = (len, brown) => { const b = ac.createBuffer(1, ac.sampleRate * len, ac.sampleRate), d = b.getChannelData(0); let l = 0; for (let i = 0; i < d.length; i++) { const w = Math.random() * 2 - 1; if (brown) { l = (l + 0.02 * w) / 1.02; d[i] = l * 3.5; } else d[i] = w; } const s = ac.createBufferSource(); s.buffer = b; s.loop = true; s.start(); return s; };
-  const chain = (src, type, f, q) => { const fl = ac.createBiquadFilter(); fl.type = type; fl.frequency.value = f; fl.Q.value = q; const gn = ac.createGain(); gn.gain.value = 0; src.connect(fl).connect(gn).connect(master); return gn; };
-  return {
-    start() {
-      if (ac) return; try { ac = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { return; }
-      master = ac.createGain(); master.gain.value = 0.9; master.connect(ac.destination);
-      g.hum = ac.createGain(); g.hum.gain.value = 0; g.hum.connect(master);
-      for (const [f, a] of [[41, 0.5], [61.5, 0.3], [82.4, 0.16], [123, 0.05]]) { const o = ac.createOscillator(); o.frequency.value = f; const og = ac.createGain(); og.gain.value = a; o.connect(og).connect(g.hum); o.start(); }
-      g.rumble = chain(noise(4, true), 'lowpass', 160, 0.5);
-      g.wind = chain(noise(5, false), 'bandpass', 480, 0.5);
-      const lfo = ac.createOscillator(); lfo.frequency.value = 0.07; const lg = ac.createGain(); lg.gain.value = 0.012; lfo.connect(lg).connect(g.wind.gain); lfo.start();
-      g.water = chain(noise(3, false), 'bandpass', 1500, 0.7);
-      const cr = ac.createOscillator(); cr.type = 'triangle'; cr.frequency.value = 4300; const am = ac.createGain(); am.gain.value = 0;
-      const tr = ac.createOscillator(); tr.type = 'square'; tr.frequency.value = 31; const trg = ac.createGain(); trg.gain.value = 0.5; tr.connect(trg).connect(am.gain); tr.start();
-      const gate = ac.createGain(); gate.gain.value = 0; const sl = ac.createOscillator(); sl.type = 'square'; sl.frequency.value = 0.9; const slg = ac.createGain(); slg.gain.value = 0.5; sl.connect(slg).connect(gate.gain); sl.start();
-      g.cricket = ac.createGain(); g.cricket.gain.value = 0; cr.connect(am).connect(gate).connect(g.cricket).connect(master); cr.start();
-    },
-    toggle() { on = !on; if (master) master.gain.setTargetAtTime(on ? 0.9 : 0, ac.currentTime, 0.1); },
-    update(inside, day, water, speed) {
-      if (!ac) return; const t = ac.currentTime, set = (n, v) => n.gain.setTargetAtTime(v, t, 0.4);
-      set(g.hum, inside ? 0.035 : 0.06); set(g.rumble, inside ? 0.16 : 0.3);
-      set(g.wind, inside ? 0.02 + 0.03 * day + min(0.03, speed * 0.002) : 0); set(g.water, inside ? water * 0.07 : 0); set(g.cricket, inside ? (1 - day) * 0.012 : 0);
-    },
-  };
-}
 
 async function main() {
   const renderer = new T.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' });
@@ -75,6 +49,11 @@ async function main() {
     shingle: pbr('shingle', { roughness: 1.3 }),
     stone: pbr('stone', { aoMapIntensity: 0.9, color: new T.Color(0.8, 0.8, 0.76) }),
     paint: S({ roughness: 0.6, vertexColors: true, side: T.DoubleSide }),
+    fall: patch(new T.MeshLambertMaterial({ color: 0xd8ecf2, transparent: true, depthWrite: false, side: T.DoubleSide, vertexColors: true }), { key: 'fall',
+      diffuse: `{ float hg_ = ${R.toFixed(1)} - length(vWp.xy), la_ = atan(vWp.x, -vWp.y) * ${R.toFixed(1)};
+        float n_ = vn_(vec3(la_ * 2.6, hg_ * .5 + uTime * 3.2, vWp.z * .4)) * .55 + vn_(vec3(la_ * 7., hg_ * 1.3 + uTime * 5.5, 2.)) * .45;
+        diffuseColor.a *= smoothstep(.22, .62, n_) * .9; diffuseColor.rgb *= .75 + .5 * n_; }`,
+      light: 'reflectedLight.indirectDiffuse *= 1.6;' }),
     cloth: S({ normalMap: tex.plaster_n, roughness: 0.95, vertexColors: true, side: T.DoubleSide }),
     metal: pbr('hull', { metalnessMap: tex.hull_m, metalness: 0.55, aoMapIntensity: 0.75, color: new T.Color(0.8, 0.83, 0.87) }),
     hull: pbr('hull', { metalnessMap: tex.hull_m, metalness: 0.45, aoMapIntensity: 0.75, side: T.DoubleSide, color: new T.Color(0.8, 0.83, 0.87) }),
@@ -99,6 +78,7 @@ async function main() {
   const updateGrass = buildVeg(scene, tex, world.colliders, world.blocked);
   await tick('点亮星空');
   const { sky, sun: sunSprite, starMat } = buildSky(scene);
+  const life = buildLife(scene, world.smokes);
 
   const glowMesh = null;
   // drifting dust motes around the camera
@@ -145,7 +125,7 @@ async function main() {
   const rt = new T.WebGLRenderTarget(1, 1, { type: T.HalfFloatType, samples: 4 });
   const composer = new EffectComposer(renderer, rt);
   composer.addPass(new RenderPass(scene, cam));
-  const noAO = [water, world.meshes.glass, sky, ...scene.children.filter(o => o.material && (o.material.blending == T.AdditiveBlending || o.material.alphaTest > 0))].filter(Boolean);
+  const noAO = [water, world.meshes.glass, sky, ...scene.children.filter(o => o.material && (o.material.blending == T.AdditiveBlending || o.material.alphaTest > 0)), world.meshes.fall, ...life.noAO].filter(Boolean);
   class AO extends GTAOPass { render(...a) { for (const o of noAO) { o._v = o.visible; o.visible = false; } super.render(...a); for (const o of noAO) o.visible = o._v; } }
   if (qn('ao', 1)) {
     const ao = new AO(scene, cam, 2, 2);
@@ -190,7 +170,7 @@ async function main() {
       }`,
   }));
   const gradePass = composer.passes[composer.passes.length - 1];
-  const fit = () => { renderer.setSize(innerWidth, innerHeight); composer.setSize(innerWidth, innerHeight); cam.aspect = innerWidth / innerHeight; cam.updateProjectionMatrix(); starMat.uniforms.uPx.value = motes.material.uniforms.uPx.value = renderer.getPixelRatio(); gradePass.uniforms.uPx.value.set(1 / (innerWidth * renderer.getPixelRatio()), 1 / (innerHeight * renderer.getPixelRatio())); };
+  const fit = () => { renderer.setSize(innerWidth, innerHeight); composer.setSize(innerWidth, innerHeight); cam.aspect = innerWidth / innerHeight; cam.updateProjectionMatrix(); starMat.uniforms.uPx.value = motes.material.uniforms.uPx.value = renderer.getPixelRatio(); life.resize(renderer.getPixelRatio(), innerHeight); gradePass.uniforms.uPx.value.set(1 / (innerWidth * renderer.getPixelRatio()), 1 / (innerHeight * renderer.getPixelRatio())); };
   addEventListener('resize', fit); fit();
 
   // state
@@ -260,7 +240,7 @@ async function main() {
     if (u >= 1) { cine = null; hud.style.opacity = ''; }
   };
   const audio = makeAudio();
-  intro.onclick = () => { intro.style.display = 'none'; audio.start(); if (!Q.has('nocine')) startCine(); };
+  intro.onclick = () => { intro.style.display = 'none'; audio.start(!Q.has('nocine')); if (!Q.has('nocine')) startCine(); };
   addEventListener('keydown', e => { if (cine && !cine.fixed && (e.code == 'Escape' || e.code == 'Enter' || e.code == 'Space')) cine.t = cine.dur; if (e.code == 'KeyM') audio.toggle(); });
   if (Q.has('cine')) startCine(qn('cine', 0));
   let drag = false, lx = 0, ly = 0, pdx = 0, pdy = 0;
@@ -347,12 +327,13 @@ async function main() {
       l.position.copy(L.p); l.intensity = (L.big ? 200 : 34) * night * (1 - sm(35, 60, Math.sqrt(bd))); l.distance = L.big ? 60 : 22;
     }
     for (const a of world.anim) a(tm);
+    life.update(tm, phi);
     updateGrass(cam);
     v.copy(p).addScaledVector(U.uSun.value, 6000).project(cam);
     const front = v.z < 1 && v.z > -1, sr = hypot(v.x, v.y);
     rays.uniforms.uSunUv.value.set(v.x * 0.5 + 0.5, v.y * 0.5 + 0.5);
     rays.uniforms.uVis.value += ((front ? (1 - sm(0.9, 1.7, sr)) : 0) * (inside ? 1 : 0.5) - rays.uniforms.uVis.value) * min(1, dt * 4);
-    audio.update(inside, camDay, sm(22, 2, abs((inside ? p.z : 99) - riverZ(ct)) - riverW(ct)), hypot(vel.x, vel.y));
+    audio.update(inside, camDay, sm(26, 2, abs((inside ? p.z : 99) - riverZ(ct)) - riverW(ct)));
     composer.render(dt);
     if (++frames == 3) document.title = 'ready';
   });

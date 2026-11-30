@@ -13,6 +13,8 @@ export const sites = [
   { t: 1.05, r: 13, k: 's' }, { t: 1.05 + TAU / 3, r: 13, k: 's' }, { t: 1.05 + 2 * TAU / 3, r: 13, k: 's' },
 ];
 export const bridges = [0.05, 1.38, 2.3, 3.75, 4.8, 5.8].map(t => ({ t }));
+export const falls = [0.78, 1.5, 2.55, 3.95, 5.05].map(t => ({ t }));
+export const fallC = (f, z) => 5 * sin(z * 0.13 + f.t * 7) * sm(-HW, -HW + 14, z);
 export const decks = []; // {t, hw, z0, z1, h0, h1, arch}
 
 function rawH(t, z) {
@@ -24,6 +26,7 @@ function rawH(t, z) {
   h += Math.pow(m, 1.5) * (6 + 26 * max(0, ridge)) * clear;
   h += 1.3 * sm(HW - 7, HW, z);
   h -= 3.5 * (1 - sm(w * 0.3, w + 2.2, d));
+  if (z < rz) for (const f of falls) { const ds = abs(wrap(t - f.t) * R - fallC(f, z)); if (ds < 30) h = lerp(WATER - 1.1, h, sm(1.4, 5.5 + 0.55 * max(h, 0), ds)); }
   return h;
 }
 for (const s of sites) { s.z = s.k == 'v' ? min(pathZ(s.t), HW - 17) : pathZ(s.t); s.h = max(rawH(s.t, s.z), 0.7); }
@@ -100,6 +103,7 @@ export function buildTerrain(scene, tex) {
   }
   const mat = patch(new T.MeshStandardMaterial({ map: tex.grass_c, normalMap: tex.grass_n, roughness: 0.92, vertexColors: true, shadowSide: T.DoubleSide }), {
     key: 'terrain', macro: '.86 + .28 * mc_',
+    diffuse: `{ float hg_ = ${R.toFixed(1)} - length(vWp.xy); float uw_ = smoothstep(${(WATER + 0.05).toFixed(2)}, ${(WATER - 0.5).toFixed(2)}, hg_); float ca_ = pow(.5 + .5 * sin(vn_(vWp * 1.3 + uTime * .22) * 12.566), 6.) + .5 * pow(.5 + .5 * sin(vn_(vWp * 2.1 - uTime * .17) * 12.566), 6.); diffuseColor.rgb *= 1. + uw_ * ca_ * 1.3 * dayF(vWp) * insideF(vWp); }`,
     uniforms: { tC1: { value: tex.dirt_c }, tC2: { value: tex.rock_c }, tC3: { value: tex.pave_c }, tN1: { value: tex.dirt_n }, tN2: { value: tex.rock_n }, tN3: { value: tex.pave_n } },
     vpars: 'attribute vec3 splat; varying vec3 vSplat;\n', vert: 'vSplat = splat;',
     fpars: 'uniform sampler2D tC1, tC2, tC3, tN1, tN2, tN3; varying vec3 vSplat;\n',
@@ -144,23 +148,43 @@ function waterNormal() {
 }
 
 export function buildWater(scene) {
-  const n = NT / 2, m = 28, pos = [], uv = [], col = [], idx = [], v = new T.Vector3();
+  const n = NT / 2, m = 28, pos = [], uv = [], col = [], dep = [], idx = [], v = new T.Vector3();
+  const push = (t, z, u, w) => {
+    P(t, z, WATER, v); pos.push(v.x, v.y, v.z); uv.push(u, w);
+    const d = WATER - terrain(t, z), ab = 1 - Math.exp(-max(d, 0) * 1.15);
+    dep.push(d);
+    col.push(lerp(0.1, 0.012, ab), lerp(0.17, 0.035, ab), lerp(0.15, 0.05, ab), d < -0.02 ? 0 : sm(-0.02, 0.4, d) * lerp(0.5, 0.94, ab));
+  };
   for (let i = 0; i <= n; i++) for (let j = 0; j <= m; j++) {
-    const t = i / n * TAU, w = riverW(t) + 3.5, z = riverZ(t) + (j / m * 2 - 1) * w;
-    P(t, z, WATER, v); pos.push(v.x, v.y, v.z); uv.push(i / n * 272, z / 6);
-    const d = WATER - terrain(t, z), x = R * cos(t), y = R * sin(t);
-    const k = sm(0, 1.7, d), foam = (1 - sm(0.02, 0.22, d)) * (0.5 + 0.5 * noise(x * 0.8, y * 0.8, z * 0.8)) * (d > -0.05 ? 1 : 0);
-    const ab = 1 - Math.exp(-max(d, 0) * 1.15), fo = foam * 0.3;
-    col.push(lerp(lerp(0.1, 0.012, ab), 0.7, fo), lerp(lerp(0.17, 0.035, ab), 0.75, fo), lerp(lerp(0.15, 0.05, ab), 0.75, fo), d < 0 ? 0 : lerp(sm(0, 0.4, d) * lerp(0.5, 0.94, ab), 0.7, fo));
+    const t = i / n * TAU, w = riverW(t) + 3.5;
+    push(t, riverZ(t) + (j / m * 2 - 1) * w, i / n * 272, (j / m * 2 - 1) * w / 6);
     if (i < n && j < m) { const a = i * (m + 1) + j, c = a + m + 1; idx.push(a, a + 1, c, a + 1, c + 1, c); }
+  }
+  for (const f of falls) { // tributaries running from the wall outlets down the gorges
+    const base = pos.length / 3, z1 = riverZ(f.t), nz = Math.ceil((z1 + HW) / 0.8), mm = 10;
+    for (let i = 0; i <= nz; i++) for (let j = 0; j <= mm; j++) {
+      const z = -HW + 0.3 + (z1 + HW - 0.3) * i / nz, off = fallC(f, z) + (j / mm * 2 - 1) * 6.5;
+      push(f.t + off / R, z, z / 6, off / 6);
+      if (i < nz && j < mm) { const a = base + i * (mm + 1) + j, c = a + mm + 1; idx.push(a, c, a + 1, a + 1, c, c + 1); }
+    }
   }
   const g = new T.BufferGeometry();
   g.setAttribute('position', new T.Float32BufferAttribute(pos, 3));
   g.setAttribute('uv', new T.Float32BufferAttribute(uv, 2));
   g.setAttribute('color', new T.Float32BufferAttribute(col, 4));
+  g.setAttribute('aDepth', new T.Float32BufferAttribute(dep, 1));
   g.setIndex(idx); g.computeVertexNormals();
-  const mat = patch(new T.MeshStandardMaterial({ vertexColors: true, transparent: true, roughness: 0.05, metalness: 0, normalMap: waterNormal(), normalScale: new T.Vector2(0.22, 0.22), depthWrite: false, envMapIntensity: 0.85 }), {
+  const mat = patch(new T.MeshStandardMaterial({ vertexColors: true, transparent: true, roughness: 0.05, metalness: 0, normalMap: waterNormal(), normalScale: new T.Vector2(0.3, 0.3), depthWrite: false, envMapIntensity: 0.7 }), {
     key: 'water',
+    vpars: 'attribute float aDepth; varying float vDp;\n', vert: 'vDp = aDepth;', fpars: 'varying float vDp;\n',
+    diffuse: `{ float fm_ = 1. - smoothstep(.0, .3, vDp); float fn_ = vn_(vWp * 2.3 + vec3(uTime * .3, uTime * .22, uTime * .17)) * .6 + vn_(vWp * 6.1 - uTime * .4) * .4;
+      float foam_ = fm_ * smoothstep(.42, .66, fn_ + fm_ * .22) * step(-.02, vDp);
+      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.78, .84, .84), foam_ * .85); diffuseColor.a = max(diffuseColor.a, foam_ * .9); }`,
+    light: `{ float fr_ = .03 + .97 * pow(1. - max(dot(normal, geometryViewDir), 0.), 5.);
+      vec3 rw_ = normalize((vec4(reflect(-geometryViewDir, normal), 0.) * viewMatrix).xyz); float hh_ = max(dot(rw_, vec3(normalize(-vWp.xy), 0.)), 0.);
+      vec3 skyR_ = mix(vec3(.012, .018, .035), mix(vec3(.55, .68, .86), vec3(.18, .32, .62), smoothstep(0., .6, hh_)), dk_);
+      skyR_ += vec3(1., .8, .55) * pow(max(dot(rw_, uSun), 0.), 180.) * 6. * smoothstep(0., .1, e_);
+      reflectedLight.indirectSpecular += skyR_ * fr_ * .75; diffuseColor.a = mix(diffuseColor.a, 1., fr_ * .92) * step(.004, diffuseColor.a); }`,
     frag: s => {
       s.fragmentShader = s.fragmentShader.replace('#include <normal_fragment_maps>', T.ShaderChunk.normal_fragment_maps.replaceAll('texture2D( normalMap, vNormalMapUv )',
         '(texture2D(normalMap, vNormalMapUv + vec2(uTime * .035, uTime * .012)) * .4 + texture2D(normalMap, vNormalMapUv * 1.9 + vec2(uTime * .06, -uTime * .02)) * .3 + texture2D(normalMap, vNormalMapUv * 4.8 + vec2(-uTime * .05, uTime * .07)) * .3)'));

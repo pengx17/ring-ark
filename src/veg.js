@@ -89,6 +89,20 @@ export function buildVeg(scene, tex, colliders, blocked) {
   for (const k of kinds) { inst(k.leaf, k.pine ? pineMat : leafMat, k.list); inst(k.trunk, barkMat, k.list); }
   for (const k of bushes) inst(k.leaf, bushMat, k.list);
   for (const k of rocks) inst(k.leaf, rockMat, k.list);
+  { // fallen logs and stumps
+    const logs = [], stumps = [], lg = new T.CylinderGeometry(0.24, 0.3, 5.5, 9, 1), sg = new T.CylinderGeometry(0.34, 0.46, 0.6, 9, 1);
+    lg.rotateZ(PI / 2); lg.translate(0, 0.2, 0); sg.translate(0, 0.25, 0);
+    for (const g of [lg, sg]) { const uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setY(i, uv.getY(i) * 2.5); }
+    for (let i = 0; i < 2600; i++) {
+      const t = r() * TAU, z = (r() * 2 - 1) * (HW - 3);
+      if (grassMask(t, z) < 0.6 || abs(z - pathZ(t)) < 3 || blocked(t, z, 3)) continue;
+      const [s, sd] = siteDist(t, z); if (sd < s.r * 1.1) continue;
+      const x = R * cos(t), y = R * sin(t); if (fbm(x * 0.022 + 11, y * 0.022, z * 0.022, 3) < 0.02 && z > -10) continue;
+      if (r() < 0.45) { logs.push(frame(t, z, terrain(t, z), r() * TAU, 0.7 + r() * 0.7).clone()); } else stumps.push(frame(t, z, terrain(t, z), r() * TAU, 0.7 + r() * 0.8).clone());
+    }
+    const stat = patch(new T.MeshStandardMaterial({ map: tex.bark_c, normalMap: tex.bark_n, roughness: 0.95, color: 0x7a6c5e }), { macro: true });
+    inst(lg, stat, logs); inst(sg, stat, stumps);
+  }
 
   // grass in sectors
   const NS = 150, grassMat = patch(new T.MeshLambertMaterial({ vertexColors: true, side: T.DoubleSide }), {
@@ -107,6 +121,11 @@ export function buildVeg(scene, tex, colliders, blocked) {
       const mm = frame(t, z, terrain(t, z) - 0.03, r() * TAU, max(0.4, sc)).clone();
       if (r() < 0.02 && noise(x * 0.07 + 9, y * 0.07, z * 0.07) > 0.05) { const fc = fcols[floor((noise(x * 0.02, y * 0.02, z * 0.02 + 4) * 0.5 + 0.5 + r() * 0.25) * 5) % 5]; fl[floor(r() * 2)].push([mm, [fc[0] * 0.45, fc[1] * 0.45, fc[2] * 0.45]]); }
       else lists[floor(r() * 3)].push([mm, [b * (1 + 0.5 * max(0, -n)), b, b * 0.8]]);
+    }
+    for (let i = 0; i < 520; i++) { // reeds along the banks
+      const t = (s + r()) / NS * TAU, z = riverZ(t) + (r() < 0.5 ? 1 : -1) * (riverW(t) + (r() * 3.2 - 1.2)), h = terrain(t, z);
+      if (abs(z) > HW - 1 || h < WATER - 0.35 || h > WATER + 0.7) continue;
+      const k = 0.75 + 0.4 * r(); lists[floor(r() * 3)].push([frame(t, z, h - 0.05, r() * TAU, 2.6 + r() * 1.8).clone(), [k * 0.95, k * 0.9, k * 0.5]]);
     }
     const mk = (g, list) => {
       if (!list.length) return;

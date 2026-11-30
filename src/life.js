@@ -1,0 +1,56 @@
+import * as T from 'three';
+import { R, HW, PI, TAU, ALPHA, sin, cos, abs, max, min, sm, rng, frame, patch, U, AX } from './common.js';
+
+// birds, fireflies and chimney smoke
+export function buildLife(scene, smokes) {
+  const r = rng(404);
+  // ---- birds: two wing meshes per bird, flapped about the body axis
+  const NB = 90, wing = s => { const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute([0.16, 0, 0, -0.2, 0, 0, -0.06, 0, s * 0.62, 0.16, 0, 0, -0.06, 0, s * 0.62, 0.05, 0.02, s * 0.3], 3)); g.computeVertexNormals(); return g; };
+  const bm = patch(new T.MeshLambertMaterial({ color: 0x1c1c20, side: T.DoubleSide }));
+  const wl = new T.InstancedMesh(wing(1), bm, NB), wr = new T.InstancedMesh(wing(-1), bm, NB);
+  wl.frustumCulled = wr.frustumCulled = false; scene.add(wl, wr);
+  const birds = [...Array(NB)].map((_, i) => { const f = i % 6; return { f, t0: f * 1.05 + r() * 0.12, z0: (r() - 0.5) * 30 + (f % 2 ? 14 : -12), h0: 26 + f * 5 + r() * 9, ph: r() * 9, sp: 0.03 + 0.004 * f, a: 0.5 + r() }; });
+  const m = new T.Matrix4(), rot = new T.Matrix4(), mm = new T.Matrix4();
+  // ---- fireflies
+  const fl = new T.Points(new T.BufferGeometry(), new T.ShaderMaterial({
+    uniforms: { uTime: U.uTime, uCamDay: U.uCamDay, uPx: { value: 1 } }, transparent: true, depthWrite: false, blending: T.AdditiveBlending,
+    vertexShader: `uniform float uTime, uPx; varying float vA;
+      void main(){ vec3 ph = fract(position * .731) * 6.283; vec3 p = position + vec3(sin(uTime * .5 + ph.x), sin(uTime * .37 + ph.y), sin(uTime * .43 + ph.z)) * 1.6;
+        p = mod(p - cameraPosition + 22., 44.) - 22. + cameraPosition;
+        vec4 mv = viewMatrix * vec4(p, 1.); gl_Position = projectionMatrix * mv; float d = -mv.z;
+        gl_PointSize = uPx * clamp(60. / d, 1.5, 7.); vA = smoothstep(22., 14., d) * smoothstep(.5, 2., d) * pow(.5 + .5 * sin(uTime * 1.7 + ph.x * 3.), 3.); }`,
+    fragmentShader: `uniform float uCamDay; varying float vA; void main(){ float d = length(gl_PointCoord - .5); gl_FragColor = vec4(vec3(.75, 1., .3) * 3. * smoothstep(.5, 0., d) * vA * (1. - smoothstep(.05, .4, uCamDay)), 1.); }`,
+  }));
+  { const a = new Float32Array(500 * 3); for (let i = 0; i < a.length; i++) a[i] = Math.random() * 44; fl.geometry.setAttribute('position', new T.BufferAttribute(a, 3)); }
+  fl.frustumCulled = false; scene.add(fl);
+  // ---- chimney smoke
+  const NP = 14, n = smokes.length * NP, pos = new Float32Array(n * 3), up = new Float32Array(n * 3), ph = new Float32Array(n);
+  smokes.forEach((s, i) => { const u = s.p.clone().set(-sin(s.t), cos(s.t), 0); for (let k = 0; k < NP; k++) { const j = i * NP + k; pos.set([s.p.x, s.p.y, s.p.z], j * 3); up.set([u.x, u.y, u.z], j * 3); ph[j] = k / NP + r() * 0.05 + i * 0.37; } });
+  const sg = new T.BufferGeometry(); sg.setAttribute('position', new T.BufferAttribute(pos, 3)); sg.setAttribute('aUp', new T.BufferAttribute(up, 3)); sg.setAttribute('aPh', new T.BufferAttribute(ph, 1));
+  const sc = document.createElement('canvas'); sc.width = sc.height = 64; { const x = sc.getContext('2d'), g = x.createRadialGradient(32, 32, 0, 32, 32, 32); g.addColorStop(0, 'rgba(255,255,255,.55)'); g.addColorStop(0.5, 'rgba(255,255,255,.22)'); g.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = g; x.fillRect(0, 0, 64, 64); }
+  const smoke = new T.Points(sg, new T.ShaderMaterial({
+    uniforms: { uTime: U.uTime, uSun: U.uSun, uPx: { value: 1 }, uH: { value: 900 }, tMap: { value: new T.CanvasTexture(sc) } }, transparent: true, depthWrite: false,
+    vertexShader: `attribute vec3 aUp; attribute float aPh; uniform float uTime, uPx, uH; uniform vec3 uSun; varying float vA, vL;
+      void main(){ float a = fract(uTime * .07 + aPh); vec3 side = normalize(cross(aUp, vec3(0., 0., 1.)));
+        vec3 p = position + aUp * (a * 9.) + side * (a * a * 5. + sin(a * 9. + aPh * 40.) * .35) + vec3(0., 0., 1.) * a * 1.5;
+        vec4 mv = viewMatrix * vec4(p, 1.); gl_Position = projectionMatrix * mv;
+        gl_PointSize = uPx * uH * (.5 + 2.4 * a) / max(1., -mv.z); vA = smoothstep(0., .08, a) * (1. - a) * (1. - a);
+        vL = mix(.06, 1., smoothstep(-.08, .3, dot(aUp, uSun))); }`,
+    fragmentShader: `uniform sampler2D tMap; varying float vA, vL; void main(){ gl_FragColor = vec4(vec3(.55, .56, .58) * vL, texture2D(tMap, gl_PointCoord).a * vA * .8); }`,
+  }));
+  smoke.frustumCulled = false; smoke.renderOrder = 4; scene.add(smoke);
+  return {
+    noAO: [fl, smoke],
+    resize(px, h) { fl.material.uniforms.uPx.value = px; smoke.material.uniforms.uPx.value = px; smoke.material.uniforms.uH.value = h * px * 0.9; },
+    update(tm, phi) {
+      for (let i = 0; i < NB; i++) {
+        const b = birds[i], t = b.t0 + tm * b.sp + 0.03 * sin(tm * 0.21 + b.ph), z = b.z0 + 9 * sin(tm * 0.13 + b.ph), h = b.h0 + 4 * sin(tm * 0.17 + b.ph * 2);
+        const day = sm(0.05, 0.3, sin(ALPHA) * sin(phi - t)), s = 1.5 * day;
+        frame(t, z, h, 0.3 * cos(tm * 0.13 + b.ph), s, m);
+        const fa = sin(tm * (7 + b.a) + b.ph) * 0.7 + 0.15;
+        wl.setMatrixAt(i, mm.multiplyMatrices(m, rot.makeRotationAxis(AX, -fa))); wr.setMatrixAt(i, mm.multiplyMatrices(m, rot.makeRotationAxis(AX, fa)));
+      }
+      wl.instanceMatrix.needsUpdate = wr.instanceMatrix.needsUpdate = true;
+    },
+  };
+}

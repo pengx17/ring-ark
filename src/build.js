@@ -1,6 +1,6 @@
 import * as T from 'three';
 import { R, HW, W, PI, TAU, WATER, sin, cos, abs, max, min, hypot, floor, tan, sm, lerp, wrap, noise, rng, P, frame, patch, Builder } from './common.js';
-import { terrain, sites, bridges, decks, riverZ, riverW, pathZ } from './terrain.js';
+import { terrain, sites, bridges, decks, falls, fallC, riverZ, riverW, pathZ } from './terrain.js';
 
 const DARK = [0.32, 0.25, 0.2], pick = (r, a) => a[floor(r() * a.length)];
 const WALLS = [[0.84, 0.8, 0.73], [0.78, 0.74, 0.66], [0.8, 0.79, 0.76], [0.74, 0.7, 0.64], [0.76, 0.77, 0.74]];
@@ -131,7 +131,7 @@ function house(B, r, w, d, fl) {
   if (r() < 0.7) for (let i = 0; i < 3; i++) { B.cyl('wood', 0.3, 0.3, 0.8, bx, y0 - 0.25 + 0.2, -d * 0.2 + i * 0.7, { seg: 10, c: [0.6, 0.5, 0.4], tile: 1 }); for (const yy of [0.1, 0.5]) B.cyl('metalDark', 0.31, 0.31, 0.05, bx, y0 - 0.25 - 0.1 + yy, -d * 0.2 + i * 0.7, { seg: 10, open: true }); }
   if (r() < 0.7) for (let i = 0; i < 5; i++) for (let j = 0; j < 4 - (i > 3); j++) B.cyl('bark', 0.12, 0.12, 0.9, bx - side * 0.05, 0.42 + j * 0.23, d * 0.12 + i * 0.25 + (j % 2) * 0.12, { seg: 6, rz: PI / 2 });
   if (r() < 0.5) { B.push(-side * (w / 2 + 0.25), 0.3, -d * 0.1, 0, 0, -side * 0.22); for (const s of [-1, 1]) B.box('wood', 0.06, 3.4, 0.05, 0, 1.7, s * 0.22, { c: [0.6, 0.52, 0.42] }); for (let k = 0; k < 9; k++) B.box('wood', 0.04, 0.04, 0.44, 0, 0.3 + k * 0.36, 0, { c: [0.6, 0.52, 0.42] }); B.pop(); }
-  return annex;
+  return { annex, chim: [cx, top + ch + 0.45, cz] };
 }
 
 function lamp(B, lamps, t, z, yaw) {
@@ -146,7 +146,7 @@ function lamp(B, lamps, t, z, yaw) {
 }
 
 export function buildWorld(scene, mats) {
-  const B = new Builder(), r = rng(7), colliders = [], lamps = [], anim = [];
+  const B = new Builder(), r = rng(7), colliders = [], lamps = [], anim = [], smokes = [];
   { // material routing: structural timber gets its own grain-aligned beam material, painted parts become tinted planks
     const box0 = B.box.bind(B), cyl0 = B.cyl.bind(B), rr = rng(31);
     const route = (mat, o) => {
@@ -172,7 +172,8 @@ export function buildWorld(scene, mats) {
       hs.push([t, z]); n++;
       const yaw = Math.atan2((s.t - t) * R, s.z - z) + (r() - 0.5) * 0.3;
       B.at(frame(t, z, terrain(t, z) - 0.15, yaw));
-      const ax = house(B, r, w, dd, r() < 0.45 ? 2 : 1);
+      const hi = house(B, r, w, dd, r() < 0.45 ? 2 : 1), ax = hi.annex;
+      if (r() < 0.45) smokes.push({ p: new T.Vector3(...hi.chim).applyMatrix4(B.base), t });
       addRect(t, z, w / 2 + 0.5, dd / 2 + 0.5, yaw);
       if (ax) { const ox = ax * (w / 2 + 1.2); addRect(t + ox * cos(yaw) / R, z - ox * sin(yaw), 1.4, dd * 0.35 + 0.3, yaw); }
     }
@@ -268,6 +269,53 @@ export function buildWorld(scene, mats) {
     }
   }
 
+  // ---- hay, carts and a few stacked crates on the village edges
+  sites.filter(s => s.k == 'v').forEach((s, vi) => {
+    for (let i = 0; i < 5; i++) {
+      const a = r() * TAU, d = s.r * (1.12 + 0.25 * r()), t = s.t + cos(a) * d / R, z = s.z + sin(a) * d;
+      if (abs(z) > HW - 6 || abs(z - pathZ(t)) < 3 || z - riverZ(t) < riverW(t) + 4 || terrain(t, z) < 0.3 || blocked(t, z, 2)) continue;
+      B.at(frame(t, z, terrain(t, z) - 0.1, r() * TAU));
+      if (i < 3) { B.add('shingle', new T.ConeGeometry(1.5, 2.6, 12, 3), 0, 1.3, 0, { c: [1.15, 1.05, 0.75] }); B.cyl('shingle', 1.5, 1.6, 0.4, 0, 0.2, 0, { seg: 12, c: [1.1, 1, 0.7] }); colliders.push({ t, z, r: 1.7 }); }
+      else { // cart
+        B.box('wood', 2.4, 0.1, 1.3, 0, 0.75, 0).box('wood', 2.4, 0.5, 0.06, 0, 1.0, 0.65).box('wood', 2.4, 0.5, 0.06, 0, 1.0, -0.65).box('wood', 0.06, 0.5, 1.3, -1.2, 1.0, 0);
+        for (const sz of [-1, 1]) { B.add('beam', new T.TorusGeometry(0.55, 0.06, 6, 16), 0.2, 0.55, sz * 0.78, { c: [0.6, 0.55, 0.5] }); for (let k = 0; k < 4; k++) B.box('wood', 1.05, 0.05, 0.04, 0.2, 0.55, sz * 0.78, { rz: k * PI / 4, c: DARK }); }
+        B.box('wood', 1.8, 0.07, 0.07, 2.0, 0.6, 0.45, { rz: -0.16, c: DARK }).box('wood', 1.8, 0.07, 0.07, 2.0, 0.6, -0.45, { rz: -0.16, c: DARK });
+        colliders.push({ t, z, r: 1.5 });
+      }
+    }
+  });
+
+  // ---- water wheel mill on the river
+  {
+    const t = 1.86, z = riverZ(t) + riverW(t) * 0.75, fm = frame(t, z, WATER + 1.5);
+    const BW = new Builder(); BW.box = BW.box.bind(BW);
+    BW.add('beam', new T.TorusGeometry(2.3, 0.1, 6, 28), 0, 0, 0.55, { c: [0.6, 0.52, 0.45] }).add('beam', new T.TorusGeometry(2.3, 0.1, 6, 28), 0, 0, -0.55, { c: [0.6, 0.52, 0.45] });
+    for (let k = 0; k < 12; k++) { const a = k / 12 * TAU; BW.box('wood', 0.7, 0.05, 1.2, cos(a) * 2.3, sin(a) * 2.3, 0, { rz: a }); if (k % 2 == 0) for (const sz of [-0.55, 0.55]) BW.box('beam', 4.6, 0.09, 0.07, 0, 0, sz, { rz: a, c: [0.55, 0.5, 0.44], grain: 1 }); }
+    BW.cyl('beam', 0.14, 0.14, 2.6, 0, 0, 0.5, { seg: 8, rx: PI / 2, c: [0.5, 0.45, 0.4] });
+    const out = BW.finish(scene, mats), rot = new T.Matrix4();
+    for (const k in out) out[k].matrixAutoUpdate = false;
+    anim.push(tm => { rot.makeRotationZ(-tm * 0.5); for (const k in out) out[k].matrix.multiplyMatrices(fm, rot); });
+    const hz = riverZ(t) + riverW(t) + 3.6, hh = terrain(t, hz);
+    B.at(frame(t, hz, hh - 0.2));
+    B.box('stone', 5, 1.8, 4.4, 0, 0.6, 0, { tile: 2.6 }).box('siding', 4.6, 2.6, 4, 0, 2.8, 0, { c: [0.9, 0.88, 0.85], tile: 2.4 });
+    for (const s of [-1, 1]) B.box('shingle', 5.6, 0.1, 3.3, 0, 4.9, s * 1.25, { rx: s * 0.75, tile: 2 }).box('wood', 5.5, 0.07, 3.2, 0, 4.82, s * 1.25, { rx: s * 0.75, c: DARK });
+    B.box('wood', 0.25, 0.25, 3.2, 0, 0.9 + (WATER + 1.5 - hh), -3.3, { c: DARK });
+    addRect(t, hz, 2.8, 2.5, 0);
+  }
+
+  // ---- outlets in the solid wall: water falls into the gorges
+  for (const f of falls) {
+    const FH = 34, t = f.t + fallC(f, -HW + 2) / R;
+    B.at(frame(t, -HW, 0));
+    B.box('hull', 9, 7, 3.4, 0, FH + 1.5, 1.7, { tile: 6, c: [0.6, 0.6, 0.6] }).box('metalDark', 5.6, 0.5, 4.4, 0, FH - 0.2, 2.2).box('metalDark', 0.5, 3, 4.4, -2.8, FH + 1.3, 2.2).box('metalDark', 0.5, 3, 4.4, 2.8, FH + 1.3, 2.2);
+    for (const sx of [-1, 1]) B.box('hull', 1.2, FH, 1.4, sx * 4.6, FH / 2, 0.7, { tile: 6, c: [0.5, 0.5, 0.52] });
+    B.box('strip', 0.2, 0.2, 0.2, -3.6, FH + 4.4, 3.4).box('strip', 0.2, 0.2, 0.2, 3.6, FH + 4.4, 3.4);
+    const g = new T.PlaneGeometry(5, FH + 1.6, 6, 30), p = g.attributes.position;
+    for (let i = 0; i < p.count; i++) { const dr = (FH + 1.6) / 2 - p.getY(i), x = p.getX(i); p.setZ(i, 4.2 + 1.5 * Math.sqrt(max(0, dr)) * 0.35 + 0.25 * cos(x * 1.2)); p.setX(i, x * (1 + dr * 0.012)); }
+    g.computeVertexNormals(); B.add('fall', g, 0, (FH + 1.6) / 2 + WATER, 0);
+    const fo = new T.SphereGeometry(1, 12, 8); fo.scale(4.2, 1.0, 3.2); B.add('fall', fo, 0, WATER + 0.2, 6.3);
+  }
+
   // ---- spoke stations
   for (const s of sites.filter(s => s.k == 's')) {
     const fm = frame(s.t, s.z, s.h - 0.2, 0, 1.6); B.at(fm);
@@ -346,6 +394,6 @@ export function buildWorld(scene, mats) {
   }
   for (const zz of [-42, -9, 9, 42]) B.add('metalDark', new T.TorusGeometry(R + 5, 0.4, 5, 240), 0, 0, zz);
 
-  const meshes = B.finish(scene, mats, ['glass', 'winLit', 'lampGlow', 'strip', 'beacon', 'nav']);
-  return { colliders, lamps, anim, blocked, meshes };
+  const meshes = B.finish(scene, mats, ['glass', 'winLit', 'lampGlow', 'strip', 'beacon', 'nav', 'fall']);
+  return { colliders, lamps, anim, blocked, meshes, smokes };
 }
