@@ -228,12 +228,12 @@ export function hullTree(seed, H, W, n, tint, kind) {
   for (let i = 0; i < N; i++) { const p = hull.sample(r); hull.n(p, nn); const s = s0 * (0.8 + 0.45 * r()), depth = r() * s * 0.4;
     f.copy(nn).add(q.set(r() - 0.5, r() - 0.5, r() - 0.5).multiplyScalar(0.9)).normalize(); t1.set(f.y, -f.x, 0); if (t1.lengthSq() < 1e-4) t1.set(1, 0, 0); t1.normalize(); t2.crossVectors(f, t1);
     const roll = r() * TAU; side.copy(t1).multiplyScalar(cos(roll)).addScaledVector(t2, sin(roll)).multiplyScalar(s / 2); up.crossVectors(f, side).normalize().multiplyScalar(s / 2); p.addScaledVector(nn, -depth);
-    const b = pos.length / 3, sh = 0.9 + 0.2 * r();
+    const b = pos.length / 3, sh = 0.95 + 0.1 * r();
     for (const [a, c, u, v] of [[-1, 1, 0, 1], [1, 1, 1, 1], [1, -1, 1, 0], [-1, -1, 0, 0]]) { q.copy(p).addScaledVector(side, a).addScaledVector(up, c); hull.n(q, hn); pos.push(q.x, q.y, q.z); nor.push(hn.x, hn.y, hn.z); uv.push(u, v); col.push(tint[0] * sh, tint[1] * sh, tint[2] * sh); }
     idx.push(b, b + 1, b + 2, b, b + 2, b + 3, b, b + 2, b + 1, b, b + 3, b + 2); }
   const leaf = new T.BufferGeometry(); leaf.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); leaf.setAttribute('normal', new T.Float32BufferAttribute(nor, 3)); leaf.setAttribute('uv', new T.Float32BufferAttribute(uv, 2)); leaf.setAttribute('color', new T.Float32BufferAttribute(col, 3)); leaf.setIndex(idx);
   const cores = ells.map(([c, e]) => { const g = new T.IcosahedronGeometry(1, 2), gp = g.attributes.position, gn = g.attributes.normal, cc = new Float32Array(gp.count * 3), sx = max(0.2, e.x - s0 * 0.5), sy = max(0.2, e.y - s0 * 0.5), sz = max(0.2, e.z - s0 * 0.5);
-    for (let k = 0; k < gp.count; k++) { q.set(c.x + gp.getX(k) * sx, c.y + gp.getY(k) * sy, c.z + gp.getZ(k) * sz); gp.setXYZ(k, q.x, q.y, q.z); hull.n(q, hn); gn.setXYZ(k, hn.x, hn.y, hn.z); cc.set([tint[0] * 0.72, tint[1] * 0.72, tint[2] * 0.72], k * 3); }
+    for (let k = 0; k < gp.count; k++) { q.set(c.x + gp.getX(k) * sx, c.y + gp.getY(k) * sy, c.z + gp.getZ(k) * sz); gp.setXYZ(k, q.x, q.y, q.z); hull.n(q, hn); gn.setXYZ(k, hn.x, hn.y, hn.z); cc.set([tint[0] * 0.84, tint[1] * 0.84, tint[2] * 0.84], k * 3); }
     g.setAttribute('color', new T.BufferAttribute(cc, 3)); g.deleteAttribute('uv'); return g; });
   const core = merge(cores);
   if (bush) return { leaf, core, rad: 0, hull: 1 };

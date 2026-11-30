@@ -79,7 +79,7 @@ export function buildVeg(scene, tex, colliders, blocked, MD) {
     if (abs(z - pathZ(t)) < 6.5) continue; // keep a clear corridor so branches never hang in the walker's face
     const x = R * cos(t), y = R * sin(t), f = fbm(x * 0.022 + 11, y * 0.022, z * 0.022, 3), m = sm(-4, -HW + 6, z), h = terrain(t, z);
     const bB = biome(t, 'bamboo'), bMp = biome(t, 'maple'), bA = biome(t, 'alpine'), bMs = biome(t, 'marsh'), bF = biome(t, 'meadow');
-    const dens = (1 - 0.45 * bA * sm(30, 8, abs(z - pathZ(t)))) * max(0.5 + 0.2 * bMp, sm(-0.05, 0.2, f) * 0.9) * sm(3, 9, abs(z - pathZ(t))) * (1 - 0.55 * bB) * (1 - 0.93 * bMs) * (1 - bF * sm(-HW + 2, -HW + 10, z));
+    const dens = (1 - 0.45 * bA * sm(30, 8, abs(z - pathZ(t)))) * max(STY == 2 ? 0.06 + 0.1 * bMp : 0.5 + 0.2 * bMp, sm(-0.05, 0.2, f) * 0.9) * sm(3, 9, abs(z - pathZ(t))) * (1 - 0.55 * bB) * (1 - 0.93 * bMs) * (1 - bF * sm(-HW + 2, -HW + 10, z));
     // the strip between the path and the river is kept open (a few specimen trees only), so the walk always looks out over the water to the far bank
     { const rz_ = riverZ(t), pz_ = pathZ(t); if (z > rz_ && z < pz_ + 3 && r() > 0.05) continue; if (z < rz_ && z > rz_ - riverW(t) - 9 && r() > 0.35) continue; }
     if (r() > dens) continue;
@@ -87,7 +87,7 @@ export function buildVeg(scene, tex, colliders, blocked, MD) {
     const pine = max(bA * 2.4 - 1.2, (h - 17) / 6) + 0.5 * (fbm(x * 0.012 + 40, y * 0.012, z * 0.012, 2)) + 0.1 * (r() - 0.5) > 0;
     if (!ok(t, z, pine ? 2.4 : 5.2)) continue;
     placed.push([t, z]);
-    const k = kinds[pine ? floor(r() * nP) : r() < 0.05 + 0.2 * bMp ? nP + nG + floor(r() * 3) : nP + floor(r() * nG)], sc = (pine ? 0.7 : 0.8) + r() * 0.6;
+    const k = kinds[pine ? floor(r() * nP) : r() < (STY == 2 ? 0.7 * sm(0.3, 0.7, bMp) : 0.05 + 0.2 * bMp) ? nP + nG + floor(r() * 3) : nP + floor(r() * nG)], sc = (pine ? 0.7 : 0.8) + r() * 0.6;
     // trees lean a little, each its own way, more on slopes; the ground beneath is shaded litter
     { const lean = 0.03 + 0.07 * r() + 0.02 * min(3, stp(t, z)), la = r() * TAU; k.list.push(frame(t, z, h - 0.1, r() * TAU, sc).multiply(TILT.makeRotationFromEuler(EUL.set(lean * cos(la), 0, lean * sin(la)))).clone()); }
     stamp(t, z, (pine ? 2.2 : 3.4) * sc, 0.75, pine ? 0.4 : 0.5);

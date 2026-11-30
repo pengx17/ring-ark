@@ -231,6 +231,7 @@ export function buildWorld(scene, mats) {
 
   // ---- path lamps and fences
   for (let i = 0; i < 130; i++) {
+    if (i % 4 > 1) continue;
     const t = i / 130 * TAU + 0.03, side = i % 2 ? 1 : -1, z = pathZ(t) + side * 2.1;
     if (sites.some(s => hypot(wrap(t - s.t) * R, z - s.z) < s.r * 0.6) || abs(z) > HW - 3) continue;
     if (bridges.some(b => abs(wrap(t - b.t)) * R < 5 && abs(z - riverZ(b.t)) < riverW(b.t) + 9.5)) continue;
@@ -522,7 +523,7 @@ export function buildWorld(scene, mats) {
       return merge(parts); };
     const leafUp = (() => { const g = disc(0.55, 0.16, 0), st = new T.CylinderGeometry(0.014, 0.02, 0.5, 5); g.translate(0, 0.5, 0); st.translate(0, 0.25, 0); { const uv = st.attributes.uv; for (let k = 0; k < uv.count; k++) uv.setXY(k, 0.97, 0.5); } return merge([g, st]); })();
     const pads = [], lilies = [], lotusL = [], lotusF = []; const padCells = new Set();
-    for (let i = 0; i < 20000 && pads.length + lotusL.length < 3000; i++) {
+    for (let i = 0; i < 20000 && pads.length + lotusL.length < 1300; i++) {
       const q = rl(), t = q < 0.5 ? 3.1 + rl() * 0.38 : q < 0.85 ? 2.5 + (rl() * 2 - 1) * 0.52 : rl() * TAU, w = riverW(t), z = riverZ(t) + (rl() * 2 - 1) * (w - 0.6), wl = waterLevel(t, z), x = R * cos(t), y = R * sin(t);
       if (riverLift(t) > 0.05 && riverLift(t) < LIFT - 0.5) continue;
       const dep = wl - terrain(t, z), nz = noise(x * 0.09, y * 0.09, z * 0.09);
