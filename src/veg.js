@@ -153,7 +153,7 @@ export function buildVeg(scene, tex, colliders, blocked, MD) {
         if (rr() < 0.6 && y < 0.7) { const a = rr() * TAU, d = m * 0.7, fp = []; for (let j = 0; j < 8; j++) fp.push(new T.Vector3(ox + cos(a) * d + (rr() - 0.5) * m * 0.7, (y + rr() * hh * 1.4) * 7, oz + sin(a) * d + (rr() - 0.5) * m * 0.7)); parts.push(new ConvexGeometry(fp)); }
         if (y > 0.2 && m1 < m * 0.9) ledges.push([y + hh, m1, ox, oz]);
         y += hh; m = m1 * (y > 0.75 ? 0.9 : 1); ox += (rr() - 0.5) * 0.18 * m; oz += (rr() - 0.5) * 0.18 * m; }
-      const g = facetCol(merge(parts.map(p => { p.deleteAttribute('uv'); return p.toNonIndexed(); })), rr); g.userData.ledges = ledges; return g; };
+      const g = facetCol(merge(parts.map(p => { p.deleteAttribute('uv'); return p.index ? p.toNonIndexed() : p; })), rr); g.userData.ledges = ledges; return g; };
     const facetCol = (g, rr) => { g.computeVertexNormals(); const p = g.attributes.position, nn = g.attributes.normal, c = new Float32Array(p.count * 3);
       for (let i = 0; i < p.count; i += 3) { const ny = nn.getY(i), u = rr(), tone = 0.9 + 0.2 * rr(), streak = u < 0.18;
         let col = streak ? [0.2, 0.17, 0.14] : [0.5 * tone, 0.36 * tone, 0.22 * tone]; if (ny > 0.7) col = [0.12, 0.22, 0.08];
@@ -178,6 +178,16 @@ export function buildVeg(scene, tex, colliders, blocked, MD) {
         for (let q = 0, qq = 1 + floor(rad * 0.9); q < qq; q++) { const a = r() * TAU, rr = r() * rad * 0.45; kinds[floor(r() * nP)].list.push(frame(t + cos(a) * rr / R, z + sin(a) * rr, g0 - 1.5 + hgt * 0.985 - 0.3, r() * TAU, 0.3 + r() * 0.3).clone()); }
       }
     }
+    if (STY == 1) { // a natural arch: a band of rock chunks springing from two pillars across the valley side, the stone forest's mark on the skyline
+      let b = null; for (let t = 5.3; t < 5.75; t += 0.005) { const rz = riverZ(t), w = riverW(t), z = max(rz - w - 26, -HW + 30); if (z > rz - w - 14) continue; const h = terrain(t, z); if (!b || h < b.h) b = { t, z, h }; }
+      if (b) { const rr = rng(909), span = 46, rise = 38, parts = [], c0 = new T.Vector3(), q = new T.Vector3();
+        for (let i = 0; i <= 26; i++) { const u = i / 26, x = (u - 0.5) * span, y = rise * (1 - Math.pow(2 * u - 1, 2)) * (1 - 0.15 * Math.pow(2 * u - 1, 8)), th = lerp(6.5, 3.4, 1 - Math.pow(abs(2 * u - 1), 1.5)), pts = [];
+          for (let j = 0; j < 9; j++) { pts.push(new T.Vector3(x + (rr() - 0.5) * 4.2, y + (rr() - 0.5) * th, (rr() - 0.5) * th * 1.1)); }
+          parts.push(new ConvexGeometry(pts)); if (i == 0 || i == 26) for (let k = 0; k < 4; k++) { const p2 = []; for (let j = 0; j < 9; j++) p2.push(new T.Vector3(x + (rr() - 0.5) * 7, -k * 8 - rr() * 8, (rr() - 0.5) * 7)); parts.push(new ConvexGeometry(p2)); } }
+        const g = facetCol(merge(parts.map(p => { p.deleteAttribute("uv"); return p.index ? p.toNonIndexed() : p; })), rr), im = new T.InstancedMesh(g, colMat, 1);
+        im.setMatrixAt(0, frame(b.t, b.z, b.h - 2, 0.2)); im.castShadow = im.receiveShadow = true; scene.add(im);
+        for (const s of [-1, 1]) colliders.push({ t: b.t + s * span / 2 / R * Math.cos(0.2), z: b.z - s * span / 2 * Math.sin(0.2), r: 5 });
+        for (let k = 0; k < 7; k++) kinds[floor(r() * nP)].list.push(frame(b.t + (r() - 0.5) * 10 / R, b.z + (r() - 0.5) * 4, b.h - 2 + rise + 2.2, r() * TAU, 0.35 + r() * 0.3).clone()); } }
     for (const c of cols) if (c.list.length) { const im = new T.InstancedMesh(c.g, colMat, c.list.length); c.list.forEach((mm, i) => im.setMatrixAt(i, mm)); im.castShadow = im.receiveShadow = true; im.frustumCulled = false; im.userData.refl = 1; scene.add(im); }
   }
   { // pines clinging to ledges and tops of the cliffs and pillars

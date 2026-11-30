@@ -113,8 +113,8 @@ function rawH(t, z, noTrib) {
   if (STY == 1) { const tt = norm(t), sw = sm(3.5, 9, h) * (1 - biome(t, 'meadow')) * (1 - 0.7 * biome(t, 'maple')) * sm(w + 4, w + 12, d);
     if (sw > 0.001) { const S = 7 + 2.5 * fbm(x * 0.009 + 71, y * 0.009, z * 0.009, 2), f = (h + 0.9 * crag) / S, i = floor(f), u = f - i, k = 0.5 + 0.5 * fbm(x * 0.03 + 5, y * 0.03, z * 0.03, 2);
       const hT = (i + 0.12 * u + 0.88 * sm(lerp(0.7, 0.84, k), 0.99, u)) * S - 0.9 * crag; h = lerp(h, hT, sw); } }
-  if (z < rz && !noTrib) for (const f of falls) { const ds = abs(wrap(t - f.t) * R - fallC(f, z)); if (ds > 17) continue;
-    const lv = tribAt(f, z); if (lv == null) continue; const la = lift(t, z), wd = 1.7 + 1.3 * sm(rz - w - 12, rz - w, z), bed = lv - 1.0 - la, bank = max(h, lv + 0.45 + 0.18 * max(0, ds - wd) - la);
+  if (z < rz && !noTrib) for (const f of falls) { const ds = abs(wrap(t - f.t) * R - fallC(f, z)); if (ds > (f === falls[0] ? 24 : 17)) continue;
+    const lv = tribAt(f, z); if (lv == null) continue; const la = lift(t, z), wd = (1.7 + 1.3 * sm(rz - w - 12, rz - w, z)) * (f === falls[0] ? 2.6 : 1), bed = lv - 1.0 - la, bank = max(h, lv + 0.45 + 0.18 * max(0, ds - wd) - la);
     const cv = lerp(bed, lerp(bank, h, sm(wd + 6, wd + 14, ds)), sm(wd - 0.4, wd + 1.2, ds)); h = z > rz - w - 1.5 ? min(h, cv) : cv; } // at the mouth the stream may only deepen the river, never fill it
   for (const [it, iz, ir, ih] of [[3.24, -14, 9, 4.6], [3.34, 8, 6, 3.6], [3.2, 12, 4.5, 2.9]]) { const dd = hypot(wrap(t - it) * R, z - iz - riverZ(it)); if (dd < ir) h = lerp(h, WATER + 0.35 * ih, 1 - sm(ir * 0.5, ir, dd)); }
   // the ranges stand free of the end walls: they fall away to low ground before the glass instead of being sliced by it
@@ -352,7 +352,7 @@ export function buildWater(scene, tex, foam) {
   for (const f of falls) {
     const [zs, z0] = tribSpan(f), z1 = riverZ(f.t) - riverW(f.t) * 0.5, base = pos.length / 3, nz = Math.ceil((z1 - zs) / 0.5), mm = 6;
     for (let i = 0; i <= nz; i++) for (let j = 0; j <= mm; j++) {
-      const z = zs + 0.25 + (z1 - zs - 0.25) * i / nz, q = j / mm * 2 - 1, wd = 1.7 + 1.3 * sm(z0 - 12, z0, z), off = fallC(f, z) + q * (wd + 0.3), lv = tribAt(f, z) ?? WATER + riverLift(f.t), drop = abs((tribAt(f, z - 1) ?? lv) - (tribAt(f, z + 1) ?? lv)) / 2;
+      const z = zs + 0.25 + (z1 - zs - 0.25) * i / nz, q = j / mm * 2 - 1, wd = (1.7 + 1.3 * sm(z0 - 12, z0, z)) * (f === falls[0] ? 2.6 : 1), off = fallC(f, z) + q * (wd + 0.3), lv = tribAt(f, z) ?? WATER + riverLift(f.t), drop = abs((tribAt(f, z - 1) ?? lv) - (tribAt(f, z + 1) ?? lv)) / 2;
       push(f.t + off / R, z, z / 6, off / 6, (0.5 + min(2.6, drop * 2.4)) * (1 - 0.4 * q * q), lv + 0.12 * min(1, drop));
       if (i < nz && j < mm) { const a = base + i * (mm + 1) + j, c = a + mm + 1; idx.push(a, c, a + 1, a + 1, c, c + 1); }
     }

@@ -455,6 +455,15 @@ export function buildWorld(scene, mats) {
     if (peak) { B.at(frame(peak.t, peak.z, peak.h - 0.8, 0.3)); pagoda(B, r, 7); fixed.push({ t: peak.t, z: peak.z, r: 10 }); colliders.push({ t: peak.t, z: peak.z, r: 9 }); LANDMARKS.push(['pagoda', peak]); }
     const marsh = best(2.3, 2.75, t => range(riverZ(t) - riverW(t) - 22, riverZ(t) - riverW(t) - 8, 2), 10); // a watchtower over the reeds
     if (marsh) { B.at(frame(marsh.t, marsh.z, marsh.h - 0.6, 0.9)); B.cyl('stone', 4.2, 4.8, 7, 0, 2.5, 0, { seg: 8, tile: 3, c: [0.78, 0.76, 0.72] }); B.at(frame(marsh.t, marsh.z, marsh.h + 5.4, 0.9)); pagoda(B, r, 3); fixed.push({ t: marsh.t, z: marsh.z, r: 10 }); colliders.push({ t: marsh.t, z: marsh.z, r: 8.5 }); LANDMARKS.push(['tower', marsh]); }
+    // a temple hung on the gorge wall: a deep timber platform on long struts out over the cliff, lit at night
+    { let b = null; for (let t = TD + 0.1; t < TD + 0.45; t += 0.004) { const rz = riverZ(t), w = riverW(t); for (let z = rz - w - 8; z > rz - w - 30; z -= 1) { const h = terrain(t, z), sl = slopeAt(t, z); if (sl < 45 || h < 14 || blocked(t, z, 10)) continue; const sc = h + 0.6 * sl; if (!b || sc > b.sc) b = { t, z, h, sc }; } }
+      if (b) { const yaw = PI / 2 + Math.atan2(0, 1), ins = 7; B.at(frame(b.t, b.z - 3, b.h - 0.2, 0)); // facing the river (+z)
+        B.box('beam', 14, 0.5, 11, 0, 0, ins - 4, { c: [0.32, 0.2, 0.14] });
+        for (let x = -6; x <= 6; x += 3) for (let k = 0; k < 2; k++) { const zz = ins - 4 + 4.5 - k * 2.2, L = 9 + 3 * k; B.box('beam', 0.35, L, 0.35, x, -L / 2 * 0.9, zz - L * 0.22, { rx: -0.45, c: [0.45, 0.16, 0.12] }); }
+        B.box('beam', 14.2, 0.18, 0.18, 0, 1.0, ins + 1.4, { c: [0.45, 0.16, 0.12] }); for (let x = -7; x <= 7; x += 1.4) B.box('beam', 0.12, 1, 0.12, x, 0.5, ins + 1.4, { c: [0.45, 0.16, 0.12] });
+        B.push(0, 0.25, ins - 5.5, 0); pavilion(B, r, 8, 5, 2, lamps); B.pop();
+        fixed.push({ t: b.t, z: b.z, r: 9 }); LANDMARKS.push(['cliff temple', b]); }
+      B.at(new T.Matrix4()); }
     B.at(new T.Matrix4()); }
   { const t = 3.24, z = riverZ(3.24) - 14; B.at(frame(t, z, terrain(t, z) - 0.6, 0.4)); pagoda(B, r, 5); colliders.push({ t, z, r: 11 });
     const t2 = 3.34, z2 = riverZ(3.34) + 8; B.at(frame(t2, z2, terrain(t2, z2) - 0.5, 1.1)); pavilion(B, r, 4.4, 4.4, 1, lamps); colliders.push({ t: t2, z: z2, r: 6.5 }); }
