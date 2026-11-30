@@ -90,6 +90,7 @@ const LIGHT = o => `#include <lights_fragment_end>
     reflectedLight.directDiffuse *= mix(vec3(1.), vec3(1.08, .96, .78), uPaint);
     vec3 nf_ = mix(.16, 1., dk_) * mix(vec3(.42, .6, 1.), vec3(1.), dk_);
     reflectedLight.indirectDiffuse = mix(reflectedLight.indirectDiffuse, diffuseColor.rgb * vec3(.5, .6, .78) * 1.12 * nf_ * (.8 + .2 * hm_), uPaint);
+    { float rim_ = pow(1. - max(dot(normal, geometryViewDir), 0.), 3.) * smoothstep(-.35, .25, nl_); reflectedLight.indirectDiffuse += diffuseColor.rgb * vec3(1., .88, .66) * rim_ * .55 * dk_ * uPaint; }
     { float br_ = vn_(vWp * .8 + 3.) * .6 + vn_(vWp * 2.7) * .4; br_ = 1. + (smoothstep(.36, .64, br_) - .5) * .17 * uPaint; reflectedLight.directDiffuse *= br_; reflectedLight.indirectDiffuse *= br_; }
     reflectedLight.directSpecular *= 1. - .85 * uPaint; reflectedLight.indirectSpecular *= 1. - .8 * uPaint; }
   ${o.light || ''}

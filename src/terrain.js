@@ -341,6 +341,7 @@ export function buildWater(scene, tex, foam) {
         vec3 wc_ = mix(vec3(.25, .53, .45), vec3(.1, .36, .43), smoothstep(.4, .47, d_)); wc_ = mix(wc_, vec3(.05, .22, .36), smoothstep(1.4, 1.52, d_));
         float a0_ = diffuseColor.a; diffuseColor.rgb = wc_; diffuseColor.a = mix(.86, 1., smoothstep(.1, .5, d_)) * step(.004, a0_);
         float ring_ = step(vDp + rg_ * .22, .12) + step(abs(fract(vDp * 2.4 - uTime * .1 + rg_ * .8) - .5), .07) * step(vDp, .75) * step(.52, vn_(vWp * .5 + vec3(0., uTime * .2, 0.)));
+        if (uSsr > .5) { float gap_ = linZ(texture2D(tDepth, gl_FragCoord.xy / uRes).r) - linZ(gl_FragCoord.z); ring_ += step(gap_ + rg_ * .25, .22) * step(.12, vDp); }
         float str_ = smoothstep(.74, .77, st_) * .55 + smoothstep(.7, 2.2, vFl) * smoothstep(.5, .56, st_);
         foam_ = clamp(ring_ + str_, 0., 1.) * step(-.02, vDp); gWp_ = vec4(mix(wc_, vec3(.86, .92, .9), foam_ * .92), max(diffuseColor.a, foam_ * .95)); }
       diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.8, .86, .86), foam_ * .9); diffuseColor.a = max(diffuseColor.a, foam_ * .92); }`,
