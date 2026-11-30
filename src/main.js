@@ -269,7 +269,8 @@ async function main() {
   const s0 = sites[0];
   let fly = false, th = qn('th', 4.1), z = qn('z', pathZ(qn('th', 4.1))), hf = 0, vh = 0, yaw = qn('yaw', -PI / 2), pitch = qn('pitch', 0.05);
   let phi = qn('phi', th + 0.8), timeScale = 1, tm = 0, raft = false;
-  const raftPose = () => { th = 4.02; z = riverZ(th); hf = waterLevel(th, z) + 0.35 + 1.25 - EYE; yaw = -PI / 2; pitch = -0.02; fly = false; };
+  let boatNext = false;
+  const raftPose = () => { boatNext = true; th = 4.02; z = riverZ(th); hf = waterLevel(th, z) + 0.35 + 1.25 - EYE; yaw = -PI / 2; pitch = -0.02; fly = false; };
   const DAY = qn('day', 1500), fq = new T.Quaternion(), qa = new T.Quaternion(), v = new T.Vector3(), vel = new T.Vector2(), keys = {};
   hf = ground(th, z);
   if (Q.has('fly')) { fly = true; const a = Q.get('fly').split(',').map(Number), b = (Q.get('look') || '0,0,0').split(',').map(Number); cam.position.set(...a); cam.up.set(-a[0], -a[1], 0).normalize(); cam.lookAt(...b); fq.copy(cam.quaternion); }
@@ -350,10 +351,10 @@ async function main() {
     Bp.push(P(th, z, hf + EYE));
     const cA = new T.CatmullRomCurve3([...A, Bp[0]], false, 'centripetal'), curve = new T.CatmullRomCurve3([...A, ...Bp], false, 'centripetal');
     curve.arcLengthDivisions = 24000; cA.arcLengthDivisions = 8000;
-    const L = curve.getLength(), La = cA.getLength(), Lb = L - La, vB = 10.5, dA = 16, vp = 2 * (La - vB * dA) / dA, dE = 3.5, dB = (Lb - (vB + 0.6) / 2 * dE) / vB + dE, dur = dA + dB;
-    const tab = [0]; for (let t = 0, x = 0; t < dur; t += 0.05) { const v = t < dA ? vB + vp * sin(PI * t / dA) ** 2 : t < dur - dE ? vB : lerp(vB, 0.6, (t - (dur - dE)) / dE); x += v * 0.05; tab.push(min(1, x / L)); }
+    const L = curve.getLength(), La = cA.getLength(), Lb = L - La, vB = 10.5, dA = 16, vp = 2 * (La - vB * dA) / dA, dE = 3.5, vEnd = boatNext ? 3.2 : 0.6, dB = (Lb - (vB + vEnd) / 2 * dE) / vB + dE, dur = dA + dB;
+    const tab = [0]; for (let t = 0, x = 0; t < dur; t += 0.05) { const v = t < dA ? vB + vp * sin(PI * t / dA) ** 2 : t < dur - dE ? vB : lerp(vB, vEnd, (t - (dur - dE)) / dE); x += v * 0.05; tab.push(min(1, x / L)); }
     cine = { t: fixed != null ? fixed * dur : 0, dur, fixed: fixed != null, curve, tab, L, uA: La / L, q1: walkQuat(new T.Quaternion()), tv: new T.Vector3(), up0: new T.Vector3(-sin(T0), cos(T0), 0), up: new T.Vector3(), tg: Bp[2].clone() };
-    hud.style.opacity = 0;
+    hud.style.opacity = 0; cine.boat = boatNext; boatNext = false;
   };
   const cineObj = new T.PerspectiveCamera();
   const stepCine = dt => {
@@ -364,11 +365,11 @@ async function main() {
     const r = hypot(c.x, c.y) || 1, k = sm(R - 130, R - 60, r) * sm(HW + 20, HW - 10, abs(c.z));
     cine.up.set(-c.x / r, -c.y / r, 0).lerp(cine.up0, 1 - k).normalize();
     // look far ahead along the route and flatten most of the pitch, so climbs and drops do not swing the view
-    cine.tv.lerp(cine.tg, 1 - sm(cine.uA * 0.55, cine.uA * 1.02, u));
-    v.copy(cine.tv).sub(c); v.addScaledVector(cine.up, -0.45 * v.dot(cine.up) * sm(cine.uA * 0.8, cine.uA * 1.05, u));
+    cine.tv.lerp(cine.tg, 1 - sm(cine.uA * 0.45, cine.uA * 1.2, u));
+    v.copy(cine.tv).sub(c); v.addScaledVector(cine.up, -0.45 * v.dot(cine.up) * sm(cine.uA * 0.7, cine.uA * 1.25, u));
     // aim is low-pass filtered so the view swings gently even where the route bends hard
     cineObj.position.copy(c); cineObj.up.copy(cine.up); cineObj.lookAt(cine.tv.copy(c).add(v)); cineObj.quaternion.slerp(cine.q1, sm(0.955, 1, u));
-    if (!cine.init || dt <= 0) { cam.quaternion.copy(cineObj.quaternion); cine.init = dt > 0; } else cam.quaternion.slerp(cineObj.quaternion, 1 - Math.exp(-dt / 1.1));
+    if (!cine.init || dt <= 0) { cam.quaternion.copy(cineObj.quaternion); cine.init = dt > 0; } else cam.quaternion.slerp(cineObj.quaternion, 1 - Math.exp(-dt / 1.7));
     if (cine.t >= cine.dur) { if (cine.boat) raft = true; cine = null; hud.style.opacity = ''; }
   };
   const audio = makeAudio();
@@ -379,7 +380,7 @@ async function main() {
   if (Q.has('probe')) setTimeout(enter, qn('probe', 300));
   intro.onclick = enter; addEventListener('keydown', e => { if (!entered && (e.code == 'Enter' || e.code == 'Space')) { e.stopImmediatePropagation(); enter(); } }, true);
   addEventListener('keydown', e => { if (cine && !cine.fixed && (e.code == 'Escape' || e.code == 'Enter' || e.code == 'Space')) cine.t = cine.dur; if (e.code == 'KeyM') audio.toggle(); });
-  if (Q.has('cinecheck')) { // numeric acceptance test of the arrival flight: clearance, speed and turn rate, sampled at 30 fps
+  if (Q.has('cinecheck')) { raftPose(); // numeric acceptance test of the arrival flight: clearance, speed and turn rate, sampled at 30 fps
     startCine(0); const dur0 = cine.dur, n = Math.floor(cine.dur * 30) - 1, pp = new T.Vector3(), pq = new T.Quaternion(), fw = new T.Vector3(), pf = new T.Vector3(); const series = []; let minC = 1e9, minT = 0, maxTurn = 0, turnT = 0, maxAcc = 0, accT = 0, pv = 0, maxRoll = 0;
     for (let i = 0; i <= n; i++) {
       cine.t = i / 30; stepCine(1 / 30); const c = cam.position, r = hypot(c.x, c.y), tt = Math.atan2(c.x, -c.y);
@@ -492,10 +493,10 @@ async function main() {
       let bi = -1, bd = 60 * 60;
       for (let i = 0; i < lampD.length; i++) if (lampD[i] < bd && !used.includes(i)) { bd = lampD[i]; bi = i; }
       if (bi < 0) { l.intensity = 0; continue; }
-      used.push(bi); const L = world.lamps[bi], night = 1 - sm(0.35, 0.8, sin(ALPHA) * sin(phi - L.t));
+      used.push(bi); const L = world.lamps[bi], night = 1 - sm(0.02, 0.22, sin(ALPHA) * sin(phi - L.t));
       l.position.copy(L.p); l.intensity = (L.big ? 200 : 22) * (L.w || 1) * night * (1 - sm(35, 60, Math.sqrt(bd))); l.distance = L.big ? 60 : 22;
     }
-    { const on = raftBoat.visible; boatLight.intensity = on ? 90 * (1 - sm(0.35, 0.8, sin(ALPHA) * sin(phi - th))) : 0; if (on) boatLight.position.set(0, 2.6, 5).applyMatrix4(raftBoat.matrix); }
+    { const on = raftBoat.visible; boatLight.intensity = on ? 90 * (1 - sm(0.02, 0.22, sin(ALPHA) * sin(phi - th))) : 0; if (on) boatLight.position.set(0, 2.6, 5).applyMatrix4(raftBoat.matrix); }
     for (const a of world.anim) a(tm);
     life.update(tm, phi);
     updateGrass(cam);

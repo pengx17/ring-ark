@@ -433,7 +433,7 @@ export function buildWorld(scene, mats) {
   // ---- spoke stations
   for (const s of sites.filter(s => s.k == 's')) {
     const fm = frame(s.t, s.z, s.h - 0.2, 0, 1.6); B.at(fm);
-    const L = (R - s.h - (abs(s.z) < 26 ? 24 : 2.6)) / 1.6;
+    const L = (R - s.h - (abs(s.z) < 26 ? 23 : 2.6)) / 1.6;
     B.cyl('slab', 7.2, 7.4, 0.9, 0, 0.25, 0, { seg: 8, tile: 5, c: [0.8, 0.8, 0.78] }).cyl('slab', 6.4, 6.5, 0.3, 0, 0.8, 0, { seg: 8, tile: 5 });
     B.cyl('metal', 2.3, 2.3, L, 0, L / 2 + 0.8, 0, { seg: 20, tile: 4, c: [0.85, 0.87, 0.9] });
     B.cyl('metal', 3.1, 3.4, 4.2, 0, 2.9, 0, { seg: 8, tile: 4, c: [0.7, 0.72, 0.76] });
@@ -482,7 +482,7 @@ export function buildWorld(scene, mats) {
     B.at(new T.Matrix4());
   }
   // axle and the spoked front wheel; a smaller wheel and finial astern
-  B.cyl('frameNS', 2.4, 2.4, HW + 46, 0, 0, -(HW + 46) / 2 - 24, { seg: 16, rx: PI / 2 }).cyl('frameNS', 2.4, 2.4, HW + 52 - 24, 0, 0, (HW + 52 + 24) / 2, { seg: 16, rx: PI / 2 });
+  B.cyl('frameNS', 2.4, 2.4, 2 * HW + 122, 0, 0, 3, { seg: 16, rx: PI / 2 });
   const ZF = HW + 52, RF = R + 10, RH = 26;
   B.add('frameNS', new T.TorusGeometry(RF, 6, 10, 220), 0, 0, ZF).add('frameNS', new T.TorusGeometry(RF - 9, 0.9, 6, 220), 0, 0, ZF).add('frameNS', new T.TorusGeometry(RH, 4.5, 10, 56), 0, 0, ZF).add('frameNS', new T.TorusGeometry(R * 0.52, 1.1, 6, 160), 0, 0, ZF);
   for (let i = 0; i < 8; i++) {

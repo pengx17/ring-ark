@@ -109,7 +109,7 @@ const FOG = o => `
     gl_FragColor.rgb = mix(mix(gl_FragColor.rgb, vec3(l_), ap_ * .2), mix(air_, air_ * vec3(.62, .8, 1.), uPaint), ap_ * mix(.45, .28, uPaint)); }
   gl_FragColor.rgb = mix(gl_FragColor.rgb, mix(uFogNight, fgc_ * .8 + vec3(.5, .3, .12) * sg_ * (1. - smoothstep(.25, .7, sunE(vWp))), fd_), ff_);
 #endif`;
-const NIGHT = `float nk_ = max(.004, 1. - smoothstep(.35, .8, sunE(vWp)));`;
+const NIGHT = `float nk_ = max(.004, 1. - smoothstep(.02, .22, sunE(vWp)));`;
 
 export function patch(m, o = {}) {
   m.onBeforeCompile = s => {
