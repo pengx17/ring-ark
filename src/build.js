@@ -267,18 +267,23 @@ export function buildWorld(scene, mats) {
   for (const b of bridges) {
     // stone arch bridge: solid masonry with one to three arches, a humped deck and low parapets with posts and lanterns
     const rz = riverZ(b.t), w = riverW(b.t), z0 = rz - w - 6.8, z1 = rz + w + 6.8, L = z1 - z0, hw = 1.7, wl = waterLevel(b.t, rz);
-    const ends = max(terrain(b.t, z0), terrain(b.t, z1)) + 0.1, rise = 1.4 + L * 0.035, yb = wl - 1.6, nA = L > 34 ? 3 : L > 20 ? 2 : 1, pier = 1.6, span = (L - 3 - (nA - 1) * pier) / nA;
+    const ends = max(terrain(b.t, z0), terrain(b.t, z1)) + 0.1, rise = 2.2 + L * 0.075, yb = wl - 1.6, nA = L > 40 ? 3 : 1, pier = 1.8, arches = [], span = (L - 3 - (nA - 1) * pier) / nA;
     const top = u => ends + rise * (1 - (2 * u / L) ** 2), sh = new T.Shape();
     sh.moveTo(-L / 2, yb); for (let i = 0; i <= 24; i++) { const u = -L / 2 + L * i / 24; sh.lineTo(u, top(u)); } sh.lineTo(L / 2, yb);
-    for (let k = nA - 1; k >= 0; k--) { const c = -L / 2 + 1.5 + span / 2 + k * (span + pier), crown = min(top(c) - 0.9, yb + span * 0.62 + 2); for (let i = 0; i <= 16; i++) { const a = PI * i / 16; sh.lineTo(c + cos(a) * span / 2, yb + sin(a) * (crown - yb)); } }
+    for (let k = nA - 1; k >= 0; k--) { const c = -L / 2 + 1.5 + span / 2 + k * (span + pier), sp = min(span, nA == 1 ? L * 0.62 : span), crown = min(top(c) - 0.75, yb + sp * 0.56 + 1.6); arches.push([c, sp, crown]); for (let i = 0; i <= 16; i++) { const a = PI * i / 16; sh.lineTo(c + cos(a) * sp / 2, yb + sin(a) * (crown - yb)); } }
     sh.closePath();
     const eg = new T.ExtrudeGeometry(sh, { depth: 2 * hw, bevelEnabled: false, curveSegments: 4 }); eg.translate(0, 0, -hw); eg.rotateY(-PI / 2);
     { const uv = eg.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) / 3.4, uv.getY(i) / 3.4); }
-    B.at(frame(b.t, (z0 + z1) / 2, 0)); B.add('ashlar', eg, 0, 0, 0, { c: [0.86, 0.86, 0.84] });
+    B.at(frame(b.t, (z0 + z1) / 2, 0)); B.add('plaster', eg, 0, 0, 0, { c: [0.56, 0.56, 0.54] });
+    // voussoir ring of paler dressed stone standing proud of each face, and a string course under the parapet
+    for (const [c, sp, crown] of arches) for (const sx of [-1, 1]) for (let i = 0; i < 17; i++) { const a = PI * (i + 0.5) / 17, ra = sp / 2 + 0.3, rb2 = crown - yb + 0.3, step = PI / 17 * Math.hypot(ra * sin(a), rb2 * cos(a));
+      if (yb + sin(a) * rb2 < wl - 0.3) continue;
+      B.box('plaster', 0.16, 0.62, step * 0.94, sx * (hw + 0.04), yb + sin(a) * rb2, c + cos(a) * ra, { rx: Math.atan2(-rb2 * cos(a), -ra * sin(a)), c: i == 8 ? [0.9, 0.89, 0.86] : [0.74 + 0.08 * r(), 0.74, 0.71], tile: 3.4 }); }
+    for (let i = 0; i < 14; i++) { const u0 = -L / 2 + L * i / 14, u1 = u0 + L / 14, um = (u0 + u1) / 2, sl = Math.atan2(top(u1) - top(u0), L / 14); for (const sx of [-1, 1]) B.box('plaster', 0.14, 0.2, L / 14 + 0.05, sx * (hw + 0.05), top(um) - 0.08, um, { rx: -sl, c: [0.72, 0.72, 0.7], tile: 3.4 }); }
     for (let i = 0; i < 14; i++) { const u0 = -L / 2 + L * i / 14, u1 = u0 + L / 14, um = (u0 + u1) / 2, sl = Math.atan2(top(u1) - top(u0), L / 14);
-      for (const sx of [-1, 1]) { B.box('ashlar', 0.3, 0.7, L / 14 + 0.05, sx * (hw - 0.15), top(um) + 0.35, um, { rx: -sl, tile: 3.4, c: [0.9, 0.9, 0.88] }); B.box('ashlar', 0.4, 0.14, L / 14 + 0.05, sx * (hw - 0.15), top(um) + 0.75, um, { rx: -sl, tile: 3.4, c: [0.75, 0.75, 0.75] });
-        if (i % 2 == 0) B.box('ashlar', 0.42, 1.15, 0.42, sx * (hw - 0.15), top(u0) + 0.55, u0, { tile: 3.4 }); } }
-    for (const [u, sx] of [[-L / 2 + 0.3, 1], [L / 2 - 0.3, -1]]) { B.box('ashlar', 0.5, 1.9, 0.5, sx * (hw + 0.1), top(u) + 0.9, u, { tile: 3.4 }); B.cyl('lampGlow', 0.2, 0.2, 0.4, sx * (hw + 0.1), top(u) + 2.1, u, { seg: 8, c: [1, 0.55, 0.3] }); B.add('roof', new T.ConeGeometry(0.42, 0.3, 4).rotateY(PI / 4), sx * (hw + 0.1), top(u) + 2.45, u, { c: [0.6, 0.62, 0.66] }); lamps.push({ p: new T.Vector3(sx * (hw + 0.1), top(u) + 2.1, u).applyMatrix4(B.base), t: b.t }); }
+      for (const sx of [-1, 1]) { B.box('plaster', 0.3, 0.7, L / 14 + 0.05, sx * (hw - 0.15), top(um) + 0.35, um, { rx: -sl, tile: 3.4, c: [0.62, 0.62, 0.6] }); B.box('plaster', 0.4, 0.14, L / 14 + 0.05, sx * (hw - 0.15), top(um) + 0.75, um, { rx: -sl, tile: 3.4, c: [0.7, 0.7, 0.68] });
+        if (i % 2 == 0) B.box('plaster', 0.42, 1.15, 0.42, sx * (hw - 0.15), top(u0) + 0.55, u0, { tile: 3.4, c: [0.66, 0.66, 0.64] }); } }
+    for (const [u, sx] of [[-L / 2 + 0.3, 1], [L / 2 - 0.3, -1]]) { B.box('plaster', 0.5, 1.9, 0.5, sx * (hw + 0.1), top(u) + 0.9, u, { tile: 3.4, c: [0.66, 0.66, 0.64] }); B.cyl('lampGlow', 0.2, 0.2, 0.4, sx * (hw + 0.1), top(u) + 2.1, u, { seg: 8, c: [1, 0.55, 0.3] }); B.add('roof', new T.ConeGeometry(0.42, 0.3, 4).rotateY(PI / 4), sx * (hw + 0.1), top(u) + 2.45, u, { c: [0.6, 0.62, 0.66] }); lamps.push({ p: new T.Vector3(sx * (hw + 0.1), top(u) + 2.1, u).applyMatrix4(B.base), t: b.t }); }
     decks.push({ t: b.t, hw: hw - 0.25, z0, z1, h0: ends, h1: ends, arch: rise });
   }
   {

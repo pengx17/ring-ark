@@ -66,7 +66,7 @@ export function buildVeg(scene, tex, colliders, blocked, MD) {
     // the strip between the path and the river is kept open (a few specimen trees only), so the walk always looks out over the water to the far bank
     { const rz_ = riverZ(t), pz_ = pathZ(t); if (z > rz_ && z < pz_ + 3 && r() > 0.05) continue; if (z < rz_ && z > rz_ - riverW(t) - 9 && r() > 0.35) continue; }
     if (r() > dens) continue;
-    const pine = r() < (0.22 + 0.4 * m) * (1 - bMp) * (1 - bMs) + 0.95 * bA;
+    const pine = r() < (0.08 + 0.3 * m) * (1 - bMp) * (1 - bMs) + 0.8 * bA;
     if (!ok(t, z, pine ? 2.4 : 5.2)) continue;
     placed.push([t, z]);
     const k = kinds[pine ? floor(r() * 3) : r() < 0.05 + 0.2 * bMp ? 7 + floor(r() * 3) : 3 + floor(r() * 4)], sc = (pine ? 0.7 : 0.8) + r() * 0.6;
