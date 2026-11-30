@@ -48,6 +48,7 @@ async function main() {
     bark: S({ map: tex.bark_c, normalMap: tex.bark_n, roughness: 0.95, vertexColors: true, color: 0x8a7a6a }),
     roof: pbr('roof', { roughness: 1.6 }),
     shingle: pbr('shingle', { roughness: 1.3 }),
+    turf: S({ map: tex.grass_c, normalMap: tex.grass_n, roughness: 1, vertexColors: true }, { macro: true }),
     stone: pbr('stone', { aoMapIntensity: 0.9, color: new T.Color(0.8, 0.8, 0.76) }),
     paint: S({ roughness: 0.6, vertexColors: true, side: T.DoubleSide }),
     fall: patch(new T.MeshLambertMaterial({ color: 0xe4f1f4, map: foam, transparent: true, depthWrite: false, side: T.DoubleSide, vertexColors: true }), { key: 'fall', noMist: true,
@@ -102,7 +103,7 @@ async function main() {
     fragmentShader: `uniform vec3 uSun, uUp; uniform float uCamDay, uE; varying vec3 vD;
       void main(){ vec3 d = normalize(vD); float h = dot(d, uUp), s = max(dot(d, uSun), 0.);
         float hz = exp(-abs(h) * 2.6);
-        vec3 day = mix(vec3(.16, .3, .62), vec3(.5, .66, .86), hz);
+        vec3 day = mix(vec3(.2, .27, .4), vec3(.56, .61, .68), hz);
         float low = 1. - smoothstep(.05, .5, uE);
         vec3 dusk = mix(vec3(.9, .42, .16), vec3(1., .72, .4), pow(s, 4.)) * (pow(s, 3.) * .9 + hz * .35);
         vec3 c = day * uCamDay * (1. - .55 * low) + dusk * low * smoothstep(-.2, .05, uE) + vec3(1., .8, .55) * (pow(s, 8.) * .14 + pow(s, 64.) * .5 + pow(s, 600.) * 2.) * smoothstep(-.1, .1, uE);
@@ -111,8 +112,8 @@ async function main() {
   }));
   air.frustumCulled = false; air.renderOrder = -5; scene.add(air);
   // lights
-  const amb = new T.AmbientLight(0xcfe0ff, 0.95); scene.add(amb);
-  const sun = new T.DirectionalLight(0xffdcae, 5.6); sun.castShadow = true;
+  const amb = new T.AmbientLight(0xc8d4e6, 1.0); scene.add(amb);
+  const sun = new T.DirectionalLight(0xf6e9d8, 4.4); sun.castShadow = true;
   const SM = qn('sm', 4096); sun.shadow.mapSize.set(SM, SM);
   Object.assign(sun.shadow.camera, { left: -110, right: 110, top: 110, bottom: -110, near: 50, far: 1500 });
   sun.shadow.bias = -0.0002; sun.shadow.normalBias = 0.07; sun.shadow.radius = 2.5;
@@ -145,7 +146,7 @@ async function main() {
         vec2 d = (uSunUv - vUv) / 56.; float j = fract(52.9829189 * fract(dot(gl_FragCoord.xy + fract(uT) * 31., vec2(.06711056, .00583715))));
         vec2 uv = vUv + d * j; vec3 acc = vec3(0.); float ill = 1.;
         for (int i = 0; i < 56; i++) { vec3 s = texture2D(tDiffuse, uv).rgb; float l = max(max(s.r, s.g), s.b); acc += min(s, vec3(12.)) * smoothstep(1.6, 5., l) * ill; ill *= .972; uv += d; }
-        gl_FragColor = vec4(base + acc / 56. * 1.15 * uVis * vec3(1., .86, .66), 1.);
+        gl_FragColor = vec4(base + acc / 56. * 1.15 * uVis * vec3(.95, .9, .82), 1.);
       }`,
   });
   composer.addPass(rays);
@@ -162,9 +163,9 @@ async function main() {
         vec3 nb = (texture2D(tDiffuse, vUv + vec2(uPx.x, 0.)).rgb + texture2D(tDiffuse, vUv - vec2(uPx.x, 0.)).rgb + texture2D(tDiffuse, vUv + vec2(0., uPx.y)).rgb + texture2D(tDiffuse, vUv - vec2(0., uPx.y)).rgb) * .25;
         c += clamp(c - nb, -.06, .06) * .45;
         float l = dot(c, vec3(.299, .587, .114));
-        c *= mix(vec3(.84, 1.0, 1.1), vec3(1.06, 1., .92), smoothstep(.03, .55, l));
+        c *= mix(vec3(.82, .98, 1.12), vec3(1.02, 1., .97), smoothstep(.03, .55, l));
         c = mix(c, c * c * (3. - 2. * c), .22);
-        c = mix(vec3(l), c, .96) + vec3(.006, .0085, .011);
+        c = mix(vec3(l), c, .76) + vec3(.006, .0085, .012);
         c *= 1. - .3 * smoothstep(.15, .75, r2 * 2.2);
         float g = ign(gl_FragCoord.xy + fract(uT) * 97.);
         c += (g - .5) * .02 * (1. - .5 * l) + (ign(gl_FragCoord.xy * 1.7) - .5) / 255.;
@@ -181,7 +182,7 @@ async function main() {
   let phi = qn('phi', th + 0.95), timeScale = 1, tm = 0;
   const DAY = qn('day', 420), fq = new T.Quaternion(), qa = new T.Quaternion(), v = new T.Vector3(), vel = new T.Vector2(), keys = {};
   hf = ground(th, z);
-  if (Q.has('fly')) { fly = true; const a = Q.get('fly').split(',').map(Number), b = (Q.get('look') || '0,0,0').split(',').map(Number); cam.position.set(...a); cam.up.set(0, 0, 1); cam.lookAt(...b); fq.copy(cam.quaternion); }
+  if (Q.has('fly')) { fly = true; const a = Q.get('fly').split(',').map(Number), b = (Q.get('look') || '0,0,0').split(',').map(Number); cam.position.set(...a); cam.up.set(-a[0], -a[1], 0).normalize(); cam.lookAt(...b); fq.copy(cam.quaternion); }
 
   const sAx = new T.Vector3(), sAy = new T.Vector3(), sC = new T.Vector3();
   const setSun = () => {
@@ -315,7 +316,7 @@ async function main() {
     scene.fog.density = inside ? 0.00125 : 0.00002;
     motes.visible = inside;
     scene.environmentRotation.z = phi - phi0;
-    expo += ((inside ? lerp(1.2, 1.3, camDay) : 1.0) - expo) * min(1, dt * 1.5);
+    expo += ((inside ? lerp(1.2, 1.15, camDay) : 1.0) - expo) * min(1, dt * 1.5);
     renderer.toneMappingExposure = expo;
     starMat.uniforms.uB.value = inside ? lerp(1.3, 0.45, camDay) : 1.2;
     // nearest lamps get real lights

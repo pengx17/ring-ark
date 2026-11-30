@@ -40,9 +40,12 @@ function rawH(t, z) {
   let h = 1.3 * fbm(x * 0.02, y * 0.02, z * 0.02, 4) + 0.22 * noise(x * 0.11, y * 0.11, z * 0.11);
   const rz = riverZ(t), w = riverW(t), d = abs(z - rz), clear = sm(w, w + 10, d);
   h = h * (0.25 + 0.75 * clear) + 0.55;
-  const m = sm(-5, -HW, z), ridge = 1 - abs(fbm(x * 0.028 + 7, y * 0.028, z * 0.028, 4)) * 2.2;
-  h += Math.pow(m, 1.5) * (6 + 26 * max(0, ridge)) * clear;
-  h += 1.3 * sm(HW - 7, HW, z);
+  // fjord walls: rock rising straight from the far bank, and a lower wall beyond the path on the near side
+  const ridge = 1 - abs(fbm(x * 0.022 + 7, y * 0.022, z * 0.022, 5)) * 2.0, crag = fbm(x * 0.09 + 3, y * 0.09, z * 0.09, 3);
+  const m = sm(rz - w - 5, max(-HW, rz - w - 34), z);
+  h += (Math.pow(m, 0.8) * (12 + 34 * max(0, ridge)) + m * 5 * crag) * clear;
+  const pz = min(HW - 12, rz + w + 7), m2 = sm(pz + 7, pz + 24, z);
+  h += Math.pow(m2, 0.9) * (9 + 22 * max(0, 1 - abs(fbm(x * 0.022 - 5, y * 0.022, z * 0.022, 5)) * 2.0)) + 1.3 * sm(HW - 7, HW, z);
   h -= 3.5 * (1 - sm(w * 0.3, w + 2.2, d));
   if (z < rz) for (const f of falls) { const ds = abs(wrap(t - f.t) * R - fallC(f, z)), wd = 1; if (ds < 40) h = lerp(WATER - 1.1, h, sm(1.4 * wd, (5.5 + 0.55 * max(h, 0)) * wd, ds)); }
   for (const [it, iz, ir, ih] of [[3.24, -14, 9, 4.6], [3.34, 8, 6, 3.6], [3.2, 12, 4.5, 2.9]]) { const dd = hypot(wrap(t - it) * R, z - iz); if (dd < ir) h += ih * (1 - sm(ir * 0.25, ir, dd)); }
@@ -101,13 +104,14 @@ export function buildTerrain(scene, tex) {
     if (s.k == 'v') dirt = max(dirt, (1 - sm(s.r * 0.6, s.r * 0.95, sd + 2 * n1)) * 0.75);
     const wl = waterLevel(t, z);
     dirt = max(dirt, 1 - sm(wl + 0.05, wl + 0.55, h + 0.15 * n1));
-    let rock = max(sm(0.55, 1.0, slope + 0.15 * n1), sm(13, 20, h - lift(t, z) + 3 * n2));
+    let rock = max(sm(0.5, 0.9, slope + 0.15 * n1), sm(13, 20, h - lift(t, z) + 3 * n2));
     dirt *= 1 - pave; rock *= 1 - pave; rock *= 1 - dirt * (h < wl + 0.6 ? 0.3 : 1);
     const sum = pave + dirt + rock; if (sum > 1) { pave /= sum; dirt /= sum; rock /= sum; }
     SP[a * 3] = dirt; SP[a * 3 + 1] = rock; SP[a * 3 + 2] = pave;
     GM[a] = h < wl + 0.3 ? 0 : max(0, 1 - 1.6 * (pave + dirt + rock));
     const b = 0.86 + 0.5 * n2 + 0.06 * n1, wet = 1 - 0.45 * (1 - sm(wl - 0.2, wl + 0.5, h));
-    col.push(b * wet * 0.98, b * wet * (1.0 + 0.05 * n2), b * wet * 0.95);
+    const hh = h - lift(t, z), sn = sm(25, 31, hh + 5 * n2 + 2 * n1) * (1 - sm(0.9, 1.5, slope));
+    if (sn > 0.5) col.push(1.9, 1.95, 2.05); else col.push(b * wet * 0.9, b * wet * 0.93, b * wet * 0.9);
     if (i < NT && j < NZ) { const c = a + N1; idx.push(a, a + 1, c, a + 1, c + 1, c); }
   }
   const g = new T.BufferGeometry();
@@ -122,7 +126,7 @@ export function buildTerrain(scene, tex) {
     nr.setXYZ(a, x / l, y / l, z / l); nr.setXYZ(b, x / l, y / l, z / l);
   }
   const mat = patch(new T.MeshStandardMaterial({ map: tex.grass_c, normalMap: tex.grass_n, roughness: 0.92, vertexColors: true, shadowSide: T.DoubleSide }), {
-    key: 'terrain', macro: '.86 + .28 * mc_',
+    key: 'terrain', macro: '.86 + .28 * mc_; { float sn_ = smoothstep(1.5, 1.85, vColor.g); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.47, .49, .5), sn_); }',
     diffuse: `{ float hg_ = ${R.toFixed(1)} - length(vWp.xy); float uw_ = smoothstep(${(WATER + 0.05).toFixed(2)}, ${(WATER - 0.5).toFixed(2)}, hg_); float ca_ = pow(.5 + .5 * sin(vn_(vWp * 1.3 + uTime * .22) * 12.566), 6.) + .5 * pow(.5 + .5 * sin(vn_(vWp * 2.1 - uTime * .17) * 12.566), 6.); diffuseColor.rgb *= 1. + uw_ * ca_ * 1.3 * dayF(vWp) * insideF(vWp); }`,
     uniforms: { tC1: { value: tex.dirt_c }, tC2: { value: tex.rock_c }, tC3: { value: tex.pave_c }, tN1: { value: tex.dirt_n }, tN2: { value: tex.rock_n }, tN3: { value: tex.pave_n } },
     vpars: 'attribute vec3 splat; varying vec3 vSplat;\n', vert: 'vSplat = splat;',
@@ -171,7 +175,7 @@ export function buildWater(scene, tex, foam) {
     P(t, z, lv, v); pos.push(v.x, v.y, v.z); uv.push(u, w);
     const d = lv - terrain(t, z), ab = 1 - Math.exp(-max(d, 0) * 0.9);
     dep.push(d); flow.push(fl);
-    col.push(lerp(0.075, 0.008, ab), lerp(0.17, 0.04, ab), lerp(0.15, 0.055, ab), d < -0.02 ? 0 : sm(-0.02, 0.9, d) * lerp(0.35, 0.9, ab));
+    col.push(lerp(0.045, 0.004, ab), lerp(0.1, 0.022, ab), lerp(0.11, 0.04, ab), d < -0.02 ? 0 : sm(-0.02, 0.9, d) * lerp(0.35, 0.9, ab));
   };
   for (let i = 0; i <= n; i++) for (let j = 0; j <= m; j++) {
     const t = i / n * TAU, w0 = riverW(t), w = w0 + 3.5, q = j / m * 2 - 1;

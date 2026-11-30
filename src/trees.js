@@ -110,7 +110,7 @@ export function leafGeo(seed, bush) {
     }
   }
   const g = merge(parts); softNormals(g, 0, cy, 0, cr * 0.35);
-  const dark = [0.04 + 0.02 * hue, 0.075, 0.035], light = [0.17 + 0.09 * hue, 0.27 + 0.02 * hue, 0.085];
+  const dark = [0.04 + 0.02 * hue, 0.075, 0.035], light = [0.13 + 0.08 * hue, 0.2 + 0.02 * hue, 0.075];
   colorize(g, (v, c) => {
     const q = sm(0.15, 1.05, hypot(v.x, (v.y - cy) * 1.1, v.z) / cr) * 0.6 + 0.4 * sm(-0.6, 1, (v.y - cy) / cr) + 0.1 * noise(v.x * 1.5, v.y * 1.5, v.z * 1.5);
     c.setRGB(lerp(dark[0], light[0], q), lerp(dark[1], light[1], q), lerp(dark[2], light[2], q));

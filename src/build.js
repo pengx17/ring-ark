@@ -4,6 +4,7 @@ import { terrain, sites, bridges, decks, falls, fallC, LIFT, MID, TP, TD, waterL
 
 const DARK = [0.32, 0.25, 0.2], pick = (r, a) => a[floor(r() * a.length)];
 const WALLS = [[0.84, 0.8, 0.73], [0.78, 0.74, 0.66], [0.8, 0.79, 0.76], [0.74, 0.7, 0.64], [0.76, 0.77, 0.74]];
+const NORD = [[1.0, 0.3, 0.22], [1.0, 0.3, 0.22], [0.28, 0.26, 0.25], [0.28, 0.26, 0.25], [1.0, 0.72, 0.36], [0.8, 0.8, 0.8], [0.5, 0.56, 0.6]]; // falu red, tar black, ochre, bare grey, slate blue
 const ROOFS = [[1, 0.98, 0.95], [0.9, 0.93, 0.98], [0.98, 0.92, 0.86], [0.86, 0.87, 0.9], [0.95, 0.95, 0.95]];
 const SHUT = [[0.16, 0.24, 0.3], [0.2, 0.28, 0.2], [0.36, 0.17, 0.13], [0.42, 0.34, 0.22], [0.26, 0.26, 0.28]];
 
@@ -24,7 +25,7 @@ function opening(B, r, o, sh) { // on a wall whose outer face is z=0; x centre, 
   }
   if (r() < 0.24) { const k = 0.3 + r() * 0.9, wt = r(); B.box('winLit', w, h, 0.04, x, cy, -WT + 0.04, { c: [k, k * (0.62 + 0.2 * wt), k * (0.3 + 0.3 * wt)] }); }
   else B.box('winDark', w, h, 0.04, x, cy, -WT + 0.04);
-  const fc = [0.62, 0.58, 0.5];
+  const fc = [1.25, 1.22, 1.15];
   for (const s of [-1, 1]) B.box('wood', 0.07, h, 0.1, x + s * (w / 2 - 0.035), cy, -WT + 0.11, { c: fc }).box('wood', w, 0.07, 0.1, x, cy + s * (h / 2 - 0.035), -WT + 0.11, { c: fc });
   B.box('wood', 0.045, h, 0.06, x, cy, -WT + 0.1, { c: fc }).box('wood', w, 0.045, 0.06, x, y + h * 0.6, -WT + 0.1, { c: fc });
   B.box('stone', w + 0.3, 0.08, WT + 0.14, x, y - 0.04, -WT / 2 + 0.07, { c: [0.85, 0.85, 0.85] });
@@ -42,7 +43,7 @@ function opening(B, r, o, sh) { // on a wall whose outer face is z=0; x centre, 
 }
 function wall(B, r, len, ops, mat, c, sh, grime) {
   ops.sort((a, b) => a.x - b.x); let x0 = -len / 2;
-  const tl = mat == 'stone' ? 2.6 : mat == 'siding' ? 2.4 : 3.5, GB = 0.75;
+  const tl = mat == 'stone' ? 2.6 : mat == 'wood' ? 2.4 : 3.5, GB = 0.75;
   const P = (w, h, x, y, g) => {
     if (w < 0.01 || h < 0.01) return;
     const y0 = y - h / 2, y1 = y + h / 2;
@@ -65,12 +66,12 @@ function ivy(B, r, len, hgt) {
 }
 
 function house(B, r, w, d, fl) {
-  const y0 = 0.7, tint = pick(r, WALLS), roofC = pick(r, ROOFS), sh = r() < 0.8 ? pick(r, SHUT) : null, RM = r() < 0.4 ? 'shingle' : 'roof', WM = r() < 0.4 ? 'siding' : 'plaster', stoneG = fl > 1 && r() < 0.45, jet = fl > 1 ? 0.22 : 0;
+  const y0 = 0.7, tint = pick(r, WALLS), roofC = pick(r, ROOFS), sh = r() < 0.8 ? pick(r, SHUT) : null, RM = r() < 0.5 ? 'turf' : r() < 0.3 ? 'shingle' : 'roof', WM = r() < 0.88 ? 'wood' : 'plaster', nord = pick(r, NORD), stoneG = fl > 1 && r() < 0.45, jet = fl > 1 ? 0.22 : 0;
   B.box('stone', w + 0.34, 1.5, d + 0.34, 0, -0.05, 0, { c: [0.82, 0.82, 0.8], tile: 2.6 });
   const n = max(2, floor(w / 2.3)), di = floor(r() * n);
   let ww = w, dd = d;
   for (let f = 0; f < fl; f++) {
-    const j = f > 0 ? jet : 0, yb = y0 + f * FH, mat = f == 0 && stoneG ? 'stone' : WM, c = mat == 'stone' ? [0.95, 0.94, 0.92] : mat == 'siding' ? [0.85 + 0.15 * r(), 0.85 + 0.1 * r(), 0.85] : tint;
+    const j = f > 0 ? jet : 0, yb = y0 + f * FH, mat = f == 0 && stoneG ? 'stone' : WM, c = mat == 'stone' ? [0.95, 0.94, 0.92] : mat == 'wood' ? nord : tint;
     ww = w + 2 * j; dd = d + 2 * j;
     const sides = [[0, dd / 2, 0, ww, 'f'], [0, -dd / 2, PI, ww, 'b'], [ww / 2, 0, PI / 2, dd, 's'], [-ww / 2, 0, -PI / 2, dd, 's']];
     for (const [px, pz, ry, len, kind] of sides) {
@@ -95,14 +96,15 @@ function house(B, r, w, d, fl) {
   const top = y0 + fl * FH, pitch = 0.74 + r() * 0.12, ov = 0.6, rise = dd / 2 * tan(pitch), sl = (dd / 2 + ov) / cos(pitch), ey = top - ov * tan(pitch);
   for (const s of [-1, 1]) {
     const ry = top + (rise - ov * tan(pitch)) / 2, rz = s * (dd / 2 + ov) / 2, k = 0.85 + r() * 0.3;
-    B.box(RM, ww + 2 * ov, 0.1, sl + 0.12, 0, ry + 0.2, rz, { rx: s * pitch, c: [roofC[0] * k, roofC[1] * k, roofC[2] * k], tile: 1.6 });
+    if (RM == 'turf') B.box('turf', ww + 2 * ov - 0.1, 0.26, sl, 0, ry + 0.27, rz, { rx: s * pitch, c: [0.62 * k, 0.7 * k, 0.5 * k], tile: 3 }).box('wood', ww + 2 * ov, 0.3, 0.12, 0, ey + 0.2, s * (dd / 2 + ov + 0.02), { c: DARK });
+    else B.box(RM, ww + 2 * ov, 0.1, sl + 0.12, 0, ry + 0.2, rz, { rx: s * pitch, c: [roofC[0] * k, roofC[1] * k, roofC[2] * k], tile: 1.6 });
     B.box('wood', ww + 2 * ov - 0.06, 0.07, sl + 0.04, 0, ry + 0.11, rz, { rx: s * pitch, c: DARK });
     for (let x = -ww / 2 - ov + 0.25; x < ww / 2 + ov; x += 0.7) B.box('wood', 0.09, 0.13, sl * 0.98, x, ry + 0.01, rz, { rx: s * pitch, c: DARK });
     B.box('wood', ww + 2 * ov, 0.2, 0.05, 0, ey + 0.06, s * (dd / 2 + ov + 0.04), { c: DARK });
     B.cyl('metalDark', 0.07, 0.07, ww + 2 * ov + 0.1, 0, ey - 0.02, s * (dd / 2 + ov + 0.11), { seg: 6, rz: PI / 2 });
     for (const q of [-1, 1]) B.box('wood', 0.07, 0.24, sl + 0.1, q * (ww / 2 + ov + 0.02), ry + 0.12, rz, { rx: s * pitch, c: DARK });
     const x = s * ww / 2;
-    B.tri(WM, [x, top, -dd / 2], [x, top, dd / 2], [x, top + rise, 0], { c: WM == 'siding' ? [0.9, 0.9, 0.88] : tint, tile: WM == 'siding' ? 2.4 : 3.5 });
+    B.tri(WM, [x, top, -dd / 2], [x, top, dd / 2], [x, top + rise, 0], { c: WM == 'wood' ? nord : tint, tile: WM == 'wood' ? 2.4 : 3.5 });
     B.box('wood', 0.1, rise, 0.16, x + s * 0.03, top + rise / 2, 0, { c: DARK }).box('wood', 0.1, 0.16, dd * 0.5, x + s * 0.03, top + rise * 0.5, 0, { c: DARK });
     for (const q of [-1, 1]) B.box('wood', 0.09, 0.14, rise * 0.75, x + s * 0.03, top + rise * 0.28, q * dd * 0.2, { c: DARK, rx: q * 0.75 });
     if (rise > 2.3) { B.box('winDark', 0.06, 0.6, 0.5, x + s * 0.02, top + rise * 0.72, 0); B.box('wood', 0.1, 0.07, 0.64, x + s * 0.04, top + rise * 0.72 - 0.33, 0, { c: DARK }); }
@@ -369,6 +371,26 @@ export function buildWorld(scene, mats) {
     for (const sz of [-1, 1]) { B.box('metalDark', sp2 + 3, 0.08, 0.08, 0, ptop + 2.1, sz * 5, {}).box('metalDark', sp2 + 3, 0.06, 0.06, 0, ptop + 1.55, sz * 5, {}); for (let x = -sp2 / 2 - 1; x <= sp2 / 2 + 1; x += 3) B.box('metalDark', 0.08, 1.1, 0.08, x, ptop + 1.55, sz * 5); }
     for (const sx of [-1, 1]) { B.cyl('frame', 1.3, 1.3, PH + 6, sx * (sp2 / 2 - 2), botP + (PH + 6) / 2, -5.6, { seg: 14 }); B.box('nav', 0.4, 0.4, 0.4, sx * (sp2 / 2 - 2), ptop + 6.4, -5.6); }
     decks.push({ t: TP, hw: 4.6, z0: zp - sp2 / 2 - 1.5, z1: zp + sp2 / 2 + 1.5, h0: ptop + 1.0, h1: ptop + 1.0, arch: 0 });
+  }
+
+  // ---- a tall tarred-timber hall on the lake shore
+  {
+    const t = 3.4, z = min(HW - 14, riverZ(t) + riverW(t) + 12), h = terrain(t, z), TAR = [0.3, 0.28, 0.27];
+    B.at(frame(t, z, h - 0.2, 0.25));
+    B.box('stone', 8.6, 1.4, 11.6, 0, 0.3, 0, { tile: 2.6 });
+    const tier = (w, d, y, wallH, pitch) => {
+      B.box('wood', w, wallH, d, 0, y + wallH / 2, 0, { c: TAR, tile: 2.4 });
+      const rise = w / 2 * tan(pitch), sl = (w / 2 + 0.7) / cos(pitch);
+      for (const s of [-1, 1]) { B.box('shingle', sl + 0.1, 0.12, d + 1.2, s * (w / 2 + 0.7) / 2, y + wallH + (rise - 0.7 * tan(pitch)) / 2 + 0.1, 0, { rz: -s * pitch, c: [0.45, 0.42, 0.4], tile: 2 }); B.tri('wood', [-w / 2, y + wallH, s * d / 2], [w / 2, y + wallH, s * d / 2], [0, y + wallH + rise, s * d / 2], { c: TAR, tile: 2.4 }); }
+      B.box('wood', 0.2, 0.2, d + 1.3, 0, y + wallH + rise + 0.12, 0, { c: DARK });
+      return y + wallH + rise;
+    };
+    let y = 1.0; y = tier(8, 11, y, 2.6, 0.95) - 2.6; y = tier(5.2, 8, y, 2.6, 1.05) - 1.8; y = tier(2.8, 4.2, y, 2.4, 1.15) - 0.6;
+    B.box('wood', 1.5, 2.4, 1.5, 0, y + 1.2, 0, { c: TAR, tile: 2.4 }); B.add('shingle', new T.ConeGeometry(1.5, 5.2, 4, 1).rotateY(PI / 4), 0, y + 5.0, 0, { c: [0.45, 0.42, 0.4] });
+    B.box('wood', 1.5, 2.6, 0.12, 0, 2.3, 5.56, { c: [0.6, 0.5, 0.4] }).box('winLit', 0.5, 1.4, 0.1, -2.4, 2.6, 5.56, { c: [0.8, 0.5, 0.25] }).box('winLit', 0.5, 1.4, 0.1, 2.4, 2.6, 5.56, { c: [0.8, 0.5, 0.25] });
+    for (const sx of [-1, 1]) for (let k = -1; k <= 1; k++) B.box('winDark', 0.1, 1.3, 0.5, sx * 4.03, 2.5, k * 3);
+    B.box('stone', 3, 0.3, 1.4, 0, 0.75, 6.4, { tile: 2.6 });
+    addRect(t, z, 4.6, 6, 0.25);
   }
 
   // ---- spray where the rapids step down through the gorge

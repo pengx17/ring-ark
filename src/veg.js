@@ -18,7 +18,7 @@ function tuftGeo(seed, flower) {
     const px = -sin(b) * w, pz = cos(b) * w;
     const bl = [ox - px, 0, oz - pz], br = [ox + px, 0, oz + pz], ml = [ox - px * 0.7 + lx * 0.35, hh * 0.55, oz - pz * 0.7 + lz * 0.35], mr = [ox + px * 0.7 + lx * 0.35, hh * 0.55, oz + pz * 0.7 + lz * 0.35], tp = [ox + lx, hh, oz + lz];
     const tris = [bl, br, mr, bl, mr, ml, ml, mr, tp], cs = [0, 0, 0.55, 0, 0.55, 0.55, 0.55, 0.55, 1];
-    tris.forEach((p, i) => { pos.push(...p); nor.push(lx * 0.6, 1, lz * 0.6); const q = cs[i]; col.push(lerp(0.04, 0.17, q), lerp(0.1, 0.31, q), lerp(0.025, 0.07, q)); });
+    tris.forEach((p, i) => { pos.push(...p); nor.push(lx * 0.6, 1, lz * 0.6); const q = cs[i]; col.push(lerp(0.04, 0.15, q), lerp(0.075, 0.2, q), lerp(0.03, 0.075, q)); });
     if (flower) {
       const s = 0.038, c = [tp[0], tp[1], tp[2]];
       for (let m = 0; m < 5; m++) {
@@ -52,13 +52,13 @@ export function buildVeg(scene, tex, colliders, blocked) {
   let tries = 0;
   while (placed.length < 3200 && tries++ < 200000) {
     const t = r() * TAU, z = (r() * 2 - 1) * (HW - 1.5);
-    if (grassMask(t, z) < 0.55 || blocked(t, z, 2.5)) continue;
+    if (grassMask(t, z) < 0.3 || blocked(t, z, 2.5)) continue;
     const [s, sd] = siteDist(t, z); if (sd < s.r * (s.k == 'v' ? 1.0 : 1.05)) continue;
     if (abs(z - pathZ(t)) < 3.2) continue;
     const x = R * cos(t), y = R * sin(t), f = fbm(x * 0.022 + 11, y * 0.022, z * 0.022, 3), m = sm(-4, -HW + 6, z), h = terrain(t, z);
-    const dens = max(m * 0.95, sm(0.0, 0.25, f) * 0.6, 0.03) * sm(3, 9, abs(z - pathZ(t)));
+    const dens = max(0.4, sm(-0.05, 0.2, f) * 0.85) * sm(3, 9, abs(z - pathZ(t)));
     if (r() > dens) continue;
-    const pine = r() < 0.12 + 0.85 * m;
+    const pine = r() < 0.8;
     if (!ok(t, z, pine ? 2.4 : 5.2)) continue;
     placed.push([t, z]);
     const k = kinds[pine ? floor(r() * 3) : 3 + floor(r() * 4)], sc = (pine ? 0.7 : 0.8) + r() * 0.6;
@@ -123,7 +123,7 @@ export function buildVeg(scene, tex, colliders, blocked) {
       if (gm < 0.25 || r() > gm * 1.2) continue;
       const x = R * cos(t), y = R * sin(t), n = fbm(x * 0.05, y * 0.05, z * 0.05, 2), sc = 0.7 + r() * 0.8 + n * 0.6, b = 0.8 + 0.5 * r() + n * 0.5;
       const mm = frame(t, z, terrain(t, z) - 0.03, r() * TAU, max(0.4, sc)).clone();
-      if (r() < 0.02 && noise(x * 0.07 + 9, y * 0.07, z * 0.07) > 0.05) { const fc = fcols[floor((noise(x * 0.02, y * 0.02, z * 0.02 + 4) * 0.5 + 0.5 + r() * 0.25) * 5) % 5]; fl[floor(r() * 2)].push([mm, [fc[0] * 0.45, fc[1] * 0.45, fc[2] * 0.45]]); }
+      if (r() < 0.008 && noise(x * 0.07 + 9, y * 0.07, z * 0.07) > 0.05) { const fc = fcols[floor((noise(x * 0.02, y * 0.02, z * 0.02 + 4) * 0.5 + 0.5 + r() * 0.25) * 5) % 5]; fl[floor(r() * 2)].push([mm, [fc[0] * 0.45, fc[1] * 0.45, fc[2] * 0.45]]); }
       else lists[floor(r() * 3)].push([mm, [b * (1 + 0.5 * max(0, -n)), b, b * 0.8]]);
     }
     for (let i = 0; i < 520; i++) { // reeds along the banks
