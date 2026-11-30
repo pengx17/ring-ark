@@ -37,8 +37,9 @@ const HEAD = 0.5, TAIL = 1, loopLen = dur => Math.round(Math.round(dur - TAIL) *
 const SPREAD = { boat: 0.35, falls: 0.5, rapids: 0.5, hum: 0.8 }; // how far apart the two copies of a loop are panned (default 0.65)
 // mix levels. Files are loudness-normalised (music -18.4 LUFS, loops and shots -20, except lake -24, bamboo -24 and boat -27, whose
 // transients would not take more gain); the gains below aim at roughly: falls -20, rapids -22, calm river / brook / boat / lake -26..-28,
-// birds, insects, frogs -30, music -27 (so a typical ambience bed sits 4-5 dB above it), arrival cue -20.
-const MUS = 0.37, ARRIVAL = 0.75;
+// birds, insects, frogs -30, music -27 (a typical ambience bed sums to about -24.5, so the music sits just under it), arrival cue
+// -21 in space rising to -19 once inside. Master gain on top of all that.
+const MUS = 0.37, ARRIVAL = 0.9, MASTER = 1.2; // a typical scene then plays at about -21 LUFS with peaks under -3 dBTP
 const sm = (a, b, x) => { const u = Math.min(1, Math.max(0, (x - a) / (b - a))); return u * u * (3 - 2 * u); };
 
 export function makeAudio() {
@@ -67,9 +68,9 @@ export function makeAudio() {
     preload() {
       try { ac = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { return Promise.resolve(); }
       const lim = ac.createDynamicsCompressor(); // safety limiter on the sum
-      lim.threshold.value = -6; lim.knee.value = 4; lim.ratio.value = 10; lim.attack.value = 0.004; lim.release.value = 0.3;
+      lim.threshold.value = -3; lim.knee.value = 3; lim.ratio.value = 10; lim.attack.value = 0.004; lim.release.value = 0.3;
       lp = ac.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = ac.sampleRate / 2 - 100; lp.Q.value = 0.6; lp._v = 1; // closes under water
-      master = ac.createGain(); master.gain.value = 1; musicBus = ac.createGain(); ambBus = ac.createGain(); musicBus._v = 1;
+      master = ac.createGain(); master.gain.value = MASTER; musicBus = ac.createGain(); ambBus = ac.createGain(); musicBus._v = 1;
       musicBus.connect(master); ambBus.connect(master); master.connect(lp).connect(lim).connect(ac.destination);
       const all = { ...LOOPS, ...SHOTS }, names = Object.keys(all);
       // a file that fails to decode only loses its own layer; a late start skips the arrival cue once the flight is well under way
@@ -83,7 +84,7 @@ export function makeAudio() {
       if (playArrival) { nextMusic = 1e9; music('arrival').then(b => play('arrival', b, ARRIVAL)).catch(() => { nextMusic = ac.currentTime + 4; }); }
       else nextMusic = ac.currentTime + 3;
     },
-    toggle() { on = !on; if (master) master.gain.setTargetAtTime(on ? 1 : 0, ac.currentTime, 0.1); },
+    toggle() { on = !on; if (master) master.gain.setTargetAtTime(on ? MASTER : 0, ac.currentTime, 0.1); },
     // inside: in the drum; day 0 night..1 day; water: near the river; fallNear/lakeNear/rapNear/brookNear: near that kind of water (all 0..1)
     // o (optional): boat 0..1 riding the boat; alt metres above the ground; alpine, bamboo, marsh biome weights 0..1; under: camera under water
     update(inside, day, water, fallNear, lakeNear, rapNear, brookNear, o = {}) {
