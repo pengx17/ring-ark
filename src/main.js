@@ -244,7 +244,7 @@ async function main() {
     // from space to the lake, then low over the water: across the lake, over the dam, down the gorge, out to the path
     // approach the spoked front wheel off-axis, thread its hub, pass the armillary, drop through the gate ring to the lake
     const ua = new T.Vector3(-sin(3.13), cos(3.13), 0), p0 = new T.Vector3(0, 0, 1150).addScaledVector(ua, -520).applyAxisAngle(ua, 0.5);
-    const T0 = 3.13, T1 = th - 0.02, avg = (f, t, w) => { let a = 0; for (let k = -4; k <= 4; k++) a += f(t + k * w / 4); return a / 9; };
+    const thN = ((th % TAU) + TAU) % TAU, T0 = 3.13, T1 = thN - 0.02, avg = (f, t, w) => { let a = 0; for (let k = -4; k <= 4; k++) a += f(t + k * w / 4); return a / 9; };
     const hgt = t => waterLevel(t, 0) + lerp(40, 3.6, sm(T0, 3.27, t)) + 9.5 * Math.exp(-(((t - 3.5) / 0.04) ** 2)) + 1.2 * sm(3.56, 3.7, t);
     const A = [p0, new T.Vector3(0, 0, HW + 330).addScaledVector(ua, -60), new T.Vector3(0, 0, HW + 52), new T.Vector3(0, 0, HW - 4), new T.Vector3(0, 0, 24).addScaledVector(ua, -46), P(T0, 14, R - 120), P(T0 + 0.02, 6, 78)], Bp = [];
     for (let t = T0; t < T1; t += 0.02) {
@@ -261,7 +261,7 @@ async function main() {
   };
   const stepCine = dt => {
     if (!cine.fixed) cine.t += dt;
-    const x = min(cine.t, cine.dur) / 0.05, i0 = min(cine.tab.length - 2, floor(x)), u = lerp(cine.tab[i0], cine.tab[i0 + 1], x - i0), c = cam.position;
+    const x = clamp(cine.t, 0, cine.dur) / 0.05, i0 = min(cine.tab.length - 2, floor(x)), u = lerp(cine.tab[i0], cine.tab[i0 + 1], x - i0), c = cam.position;
     cine.curve.getPointAt(u, c); cine.curve.getPointAt(min(1, u + 50 / cine.L), cine.tv);
     // keep the horizon level: up follows the ring's local up, eased in from a fixed up while still outside
     const r = hypot(c.x, c.y) || 1, k = sm(R - 130, R - 60, r) * sm(HW + 20, HW - 10, abs(c.z));
@@ -277,7 +277,8 @@ async function main() {
   await tick('载入声音');
   await Promise.race([audio.preload(), new Promise(r => setTimeout(r, 8000))]);
   let entered = false;
-  const enter = () => { if (entered) return; entered = true; intro.style.display = 'none'; audio.start(!Q.has('nocine')); if (!Q.has('nocine')) { last = performance.now(); startCine(); } };
+  const enter = () => { if (entered) return; entered = true; intro.style.display = 'none'; audio.start(!Q.has('nocine')); if (!Q.has('nocine')) { try { startCine(); } catch (err) { console.error('CINE-ERR ' + err.message); cine = null; hud.style.opacity = ''; hud.textContent = '开场镜头出错：' + err.message; } } if (Q.has('probe')) setTimeout(() => console.log('PROBE cine=' + (cine ? 'on t=' + cine.t.toFixed(2) + ' dur=' + cine.dur.toFixed(1) : 'off') + ' cam=' + cam.position.toArray().map(v => v.toFixed(0)).join(',')), 2500); };
+  if (Q.has('probe')) setTimeout(enter, qn('probe', 300));
   intro.onclick = enter; addEventListener('keydown', e => { if (!entered && (e.code == 'Enter' || e.code == 'Space')) { e.stopImmediatePropagation(); enter(); } }, true);
   addEventListener('keydown', e => { if (cine && !cine.fixed && (e.code == 'Escape' || e.code == 'Enter' || e.code == 'Space')) cine.t = cine.dur; if (e.code == 'KeyM') audio.toggle(); });
   if (Q.has('cine')) startCine(qn('cine', 0));
@@ -321,7 +322,7 @@ async function main() {
   if (Q.has('shot')) { intro.style.display = 'none'; hud.style.display = 'none'; }
 
   renderer.setAnimationLoop(now => {
-    const dt = min(0.05, (now - last) / 1e3); last = now; tm += dt;
+    const dt = clamp((now - last) / 1e3, 0, 0.05); last = now; tm += dt;
     phi += dt * TAU / DAY * timeScale; setSun();
     U.uTime.value = tm;
     const f = K('KeyW', 'KeyS'), s = K('KeyD', 'KeyA'), run = keys.ShiftLeft || keys.ShiftRight;
