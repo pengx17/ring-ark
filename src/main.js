@@ -178,7 +178,7 @@ async function main() {
 
   // state
   const s0 = sites[0];
-  let fly = false, th = qn('th', s0.t - 0.3), z = qn('z', pathZ(qn('th', s0.t - 0.3))), hf = 0, vh = 0, yaw = qn('yaw', PI / 2), pitch = qn('pitch', 0.05);
+  let fly = false, th = qn('th', 4.1), z = qn('z', pathZ(qn('th', 4.1))), hf = 0, vh = 0, yaw = qn('yaw', -PI / 2), pitch = qn('pitch', 0.05);
   let phi = qn('phi', th + 0.95), timeScale = 1, tm = 0;
   const DAY = qn('day', 420), fq = new T.Quaternion(), qa = new T.Quaternion(), v = new T.Vector3(), vel = new T.Vector2(), keys = {};
   hf = ground(th, z);
@@ -228,19 +228,31 @@ async function main() {
   let cine = null;
   const walkQuat = o => o.setFromAxisAngle(AZ, th).multiply(qa.setFromAxisAngle(AY, yaw)).multiply(qa.setFromAxisAngle(AX, pitch));
   const startCine = fixed => {
+    // from space to the lake, then low over the water: across the lake, over the dam, down the gorge with the rapids, out to the path
     const pd = new T.Vector3(0.3, 0.42, -1).normalize().applyAxisAngle(AZ, phi), p0 = pd.clone().multiplyScalar(-1250);
-    const pts = [p0, new T.Vector3(p0.x * 0.3, p0.y * 0.3, HW + 190), P(th - 0.3, HW * 0.3, R * 0.52), P(th + 0.3, z + 8, 46), P(th + 0.07, z, hf + EYE + 4), P(th, z, hf + EYE)];
-    cine = { t: fixed != null ? fixed * 18 : 0, dur: 18, fixed: fixed != null, curve: new T.CatmullRomCurve3(pts, false, 'centripetal'), q1: walkQuat(new T.Quaternion()), tg: P(th - 0.35, z, hf + EYE + 3), tv: new T.Vector3() };
+    const A = [p0, new T.Vector3(p0.x * 0.32, p0.y * 0.32, HW + 210), P(3.02, HW + 30, 120)], Bp = [];
+    const T0 = 3.13, T1 = th - 0.05;
+    for (let t = T0; t < T1; t += 0.035) {
+      const cl = t < 3.46 ? lerp(11, 3.2, sm(T0, 3.26, t)) + 4.5 * sm(3.4, 3.47, t) : t < 3.53 ? 7.5 + 6 * (1 - sm(3.5, 3.53, t)) : lerp(3.4, 5, sm(T1 - 0.2, T1, t));
+      Bp.push(P(t, riverZ(t) * (1 - 0.6 * sm(T1 - 0.14, T1, t)) + z * 0.6 * sm(T1 - 0.14, T1, t), waterLevel(t, 0) + cl + 6 * sm(3.49, 3.5, t) * (1 - sm(3.5, 3.55, t))));
+    }
+    Bp.push(P(th - 0.012, z, hf + EYE + 1.2), P(th, z, hf + EYE));
+    const cA = new T.CatmullRomCurve3([...A, Bp[0]], false, 'centripetal'), curve = new T.CatmullRomCurve3([...A, ...Bp], false, 'centripetal', 0.5);
+    const fA = cA.getLength() / curve.getLength(), dA = 9, dB = 24;
+    cine = { t: fixed != null ? fixed * (dA + dB) : 0, dur: dA + dB, dA, fA, fixed: fixed != null, curve, q1: walkQuat(new T.Quaternion()), tv: new T.Vector3() };
     hud.style.opacity = 0;
   };
   const stepCine = dt => {
     if (!cine.fixed) cine.t += dt;
-    const u = min(1, cine.t / cine.dur), e = u * u * u * (u * (u * 6 - 15) + 10);
-    cine.curve.getPoint(e, cam.position);
-    cine.tv.set(0, 0, 0).lerp(cine.tg, sm(0.3, 0.75, e));
-    cam.up.set(-sin(th), cos(th), 0); cam.lookAt(cine.tv);
-    cam.quaternion.slerp(cine.q1, sm(0.82, 1, e));
-    if (u >= 1) { cine = null; hud.style.opacity = ''; }
+    const tt = min(cine.t, cine.dur), a = min(1, tt / cine.dA), b = max(0, (tt - cine.dA) / (cine.dur - cine.dA));
+    // ease into the approach, then a steady glide that settles at the end
+    const u = min(1, cine.fA * (a * a * (3 - 2 * a) * 0.55 + a * 0.45) + (1 - cine.fA) * (b - 0.12 * b * b * b * b) / 0.88);
+    cine.curve.getPointAt(u, cam.position); cine.curve.getPointAt(min(1, u + 0.012), cine.tv);
+    const r = hypot(cam.position.x, cam.position.y) || 1;
+    cam.up.set(-cam.position.x / r, -cam.position.y / r, 0); if (r > R + 30) cam.up.set(-sin(3.2), cos(3.2), 0);
+    if (u < 0.999) cam.lookAt(cine.tv);
+    cam.quaternion.slerp(cine.q1, sm(0.965, 1, u));
+    if (cine.t >= cine.dur) { cine = null; hud.style.opacity = ''; }
   };
   const audio = makeAudio();
   intro.onclick = () => { intro.style.display = 'none'; audio.start(!Q.has('nocine')); if (!Q.has('nocine')) startCine(); };
@@ -263,7 +275,7 @@ async function main() {
     if (r < R - 0.5 && r > 8 && abs(p.z) < HW - 1) {
       th = Math.atan2(p.x, -p.y); z = p.z; hf = max(ground(th, z), R - r - EYE);
       cam.getWorldDirection(v); yaw = Math.atan2(-(v.x * cos(th) + v.y * sin(th)), -v.z);
-    } else { th = s0.t - 0.3; z = pathZ(th); hf = ground(th, z); yaw = PI / 2; }
+    } else { th = 4.1; z = pathZ(th); hf = ground(th, z); yaw = -PI / 2; }
     pitch = 0; vh = 0; fly = false;
   }
   function collide() {
