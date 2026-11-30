@@ -6,7 +6,7 @@ import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { R, HW, EYE, PI, TAU, WATER, ALPHA, sin, cos, abs, max, min, hypot, floor, sm, lerp, clamp, wrap, P, AX, AY, AZ, U, patch } from './common.js';
-import { buildTerrain, buildWater, foamTex, ground, sites, pathZ, riverZ, riverW } from './terrain.js';
+import { buildTerrain, buildWater, foamTex, waterLevel, ground, sites, pathZ, riverZ, riverW } from './terrain.js';
 import { buildWorld } from './build.js';
 import { buildVeg } from './veg.js';
 import { buildSky } from './sky.js';
@@ -297,13 +297,13 @@ async function main() {
       cam.position.add(v.set(s, K('Space', 'KeyC'), -f).multiplyScalar(sp).applyQuaternion(fq));
       cam.quaternion.copy(fq);
     } else {
-      const g0 = ground(th, z), wade = g0 < WATER - 0.4, sp = (run ? 11 : 5) * (wade ? 0.5 : 1);
+      const g0 = ground(th, z), wade = g0 < waterLevel(th, z) - 0.4, sp = (run ? 11 : 5) * (wade ? 0.5 : 1);
       const tx = (-sin(yaw) * f + cos(yaw) * s) * sp, tz = (-cos(yaw) * f - sin(yaw) * s) * sp, k = 1 - Math.exp(-dt * 10);
       vel.x += (tx - vel.x) * k; vel.y += (tz - vel.y) * k;
       const nt = th + vel.x * dt / (R - hf), nz = clamp(z + vel.y * dt, -HW + 1.2, HW - 0.8);
       if (ground(nt, nz) - hf < 1.1 || wade) { th = wrap(nt); z = nz; } else vel.set(0, 0);
       collide();
-      const g = max(ground(th, z), WATER - 1.3); vh -= 15 * dt; hf += vh * dt;
+      const g = max(ground(th, z), waterLevel(th, z) - 1.3); vh -= 15 * dt; hf += vh * dt;
       if (hf <= g + 0.02) { hf = lerp(hf < g ? g : hf, g, 1); vh = keys.Space ? 5.5 : 0; }
       const bob = hf <= g + 0.03 ? sin(tm * (run ? 13 : 9)) * 0.03 * min(1, vel.length() / 4) : 0;
       P(th, z, hf + EYE + bob, cam.position);

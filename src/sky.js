@@ -23,7 +23,7 @@ export function buildSky(scene) {
     v.set(r() * 2 - 1, r() * 2 - 1, r() * 2 - 1); if (v.lengthSq() > 1 || v.lengthSq() < 0.01) { i--; continue; }
     v.normalize(); const band = exp(-((v.dot(GN) / 0.25) ** 2)); if (r() > 0.35 + 0.65 * band) { i--; continue; }
     v.multiplyScalar(D); pos.set([v.x, v.y, v.z], i * 3);
-    const m = Math.pow(r(), 6), tc = r(), b = 0.5 + 3.5 * m;
+    const m = Math.pow(r(), 9), tc = r(), b = 0.28 + 3.6 * m;
     col.set([b * lerp(1, 0.7, tc), b * lerp(0.82, 0.85, tc), b * lerp(0.65, 1.0, tc)], i * 3); size[i] = 0.8 + 2.2 * m;
   }
   const sg = new T.BufferGeometry();
@@ -39,9 +39,9 @@ export function buildSky(scene) {
     const b = x * GN.x + y * GN.y + z * GN.z, d = exp(-((b / 0.2) ** 2)), f = fbm(x * 3, y * 3, z * 3, 5), dust = sm(-0.05, 0.3, fbm(x * 6 + 5, y * 6, z * 6, 4));
     const neb = max(0, fbm(x * 2 + 9, y * 2, z * 2, 4)) * 0.5;
     const a = max(0, d * (0.55 + 1.1 * f)) * (1 - 0.75 * dust * d);
-    o[0] = min(1, a * 0.5 + neb * 0.22 + 0.004); o[1] = min(1, a * 0.46 + neb * 0.08 + 0.005); o[2] = min(1, a * 0.56 + neb * 0.3 + 0.012);
+    o[0] = min(1, a * 0.42 + neb * 0.03 + 0.001); o[1] = min(1, a * 0.4 + neb * 0.025 + 0.001); o[2] = min(1, a * 0.44 + neb * 0.05 + 0.003);
   });
-  const mwMat = new T.MeshBasicMaterial({ map: mw, side: T.BackSide, fog: false, depthWrite: false, color: new T.Color(0.55, 0.55, 0.6) });
+  const mwMat = new T.MeshBasicMaterial({ map: mw, side: T.BackSide, fog: false, depthWrite: false, color: new T.Color(0.16, 0.16, 0.18) });
   const dome = new T.Mesh(new T.SphereGeometry(D * 1.4, 48, 24), mwMat); dome.renderOrder = -10; sky.add(dome);
   // sun
   const sc = document.createElement('canvas'); sc.width = sc.height = 256;
@@ -73,6 +73,33 @@ export function buildSky(scene) {
   const rt = new T.CanvasTexture(rc); rt.colorSpace = T.SRGBColorSpace;
   const ring = new T.Mesh(rg, patch(new T.MeshStandardMaterial({ map: rt, transparent: true, side: T.DoubleSide, fog: false, depthWrite: false, roughness: 1 }), { key: 'planet', light: 'reflectedLight.indirectDiffuse *= .04;' }));
   ring.position.copy(planet.position); ring.rotation.set(1.25, 0.35, 0); sky.add(ring);
+  // more worlds of this system
+  const body = (dir, rad, fn, atmoC) => {
+    const mesh = new T.Mesh(new T.SphereGeometry(rad, 48, 32), patch(new T.MeshStandardMaterial({ map: canvasTex(512, 256, fn), roughness: 1, fog: false }), { key: 'planet', light: 'reflectedLight.indirectDiffuse *= .04;' }));
+    mesh.position.copy(new T.Vector3(...dir).normalize()).multiplyScalar(D); mesh.rotation.set(r() * 3, r() * 3, 0); sky.add(mesh);
+    if (atmoC) { const a = new T.Mesh(new T.SphereGeometry(rad * 1.05, 48, 32), atmo.material.clone()); a.material.uniforms.uSun = U.uSun; a.material.fragmentShader = a.material.fragmentShader.replace('vec3(.35, .6, 1.)', atmoC); a.position.copy(mesh.position); sky.add(a); }
+    return mesh;
+  };
+  const craters = [...Array(60)].map(() => { const v = new T.Vector3(r() - 0.5, r() - 0.5, r() - 0.5).normalize(); return [v.x, v.y, v.z, 0.03 + r() * r() * 0.16]; });
+  const moonFn = (x, y, z, o) => {
+    let v = 0.42 + 0.22 * fbm(x * 3, y * 3, z * 3, 5) - 0.12 * sm(0.05, 0.3, fbm(x * 1.2 + 4, y * 1.2, z * 1.2, 3));
+    for (const c of craters) { const d = Math.acos(min(1, x * c[0] + y * c[1] + z * c[2])) / c[3]; if (d < 1.25) v += d < 1 ? -0.1 * (1 - d * d) : 0.08 * (1.25 - d) * 4; }
+    o[0] = v; o[1] = v * 0.98; o[2] = v * 0.94;
+  };
+  body([-0.62, 0.5, 0.6], 430, moonFn);
+  body([0.1, -0.9, 0.42], 760, (x, y, z, o, lat) => {
+    const f = fbm(x * 2.2, y * 2.2, z * 2.2, 5), g = fbm(x * 6 + 3, y * 6, z * 6, 4), dk = sm(0.0, 0.28, fbm(x * 1.4 + 8, y * 1.4, z * 1.4, 4)), cap = sm(1.25, 1.42, abs(lat) + 0.1 * g);
+    o[0] = lerp(lerp(0.72, 0.4, dk) + 0.12 * f, 0.92, cap); o[1] = lerp(lerp(0.4, 0.2, dk) + 0.1 * f + 0.04 * g, 0.9, cap); o[2] = lerp(lerp(0.22, 0.12, dk) + 0.05 * g, 0.88, cap);
+  }, 'vec3(.9, .55, .35)');
+  const ice = body([-0.8, -0.32, -0.5], 540, (x, y, z, o) => {
+    const f = fbm(x * 2, y * 2, z * 2, 4), cr = 1 - sm(0.0, 0.035, abs(fbm(x * 4 + 2, y * 4, z * 4, 4))), cr2 = 1 - sm(0.0, 0.02, abs(fbm(x * 9 + 5, y * 9, z * 9, 3)));
+    const v = 0.74 + 0.16 * f - 0.3 * cr - 0.15 * cr2;
+    o[0] = v * 0.82; o[1] = v * 0.93; o[2] = v;
+  }, 'vec3(.5, .8, 1.)');
+  { const g2 = new T.RingGeometry(540 * 1.5, 540 * 1.9, 96, 1), u2 = g2.attributes.uv, p2 = g2.attributes.position; for (let i = 0; i < u2.count; i++) u2.setXY(i, (Math.hypot(p2.getX(i), p2.getY(i)) - 540 * 1.5) / (540 * 0.4), 0.5);
+    const r2 = new T.Mesh(g2, ring.material); r2.position.copy(ice.position); r2.rotation.set(1.9, 0.5, 0); sky.add(r2); }
+  body([0.7, 0.62, 0.36], 150, (x, y, z, o) => { const f = fbm(x * 3, y * 3, z * 3, 4); o[0] = 0.5 + 0.2 * f; o[1] = 0.42 + 0.15 * f; o[2] = 0.36 + 0.1 * f; });
+  body([0.74, 0.58, 0.36], 95, moonFn);
   return { sky, sun, starMat, sunDir };
 }
 const GN = new T.Vector3(0.45, 0.8, 0.4).normalize();

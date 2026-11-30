@@ -1,6 +1,6 @@
 import * as T from 'three';
 import { R, HW, W, PI, TAU, WATER, sin, cos, abs, max, min, hypot, floor, tan, sm, lerp, wrap, noise, rng, P, frame, patch, Builder } from './common.js';
-import { terrain, sites, bridges, decks, falls, fallC, riverZ, riverW, pathZ } from './terrain.js';
+import { terrain, sites, bridges, decks, falls, fallC, DAM, RES, DAMZ, riverZ, riverW, pathZ } from './terrain.js';
 
 const DARK = [0.32, 0.25, 0.2], pick = (r, a) => a[floor(r() * a.length)];
 const WALLS = [[0.84, 0.8, 0.73], [0.78, 0.74, 0.66], [0.8, 0.79, 0.76], [0.74, 0.7, 0.64], [0.76, 0.77, 0.74]];
@@ -306,16 +306,51 @@ export function buildWorld(scene, mats) {
 
   // ---- outlets in the solid wall: water falls into the gorges
   for (const f of falls) {
-    const FH = 34, t = f.t + fallC(f, -HW + 2) / R;
+    const FH = 34, t = f.t + fallC(f, -HW + 2) / R, LV = f.dam ? RES : WATER;
     B.at(frame(t, -HW, 0));
     B.box('hull', 9, 7, 3.4, 0, FH + 1.5, 1.7, { tile: 6, c: [0.6, 0.6, 0.6] }).box('metalDark', 5.6, 0.5, 4.4, 0, FH - 0.2, 2.2).box('metalDark', 0.5, 3, 4.4, -2.8, FH + 1.3, 2.2).box('metalDark', 0.5, 3, 4.4, 2.8, FH + 1.3, 2.2);
     for (const sx of [-1, 1]) B.box('hull', 1.2, FH, 1.4, sx * 4.6, FH / 2, 0.7, { tile: 6, c: [0.5, 0.5, 0.52] });
     B.box('strip', 0.2, 0.2, 0.2, -3.6, FH + 4.4, 3.4).box('strip', 0.2, 0.2, 0.2, 3.6, FH + 4.4, 3.4);
     const g = new T.PlaneGeometry(5, FH + 1.6, 6, 30), p = g.attributes.position;
     for (let i = 0; i < p.count; i++) { const dr = (FH + 1.6) / 2 - p.getY(i), x = p.getX(i); p.setZ(i, 4.2 + 1.5 * Math.sqrt(max(0, dr)) * 0.35 + 0.25 * cos(x * 1.2)); p.setX(i, x * (1 + dr * 0.012)); }
-    g.computeVertexNormals(); B.add('fall', g, 0, (FH + 1.6) / 2 + WATER, 0);
-    const fo = new T.SphereGeometry(1, 16, 10); fo.scale(4.4, 1.1, 3.4); B.add('fall', fo, 0, WATER + 0.15, 6.4, { c: [0.75, 0.75, 0.75] });
-    for (let k = 0; k < 4; k++) smokes.push({ p: new T.Vector3((k - 1.5) * 1.6, WATER + 0.8, 6.4).applyMatrix4(B.base), t, mist: 1 });
+    g.computeVertexNormals(); g.scale(1, (FH + 1.6 - (LV - WATER)) / (FH + 1.6), 1); B.add('fall', g, 0, (FH + 1.6 - (LV - WATER)) / 2 + LV, 0);
+    const fo = new T.SphereGeometry(1, 16, 10); fo.scale(4.4, 1.1, 3.4); B.add('fall', fo, 0, LV + 0.15, 6.4, { c: [0.75, 0.75, 0.75] });
+    for (let k = 0; k < 4; k++) smokes.push({ p: new T.Vector3((k - 1.5) * 1.6, LV + 0.8, 6.4).applyMatrix4(B.base), t, mist: 1 });
+  }
+
+  // ---- gorge dam: holds the reservoir fed by the wall outlet, spills into the stream below
+  {
+    const tc = DAM.t + fallC(DAM, DAMZ) / R, top = RES + 1.8, bot = WATER - 2.2, H = top - bot;
+    let L0 = 60, L1 = 60; for (let s = 4; s < 60; s++) if (terrain(tc - s / R, DAMZ) > top + 0.6) { L0 = s; break; } for (let s = 4; s < 60; s++) if (terrain(tc + s / R, DAMZ) > top + 0.6) { L1 = s; break; }
+    const span = L0 + L1 + 6, mid = (L1 - L0) / 2, xs = -mid, t0 = tc + mid / R, G = 4;
+    B.at(frame(t0, DAMZ, 0));
+    for (const [xa, xb] of [[-span / 2, xs - G], [xs + G, span / 2]]) {
+      const w = xb - xa, xm = (xa + xb) / 2;
+      B.box('stone', w, H, 3.4, xm, bot + H / 2, 0, { tile: 2.6 }).box('stone', w, H * 0.6, 2.6, xm, bot + H * 0.3, 2.8, { tile: 2.6, c: [0.86, 0.86, 0.86] }).box('stone', w, H * 0.3, 2.2, xm, bot + H * 0.15, 5, { tile: 2.6, c: [0.8, 0.8, 0.8] });
+      for (const sz of [-1, 1]) B.box('stone', w, 1.0, 0.45, xm, top + 0.5, sz * 1.48, { tile: 2.6, c: [0.9, 0.9, 0.9] }).box('stone', w + 0.1, 0.14, 0.62, xm, top + 1.05, sz * 1.48, { tile: 2.6, c: [0.75, 0.75, 0.75] });
+      for (let x = xa + 2.5; x < xb - 1; x += 5.2) B.box('stone', 1.5, H * 0.92, 3.6, x, bot + H * 0.46, 3.3, { rx: 0.2, tile: 2.6, c: [0.78, 0.78, 0.78] });
+      for (let x = xa + 4; x < xb - 2; x += 9) { B.cyl('metalDark', 0.05, 0.07, 2.6, x, top + 2.3, 1.5, { seg: 6 }).box('metalDark', 0.3, 0.05, 0.3, x, top + 3.62, 1.5).box('lampGlow', 0.22, 0.3, 0.22, x, top + 3.44, 1.5); lamps.push({ p: new T.Vector3(x, top + 3.4, 1.5).applyMatrix4(B.base), t: t0 + x / R }); }
+    }
+    // spillway sill, water sheet, footbridge and gate towers
+    B.box('stone', 2 * G, RES - 0.3 - bot, 3.4, xs, bot + (RES - 0.3 - bot) / 2, 0, { tile: 2.6, c: [0.8, 0.8, 0.82] });
+    const sh = RES - WATER + 0.5, sg = new T.PlaneGeometry(2 * G - 0.4, sh, 6, 16), sp = sg.attributes.position;
+    for (let i = 0; i < sp.count; i++) { const dr = sh / 2 - sp.getY(i); sp.setZ(i, 1.75 + 1.6 * Math.sqrt(max(0, dr)) * 0.5); }
+    sg.computeVertexNormals(); B.add('fall', sg, xs, WATER + sh / 2 - 0.2, 0);
+    const fo = new T.SphereGeometry(1, 16, 10); fo.scale(G + 0.6, 1.0, 3); B.add('fall', fo, xs, WATER + 0.15, 5.2, { c: [0.75, 0.75, 0.75] });
+    for (let k = 0; k < 5; k++) smokes.push({ p: new T.Vector3(xs + (k - 2) * 1.5, WATER + 0.8, 5.4).applyMatrix4(B.base), t: t0, mist: 1 });
+    B.box('wood', 2 * G + 0.6, 0.16, 3.0, xs, top - 0.08, 0, { tile: 1.6 });
+    for (const sz of [-1, 1]) { B.box('wood', 2 * G + 0.6, 0.3, 0.2, xs, top - 0.3, sz * 1.2, { c: DARK }).box('wood', 2 * G, 0.1, 0.1, xs, top + 1.0, sz * 1.4, { c: DARK }).box('wood', 2 * G, 0.07, 0.07, xs, top + 0.55, sz * 1.4, { c: DARK }); for (let x = -G; x <= G; x += 2) B.box('wood', 0.12, 1.1, 0.12, xs + x, top + 0.5, sz * 1.4, { c: DARK }); }
+    for (const sx of [-1, 1]) {
+      const x = xs + sx * (G + 2.2);
+      B.box('stone', 3.6, 5.2, 4.6, x, top + 2.6, 0, { tile: 2.6, c: [0.92, 0.92, 0.9] }).box('wood', 4.2, 0.25, 5.2, x, top + 5.3, 0, { c: DARK });
+      B.add('shingle', new T.ConeGeometry(3.6, 3.2, 4, 1).rotateY(PI / 4), x, top + 7.0, 0);
+      B.box('winLit', 0.9, 1.3, 0.1, x, top + 3.3, 2.32, { c: [0.9, 0.6, 0.3] }).box('beam', 1.3, 0.16, 0.16, x, top + 4.05, 2.36, { c: [0.5, 0.45, 0.4] }).box('winDark', 0.9, 1.3, 0.1, x, top + 3.3, -2.32);
+      B.box('winDark', 1.3, 2.2, 0.1, x - sx * 1.82, top + 1.1, 0, { ry: PI / 2 });
+      B.add('beam', new T.TorusGeometry(1.5, 0.14, 6, 20), x - sx * 1.3, top + 1.8, 2.5, { c: [0.55, 0.5, 0.45] });
+      for (let k = 0; k < 4; k++) B.box('beam', 2.9, 0.12, 0.1, x - sx * 1.3, top + 1.8, 2.5, { rz: k * PI / 4, c: [0.5, 0.45, 0.4] });
+      B.box('metalDark', 0.25, RES - WATER + 1, 0.25, x - sx * 2.2, WATER + (RES - WATER + 1) / 2, 1.9);
+    }
+    decks.push({ t: t0, hw: span / 2, z0: DAMZ - 1.25, z1: DAMZ + 1.25, h0: top, h1: top, arch: 0 });
   }
 
   // ---- spoke stations
