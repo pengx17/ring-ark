@@ -159,7 +159,7 @@ export function buildTerrain(scene, tex) {
   for (let k = 0; k < NC; k++) {
     const cg = new T.BufferGeometry(); for (const n in g.attributes) cg.setAttribute(n, g.attributes[n]);
     cg.setIndex(new T.BufferAttribute(new Uint32Array(idx.slice(k * per * NZ * 6, (k + 1) * per * NZ * 6)), 1));
-    P((k + 0.5) / NC * TAU, 0, 18, c); cg.boundingSphere = new T.Sphere(c.clone(), hypot(PI * R / NC + 2, HW + 2, 40));
+    P((k + 0.5) / NC * TAU, 0, 18, c); cg.boundingSphere = new T.Sphere(c.clone(), 125);
     const mesh = new T.Mesh(cg, mat); mesh.receiveShadow = true; mesh.castShadow = true; group.add(mesh);
   }
   scene.add(group);

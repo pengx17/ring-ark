@@ -408,43 +408,43 @@ export function buildWorld(scene, mats) {
   B.at(new T.Matrix4());
   const WH = 64, WT = R - WH, HS = [3.2, 18, 33, 48, WH];
   B.band('hull', R + 4, -HW - 1.2, R + 4, HW + 1.2, { tile: 8, flip: 1 });
-  for (const z of [-HW - 1.2, -HW / 2, 0, HW / 2, HW + 1.2]) B.add('frame', new T.TorusGeometry(R + 4, 1.3, 6, 240), 0, 0, z);
-  for (let i = 0; i < 48; i++) { B.at(frame(i / 48 * TAU, 0, -4.6)); B.box('frame', 1.2, 1.2, W + 2.4, 0, 0, 0); }
+  for (const z of [-HW - 1.2, -HW / 2, 0, HW / 2, HW + 1.2]) B.add('frameNS', new T.TorusGeometry(R + 4, 1.3, 6, 240), 0, 0, z);
+  for (let i = 0; i < 48; i++) { B.at(frame(i / 48 * TAU, 0, -4.6)); B.box('frameNS', 1.2, 1.2, W + 2.4, 0, 0, 0); }
   B.at(new T.Matrix4());
   for (const s of [-1, 1]) {
     const zf = s * (HW + 0.6), fl = s < 0 ? 1 : 0;
     B.band('hull', R + 4, s * HW, R - 3.2, s * HW, { tile: 6, flip: fl }).band('hull', R - 3.2, s * HW, R - 3.2, s * (HW + 1.2), { flip: fl }).band('hull', R - 3.2, s * (HW + 1.2), R + 4, s * (HW + 1.2), { tile: 8, flip: fl });
     // the end wall is a full glazed disc from the rim to the axis: the habitat is one closed drum, not a tube
     B.band('glass', R - 3.2, zf, 0.5, zf, {});
-    for (const h of HS) B.add('frame', new T.TorusGeometry(R - h, h == WH ? 0.8 : 0.32, 6, 240), 0, 0, zf);
-    for (const rr of [165, 132, 98, 64, 34, 14]) B.add('frame', new T.TorusGeometry(rr, rr == 14 ? 1.3 : rr % 3 == 0 ? 0.7 : 0.45, 6, 160), 0, 0, zf);
-    for (let i = 0; i < 48; i++) { B.at(frame(i / 48 * TAU, zf, R - (WT + (i % 3 ? 64 : 14)) / 2)); B.box('frame', i % 3 ? 0.4 : 0.9, WT - (i % 3 ? 64 : 14), i % 3 ? 0.5 : 1.2, 0, 0, i % 3 ? 0 : s * 0.3); }
+    for (const h of HS) B.add('frameNS', new T.TorusGeometry(R - h, h == WH ? 0.8 : 0.32, 6, 240), 0, 0, zf);
+    for (const rr of [165, 132, 98, 64, 34, 14]) B.add('frameNS', new T.TorusGeometry(rr, rr == 14 ? 1.3 : rr % 3 == 0 ? 0.7 : 0.45, 6, 160), 0, 0, zf);
+    for (let i = 0; i < 48; i++) { B.at(frame(i / 48 * TAU, zf, R - (WT + (i % 3 ? 64 : 14)) / 2)); B.box('frameNS', i % 3 ? 0.4 : 0.9, WT - (i % 3 ? 64 : 14), i % 3 ? 0.5 : 1.2, 0, 0, i % 3 ? 0 : s * 0.3); }
     B.at(new T.Matrix4());
     for (let i = 0; i < 144; i++) {
       const t = i / 144 * TAU;
-      B.at(frame(t, zf, 0)); B.box('frame', i % 3 ? 0.35 : 0.8, WH - 3, i % 3 ? 0.5 : 1.3, 0, 3 + (WH - 3) / 2, i % 3 ? 0 : s * 0.4);
+      B.at(frame(t, zf, 0)); B.box('frameNS', i % 3 ? 0.35 : 0.8, WH - 3, i % 3 ? 0.5 : 1.3, 0, 3 + (WH - 3) / 2, i % 3 ? 0 : s * 0.4);
       if (i % 2 == 0) for (let l = 0; l < 4; l++) { // lattice diagonals between the ring beams
         const h0 = HS[l], h1 = HS[l + 1], hm = (h0 + h1) / 2, arc = (R - hm) * TAU / 72, L = hypot(arc, h1 - h0), dir = (i / 2 + l) % 2 ? 1 : -1;
-        B.at(frame(t + TAU / 144, zf, hm)); B.box('frame', 0.22, L, 0.3, 0, 0, 0, { rz: dir * Math.atan2(arc, h1 - h0) });
+        B.at(frame(t + TAU / 144, zf, hm)); B.box('frameNS', 0.22, L, 0.3, 0, 0, 0, { rz: dir * Math.atan2(arc, h1 - h0) });
       }
     }
     B.at(new T.Matrix4());
   }
   // axle and the spoked front wheel; a smaller wheel and finial astern
-  B.cyl('frame', 2.4, 2.4, HW + 46, 0, 0, -(HW + 46) / 2 - 24, { seg: 16, rx: PI / 2 });
+  B.cyl('frameNS', 2.4, 2.4, HW + 46, 0, 0, -(HW + 46) / 2 - 24, { seg: 16, rx: PI / 2 });
   const ZF = HW + 52, RF = R + 10, RH = 26;
-  B.add('frame', new T.TorusGeometry(RF, 6, 10, 220), 0, 0, ZF).add('frame', new T.TorusGeometry(RF - 9, 0.9, 6, 220), 0, 0, ZF).add('frame', new T.TorusGeometry(RH, 4.5, 10, 56), 0, 0, ZF).add('frame', new T.TorusGeometry(R * 0.52, 1.1, 6, 160), 0, 0, ZF);
+  B.add('frameNS', new T.TorusGeometry(RF, 6, 10, 220), 0, 0, ZF).add('frameNS', new T.TorusGeometry(RF - 9, 0.9, 6, 220), 0, 0, ZF).add('frameNS', new T.TorusGeometry(RH, 4.5, 10, 56), 0, 0, ZF).add('frameNS', new T.TorusGeometry(R * 0.52, 1.1, 6, 160), 0, 0, ZF);
   for (let i = 0; i < 8; i++) {
     const a = i / 8 * TAU;
-    B.at(frame(a, ZF, R - (RF + RH) / 2)); B.box('frame', i % 2 ? 3 : 6.5, RF - RH, i % 2 ? 2.4 : 4.5, 0, 0, 0);
-    B.at(frame(a + TAU / 16, (ZF + HW) / 2, -5)); B.box('frame', 3, 3, ZF - HW + 4, 0, 0, 0);
+    B.at(frame(a, ZF, R - (RF + RH) / 2)); B.box('frameNS', i % 2 ? 3 : 6.5, RF - RH, i % 2 ? 2.4 : 4.5, 0, 0, 0);
+    B.at(frame(a + TAU / 16, (ZF + HW) / 2, -5)); B.box('frameNS', 3, 3, ZF - HW + 4, 0, 0, 0);
   }
   B.at(new T.Matrix4());
   const ZR = -HW - 34;
-  B.add('frame', new T.TorusGeometry(WT - 20, 2.0, 8, 160), 0, 0, ZR).add('frame', new T.TorusGeometry(40, 1.4, 8, 64), 0, 0, ZR);
-  for (let i = 0; i < 8; i++) { const a = i / 8 * TAU + TAU / 16; B.at(frame(a, ZR, R - (WT - 20) / 2)); B.box('frame', 1.6, WT - 20, 1.4, 0, 0, 0); B.at(frame(a, (ZR - HW) / 2, R - (WT - 20))); B.box('frame', 1.2, 1.2, -ZR - HW + 2, 0, 0, 0); }
+  B.add('frameNS', new T.TorusGeometry(WT - 20, 2.0, 8, 160), 0, 0, ZR).add('frameNS', new T.TorusGeometry(40, 1.4, 8, 64), 0, 0, ZR);
+  for (let i = 0; i < 8; i++) { const a = i / 8 * TAU + TAU / 16; B.at(frame(a, ZR, R - (WT - 20) / 2)); B.box('frameNS', 1.6, WT - 20, 1.4, 0, 0, 0); B.at(frame(a, (ZR - HW) / 2, R - (WT - 20))); B.box('frameNS', 1.2, 1.2, -ZR - HW + 2, 0, 0, 0); }
   B.at(new T.Matrix4());
-  B.add('frame', new T.ConeGeometry(5, 26, 12).rotateX(-PI / 2), 0, 0, ZR - 30);
+  B.add('frameNS', new T.ConeGeometry(5, 26, 12).rotateX(-PI / 2), 0, 0, ZR - 30);
 
   { // armillary sun: a glowing core inside three slowly turning bronze rings
     const core = new T.Mesh(new T.SphereGeometry(7, 32, 20), new T.MeshBasicMaterial({ color: new T.Color(7, 4.6, 2.2), fog: false })); scene.add(core);
@@ -452,6 +452,6 @@ export function buildWorld(scene, mats) {
     const rings = [[13, 0.55, 0.23, 0.4], [17.5, 0.7, -0.17, 1.2], [22, 0.85, 0.11, 2.3]].map(([rad, tube, sp, ph]) => { const g = new T.Group(); g.add(new T.Mesh(new T.TorusGeometry(rad, tube, 8, 72), mats.frame), new T.Mesh(new T.TorusGeometry(rad, tube * 0.45, 6, 72).rotateX(PI / 2), mats.frame)); scene.add(g); return { g, sp, ph }; });
     anim.push(tm => { for (const k of rings) k.g.rotation.set(k.ph + tm * k.sp, k.ph * 2 + tm * k.sp * 0.7, tm * k.sp * 0.4); });
   }
-  const meshes = B.finish(scene, mats, ['glass', 'winLit', 'lampGlow', 'strip', 'beacon', 'nav', 'fall']);
+  const meshes = B.finish(scene, mats, ['glass', 'winLit', 'lampGlow', 'strip', 'beacon', 'nav', 'fall', 'frameNS']);
   return { colliders, lamps, anim, blocked, meshes, smokes };
 }

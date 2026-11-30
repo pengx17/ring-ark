@@ -20,14 +20,14 @@ const hud = document.getElementById('hud'), intro = document.getElementById('int
 const tick = s => new Promise(r => { prog.textContent = s; setTimeout(r, 0); });
 
 async function main() {
-  const renderer = new T.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' });
+  const renderer = new T.WebGLRenderer({ antialias: false, reversedDepthBuffer: !Q.has('norev'), powerPreference: 'high-performance' });
   const pixRatio = () => min(devicePixelRatio, qn('dpr', 1.5), Math.sqrt(qn('maxpx', 2.6e6) / (innerWidth * innerHeight)));
   renderer.setPixelRatio(pixRatio());
   if (Q.has('stats')) renderer.info.autoReset = false;
   renderer.shadowMap.enabled = true; renderer.shadowMap.autoUpdate = false; renderer.shadowMap.type = T.PCFSoftShadowMap;
   renderer.toneMapping = T.ACESFilmicToneMapping;
   document.body.prepend(renderer.domElement);
-  const scene = new T.Scene(), cam = new T.PerspectiveCamera(68, 1, 0.2, 16000);
+  const scene = new T.Scene(), cam = new T.PerspectiveCamera(68, 1, 0.35, 9800);
   scene.fog = new T.FogExp2(0x000000, 0.00125);
 
   await tick('载入贴图');
@@ -64,6 +64,7 @@ async function main() {
     metal: pbr('hull', { metalnessMap: tex.hull_m, metalness: 0.7, aoMapIntensity: 0.75, color: new T.Color(1.15, 0.82, 0.48) }),
     hull: pbr('hull', { metalnessMap: tex.hull_m, metalness: 0.65, aoMapIntensity: 0.75, side: T.DoubleSide, color: new T.Color(1.1, 0.78, 0.45) }),
     metalDark: pbr('iron', { metalness: 0.7, color: new T.Color(0.5, 0.38, 0.24) }),
+    frameNS: null,
     frame: pbr('iron', { metalness: 0.85, roughness: 0.75, color: new T.Color(1.5, 1.05, 0.55) }),
     winLit: S({ color: 0x2a3a48, metalness: 0.3, emissive: new T.Color(1, 0.62, 0.28), emissiveIntensity: 2.8, roughness: 0.1, vertexColors: true }, { night: true }),
     winDark: S({ color: 0x2a3a48, roughness: 0.08, metalness: 0.2, vertexColors: true }),
@@ -74,6 +75,7 @@ async function main() {
     glass: patch(new T.MeshPhysicalMaterial({ color: 0xbfe0ff, roughness: 0.18, metalness: 0, transparent: true, opacity: 0.1, side: T.DoubleSide, depthWrite: false, envMapIntensity: 0.45, vertexColors: true }), { key: 'glass', noMist: 0, light: 'reflectedLight.directSpecular *= smoothstep(-.05, .25, e_); reflectedLight.directDiffuse *= smoothstep(-.05, .25, e_);' }),
   };
 
+  mats.frameNS = mats.frame;
   await tick('生成地形');
   buildTerrain(scene, tex);
   const water = buildWater(scene, tex, foam);
@@ -121,7 +123,7 @@ async function main() {
   Object.assign(sun.shadow.camera, { left: -150, right: 150, top: 150, bottom: -150, near: 50, far: 1500 });
   sun.shadow.bias = -0.0002; sun.shadow.normalBias = 0.07; sun.shadow.radius = 2.5;
   scene.add(sun, sun.target);
-  const hubLight = new T.PointLight(0xffd29a, 0.55, 0, 0); scene.add(hubLight);
+  const hubLight = new T.PointLight(0xffd29a, 0.3, 0, 0); scene.add(hubLight);
   const pool = [0, 1, 2, 3].map(() => { const l = new T.PointLight(0xffc78a, 0, 22, 1.6); scene.add(l); return l; });
 
   // colliders -> bins
@@ -147,7 +149,7 @@ async function main() {
       void main(){
         vec3 base = texture2D(tDiffuse, vUv).rgb;
         if (uVis < .002) { gl_FragColor = vec4(base, 1.); return; }
-        vec2 d = (uSunUv - vUv) / 64.; float j = fract(52.9829189 * fract(dot(gl_FragCoord.xy + fract(uT) * 31., vec2(.06711056, .00583715))));
+        vec2 d = (uSunUv - vUv) / 64.; float j = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715))));
         vec2 uv = vUv + d * j * .3; vec3 acc = vec3(0.); float ill = 1.;
         for (int i = 0; i < 64; i++) { vec3 s = texture2D(tDiffuse, uv).rgb; float l = max(max(s.r, s.g), s.b); acc += min(s, vec3(14.)) * smoothstep(9., 16., l) * ill; ill *= .976; uv += d; }
         gl_FragColor = vec4(base + acc / 64. * 2.2 * uVis * vec3(.95, .9, .82), 1.);
@@ -171,7 +173,7 @@ async function main() {
         c = mix(c, c * c * (3. - 2. * c), .14);
         c = mix(vec3(l), c, .97) + vec3(.006, .0085, .012);
         c *= 1. - .3 * smoothstep(.15, .75, r2 * 2.2);
-        float g = ign(gl_FragCoord.xy + fract(uT) * 97.);
+        float g = ign(gl_FragCoord.xy);
         c += (g - .5) * .006 * (1. - .5 * l) + (ign(gl_FragCoord.xy * 1.7) - .5) / 255.;
         gl_FragColor = vec4(c, 1.);
       }`,
@@ -193,7 +195,7 @@ async function main() {
   const setSun = () => {
     U.uSun.value.set(sin(ALPHA) * cos(phi), sin(ALPHA) * sin(phi), cos(ALPHA));
     // shadow frustum follows the camera (snapped to texels); wide and coarse when viewing from outside
-    if (shadowTick++ % 2) return; renderer.shadowMap.needsUpdate = true;
+    renderer.shadowMap.needsUpdate = true;
     const cp = cam.position, far_ = hypot(cp.x, cp.y) > R + 3 || abs(cp.z) > HW + 1, half = far_ ? R + 40 : 150, sc = sun.shadow.camera;
     if (sc.right != half) { sc.left = sc.bottom = -half; sc.right = sc.top = half; sc.updateProjectionMatrix(); }
     const sd = U.uSun.value, ux = sAx.set(-sd.y, sd.x, 0).normalize(), uy = sAy.crossVectors(sd, ux).normalize(), tx = 2 * half / SM;
@@ -352,7 +354,7 @@ async function main() {
     }
     const p = cam.position, rr = hypot(p.x, p.y), inside = rr < R + 3 && abs(p.z) < HW + 1, ct = Math.atan2(p.x, -p.y);
     const e = sin(ALPHA) * sin(phi - ct), camDay = inside ? sm(-0.08, 0.3, e) : 0.5;
-    U.uCamDay.value = camDay; air.visible = inside; air.material.uniforms.uE.value = e; air.material.uniforms.uUp.value.set(-sin(ct), cos(ct), 0);
+    U.uCamDay.value = camDay; hubLight.intensity = inside ? lerp(0.75, 0.12, camDay) : 0.3; air.visible = inside; air.material.uniforms.uE.value = e; air.material.uniforms.uUp.value.set(-sin(ct), cos(ct), 0);
     scene.fog.density = inside ? 0.00125 : 0.00002;
     motes.visible = inside;
     scene.environmentRotation.z = phi - phi0;
