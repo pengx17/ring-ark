@@ -64,7 +64,7 @@ export function buildLife(scene, smokes) {
         float n = vn(q) * .55 + vn(q * 2.3) * .3 + vn(q * 5.1) * .15; float a = smoothstep(.5, .72, n) * e * smoothstep(${(HW - 1).toFixed(1)}, ${(HW - 22).toFixed(1)}, abs(vW.z));
         float day = smoothstep(-.08, .3, dot(normalize(-vW.xy), uSun.xy)); vec3 c = mix(vec3(.05, .07, .1), mix(vec3(.8, .84, .9), vec3(1., .93, .82), n), day);
         gl_FragColor = vec4(c, a * .6); }` }));
-  cloud.renderOrder = 5; cloud.frustumCulled = false; scene.add(cloud);
+  cloud.renderOrder = 5; cloud.frustumCulled = false; // not added: from below the deck read as a flat white slab
   return {
     noAO: [fl, smoke],
     resize(px, h) { fl.material.uniforms.uPx.value = px; smoke.material.uniforms.uPx.value = px; smoke.material.uniforms.uH.value = h * px * 0.9; },

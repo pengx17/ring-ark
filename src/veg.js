@@ -101,24 +101,34 @@ export function buildVeg(scene, tex, colliders, blocked, MD) {
   }
   const steep = (t, z, d = 1.2) => abs(terrain(t + d / R, z) - terrain(t - d / R, z)) + abs(terrain(t, z + d) - terrain(t, z - d));
   { // Zhangjiajie: free-standing sandstone columns, real geometry with strata and ledges, pines on their tops
-    const mkCol = seed => { const g = new T.CylinderGeometry(1, 1.12, 1, 16, 22), p = g.attributes.position, V3 = new T.Vector3(); g.translate(0, 0.5, 0);
-      for (let i = 0; i < p.count; i++) { V3.fromBufferAttribute(p, i); const a = Math.atan2(V3.z, V3.x), y = V3.y, rr = hypot(V3.x, V3.z); if (rr < 0.01) continue;
-        const strata = 0.07 * Math.sign(sin(y * 46 + seed + 3 * noise(a, y * 3, seed))) * (0.5 + 0.5 * noise(y * 9, seed, a)), flute = 0.2 * noise(cos(a) * 1.6 + seed, y * 1.4, sin(a) * 1.6) + 0.1 * noise(cos(a) * 4, y * 5 + seed, sin(a) * 4);
-        const taper = 1 - 0.22 * y + 0.18 * sm(0.86, 1, y) * -1 + 0.25 * sm(0.12, 0, y), k = taper * (1 + flute + strata);
-        p.setXYZ(i, V3.x / rr * rr * k, y + (rr > 0.5 ? 0 : 0.02) + 0.02 * noise(V3.x * 3, seed, V3.z * 3) * sm(0.9, 1, y), V3.z / rr * rr * k); }
-      { const uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * 3, uv.getY(i) * 5); }
-      g.computeVertexNormals(); return g; };
+    // after photographs of the Wulingyuan pillars: squarish in plan, cut by vertical joints, built of horizontal beds that step
+    // in and out as ledges, pale cream-ochre rock with dark weathering streaks, broken irregular summits, green on every ledge
+    const mkCol = seed => { const rr = rng(seed * 13 + 1), NA = 20, pos = [], col = [], uv = [], idx = [], rings = [];
+      const joints = [...Array(3)].map(() => rr() * TAU), sq = 0.25 + rr() * 0.3, ph = rr() * TAU;
+      const plan = a => { const c = cos(a + ph), s = sin(a + ph), se = Math.pow(Math.pow(abs(c), 5) + Math.pow(abs(s) * (1 + sq), 5), -1 / 5); let k = se; for (const jn of joints) { const d = abs(wrap(a - jn)); k *= 1 - 0.22 * sm(0.22, 0, d); } return k * (1 + 0.1 * noise(c * 2 + seed, 3, s * 2)); };
+      let y = 0, k = 0, ox = 0, oz = 0; const slabs = [];
+      while (y < 1) { const hh = (0.012 + rr() * rr() * 0.07) * (y > 0.8 ? 0.6 : 1), top = y > 0.84, m = (1 - 0.3 * y) * (0.86 + 0.22 * rr()) * (top ? max(0.25, 1 - (y - 0.84) * 4.5 * (0.6 + rr() * 0.8)) : 1) * (y < 0.06 ? 1.25 : 1);
+        if (top) { ox += (rr() - 0.5) * 0.3; oz += (rr() - 0.5) * 0.3; } slabs.push({ y0: y, y1: min(1, y + hh), m, ox, oz, tone: 0.82 + 0.3 * rr() }); y += hh; }
+      const ring = (yy, m, ox, oz, tone, ledge) => { const base = pos.length / 3; for (let i = 0; i <= NA; i++) { const a = i / NA * TAU, pr = plan(a) * m; pos.push(cos(a) * pr + ox, yy, sin(a) * pr + oz); uv.push(i / NA * 3, yy * 6);
+          const streak = sm(0.42, 0.7, noise(cos(a) * 2.2 + seed, yy * 0.8, sin(a) * 2.2) * 0.5 + 0.5 + 0.25 * noise(a * 6, yy * 3, seed));
+          let c = [2.5 * tone, 2.2 * tone, 1.65 * tone]; c = c.map((q, n) => lerp(q, [0.8, 0.8, 0.82][n], streak * 0.8)); if (ledge) c = c.map((q, n) => lerp(q, [0.42, 0.62, 0.3][n], 0.75)); col.push(...c); } return base; };
+      for (const s of slabs) { const a0 = ring(s.y0, s.m, s.ox, s.oz, s.tone, true), a1 = ring(s.y1, s.m * (0.97 + 0.05 * rr()), s.ox, s.oz, s.tone, false); for (let i = 0; i < NA; i++) idx.push(a0 + i, a1 + i, a0 + i + 1, a0 + i + 1, a1 + i, a1 + i + 1); rings.push([a0, a1, s]); }
+      for (let q = 0; q < rings.length - 1; q++) { const a1 = rings[q][1], b0 = rings[q + 1][0]; for (let i = 0; i < NA; i++) idx.push(a1 + i, b0 + i, a1 + i + 1, a1 + i + 1, b0 + i, b0 + i + 1); } // ledges between beds
+      { const last = rings[rings.length - 1], c0 = pos.length / 3; pos.push(last[2].ox, 1.0, last[2].oz); uv.push(0.5, 6); col.push(0.42, 0.62, 0.3); for (let i = 0; i < NA; i++) idx.push(last[1] + i, c0, last[1] + i + 1); }
+      let g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new T.Float32BufferAttribute(uv, 2)); g.setAttribute('color', new T.Float32BufferAttribute(col, 3)); g.setIndex(idx); g = g.toNonIndexed(); g.computeVertexNormals();
+      g.userData.ledges = slabs.filter((s, q) => q > 2 && q < slabs.length - 1 && slabs[q + 1].m < s.m * 0.93).map(s => [s.y1, s.m, s.ox, s.oz]); return g; };
     const cols = [mkCol(1), mkCol(5), mkCol(9)].map(g => ({ g, list: [] })), M4 = new T.Matrix4(), S4 = new T.Matrix4();
-    const colMat = patch(new T.MeshStandardMaterial({ map: tex.rock_c, normalMap: tex.rock_n, roughness: 0.95, color: new T.Color(1.15, 1.02, 0.86) }), { macro: true, key: 'column' });
+    const colMat = patch(new T.MeshStandardMaterial({ map: tex.rock_c, normalMap: tex.rock_n, roughness: 0.95, vertexColors: true, color: new T.Color(1.5, 1.5, 1.5) }), { macro: true, key: 'column' });
     let n = 0;
-    for (let i = 0; i < 4000 && n < 300; i++) {
+    for (let i = 0; i < 6000 && n < 420; i++) {
       const tc = 5.5 + (r() * 2 - 1) * 0.62, zc = (r() * 2 - 1) * (HW - 14), bz = biome(tc, 'maple'); if (r() > bz) continue;
       for (let k = 0, kk = 2 + floor(r() * 5); k < kk; k++) {
-        const t = tc + (r() - 0.5) * 16 / R, z = zc + (r() - 0.5) * 16, d = abs(z - riverZ(t)) - riverW(t);
+        const t = tc + (r() - 0.5) * 13 / R, z = zc + (r() - 0.5) * 13, d = abs(z - riverZ(t)) - riverW(t);
         if (d < 3.5 || abs(z - pathZ(t)) < 8 || blocked(t, z, 5) || abs(z) > HW - 12) continue;
         const [s, sd] = siteDist(t, z); if (sd < s.r * 1.2) continue;
-        const rad = 1.8 + r() * 3.4, hgt = (16 + r() * 22 + 14 * sm(8, 45, d)) * (0.8 + 0.3 * rad / 5), g0 = terrain(t, z);
-        cols[floor(r() * 3)].list.push(M4.copy(frame(t, z, g0 - 1.5, r() * TAU, 1)).multiply(S4.makeScale(rad, hgt, rad)).clone());
+        const rad = 2.2 + r() * 3.6, hgt = (18 + r() * 26 + 16 * sm(8, 45, d)) * (0.8 + 0.3 * rad / 5), g0 = terrain(t, z), cv = cols[floor(r() * 3)], cyaw = r() * TAU;
+        for (const [ly, lm, lox, loz] of cv.g.userData.ledges) if (r() < 0.6) { const a = r() * TAU, lr = lm * 0.92, lx = (cos(a) * lr + lox) * rad, lz = (sin(a) * lr + loz) * rad, cy = cos(cyaw), sy = sin(cyaw); const wx = lx * cy + lz * sy, wz = -lx * sy + lz * cy; (r() < 0.5 ? kinds[floor(r() * 3)] : bushes[0]).list.push(frame(t + wx / R, z + wz, g0 - 1.5 + ly * hgt - 0.2, r() * TAU, 0.16 + r() * 0.2).clone()); }
+        cv.list.push(M4.copy(frame(t, z, g0 - 1.5, cyaw, 1)).multiply(S4.makeScale(rad, hgt, rad)).clone());
         colliders.push({ t, z, r: rad * 1.1 }); n++;
         for (let q = 0, qq = 1 + floor(rad * 0.9); q < qq; q++) { const a = r() * TAU, rr = r() * rad * 0.45; kinds[floor(r() * 3)].list.push(frame(t + cos(a) * rr / R, z + sin(a) * rr, g0 - 1.5 + hgt * 0.985 - 0.3, r() * TAU, 0.3 + r() * 0.3).clone()); }
       }

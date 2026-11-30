@@ -60,7 +60,7 @@ function rawH(t, z) {
   h = lerp(h, min(h, 0.55 + 0.25 * crag), bM * (1 - back) * sm(w + 26, w + 4, d));
   const pzE = pathZ(t), offPath = sm(3, 9, abs(z - pzE)), bB = biome(t, 'bamboo'), bZ = biome(t, 'maple');
   if (bB > 0.001) { // Li River: a flat plain with separate round-topped karst hills, on both banks
-    const k3 = fbm(x * 0.021 + 77, y * 0.021, z * 0.021, 3), dome = Math.sqrt(sm(0.11, 0.27, k3)) * (24 + 22 * max(0, ridge));
+    const k3 = fbm(x * 0.021 + 77, y * 0.021, z * 0.021, 3), dome = Math.pow(sm(0.1, 0.3, k3), 0.8) * (30 + 26 * max(0, ridge));
     h = lerp(h, 0.9 + 0.5 * crag + dome * clear * sm(9, 24, abs(z - pzE)), bB);
   }
   if (bF > 0.001) { // rice terraces: broad hills cut into level steps that follow the contours
@@ -146,7 +146,7 @@ export function buildTerrain(scene, tex) {
     if (s.k == 'v') dirt = max(dirt, (1 - sm(s.r * 0.6, s.r * 0.95, sd + 2 * n1)) * 0.75);
     const wl = waterLevel(t, z);
     dirt = max(dirt, 1 - sm(wl + 0.05, wl + 0.55, h + 0.15 * n1));
-    let rock = sm(0.6, 1.0, slope + 0.15 * n1);
+    let rock = sm(0.6, 1.0, slope + 0.15 * n1) * (1 - biome(t, 'bamboo') * (0.55 + 0.4 * sm(-0.1, 0.25, n2))); // Li River hills stay clothed in green, with bare limestone only in patches
     dirt *= 1 - pave; rock *= 1 - pave; rock *= 1 - dirt * (h < wl + 0.6 ? 0.3 : 1);
     const sum = pave + dirt + rock; if (sum > 1) { pave /= sum; dirt /= sum; rock /= sum; }
     SP[a * 3] = dirt; SP[a * 3 + 1] = rock; SP[a * 3 + 2] = pave;
@@ -193,8 +193,8 @@ export function buildTerrain(scene, tex) {
         float l = dot(c, vec3(.3, .6, .1));
         float streak = vn_(vec3(s * .55, hg * .035, vWp.z * .55)) * .6 + vn_(vec3(s * 1.7, hg * .09, vWp.z * 1.7)) * .4;
         float ledge = smoothstep(.55, .9, vn_(vec3(s * .12, hg * .5, vWp.z * .12)));
-        c = mix(vec3(l), c, .35) * vec3(.9, .95, 1.) * (.5 + .95 * smoothstep(.25, .75, streak)) * (1. + .3 * ledge);
-        return vec4(c * 1.5, 1.);
+        c = mix(vec3(l), c, .35) * vec3(1.06, 1., .92) * (.55 + .9 * smoothstep(.25, .75, streak)) * (1. + .3 * ledge);
+        return vec4(c * 1.85, 1.);
       }
       vec4 splatC(vec2 uv){
         vec4 c0 = mix(texture2D(map, uv), texture2D(map, uv * .28 + .37), .45) * vec4(.9, 1.08, .86, 1.);

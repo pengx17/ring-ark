@@ -265,8 +265,21 @@ export function buildWorld(scene, mats) {
     }
   };
   for (const b of bridges) {
-    const rz = riverZ(b.t), w = riverW(b.t), z0 = rz - w - 6.8, z1 = rz + w + 6.8;
-    deck(b.t, z0, z1, 1.3, terrain(b.t, z0) + 0.05, terrain(b.t, z1) + 0.05, 0.75, true);
+    // stone arch bridge: solid masonry with one to three arches, a humped deck and low parapets with posts and lanterns
+    const rz = riverZ(b.t), w = riverW(b.t), z0 = rz - w - 6.8, z1 = rz + w + 6.8, L = z1 - z0, hw = 1.7, wl = waterLevel(b.t, rz);
+    const ends = max(terrain(b.t, z0), terrain(b.t, z1)) + 0.1, rise = 1.4 + L * 0.035, yb = wl - 1.6, nA = L > 34 ? 3 : L > 20 ? 2 : 1, pier = 1.6, span = (L - 3 - (nA - 1) * pier) / nA;
+    const top = u => ends + rise * (1 - (2 * u / L) ** 2), sh = new T.Shape();
+    sh.moveTo(-L / 2, yb); for (let i = 0; i <= 24; i++) { const u = -L / 2 + L * i / 24; sh.lineTo(u, top(u)); } sh.lineTo(L / 2, yb);
+    for (let k = nA - 1; k >= 0; k--) { const c = -L / 2 + 1.5 + span / 2 + k * (span + pier), crown = min(top(c) - 0.9, yb + span * 0.62 + 2); for (let i = 0; i <= 16; i++) { const a = PI * i / 16; sh.lineTo(c + cos(a) * span / 2, yb + sin(a) * (crown - yb)); } }
+    sh.closePath();
+    const eg = new T.ExtrudeGeometry(sh, { depth: 2 * hw, bevelEnabled: false, curveSegments: 4 }); eg.translate(0, 0, -hw); eg.rotateY(-PI / 2);
+    { const uv = eg.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) / 2.6, uv.getY(i) / 2.6); }
+    B.at(frame(b.t, (z0 + z1) / 2, 0)); B.add('stone', eg, 0, 0, 0, { c: [0.86, 0.86, 0.84] });
+    for (let i = 0; i < 14; i++) { const u0 = -L / 2 + L * i / 14, u1 = u0 + L / 14, um = (u0 + u1) / 2, sl = Math.atan2(top(u1) - top(u0), L / 14);
+      for (const sx of [-1, 1]) { B.box('stone', 0.3, 0.7, L / 14 + 0.05, sx * (hw - 0.15), top(um) + 0.35, um, { rx: -sl, tile: 2.6, c: [0.9, 0.9, 0.88] }); B.box('stone', 0.4, 0.14, L / 14 + 0.05, sx * (hw - 0.15), top(um) + 0.75, um, { rx: -sl, tile: 2.6, c: [0.75, 0.75, 0.75] });
+        if (i % 2 == 0) B.box('stone', 0.42, 1.15, 0.42, sx * (hw - 0.15), top(u0) + 0.55, u0, { tile: 2.6 }); } }
+    for (const [u, sx] of [[-L / 2 + 0.3, 1], [L / 2 - 0.3, -1]]) { B.box('stone', 0.5, 1.9, 0.5, sx * (hw + 0.1), top(u) + 0.9, u, { tile: 2.6 }); B.cyl('lampGlow', 0.2, 0.2, 0.4, sx * (hw + 0.1), top(u) + 2.1, u, { seg: 8, c: [1, 0.55, 0.3] }); B.add('roof', new T.ConeGeometry(0.42, 0.3, 4).rotateY(PI / 4), sx * (hw + 0.1), top(u) + 2.45, u, { c: [0.6, 0.62, 0.66] }); lamps.push({ p: new T.Vector3(sx * (hw + 0.1), top(u) + 2.1, u).applyMatrix4(B.base), t: b.t }); }
+    decks.push({ t: b.t, hw: hw - 0.25, z0, z1, h0: ends, h1: ends, arch: rise });
   }
   {
     const t = 3.28, sh = riverZ(t) + riverW(t) + 1.2, LKW = waterLevel(t, 0);
