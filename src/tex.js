@@ -16,6 +16,8 @@ export { default as hull_r } from '../tex/hull_r.webp';
 export { default as iron_c } from '../tex/iron_c.webp';
 export { default as iron_n } from '../tex/iron_n.webp';
 export { default as iron_r } from '../tex/iron_r.webp';
+export { default as leaf_c } from '../tex/leaf_c.webp';
+export { default as leaf_o } from '../tex/leaf_o.webp';
 export { default as pave_c } from '../tex/pave_c.webp';
 export { default as pave_n } from '../tex/pave_n.webp';
 export { default as plank_a } from '../tex/plank_a.webp';

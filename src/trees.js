@@ -5,48 +5,42 @@ const V = new T.Vector3(), Q = new T.Quaternion(), Q2 = new T.Quaternion(), M = 
 
 function mkTex(c) { const t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace; t.anisotropy = 4; return t; }
 
-// leafy twig cluster, base at bottom centre, lots of see-through
-export function leafTex() {
-  const n = 512, c = document.createElement('canvas'); c.width = c.height = n; const x = c.getContext('2d'), r = rng(77);
-  const leaf = (px, py, a, l) => {
-    const s = 150 + r() * 105;
-    x.save(); x.translate(px, py); x.rotate(a);
-    x.fillStyle = `rgb(${floor(s * 0.86)},${floor(s)},${floor(s * 0.7)})`;
-    x.beginPath(); x.moveTo(0, 0); x.quadraticCurveTo(l * 0.45, -l * 0.42, l, 0); x.quadraticCurveTo(l * 0.45, l * 0.42, 0, 0); x.fill();
-    x.strokeStyle = 'rgba(0,0,0,.22)'; x.lineWidth = 1.2; x.beginPath(); x.moveTo(0, 0); x.lineTo(l, 0); x.stroke();
-    x.restore();
+// leaf clusters stamped from a photographed twig (ambientCG LeafSet005, CC0): colour + opacity -> RGBA, many copies fanned from the base
+export function leafTex(tex) {
+  const src = tex.leaf_c.image, op = tex.leaf_o.image, sw = src.width, sh = src.height, cw = Math.round(sw * 0.47);
+  const a = document.createElement('canvas'); a.width = cw; a.height = sh; const ax = a.getContext('2d', { willReadFrequently: true });
+  ax.drawImage(op, 0, 0, cw, sh, 0, 0, cw, sh); const od = ax.getImageData(0, 0, cw, sh).data;
+  ax.clearRect(0, 0, cw, sh); ax.drawImage(src, 0, 0, cw, sh, 0, 0, cw, sh); const im = ax.getImageData(0, 0, cw, sh), d = im.data;
+  for (let i = 0; i < d.length; i += 4) d[i + 3] = od[i];
+  ax.putImageData(im, 0, 0);
+  const n = 1024, c = document.createElement('canvas'); c.width = c.height = n; const x = c.getContext('2d'), r = rng(77);
+  const stamp = (px, py, ang, s) => { x.save(); x.translate(px, py); x.rotate(ang); x.scale(s * (r() < 0.5 ? -1 : 1), s); x.globalAlpha = 1; x.filter = `brightness(${0.7 + r() * 0.5})`; x.drawImage(a, -cw * 0.62, -sh * 0.97); x.restore(); };
+  x.strokeStyle = 'rgb(70,58,44)'; x.lineCap = 'round';
+  const fan = (px, py, ang, len, depth) => {
+    const ex = px + Math.sin(ang) * len, ey = py - Math.cos(ang) * len;
+    x.lineWidth = 3 + depth * 3; x.beginPath(); x.moveTo(px, py); x.lineTo(ex, ey); x.stroke();
+    if (depth > 0) for (let k = 0; k < 5; k++) { const u = 0.3 + 0.7 * k / 4, s = k % 2 ? 1 : -1; fan(lerp(px, ex, u), lerp(py, ey, u), ang + s * (0.5 + r() * 0.5), len * 0.5, depth - 1); }
+    for (let k = 0; k < (depth ? 2 : 3); k++) stamp(lerp(px, ex, 0.5 + 0.5 * k / 2), lerp(py, ey, 0.5 + 0.5 * k / 2), ang + (r() - 0.5) * 1.2, 0.2 + r() * 0.1);
   };
-  const twig = (px, py, a, len, depth) => {
-    const ex = px + cos(a) * len, ey = py + sin(a) * len;
-    x.strokeStyle = 'rgb(92,80,62)'; x.lineWidth = 2 + depth * 2; x.beginPath(); x.moveTo(px, py); x.lineTo(ex, ey); x.stroke();
-    const steps = floor(len / 17);
-    for (let i = 1; i <= steps; i++) {
-      const u = i / steps, qx = lerp(px, ex, u), qy = lerp(py, ey, u), side = i % 2 ? 1 : -1;
-      if (u > 0.22) leaf(qx, qy, a + side * (0.75 + r() * 0.4), 30 + r() * 20);
-      if (depth > 0 && (i == floor(steps * 0.35) || i == floor(steps * 0.62))) twig(qx, qy, a + side * (0.5 + r() * 0.3), len * 0.55, depth - 1);
-    }
-    leaf(ex, ey, a, 38);
-  };
-  twig(256, 508, -PI / 2, 300, 2); twig(256, 508, -PI / 2 - 0.62, 250, 1); twig(256, 508, -PI / 2 + 0.6, 260, 1);
+  fan(512, 1015, 0, 520, 2); fan(512, 1015, -0.75, 430, 1); fan(512, 1015, 0.75, 430, 1);
   return mkTex(c);
 }
 
-// conifer bough: central stem, feathered needles, side sprigs
+// a spruce bough: stem, side twigs and sub-twigs, each lined with fine needles
 export function needleTex() {
-  const w = 256, h = 512, c = document.createElement('canvas'); c.width = w; c.height = h; const x = c.getContext('2d'), r = rng(78);
-  const sprig = (px, py, a, len, wd) => {
-    const ex = px + cos(a) * len, ey = py + sin(a) * len, st = floor(len / 2.2);
-    for (let i = 0; i <= st; i++) {
-      const u = i / st, qx = lerp(px, ex, u), qy = lerp(py, ey, u), nl = wd * (1 - 0.75 * u) * (0.7 + 0.6 * r());
-      for (const s of [-1, 1]) {
-        const g = 120 + r() * 135; x.strokeStyle = `rgb(${floor(g * 0.8)},${floor(g)},${floor(g * 0.82)})`; x.lineWidth = 1.6;
-        const na = a + s * (0.9 + r() * 0.35); x.beginPath(); x.moveTo(qx, qy); x.lineTo(qx + cos(na) * nl, qy + sin(na) * nl); x.stroke();
-      }
+  const n = 1024, c = document.createElement('canvas'); c.width = c.height = n; const x = c.getContext('2d'), r = rng(78);
+  x.lineCap = 'round';
+  const twig = (px, py, a, len, depth) => {
+    const ex = px + Math.sin(a) * len, ey = py - Math.cos(a) * len;
+    if (depth > 0) { const st = Math.floor(len / (depth > 1 ? 44 : 30)); for (let i = 1; i <= st; i++) { const u = i / (st + 1), s = i % 2 ? 1 : -1; twig(lerp(px, ex, u), lerp(py, ey, u), a + s * (0.78 + r() * 0.3), (depth > 1 ? 330 : 95) * (1 - u * 0.82) * (0.8 + 0.4 * r()) + 14, depth - 1); } }
+    const ns = Math.floor(len / 2.1), nl = depth > 1 ? 13 : 16;
+    for (let i = 0; i <= ns; i++) {
+      const u = i / ns, qx = lerp(px, ex, u), qy = lerp(py, ey, u);
+      for (const s of [-1, 1]) { const g = 55 + r() * 120, na = a + s * (0.55 + r() * 0.75), l = nl * (0.6 + 0.6 * r()); x.strokeStyle = `rgb(${Math.floor(g * 0.6)},${Math.floor(g)},${Math.floor(g * 0.66)})`; x.lineWidth = 1.5; x.beginPath(); x.moveTo(qx, qy); x.lineTo(qx + Math.sin(na) * l, qy - Math.cos(na) * l); x.stroke(); }
     }
-    x.strokeStyle = 'rgb(70,58,44)'; x.lineWidth = 2.5; x.beginPath(); x.moveTo(px, py); x.lineTo(ex, ey); x.stroke();
+    x.strokeStyle = 'rgb(62,50,38)'; x.lineWidth = 1.2 + depth * 2.2; x.beginPath(); x.moveTo(px, py); x.lineTo(ex, ey); x.stroke();
   };
-  sprig(128, 508, -PI / 2, 490, 30);
-  for (let i = 0; i < 9; i++) { const y = 470 - i * 48, l = 105 * (y / 500) + 22; for (const s of [-1, 1]) sprig(128, y, -PI / 2 + s * (0.85 + r() * 0.2), l, 20); }
+  twig(512, 1018, 0, 990, 2);
   return mkTex(c);
 }
 
@@ -69,27 +63,27 @@ function softNormals(g, cx, cy, cz, up) {
 }
 
 export function pineGeo(seed) {
-  const r = rng(seed), H = 11 + r() * 6, parts = [], n = 13, hue = r();
+  // Norway spruce: narrow cone, branches droop then lift at the tip, each bough crossed by a hanging curtain
+  const r = rng(seed), H = 13 + r() * 8, parts = [], n = 13, hue = r();
   for (let i = 0; i < n; i++) {
-    const f = i / (n - 1), len = lerp(3.3 + r() * 0.5, 0.7, Math.pow(f, 0.8)), y = lerp(H * 0.16, H * 0.93, f), k = Math.round(lerp(10, 6, f)), a0 = r() * TAU;
+    const f = i / (n - 1), len = lerp(3.4 + r() * 0.6, 0.6, Math.pow(f, 0.75)), y = lerp(H * 0.14, H * 0.94, f), k = Math.round(lerp(9, 5, f)), a0 = r() * TAU;
     for (let j = 0; j < k; j++) {
-      const a = a0 + j / k * TAU + (r() - 0.5) * 0.35, L = len * (0.82 + 0.36 * r()), tilt = lerp(-0.32, 0.38, f) + (r() - 0.5) * 0.2;
-      const g = card(L, L * 0.95, L * lerp(0.3, 0.1, f));
-      M.compose(V.set(0, y + (r() - 0.5) * 0.35, 0), Q.setFromAxisAngle(AY_, a).multiply(Q2.setFromAxisAngle(AZ_, tilt)).multiply(Q2.setFromAxisAngle(AX, (r() - 0.5) * 0.5)), ONE);
-      g.applyMatrix4(M); parts.push(g);
+      const a = a0 + j / k * TAU + (r() - 0.5) * 0.4, L = len * (0.8 + 0.4 * r()), tilt = lerp(-0.42, 0.3, f) + (r() - 0.5) * 0.2, yy = y + (r() - 0.5) * 0.5;
+      for (let c = 0; c < 2; c++) {
+        const g = card(L, L * (c ? 0.5 : 1.0), L * lerp(0.3, 0.08, f) * (c ? 1.4 : 1), 2);
+        M.compose(V.set(0, yy, 0), Q.setFromAxisAngle(AY_, a).multiply(Q2.setFromAxisAngle(AZ_, tilt)).multiply(Q2.setFromAxisAngle(AX, c ? PI / 2 : (r() - 0.5) * 0.4)), ONE);
+        g.applyMatrix4(M); parts.push(g);
+      }
     }
   }
-  for (let j = 0; j < 3; j++) { const g = card(2.2, 1.3, 0); M.compose(V.set(0, H - 1.5, 0), Q.setFromAxisAngle(AY_, j * PI / 3).multiply(Q2.setFromAxisAngle(AZ_, PI / 2)), ONE); g.applyMatrix4(M); parts.push(g); }
-  const core = new T.ConeGeometry(1.5, H * 0.82, 7, 1, true); core.translate(0, H * 0.58, 0);
-  { const uv = core.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * 4, uv.getY(i) * 0.9 + 0.05); }
-  parts.push(core);
+  for (let j = 0; j < 3; j++) { const g = card(2.4, 1.2, 0, 2); M.compose(V.set(0, H - 1.7, 0), Q.setFromAxisAngle(AY_, j * PI / 3).multiply(Q2.setFromAxisAngle(AZ_, PI / 2)), ONE); g.applyMatrix4(M); parts.push(g); }
   const g = merge(parts), p = g.attributes.position, nr = g.attributes.normal;
-  for (let i = 0; i < p.count; i++) { const x = p.getX(i), z = p.getZ(i), l = hypot(x * 0.55, 1, z * 0.55); nr.setXYZ(i, x * 0.55 / l, 1 / l, z * 0.55 / l); }
+  for (let i = 0; i < p.count; i++) { const x = p.getX(i), z = p.getZ(i), l = hypot(x * 0.5, 1, z * 0.5); nr.setXYZ(i, x * 0.5 / l, 1 / l, z * 0.5 / l); }
   colorize(g, (v, c) => {
-    const q = sm(0.3, 3.2, hypot(v.x, v.z)) * 0.7 + 0.3 * sm(0, H, v.y) + 0.08 * noise(v.x, v.y, v.z);
-    c.setRGB(lerp(0.035, 0.115 + 0.03 * hue, q), lerp(0.07, 0.2, q), lerp(0.055, 0.125 - 0.03 * hue, q));
+    const q = sm(0.2, 3.4, hypot(v.x, v.z)) * 0.65 + 0.35 * sm(0, H, v.y) + 0.08 * noise(v.x, v.y, v.z);
+    c.setRGB(lerp(0.3, 0.72 + 0.1 * hue, q), lerp(0.36, 0.9, q), lerp(0.34, 0.74 - 0.1 * hue, q));
   });
-  const tr = new T.CylinderGeometry(0.06, 0.36, H, 7, 1); tr.translate(0, H / 2 - 0.3, 0);
+  const tr = new T.CylinderGeometry(0.05, 0.38, H, 7, 1); tr.translate(0, H / 2 - 0.3, 0);
   const uv = tr.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setY(i, uv.getY(i) * H / 2);
   return { leaf: g, trunk: tr, rad: 0.42, pine: 1 };
 }
@@ -110,7 +104,7 @@ export function leafGeo(seed, bush) {
     }
   }
   const g = merge(parts); softNormals(g, 0, cy, 0, cr * 0.35);
-  const dark = [0.04 + 0.02 * hue, 0.075, 0.035], light = [0.13 + 0.08 * hue, 0.2 + 0.02 * hue, 0.075];
+  const dark = [0.3, 0.36, 0.26], light = [0.85 + 0.15 * hue, 0.95, 0.7];
   colorize(g, (v, c) => {
     const q = sm(0.15, 1.05, hypot(v.x, (v.y - cy) * 1.1, v.z) / cr) * 0.6 + 0.4 * sm(-0.6, 1, (v.y - cy) / cr) + 0.1 * noise(v.x * 1.5, v.y * 1.5, v.z * 1.5);
     c.setRGB(lerp(dark[0], light[0], q), lerp(dark[1], light[1], q), lerp(dark[2], light[2], q));

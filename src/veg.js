@@ -37,7 +37,7 @@ function tuftGeo(seed, flower) {
 
 export function buildVeg(scene, tex, colliders, blocked) {
   const r = rng(42), M = new T.Matrix4();
-  const lt = leafTex(), ntx = needleTex();
+  const lt = tex.leafCluster, ntx = needleTex();
   const fol = { alphaTest: 0.42, alphaToCoverage: true, vertexColors: true, roughness: 0.78, side: T.DoubleSide };
   const leafMat = patch(new T.MeshStandardMaterial({ map: lt, ...fol }), { key: 'leaf', vert: SWAY('.0011'), light: TRANSLUCENT });
   const pineMat = patch(new T.MeshStandardMaterial({ map: ntx, ...fol }), { key: 'leaf', vert: SWAY('.0011'), light: TRANSLUCENT });

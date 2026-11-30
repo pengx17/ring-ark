@@ -73,7 +73,7 @@ const LIGHT = o => `#include <lights_fragment_end>
   float e_ = sunE(vWp), in_ = insideF(vWp), dk_ = mix(1., smoothstep(-.08, .3, e_), in_);
   vec3 upV_ = normalize((viewMatrix * vec4(-vWp.xy, 0., 0.)).xyz); float hm_ = .5 + .5 * dot(normal, upV_);
   reflectedLight.indirectDiffuse *= mix(vec3(1.), mix(vec3(.42, .46, .34), vec3(1.12, 1.14, 1.22), hm_), in_);
-  reflectedLight.indirectDiffuse *= mix(.13, 1., dk_) * mix(vec3(.5, .68, 1.), vec3(1.), dk_) * mix(.7, 1., in_);
+  reflectedLight.indirectDiffuse *= mix(.3, 1., dk_) * mix(vec3(.42, .6, 1.), vec3(1.), dk_) * mix(.7, 1., in_);
   reflectedLight.indirectSpecular *= mix(.2, 1., dk_);
   ${o.light || ''}
 }`;
@@ -81,7 +81,7 @@ const FOG = o => `
 #ifdef USE_FOG
   float ff_ = 1. - exp(-fogDensity * fogDensity * vFogDepth * vFogDepth);
   float hgm_ = ${R.toFixed(1)} - length(vWp.xy);
-  float mist_ = (1. - exp(-vFogDepth * .007)) * (smoothstep(12., -1.5, hgm_) * .5 + .32 * smoothstep(9., 4., abs(hgm_ - 30. - 6. * vn_(vWp * .02 + uTime * .01))) * vn_(vWp * .035 + vec3(uTime * .02, 0., 0.))) * insideF(vWp);
+  float mist_ = (1. - exp(-vFogDepth * .007)) * (smoothstep(12., -1.5, hgm_) * .5 + .18 * smoothstep(9., 4., abs(hgm_ - 30. - 6. * vn_(vWp * .02 + uTime * .01))) * vn_(vWp * .035 + vec3(uTime * .02, 0., 0.))) * insideF(vWp);
   ff_ = 1. - (1. - ff_) * (1. - mist_ * ${o.noMist ? '.25' : '1.'});
   float fd_ = mix(dayF(vWp), uCamDay, .25); float sg_ = pow(max(dot(normalize(vWp - cameraPosition), uSun), 0.), 6.);
   gl_FragColor.rgb = mix(gl_FragColor.rgb, mix(uFogNight, uFogDay + vec3(1.1, .7, .35) * sg_, fd_), ff_);

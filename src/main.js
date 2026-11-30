@@ -40,7 +40,7 @@ async function main() {
   const pbr = (n, o = {}, p = { macro: true }) => { const m = { map: tex[n + '_c'], normalMap: tex[n + '_n'], roughness: 1, vertexColors: true, ...o }; if (tex[n + '_r']) m.roughnessMap = tex[n + '_r']; if (tex[n + '_a']) { m.aoMap = tex[n + '_a']; m.aoMapIntensity = o.aoMapIntensity ?? 0.85; } return S(m, p); };
   for (const k of ['c', 'n', 'r', 'a']) tex['stone_' + k].repeat.set(1, 2);
   const mats = {
-    ivy: S({ map: leafTex(), alphaTest: 0.42, alphaToCoverage: true, vertexColors: true, roughness: 0.8, side: T.DoubleSide }),
+    ivy: S({ map: (tex.leafCluster = leafTex(tex)), alphaTest: 0.42, alphaToCoverage: true, vertexColors: true, roughness: 0.8, side: T.DoubleSide }),
     plaster: pbr('plaster', { aoMapIntensity: 0.7 }),
     wood: pbr('plank', { side: T.DoubleSide }),
     beam: pbr('beam', { aoMapIntensity: 0.75 }),
@@ -113,9 +113,9 @@ async function main() {
   air.frustumCulled = false; air.renderOrder = -5; scene.add(air);
   // lights
   const amb = new T.AmbientLight(0xc8d4e6, 1.0); scene.add(amb);
-  const sun = new T.DirectionalLight(0xf6e9d8, 4.4); sun.castShadow = true;
+  const sun = new T.DirectionalLight(0xfbeedd, 5.4); sun.castShadow = true;
   const SM = qn('sm', 4096); sun.shadow.mapSize.set(SM, SM);
-  Object.assign(sun.shadow.camera, { left: -110, right: 110, top: 110, bottom: -110, near: 50, far: 1500 });
+  Object.assign(sun.shadow.camera, { left: -150, right: 150, top: 150, bottom: -150, near: 50, far: 1500 });
   sun.shadow.bias = -0.0002; sun.shadow.normalBias = 0.07; sun.shadow.radius = 2.5;
   scene.add(sun, sun.target);
   const pool = [0, 1, 2, 3, 4, 5].map(() => { const l = new T.PointLight(0xffc78a, 0, 22, 1.6); scene.add(l); return l; });
@@ -145,8 +145,8 @@ async function main() {
         if (uVis < .002) { gl_FragColor = vec4(base, 1.); return; }
         vec2 d = (uSunUv - vUv) / 56.; float j = fract(52.9829189 * fract(dot(gl_FragCoord.xy + fract(uT) * 31., vec2(.06711056, .00583715))));
         vec2 uv = vUv + d * j; vec3 acc = vec3(0.); float ill = 1.;
-        for (int i = 0; i < 56; i++) { vec3 s = texture2D(tDiffuse, uv).rgb; float l = max(max(s.r, s.g), s.b); acc += min(s, vec3(12.)) * smoothstep(1.6, 5., l) * ill; ill *= .972; uv += d; }
-        gl_FragColor = vec4(base + acc / 56. * 1.15 * uVis * vec3(.95, .9, .82), 1.);
+        for (int i = 0; i < 56; i++) { vec3 s = texture2D(tDiffuse, uv).rgb; float l = max(max(s.r, s.g), s.b); acc += min(s, vec3(14.)) * smoothstep(9., 16., l) * ill; ill *= .972; uv += d; }
+        gl_FragColor = vec4(base + acc / 56. * 2.2 * uVis * vec3(.95, .9, .82), 1.);
       }`,
   });
   composer.addPass(rays);
@@ -159,13 +159,13 @@ async function main() {
       float ign(vec2 p){ return fract(52.9829189 * fract(dot(p, vec2(.06711056, .00583715)))); }
       void main(){
         vec2 q = vUv - .5; float r2 = dot(q, q);
-        vec3 c = vec3(texture2D(tDiffuse, vUv + q * r2 * .004).r, texture2D(tDiffuse, vUv).g, texture2D(tDiffuse, vUv - q * r2 * .004).b);
+        vec3 c = texture2D(tDiffuse, vUv).rgb;
         vec3 nb = (texture2D(tDiffuse, vUv + vec2(uPx.x, 0.)).rgb + texture2D(tDiffuse, vUv - vec2(uPx.x, 0.)).rgb + texture2D(tDiffuse, vUv + vec2(0., uPx.y)).rgb + texture2D(tDiffuse, vUv - vec2(0., uPx.y)).rgb) * .25;
-        c += clamp(c - nb, -.06, .06) * .45;
+        c += clamp(c - nb, -.05, .05) * .25;
         float l = dot(c, vec3(.299, .587, .114));
         c *= mix(vec3(.82, .98, 1.12), vec3(1.02, 1., .97), smoothstep(.03, .55, l));
-        c = mix(c, c * c * (3. - 2. * c), .22);
-        c = mix(vec3(l), c, .76) + vec3(.006, .0085, .012);
+        c = mix(c, c * c * (3. - 2. * c), .14);
+        c = mix(vec3(l), c, .84) + vec3(.006, .0085, .012);
         c *= 1. - .3 * smoothstep(.15, .75, r2 * 2.2);
         float g = ign(gl_FragCoord.xy + fract(uT) * 97.);
         c += (g - .5) * .02 * (1. - .5 * l) + (ign(gl_FragCoord.xy * 1.7) - .5) / 255.;
@@ -188,7 +188,7 @@ async function main() {
   const setSun = () => {
     U.uSun.value.set(sin(ALPHA) * cos(phi), sin(ALPHA) * sin(phi), cos(ALPHA));
     // shadow frustum follows the camera (snapped to texels); wide and coarse when viewing from outside
-    const cp = cam.position, far_ = hypot(cp.x, cp.y) > R + 3 || abs(cp.z) > HW + 1, half = far_ ? R + 40 : 110, sc = sun.shadow.camera;
+    const cp = cam.position, far_ = hypot(cp.x, cp.y) > R + 3 || abs(cp.z) > HW + 1, half = far_ ? R + 40 : 150, sc = sun.shadow.camera;
     if (sc.right != half) { sc.left = sc.bottom = -half; sc.right = sc.top = half; sc.updateProjectionMatrix(); }
     const sd = U.uSun.value, ux = sAx.set(-sd.y, sd.x, 0).normalize(), uy = sAy.crossVectors(sd, ux).normalize(), tx = 2 * half / SM;
     const c0 = far_ ? sC.set(0, 0, 0) : cp, a1 = Math.round(c0.dot(ux) / tx) * tx, a2 = Math.round(c0.dot(uy) / tx) * tx, a3 = c0.dot(sd);
@@ -228,30 +228,35 @@ async function main() {
   let cine = null;
   const walkQuat = o => o.setFromAxisAngle(AZ, th).multiply(qa.setFromAxisAngle(AY, yaw)).multiply(qa.setFromAxisAngle(AX, pitch));
   const startCine = fixed => {
-    // from space to the lake, then low over the water: across the lake, over the dam, down the gorge with the rapids, out to the path
+    // from space to the lake, then low over the water: across the lake, over the dam, down the gorge, out to the path
     const pd = new T.Vector3(0.3, 0.42, -1).normalize().applyAxisAngle(AZ, phi), p0 = pd.clone().multiplyScalar(-1250);
-    const A = [p0, new T.Vector3(p0.x * 0.32, p0.y * 0.32, HW + 210), P(3.02, HW + 30, 120)], Bp = [];
-    const T0 = 3.13, T1 = th - 0.05;
-    for (let t = T0; t < T1; t += 0.035) {
-      const cl = t < 3.46 ? lerp(11, 3.2, sm(T0, 3.26, t)) + 4.5 * sm(3.4, 3.47, t) : t < 3.53 ? 7.5 + 6 * (1 - sm(3.5, 3.53, t)) : lerp(3.4, 5, sm(T1 - 0.2, T1, t));
-      Bp.push(P(t, riverZ(t) * (1 - 0.6 * sm(T1 - 0.14, T1, t)) + z * 0.6 * sm(T1 - 0.14, T1, t), waterLevel(t, 0) + cl + 6 * sm(3.49, 3.5, t) * (1 - sm(3.5, 3.55, t))));
+    const T0 = 3.13, T1 = th - 0.02, avg = (f, t, w) => { let a = 0; for (let k = -4; k <= 4; k++) a += f(t + k * w / 4); return a / 9; };
+    const hgt = t => waterLevel(t, 0) + lerp(12, 3.6, sm(T0, 3.24, t)) + 9.5 * Math.exp(-(((t - 3.5) / 0.04) ** 2)) + 1.2 * sm(3.56, 3.7, t);
+    const A = [p0, new T.Vector3(p0.x * 0.35, p0.y * 0.35, HW + 230), P(T0 - 0.2, HW + 26, 150), P(T0 - 0.07, 34, 60)], Bp = [];
+    for (let t = T0; t < T1; t += 0.02) {
+      const k = sm(T1 - 0.2, T1, t);
+      Bp.push(P(t, lerp(avg(riverZ, t, 0.07), z, k), lerp(avg(hgt, t, 0.05), hf + EYE + 1.5, k * k)));
     }
-    Bp.push(P(th - 0.012, z, hf + EYE + 1.2), P(th, z, hf + EYE));
-    const cA = new T.CatmullRomCurve3([...A, Bp[0]], false, 'centripetal'), curve = new T.CatmullRomCurve3([...A, ...Bp], false, 'centripetal', 0.5);
-    const fA = cA.getLength() / curve.getLength(), dA = 9, dB = 24;
-    cine = { t: fixed != null ? fixed * (dA + dB) : 0, dur: dA + dB, dA, fA, fixed: fixed != null, curve, q1: walkQuat(new T.Quaternion()), tv: new T.Vector3() };
+    Bp.push(P(th, z, hf + EYE));
+    const cA = new T.CatmullRomCurve3([...A, Bp[0]], false, 'centripetal'), curve = new T.CatmullRomCurve3([...A, ...Bp], false, 'centripetal');
+    curve.arcLengthDivisions = 1200; cA.arcLengthDivisions = 400;
+    const L = curve.getLength(), La = cA.getLength(), Lb = L - La, vB = 10.5, dA = 11, vp = 2 * (La - vB * dA) / dA, dE = 3.5, dB = (Lb - (vB + 0.6) / 2 * dE) / vB + dE, dur = dA + dB;
+    const tab = [0]; for (let t = 0, x = 0; t < dur; t += 0.05) { const v = t < dA ? vB + vp * sin(PI * t / dA) ** 2 : t < dur - dE ? vB : lerp(vB, 0.6, (t - (dur - dE)) / dE); x += v * 0.05; tab.push(min(1, x / L)); }
+    cine = { t: fixed != null ? fixed * dur : 0, dur, fixed: fixed != null, curve, tab, L, uA: La / L, q1: walkQuat(new T.Quaternion()), tv: new T.Vector3(), up0: new T.Vector3(-sin(T0), cos(T0), 0), up: new T.Vector3(), tg: Bp[2].clone() };
     hud.style.opacity = 0;
   };
   const stepCine = dt => {
     if (!cine.fixed) cine.t += dt;
-    const tt = min(cine.t, cine.dur), a = min(1, tt / cine.dA), b = max(0, (tt - cine.dA) / (cine.dur - cine.dA));
-    // ease into the approach, then a steady glide that settles at the end
-    const u = min(1, cine.fA * (a * a * (3 - 2 * a) * 0.55 + a * 0.45) + (1 - cine.fA) * (b - 0.12 * b * b * b * b) / 0.88);
-    cine.curve.getPointAt(u, cam.position); cine.curve.getPointAt(min(1, u + 0.012), cine.tv);
-    const r = hypot(cam.position.x, cam.position.y) || 1;
-    cam.up.set(-cam.position.x / r, -cam.position.y / r, 0); if (r > R + 30) cam.up.set(-sin(3.2), cos(3.2), 0);
-    if (u < 0.999) cam.lookAt(cine.tv);
-    cam.quaternion.slerp(cine.q1, sm(0.965, 1, u));
+    const x = min(cine.t, cine.dur) / 0.05, i0 = min(cine.tab.length - 2, floor(x)), u = lerp(cine.tab[i0], cine.tab[i0 + 1], x - i0), c = cam.position;
+    cine.curve.getPointAt(u, c); cine.curve.getPointAt(min(1, u + 50 / cine.L), cine.tv);
+    // keep the horizon level: up follows the ring's local up, eased in from a fixed up while still outside
+    const r = hypot(c.x, c.y) || 1, k = sm(R + 260, R - 30, r) * sm(HW + 160, HW, abs(c.z));
+    cine.up.set(-c.x / r, -c.y / r, 0).lerp(cine.up0, 1 - k).normalize();
+    // look far ahead along the route and flatten most of the pitch, so climbs and drops do not swing the view
+    cine.tv.lerp(cine.tg, 1 - sm(cine.uA * 0.55, cine.uA * 1.02, u));
+    v.copy(cine.tv).sub(c); v.addScaledVector(cine.up, -0.7 * v.dot(cine.up) * sm(cine.uA * 0.8, cine.uA * 1.05, u));
+    cam.up.copy(cine.up); cam.lookAt(cine.tv.copy(c).add(v));
+    cam.quaternion.slerp(cine.q1, sm(0.955, 1, u));
     if (cine.t >= cine.dur) { cine = null; hud.style.opacity = ''; }
   };
   const audio = makeAudio();
@@ -328,7 +333,7 @@ async function main() {
     scene.fog.density = inside ? 0.00125 : 0.00002;
     motes.visible = inside;
     scene.environmentRotation.z = phi - phi0;
-    expo += ((inside ? lerp(1.2, 1.15, camDay) : 1.0) - expo) * min(1, dt * 1.5);
+    expo += ((inside ? lerp(1.75, 1.3, camDay) : 1.0) - expo) * min(1, dt * 1.5);
     renderer.toneMappingExposure = expo;
     starMat.uniforms.uB.value = inside ? lerp(1.3, 0.45, camDay) : 1.2;
     // nearest lamps get real lights
@@ -347,7 +352,7 @@ async function main() {
     v.copy(p).addScaledVector(U.uSun.value, 6000).project(cam);
     const front = v.z < 1 && v.z > -1, sr = hypot(v.x, v.y);
     rays.uniforms.uSunUv.value.set(v.x * 0.5 + 0.5, v.y * 0.5 + 0.5);
-    rays.uniforms.uVis.value += ((front ? (1 - sm(0.9, 1.7, sr)) : 0) * (inside ? 1 : 0.5) - rays.uniforms.uVis.value) * min(1, dt * 4);
+    rays.uniforms.uVis.value += ((front ? (1 - sm(0.9, 1.7, sr)) : 0) * (inside ? sm(0.02, 0.2, e) : 0.5) - rays.uniforms.uVis.value) * min(1, dt * 4);
     audio.update(inside, camDay, sm(26, 2, abs((inside ? p.z : 99) - riverZ(ct)) - riverW(ct)));
     composer.render(dt);
     if (++frames == 3) document.title = 'ready';

@@ -44,8 +44,9 @@ function rawH(t, z) {
   const ridge = 1 - abs(fbm(x * 0.022 + 7, y * 0.022, z * 0.022, 5)) * 2.0, crag = fbm(x * 0.09 + 3, y * 0.09, z * 0.09, 3);
   const m = sm(rz - w - 5, max(-HW, rz - w - 34), z);
   h += (Math.pow(m, 0.8) * (12 + 34 * max(0, ridge)) + m * 5 * crag) * clear;
-  const pz = min(HW - 12, rz + w + 7), m2 = sm(pz + 7, pz + 24, z);
-  h += Math.pow(m2, 0.9) * (9 + 22 * max(0, 1 - abs(fbm(x * 0.022 - 5, y * 0.022, z * 0.022, 5)) * 2.0)) + 1.3 * sm(HW - 7, HW, z);
+  // the sunward side stays low so light reaches the valley floor
+  const pz = min(HW - 12, rz + w + 7), m2 = sm(pz + 10, pz + 30, z);
+  h += m2 * (2.5 + 6 * max(0, 1 - abs(fbm(x * 0.022 - 5, y * 0.022, z * 0.022, 5)) * 2.0)) + 1.3 * sm(HW - 7, HW, z);
   h -= 3.5 * (1 - sm(w * 0.3, w + 2.2, d));
   if (z < rz) for (const f of falls) { const ds = abs(wrap(t - f.t) * R - fallC(f, z)), wd = 1; if (ds < 40) h = lerp(WATER - 1.1, h, sm(1.4 * wd, (5.5 + 0.55 * max(h, 0)) * wd, ds)); }
   for (const [it, iz, ir, ih] of [[3.24, -14, 9, 4.6], [3.34, 8, 6, 3.6], [3.2, 12, 4.5, 2.9]]) { const dd = hypot(wrap(t - it) * R, z - iz); if (dd < ir) h += ih * (1 - sm(ir * 0.25, ir, dd)); }
@@ -126,7 +127,7 @@ export function buildTerrain(scene, tex) {
     nr.setXYZ(a, x / l, y / l, z / l); nr.setXYZ(b, x / l, y / l, z / l);
   }
   const mat = patch(new T.MeshStandardMaterial({ map: tex.grass_c, normalMap: tex.grass_n, roughness: 0.92, vertexColors: true, shadowSide: T.DoubleSide }), {
-    key: 'terrain', macro: '.86 + .28 * mc_; { float sn_ = smoothstep(1.5, 1.85, vColor.g); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.47, .49, .5), sn_); }',
+    key: 'terrain', macro: '.86 + .28 * mc_; { float sn_ = smoothstep(1.5, 1.85, vColor.g); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.36, .38, .4), sn_); }',
     diffuse: `{ float hg_ = ${R.toFixed(1)} - length(vWp.xy); float uw_ = smoothstep(${(WATER + 0.05).toFixed(2)}, ${(WATER - 0.5).toFixed(2)}, hg_); float ca_ = pow(.5 + .5 * sin(vn_(vWp * 1.3 + uTime * .22) * 12.566), 6.) + .5 * pow(.5 + .5 * sin(vn_(vWp * 2.1 - uTime * .17) * 12.566), 6.); diffuseColor.rgb *= 1. + uw_ * ca_ * 1.3 * dayF(vWp) * insideF(vWp); }`,
     uniforms: { tC1: { value: tex.dirt_c }, tC2: { value: tex.rock_c }, tC3: { value: tex.pave_c }, tN1: { value: tex.dirt_n }, tN2: { value: tex.rock_n }, tN3: { value: tex.pave_n } },
     vpars: 'attribute vec3 splat; varying vec3 vSplat;\n', vert: 'vSplat = splat;',

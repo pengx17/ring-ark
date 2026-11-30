@@ -38,7 +38,7 @@ function opening(B, r, o, sh) { // on a wall whose outer face is z=0; x centre, 
   }
   if (r() < 0.3) {
     B.box('wood', w + 0.1, 0.18, 0.22, x, y - 0.2, 0.13, { c: DARK });
-    for (let k = 0; k < 3; k++) B.add('ivy', new T.PlaneGeometry(0.6, 0.5), x - 0.3 + k * 0.3, y + 0.05, 0.12 + k * 0.03, { c: [0.22 + 0.1 * r(), 0.34, 0.12], rz: (r() - 0.5) * 0.8, rx: -0.3 });
+    for (let k = 0; k < 3; k++) B.add('ivy', new T.PlaneGeometry(0.6, 0.5), x - 0.3 + k * 0.3, y + 0.05, 0.12 + k * 0.03, { c: [0.8, 0.95, 0.7], rz: (r() - 0.5) * 0.8, rx: -0.3 });
   }
 }
 function wall(B, r, len, ops, mat, c, sh, grime) {
@@ -61,7 +61,7 @@ function ivy(B, r, len, hgt) {
   const x0 = (r() - 0.5) * len * 0.7, n = 9 + floor(r() * 9);
   for (let k = 0; k < n; k++) {
     const u = k / n, s = 1.0 + r() * 0.9, g = 0.6 + r() * 0.5;
-    B.add('ivy', new T.PlaneGeometry(s, s), x0 + (r() - 0.5) * (1.8 - u), 0.3 + u * hgt * (0.5 + 0.4 * r()), 0.06 + (k % 4) * 0.025, { c: [0.1 * g, 0.19 * g, 0.075 * g], rz: (r() - 0.5) * 2.4, rx: (r() - 0.5) * 0.25 });
+    B.add('ivy', new T.PlaneGeometry(s, s), x0 + (r() - 0.5) * (1.8 - u), 0.3 + u * hgt * (0.5 + 0.4 * r()), 0.06 + (k % 4) * 0.025, { c: [0.5 * g, 0.62 * g, 0.42 * g], rz: (r() - 0.5) * 2.4, rx: (r() - 0.5) * 0.25 });
   }
 }
 
@@ -249,7 +249,7 @@ export function buildWorld(scene, mats) {
         if (i % 2 == 0) {
           if (rail) B.box('wood', 0.12, 1.25, 0.12, sx * (hw - 0.06), 0.45, -len / 2, { c: DARK });
           const bed = terrain(t, z - len / 2), top = yy(u0);
-          if (bed < top - 0.5) B.cyl('bark', 0.13, 0.15, top - bed + 0.6, sx * (hw - 0.1), -(top - bed) / 2 - 0.3 + (top - yy(um)), -len / 2, { seg: 7 });
+          if (bed < top - 0.5 && (top - bed < 4.5 || abs(z - len / 2 - riverZ(t)) > riverW(t) + 2.5)) B.cyl('bark', 0.13, 0.15, top - bed + 0.6, sx * (hw - 0.1), -(top - bed) / 2 - 0.3 + (top - yy(um)), -len / 2, { seg: 7 });
         }
       }
     }
@@ -438,6 +438,11 @@ export function buildWorld(scene, mats) {
   B.band('glass', R - 3.2, HW + 0.6, WT, HW + 0.6, {});
   for (const h of [3.2, 18, 33, 48, WH]) B.add('frame', new T.TorusGeometry(R - h, h == WH ? 0.7 : 0.3, 6, 240), 0, 0, HW + 0.6);
   B.add('frame', new T.TorusGeometry(WT, 0.9, 6, 240), 0, 0, -HW - 1.5);
+  // the habitat is sealed: a glazed vault between the two walls, carried on ring beams and purlins
+  B.band('glass', WT, -HW, WT, HW + 0.6, {});
+  for (let k = 1; k < 8; k++) B.add('frame', new T.TorusGeometry(WT, k % 2 ? 0.35 : 0.6, 6, 240), 0, 0, -HW + k * (W + 0.6) / 8);
+  for (let i = 0; i < 72; i++) { B.at(frame(i / 72 * TAU, 0.3, WH)); B.box('frame', i % 3 ? 0.4 : 0.8, i % 3 ? 0.4 : 0.9, W + 0.6, 0, 0, 0); }
+  B.at(new T.Matrix4());
   // hull
   B.band('hull', R + 4, -HW - 3, R + 4, HW + 1.2, { c: HC, tile: 8, flip: 1 });
   for (const z of [-HW - 3, -HW / 2, 0, HW / 2, HW + 1.2]) B.add('metalDark', new T.TorusGeometry(R + 4, 1.1, 6, 240), 0, 0, z);
