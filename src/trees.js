@@ -181,9 +181,9 @@ const facet = (g, fn) => { const n = g.index ? g.toNonIndexed() : g; n.computeVe
   for (let i = 0; i < p.count; i += 3) { a.set(0, 0, 0); for (let k = 0; k < 3; k++) a.x += p.getX(i + k) / 3, a.y += p.getY(i + k) / 3, a.z += p.getZ(i + k) / 3; fn(a, col, n.attributes.normal.getY(i)); for (let k = 0; k < 3; k++) c.set(col, (i + k) * 3); }
   n.setAttribute('color', new T.BufferAttribute(c, 3)); n.deleteAttribute('uv'); return n; };
 export function styTree(seed, kind, tint) {
-  const r = rng(seed * 11 + 5), parts = [], H = kind == 'pine' ? 9 + r() * 4 : 5.5 + r() * 2.5;
+  const r = rng(seed * 11 + 5), parts = [], H = kind == 'pine' ? 9 + r() * 4 : 4.8 + r() * 2.2;
   if (kind == 'pine') { const n = 4 + floor(r() * 2); for (let i = 0; i < n; i++) { const u = i / n, rad = lerp(2.6, 0.9, u) * (0.9 + 0.2 * r()), h = H * 0.42 * lerp(1, 0.75, u), g = new T.ConeGeometry(rad, h, 7, 1); g.rotateY(r() * TAU); g.rotateZ((r() - 0.5) * 0.12); g.translate((r() - 0.5) * 0.3, H * (0.3 + 0.62 * u) + h / 2 - 0.6, (r() - 0.5) * 0.3); parts.push(g); } }
-  else { const n = kind == 'bush' ? 3 : 4 + floor(r() * 3), R0 = kind == 'bush' ? 0.9 : 2.3; for (let i = 0; i < n; i++) { const a = i / n * TAU + r(), d = i ? R0 * (0.5 + 0.35 * r()) : 0, rad = R0 * (i ? 0.62 + 0.3 * r() : 1), g = new T.IcosahedronGeometry(rad, 1), p = g.attributes.position;
+  else { const n = kind == 'bush' ? 3 : 5 + floor(r() * 3), R0 = kind == 'bush' ? 0.9 : 2.9; for (let i = 0; i < n; i++) { const a = i / n * TAU + r(), d = i ? R0 * (0.5 + 0.35 * r()) : 0, rad = R0 * (i ? 0.62 + 0.3 * r() : 1), g = new T.IcosahedronGeometry(rad, 1), p = g.attributes.position;
       for (let k = 0; k < p.count; k++) { const x = p.getX(k), y = p.getY(k), z = p.getZ(k), q = 1 + 0.16 * sin(x * 2.3 + seed) * cos(z * 2.1 + y * 1.7 + i); p.setXYZ(k, x * q, y * 0.78 * q, z * q); }
       g.translate(cos(a) * d, (kind == 'bush' ? 0.6 : H) + (i ? (r() - 0.35) * R0 * 0.7 : R0 * 0.25), sin(a) * d); parts.push(g); } }
   const top = kind == 'bush' ? 1.6 : H + 3, hue = r();
