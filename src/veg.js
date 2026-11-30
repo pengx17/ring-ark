@@ -54,7 +54,7 @@ export function buildVeg(scene, tex, colliders, blocked, MD) {
   const placed = [];
   const ok = (t, z, minD) => { for (const p of placed) if (abs(wrap(t - p[0])) * R < minD && abs(z - p[1]) < minD && hypot(wrap(t - p[0]) * R, z - p[1]) < minD) return false; return true; };
   let tries = 0;
-  while (placed.length < (LOW ? 2400 : 5200) && tries++ < 320000) {
+  while (placed.length < (LOW ? 3000 : 7200) && tries++ < 480000) {
     const t = r() * TAU, z = (r() * 2 - 1) * (HW - 1.5);
     if (grassMask(t, z) < 0.3 || blocked(t, z, 4.2)) continue;
     const [s, sd] = siteDist(t, z); if (sd < s.r * (s.k == 'v' ? 1.0 : 1.05)) continue;
@@ -170,7 +170,7 @@ export function buildVeg(scene, tex, colliders, blocked, MD) {
   const fcols = [[1, 1, 1], [1, 0.85, 0.2], [0.75, 0.45, 1], [1, 0.4, 0.45], [0.5, 0.7, 1]];
   for (let s = 0; s < NS; s++) {
     const lists = tufts.map(() => []), fl = flowers.map(() => []), sec = { t: (s + 0.5) / NS * TAU, meshes: [] };
-    for (let i = 0; i < (LOW ? 3500 : 12500); i++) {
+    for (let i = 0; i < (LOW ? 4500 : 17000); i++) {
       const t = (s + r()) / NS * TAU, z = (r() * 2 - 1) * (HW - 0.5), gm = grassMask(t, z);
       if (gm < 0.25 || r() > gm * 1.2) continue;
       const x = R * cos(t), y = R * sin(t), n = fbm(x * 0.05, y * 0.05, z * 0.05, 2), sc = 0.7 + r() * 0.8 + n * 0.6, b = 0.8 + 0.5 * r() + n * 0.5;
