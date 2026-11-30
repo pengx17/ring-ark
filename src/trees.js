@@ -104,7 +104,7 @@ export function leafGeo(seed, bush, red) {
     }
   }
   const g = merge(parts); softNormals(g, 0, cy, 0, cr * 0.35);
-  const dark = red ? [0.7, 0.22, 0.12] : [0.3, 0.38, 0.26], light = red ? [1.9, 0.62, 0.3] : [0.85 + 0.15 * hue, 1.0, 0.68];
+  const dark = red == 2 ? [0.8, 0.5, 0.12] : red ? [0.7, 0.22, 0.12] : [0.3, 0.38, 0.26], light = red == 2 ? [1.9, 1.45, 0.35] : red ? [1.9, 0.62, 0.3] : [0.85 + 0.15 * hue, 1.0, 0.68];
   colorize(g, (v, c) => {
     const q = sm(0.15, 1.05, hypot(v.x, (v.y - cy) * 1.1, v.z) / cr) * 0.6 + 0.4 * sm(-0.6, 1, (v.y - cy) / cr) + 0.1 * noise(v.x * 1.5, v.y * 1.5, v.z * 1.5);
     c.setRGB(lerp(dark[0], light[0], q), lerp(dark[1], light[1], q), lerp(dark[2], light[2], q));

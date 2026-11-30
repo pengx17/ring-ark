@@ -149,7 +149,7 @@ function lamp(B, lamps, t, z, yaw) {
 }
 
 export function buildWorld(scene, mats) {
-  const B = new Builder(), r = rng(7), colliders = [], lamps = [], anim = [], smokes = [];
+  const B = new Builder(), r = rng(7), colliders = [], lamps = [], anim = [], smokes = [], props = { barrel_03: [], ceramic_vase_03: [], chinese_tea_table: [], chinese_stool: [], brass_pot_01: [] };
   { // material routing: structural timber gets its own grain-aligned beam material, painted parts become tinted planks
     const box0 = B.box.bind(B), cyl0 = B.cyl.bind(B), rr = rng(31);
     const route = (mat, o) => {
@@ -162,7 +162,14 @@ export function buildWorld(scene, mats) {
   }
   const rects = [];
   const addRect = (t, z, hw, hd, yaw) => { const c = { t, z, hw, hd, yaw, rr: hypot(hw, hd) }; colliders.push(c); rects.push(c); };
-  const blocked = (t, z, rad) => { for (const c of rects) if (hypot(wrap(t - c.t) * R, z - c.z) < c.rr + rad) return true; return false; };
+  let fixed = [];
+  // keep-out test used when scattering trees, rocks and props: buildings, towers, wells, lamps, bridges, the dam and the pump station
+  const blocked = (t, z, rad) => {
+    for (const c of rects) if (hypot(wrap(t - c.t) * R, z - c.z) < c.rr + rad) return true;
+    for (const c of fixed) if (hypot(wrap(t - c.t) * R, z - c.z) < c.r + rad) return true;
+    for (const d of decks) if (abs(wrap(t - d.t)) * R < d.hw + rad + 1 && z > d.z0 - rad - 1 && z < d.z1 + rad + 1) return true;
+    return false;
+  };
 
   // ---- villages
   sites.filter(s => s.k == 'v').forEach((s, vi) => {
@@ -176,7 +183,11 @@ export function buildWorld(scene, mats) {
       const yaw = Math.atan2((s.t - t) * R, s.z - z) + (r() - 0.5) * 0.3;
       B.at(frame(t, z, terrain(t, z) - 0.15, yaw));
       pavilion(B, r, w, dd, r() < 0.4 ? 2 : 1, lamps);
-      addRect(t, z, w / 2 + 1.2, dd / 2 + 1.2, yaw);
+      { const side = r() < 0.5 ? 1 : -1, pm = (x, zz, s, ry) => B.base.clone().multiply(new T.Matrix4().compose(new T.Vector3(x, 0.9, zz), new T.Quaternion().setFromAxisAngle(new T.Vector3(0, 1, 0), ry), new T.Vector3(s, s, s)));
+        for (let k = 0; k < 2 + floor(r() * 2); k++) props.barrel_03.push(pm(side * (w / 2 + 0.55), -dd / 4 + k * 0.75, 0.95 + r() * 0.15, r() * 6));
+        if (r() < 0.7) { const tx = side * w / 4, tz = dd / 2 + 0.5; props.chinese_tea_table.push(pm(tx, tz, 0.5, r() * 6)); props.chinese_stool.push(pm(tx - 0.62, tz, 0.42, r() * 6)); props.chinese_stool.push(pm(tx + 0.62, tz + 0.1, 0.42, r() * 6)); if (r() < 0.6) props.brass_pot_01.push(B.base.clone().multiply(new T.Matrix4().compose(new T.Vector3(tx, 1.4, tz), new T.Quaternion(), new T.Vector3(0.22, 0.22, 0.22)))); }
+        if (r() < 0.8) props.ceramic_vase_03.push(pm(-side * (w / 2 - 0.9), dd / 2 + 0.6, 0.75 + r() * 0.3, r() * 6)); if (r() < 0.5) props.ceramic_vase_03.push(pm(-side * (w / 2 - 1.5), dd / 2 + 0.7, 0.5 + r() * 0.2, r() * 6)); }
+      addRect(t, z, w / 2 + 1.8, dd / 2 + 1.8, yaw);
     }
     // well
     const wt = s.t + 2.5 / R, wz = s.z + (pathZ(s.t) > s.z ? -3.5 : 3.5);
@@ -315,7 +326,7 @@ export function buildWorld(scene, mats) {
     B.box('strip', 0.2, 0.2, 0.2, -3.6, FH + 4.4, 3.4).box('strip', 0.2, 0.2, 0.2, 3.6, FH + 4.4, 3.4);
     const g = new T.PlaneGeometry(5, FH + 1.6, 6, 30), p = g.attributes.position;
     for (let i = 0; i < p.count; i++) { const dr = (FH + 1.6) / 2 - p.getY(i), x = p.getX(i); p.setZ(i, 4.2 + 1.5 * Math.sqrt(max(0, dr)) * 0.35 + 0.25 * cos(x * 1.2)); p.setX(i, x * (1 + dr * 0.012)); }
-    g.computeVertexNormals(); g.scale(1, (FH + 1.6 - (LV - WATER)) / (FH + 1.6), 1); B.add('fall', g, 0, (FH + 1.6 - (LV - WATER)) / 2 + LV, 0);
+    g.computeVertexNormals(); g.scale(1, (FH + 1.6 - (LV - WATER)) / (FH + 1.6), 1); B.add('fall', g.clone(), 0.4, (FH + 1.6 - (LV - WATER)) / 2 + LV - 0.4, 0.5, { c: [0.55, 0.55, 0.55] }); B.add('fall', g, 0, (FH + 1.6 - (LV - WATER)) / 2 + LV, 0);
     const fo = new T.SphereGeometry(1, 16, 10); fo.scale(4.4, 1.1, 3.4); B.add('fall', fo, 0, LV + 0.15, 6.4, { c: [0.75, 0.75, 0.75] });
     for (let k = 0; k < 4; k++) smokes.push({ p: new T.Vector3((k - 1.5) * 1.6, LV + 0.8, 6.4).applyMatrix4(B.base), t, mist: 1 });
   }
@@ -336,7 +347,7 @@ export function buildWorld(scene, mats) {
     B.box('stone', 2 * G, RES - 0.3 - bot, 4, xs, bot + (RES - 0.3 - bot) / 2, 0, { tile: 2.6, c: [0.8, 0.8, 0.82] });
     const sh = LIFT - MID + 0.5, sg = new T.PlaneGeometry(2 * G - 0.4, sh, 6, 16), sp = sg.attributes.position;
     for (let i = 0; i < sp.count; i++) { const dr = sh / 2 - sp.getY(i); sp.setZ(i, 2.05 + 1.6 * Math.sqrt(max(0, dr)) * 0.5); }
-    sg.computeVertexNormals(); B.add('fall', sg, xs, LO + sh / 2 - 0.2, 0);
+    sg.computeVertexNormals(); B.add('fall', sg.clone(), xs, LO + sh / 2 - 0.2, 0.45, { c: [0.6, 0.6, 0.6] }); B.add('fall', sg.clone(), xs + 0.6, LO + sh / 2 - 0.5, 0.9, { c: [0.4, 0.4, 0.4] }); B.add('fall', sg, xs, LO + sh / 2 - 0.2, 0);
     const fo = new T.SphereGeometry(1, 16, 10); fo.scale(G + 0.6, 0.9, 3); B.add('fall', fo, xs, LO + 0.1, 5.6, { c: [0.6, 0.6, 0.6] });
     for (let k = 0; k < 4; k++) smokes.push({ p: new T.Vector3(xs + (k - 1.5) * 1.8, LO + 0.6, 6).applyMatrix4(B.base), t: TD, mist: 0.5 });
     B.box('wood', 2 * G + 0.6, 0.16, 3.6, xs, top - 0.08, 0, { tile: 1.6 });
@@ -374,8 +385,8 @@ export function buildWorld(scene, mats) {
   }
 
   // ---- five-storey pagoda on the largest island of the lake, a small pavilion on the second
-  { const t = 3.24, z = -14; B.at(frame(t, z, terrain(t, z) - 0.6, 0.4)); pagoda(B, r, 5); colliders.push({ t, z, r: 8.6 });
-    const t2 = 3.34, z2 = 8; B.at(frame(t2, z2, terrain(t2, z2) - 0.5, 1.1)); pavilion(B, r, 4.4, 4.4, 1, lamps); colliders.push({ t: t2, z: z2, r: 3.6 }); }
+  { const t = 3.24, z = -14; B.at(frame(t, z, terrain(t, z) - 0.6, 0.4)); pagoda(B, r, 5); colliders.push({ t, z, r: 11 });
+    const t2 = 3.34, z2 = 8; B.at(frame(t2, z2, terrain(t2, z2) - 0.5, 1.1)); pavilion(B, r, 4.4, 4.4, 1, lamps); colliders.push({ t: t2, z: z2, r: 6.5 }); }
 
   // ---- spray where the rapids step down through the gorge
   for (let i = 0; i < 5; i++) { const t = TD + 0.07 + i * 0.09, rz = riverZ(t); for (let k = -1; k <= 1; k++) smokes.push({ p: P(t + 0.008, rz + k * 2.2, WATER + riverLift(t + 0.02) + 0.5), t, mist: 0.45 }); }
@@ -453,5 +464,17 @@ export function buildWorld(scene, mats) {
     anim.push(tm => { for (const k of rings) k.g.rotation.set(k.ph + tm * k.sp, k.ph * 2 + tm * k.sp * 0.7, tm * k.sp * 0.4); });
   }
   const meshes = B.finish(scene, mats, ['glass', 'winLit', 'lampGlow', 'strip', 'beacon', 'nav', 'fall', 'frameNS']);
-  return { colliders, lamps, anim, blocked, meshes, smokes };
+  { // lily pads and lotus on the lake and the slow reaches of the river
+    const pads = [], buds = [], rl = rng(88), pg = new T.CircleGeometry(0.42, 14, 0.25, TAU - 0.5).rotateX(-PI / 2), fg = new T.ConeGeometry(0.16, 0.2, 8, 1, true).rotateX(PI).translate(0, 0.16, 0);
+    for (let i = 0; i < 16000 && pads.length < 2600; i++) {
+      const q = rl(), t = q < 0.5 ? 3.1 + rl() * 0.38 : q < 0.85 ? 1.45 + (rl() * 2 - 1) * 0.55 : rl() * TAU, w = riverW(t), z = riverZ(t) + (rl() * 2 - 1) * (w - 0.6), wl = waterLevel(t, z), x = R * cos(t), y = R * sin(t);
+      if (riverLift(t) > 0.05 && riverLift(t) < LIFT - 0.5) continue;
+      if (terrain(t, z) > wl - 0.35 || noise(x * 0.09, y * 0.09, z * 0.09) < (q >= 0.5 && q < 0.85 ? -0.1 : 0.12) || blocked(t, z, 0.5)) continue;
+      pads.push(frame(t, z, wl + 0.025, rl() * TAU, 0.6 + rl() * 0.9).clone()); if (rl() < 0.1) buds.push(frame(t, z, wl + 0.02, rl() * TAU, 0.8 + rl() * 0.6).clone());
+    }
+    const mk = (g, col, list) => { const im = new T.InstancedMesh(g, patch(new T.MeshLambertMaterial({ color: col, side: T.DoubleSide })), list.length); list.forEach((mm, i) => im.setMatrixAt(i, mm)); im.receiveShadow = true; im.renderOrder = 3; scene.add(im); };
+    mk(pg, 0x4f7a3a, pads); mk(fg, 0xf2a7c0, buds);
+  }
+  fixed = colliders.filter(c => c.r);
+  return { colliders, lamps, anim, blocked, meshes, smokes, props };
 }

@@ -13,6 +13,7 @@ import { buildSky } from './sky.js';
 import * as TX from './tex.js';
 import { makeAudio } from './audio.js';
 import { buildLife } from './life.js';
+import { loadModels } from './models.js';
 import { leafTex } from './trees.js';
 
 const Q = new URLSearchParams(location.search), qn = (k, d) => Q.has(k) ? parseFloat(Q.get(k)) : d;
@@ -76,14 +77,17 @@ async function main() {
   };
 
   mats.frameNS = mats.frame;
+  await tick('载入模型');
+  const MD = await loadModels();
   await tick('生成地形');
   buildTerrain(scene, tex);
   const water = buildWater(scene, tex, foam);
   await tick('建造村落与船体');
   const world = buildWorld(scene, mats);
+  for (const [name, list] of Object.entries(world.props)) { if (!list.length) continue; const im = new T.InstancedMesh(MD[name].geo, MD[name].mat, list.length); list.forEach((mm, i) => im.setMatrixAt(i, mm)); im.castShadow = im.receiveShadow = true; scene.add(im); }
   if (world.meshes.glass) world.meshes.glass.renderOrder = 3;
   await tick('种植植被');
-  const updateGrass = buildVeg(scene, tex, world.colliders, world.blocked);
+  const updateGrass = buildVeg(scene, tex, world.colliders, world.blocked, MD);
   await tick('点亮星空');
   const { sky, sun: sunSprite, starMat } = buildSky(scene);
   const life = buildLife(scene, world.smokes);
@@ -224,7 +228,7 @@ async function main() {
     if (e.code == 'KeyN') phi += PI;
     if (e.code == 'KeyR' && !cine) { fly = false; raft = false; th = 4.1; z = pathZ(th); hf = ground(th, z); yaw = -PI / 2; pitch = 0.05; startCine(); }
     if (e.code == 'KeyB' && !cine) { raft = !raft; fly = false; if (!raft) { z = pathZ(th); hf = ground(th, z); } }
-    const spot = { Digit1: [4.1, null, -PI / 2], Digit2: [3.3, 30, 0.9], Digit3: [3.76, null, 1.45], Digit4: [3.57, null, 1.3], Digit5: [1.9, null, 1.9] }[e.code];
+    const spot = { Digit1: [4.1, null, -PI / 2], Digit2: [3.3, 30, 0.9], Digit3: [3.57, null, 1.3], Digit4: [3.76, null, 1.45], Digit5: [4.5, null, -PI / 2], Digit6: [5.5, null, -PI / 2], Digit7: [0.22, null, -PI / 2], Digit8: [1.42, null, -PI / 2], Digit9: [2.5, null, -PI / 2] }[e.code];
     if (spot && !cine) { fly = false; raft = false; th = spot[0]; z = spot[1] == null ? pathZ(th) : spot[1]; hf = ground(th, z); yaw = spot[2]; pitch = 0.05; vh = 0; }
     if (e.code == 'KeyH') hud.style.display = hud.style.display == 'none' ? '' : 'none';
     if (e.code == 'Space') e.preventDefault();
@@ -241,6 +245,7 @@ async function main() {
   let cine = null;
   const walkQuat = o => o.setFromAxisAngle(AZ, th).multiply(qa.setFromAxisAngle(AY, yaw)).multiply(qa.setFromAxisAngle(AX, pitch));
   let last = performance.now(), frames = 0, expo = 1;
+  const fogD0 = U.uFogDay.value.clone(), fogN0 = U.uFogNight.value.clone(), fogUW = new T.Color(0.03, 0.2, 0.19), fogUWn = new T.Color(0.004, 0.02, 0.025); let wasUnder = false;
   const WH_ = 64;
   const startCine = fixed => {
     // from space to the lake, then low over the water: across the lake, over the dam, down the gorge, out to the path
@@ -330,7 +335,7 @@ async function main() {
     const f = K('KeyW', 'KeyS'), s = K('KeyD', 'KeyA'), run = keys.ShiftLeft || keys.ShiftRight;
     look(K('ArrowRight', 'ArrowLeft') * dt * 900, K('ArrowDown', 'ArrowUp') * dt * 600);
     if (cine) stepCine(dt);
-    else if (raft) { // drift downstream on the river, free to look around
+    else if (fly && false) {} else if (raft) { // drift downstream on the river, free to look around
       th = wrap(th + 3.2 * dt / R); z = riverZ(th); hf = waterLevel(th, z) + 0.35 + 0.05 * sin(tm * 1.3);
       P(th, z, hf + 1.25, cam.position);
       cam.quaternion.setFromAxisAngle(AZ, th).multiply(qa.setFromAxisAngle(AY, yaw)).multiply(qa.setFromAxisAngle(AX, pitch));
@@ -355,7 +360,9 @@ async function main() {
     const p = cam.position, rr = hypot(p.x, p.y), inside = rr < R + 3 && abs(p.z) < HW + 1, ct = Math.atan2(p.x, -p.y);
     const e = sin(ALPHA) * sin(phi - ct), camDay = inside ? sm(-0.08, 0.3, e) : 0.5;
     U.uCamDay.value = camDay; hubLight.intensity = inside ? lerp(0.75, 0.12, camDay) : 0.3; air.visible = inside; air.material.uniforms.uE.value = e; air.material.uniforms.uUp.value.set(-sin(ct), cos(ct), 0);
-    scene.fog.density = inside ? 0.00125 : 0.00002;
+    const under = inside && R - rr < waterLevel(ct, p.z) - 0.02 && abs(p.z - riverZ(ct)) < riverW(ct) + 3.5;
+    scene.fog.density = under ? 0.085 : inside ? 0.00125 : 0.00002;
+    if (under != wasUnder) { wasUnder = under; U.uFogDay.value.copy(under ? fogUW : fogD0); U.uFogNight.value.copy(under ? fogUWn : fogN0); }
     motes.visible = inside;
     scene.environmentRotation.z = phi - phi0;
     expo += ((inside ? lerp(1.75, 1.3, camDay) : 1.0) - expo) * min(1, dt * 1.5);

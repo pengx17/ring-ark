@@ -2,9 +2,13 @@ import * as T from 'three';
 import { R, HW, W, PI, TAU, WATER, sin, cos, abs, max, min, exp, hypot, floor, sm, lerp, clamp, wrap, noise, fbm, P, patch } from './common.js';
 
 export const NT = 1920, NZ = 144, UN = 542;
+// biomes around the ring: weight 0..1 for each, blending over ~25 m at the borders
+// order along the ring: lake -> dam and gorge -> village -> bamboo -> maple -> snowy peaks -> high meadow -> marsh -> back into the lake
+const BIO = { bamboo: [4.52, 0.46], maple: [5.5, 0.5], alpine: [0.22, 0.6], meadow: [1.42, 0.56], marsh: [2.5, 0.52] };
+export const biome = (t, k) => { const [c, hw] = BIO[k]; return sm(hw + 0.17, hw - 0.17, abs(wrap(t - c))); };
 export const riverZ = t => 13 * sin(2 * t) + 6 * sin(5 * t + 1.3) + 2 * sin(11 * t);
 const lake = t => sm(3.08, 3.2, t) * (1 - sm(3.36, 3.485, t));
-export const riverW = t => 4.6 + 1.3 * sin(7 * t) + 0.8 * sin(17 * t) + 31 * lake(t);
+export const riverW = t => 4.6 + 1.3 * sin(7 * t) + 0.8 * sin(17 * t) + 31 * lake(t) + 8 * biome(t, 'marsh');
 export const pathZ = t => min(HW - 12, riverZ(t) + riverW(t) + 7 + 2 * sin(9 * t) + 1.5 * sin(23 * t));
 
 // flattened sites: villages (v) and spoke stations (s)
@@ -45,13 +49,15 @@ function rawH(t, z) {
   const m = sm(rz - w - 5, max(-HW, rz - w - 34), z);
   // karst: steep-sided towers with rounded, wooded tops, crowding the far bank
   const tw = fbm(x * 0.026 + 20, y * 0.026, z * 0.026, 3), tw2 = fbm(x * 0.05 - 9, y * 0.05, z * 0.05, 3);
-  h += (Math.pow(m, 0.8) * (7 + 12 * max(0, ridge)) + m * (sm(0.0, 0.11, tw) * (16 + 30 * max(0, ridge)) + sm(0.1, 0.19, tw2) * 13) + m * 3 * crag) * clear;
+  const bA = biome(t, 'alpine'), bM = biome(t, 'marsh'), bF = biome(t, 'meadow'), open = 1 - 0.8 * max(bM, bF), back = sm(-HW + 16, -HW + 2, z);
+  h += (Math.pow(m, 0.8) * (7 + 12 * max(0, ridge)) + m * (sm(0.0, 0.11, tw) * (16 + 30 * max(0, ridge)) + sm(0.1, 0.19, tw2) * 13) + m * 3 * crag) * clear * lerp(open, 1, back) * (1 + 0.6 * bA);
+  h = lerp(h, min(h, 0.55 + 0.25 * crag), bM * (1 - back) * sm(w + 26, w + 4, d));
   // the sunward side stays low so light reaches the valley floor
   const pz = min(HW - 12, rz + w + 7), m2 = sm(pz + 10, pz + 30, z);
   h += m2 * (2.5 + 5 * max(0, 1 - abs(fbm(x * 0.022 - 5, y * 0.022, z * 0.022, 5)) * 2.0) + sm(0.16, 0.24, tw2) * 16) + 1.3 * sm(HW - 7, HW, z);
-  h -= 3.5 * (1 - sm(w * 0.3, w + 2.2, d));
+  h -= (3.5 + 4.5 * lake(t) - 1.6 * biome(t, 'marsh')) * (1 - sm(w * 0.3, w + 2.2, d));
   if (z < rz) for (const f of falls) { const ds = abs(wrap(t - f.t) * R - fallC(f, z)), wd = 1; if (ds < 40) h = lerp(WATER - 1.1, h, sm(1.4 * wd, (5.5 + 0.55 * max(h, 0)) * wd, ds)); }
-  for (const [it, iz, ir, ih] of [[3.24, -14, 9, 4.6], [3.34, 8, 6, 3.6], [3.2, 12, 4.5, 2.9]]) { const dd = hypot(wrap(t - it) * R, z - iz); if (dd < ir) h += ih * (1 - sm(ir * 0.25, ir, dd)); }
+  for (const [it, iz, ir, ih] of [[3.24, -14, 9, 4.6], [3.34, 8, 6, 3.6], [3.2, 12, 4.5, 2.9]]) { const dd = hypot(wrap(t - it) * R, z - iz); if (dd < ir) h = lerp(h, WATER + 0.35 * ih, 1 - sm(ir * 0.5, ir, dd)); }
   return h + lift(t, z);
 }
 for (const s of sites) { s.z = s.k == 'v' ? min(pathZ(s.t), HW - 17) : pathZ(s.t); s.h = max(rawH(s.t, s.z), 0.7); }
@@ -114,7 +120,8 @@ export function buildTerrain(scene, tex) {
     GM[a] = h < wl + 0.3 ? 0 : max(0, 1 - 1.6 * (pave + dirt + rock));
     const b = 0.86 + 0.5 * n2 + 0.06 * n1, wet = 1 - 0.45 * (1 - sm(wl - 0.2, wl + 0.5, h));
     const hh = h - lift(t, z), sn = sm(25, 31, hh + 5 * n2 + 2 * n1) * (1 - sm(0.9, 1.5, slope));
-    col.push(b * wet * 0.9, b * wet * 0.98, b * wet * 0.88);
+    { const hh = h - lift(t, z), sn = biome(t, 'alpine') * sm(30, 38, hh + 6 * n2 + 2 * n1) * (1 - sm(1.1, 1.8, slope)), mdw = biome(t, 'meadow'), bb = biome(t, 'bamboo');
+      if (sn > 0.5) col.push(1.9, 1.95, 2.05); else col.push(b * wet * (0.9 + 0.12 * mdw - 0.1 * bb), b * wet * (0.98 + 0.04 * mdw - 0.06 * bb), b * wet * (0.88 - 0.1 * mdw - 0.06 * bb)); }
     if (i < NT && j < NZ) { const c = a + N1; idx.push(a, a + 1, c, a + 1, c + 1, c); }
   }
   const g = new T.BufferGeometry();
@@ -129,7 +136,7 @@ export function buildTerrain(scene, tex) {
     nr.setXYZ(a, x / l, y / l, z / l); nr.setXYZ(b, x / l, y / l, z / l);
   }
   const mat = patch(new T.MeshStandardMaterial({ map: tex.grass_c, normalMap: tex.grass_n, roughness: 0.92, vertexColors: true, shadowSide: T.DoubleSide }), {
-    key: 'terrain', macro: '.86 + .28 * mc_; { float sn_ = smoothstep(1.5, 1.85, vColor.g); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.36, .38, .4), sn_); }',
+    key: 'terrain', macro: '.86 + .28 * mc_; { float sn_ = smoothstep(1.5, 1.85, vColor.g); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.42, .44, .47), sn_); }',
     diffuse: `{ float hg_ = ${R.toFixed(1)} - length(vWp.xy); float uw_ = smoothstep(${(WATER + 0.05).toFixed(2)}, ${(WATER - 0.5).toFixed(2)}, hg_); float ca_ = pow(.5 + .5 * sin(vn_(vWp * 1.3 + uTime * .22) * 12.566), 6.) + .5 * pow(.5 + .5 * sin(vn_(vWp * 2.1 - uTime * .17) * 12.566), 6.); diffuseColor.rgb *= 1. + uw_ * ca_ * 1.3 * dayF(vWp) * insideF(vWp); }`,
     uniforms: { tC1: { value: tex.dirt_c }, tC2: { value: tex.rock_c }, tC3: { value: tex.pave_c }, tN1: { value: tex.dirt_n }, tN2: { value: tex.rock_n }, tN3: { value: tex.pave_n } },
     vpars: 'attribute vec3 splat; varying vec3 vSplat;\n', vert: 'vSplat = splat;',
@@ -186,7 +193,8 @@ export function buildWater(scene, tex, foam) {
     P(t, z, lv, v); pos.push(v.x, v.y, v.z); uv.push(u, w);
     const d = lv - terrain(t, z), ab = 1 - Math.exp(-max(d, 0) * 0.9);
     dep.push(d); flow.push(fl);
-    col.push(lerp(0.06, 0.006, ab), lerp(0.25, 0.075, ab), lerp(0.2, 0.07, ab), d < -0.02 ? 0 : sm(-0.02, 0.9, d) * lerp(0.35, 0.9, ab));
+    const ab2 = 1 - Math.exp(-max(d, 0) * 0.45);
+    col.push(lerp(0.07, 0.004, ab2), lerp(0.3, 0.05, ab2), lerp(0.24, 0.06, ab2), d < -0.02 ? 0 : sm(-0.02, 0.9, d) * lerp(0.3, 0.96, ab2));
   };
   for (let i = 0; i <= n; i++) for (let j = 0; j <= m; j++) {
     const t = i / n * TAU, w0 = riverW(t), w = w0 + 3.5, q = j / m * 2 - 1;
@@ -208,10 +216,10 @@ export function buildWater(scene, tex, foam) {
   g.setAttribute('aDepth', new T.Float32BufferAttribute(dep, 1));
   g.setAttribute('aFlow', new T.Float32BufferAttribute(flow, 1));
   g.setIndex(idx); g.computeVertexNormals();
-  const mat = patch(new T.MeshStandardMaterial({ vertexColors: true, transparent: true, roughness: 0.04, metalness: 0, normalMap: tex.water1_n, normalScale: new T.Vector2(0.55, 0.55), depthWrite: false, envMapIntensity: 0.9 }), {
+  const mat = patch(new T.MeshStandardMaterial({ vertexColors: true, transparent: true, roughness: 0.04, metalness: 0, side: T.DoubleSide, normalMap: tex.water1_n, normalScale: new T.Vector2(0.55, 0.55), depthWrite: false, envMapIntensity: 0.9 }), {
     key: 'water', noMist: true,
     uniforms: { tN2: { value: tex.water2_n }, tFoam: { value: foam } },
-    vpars: 'attribute float aDepth, aFlow; varying float vDp, vFl;\n', vert: 'vDp = aDepth; vFl = aFlow;',
+    vpars: 'attribute float aDepth, aFlow; varying float vDp, vFl;\n', vert: 'vDp = aDepth; vFl = aFlow; { float tb_ = clamp(aFlow - .7, 0., 2.6), la_ = atan(position.x, -position.y) * 260.; transformed += normalize(vec3(-position.xy, 0.)) * (.028 * sin(la_ * .45 + position.z * .6 + uTime * 1.1) + .02 * sin(position.z * .9 - la_ * .3 + uTime * .8)) * smoothstep(.2, 1.2, aDepth); transformed += normalize(vec3(-position.xy, 0.)) * tb_ * (.09 * sin(la_ * .9 - uTime * 4.6) + .06 * sin(la_ * 1.7 + position.z * 1.3 - uTime * 6.8) + .05 * sin(position.z * 2.1 + la_ * .5 + uTime * 3.7)); }',
     fpars: 'varying float vDp, vFl; uniform sampler2D tN2, tFoam;\n',
     fdefs: `
       // two-phase advection along the stream (u), so the surface really travels instead of sliding in place
@@ -222,7 +230,7 @@ export function buildWater(scene, tex, foam) {
       vec4 waterN(vec2 uv){ return flowS(normalMap, uv, .55, 1.) * .5 + flowS(tN2, uv, 1.7, 1.35) * .5; }`,
     diffuse: `{ float edge_ = 1. - smoothstep(.0, .32, vDp);
       float st_ = flowS(tFoam, vMapUvW, 1.1, 1.2).r * .6 + flowS(tFoam, vMapUvW, 2.9, 1.6).r * .4;
-      float foam_ = clamp(edge_ * smoothstep(.2, .55, st_ + edge_ * .35) + smoothstep(.9, 2.6, vFl) * smoothstep(.45, .8, st_) * .8, 0., 1.) * step(-.02, vDp);
+      float foam_ = clamp(edge_ * smoothstep(.2, .55, st_ + edge_ * .35) + smoothstep(.7, 2.2, vFl) * smoothstep(.3, .68, st_ * .65 + .5 * vn_(vWp * 1.3 + vec3(uTime * .9, uTime * .7, uTime * 1.3))), 0., 1.) * step(-.02, vDp);
       diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.8, .86, .86), foam_ * .9); diffuseColor.a = max(diffuseColor.a, foam_ * .92); }`,
     light: `{ float fr_ = .025 + .975 * pow(1. - max(dot(normal, geometryViewDir), 0.), 5.);
       vec3 rw_ = normalize((vec4(reflect(-geometryViewDir, normal), 0.) * viewMatrix).xyz); float hh_ = max(dot(rw_, vec3(normalize(-vWp.xy), 0.)), 0.);

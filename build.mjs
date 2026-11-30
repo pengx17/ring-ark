@@ -1,6 +1,6 @@
 import { build } from 'esbuild';
 import fs from 'fs';
-const r = await build({ entryPoints: ['src/main.js'], bundle: true, minify: true, format: 'iife', write: false, loader: { '.jpg': 'dataurl', '.webp': 'dataurl', '.mp3': 'dataurl' }, target: 'es2022', legalComments: 'none' });
+const r = await build({ entryPoints: ['src/main.js'], bundle: true, minify: true, format: 'iife', write: false, loader: { '.jpg': 'dataurl', '.webp': 'dataurl', '.mp3': 'dataurl', '.glb': 'dataurl' }, target: 'es2022', legalComments: 'none' });
 const js = r.outputFiles[0].text.replaceAll('</script', '<\\/script');
 const html = fs.readFileSync('src/index.html', 'utf8').replace('/*JS*/', () => js);
 fs.writeFileSync('ringship.html', html);

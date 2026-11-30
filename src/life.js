@@ -1,5 +1,6 @@
 import * as T from 'three';
 import { R, HW, PI, TAU, ALPHA, sin, cos, abs, max, min, sm, rng, frame, patch, U, AX } from './common.js';
+import { waterLevel, riverZ, riverW } from './terrain.js';
 
 // birds, fireflies and chimney smoke
 export function buildLife(scene, smokes) {
@@ -39,6 +40,11 @@ export function buildLife(scene, smokes) {
     fragmentShader: `uniform sampler2D tMap; varying float vA, vL, vK; void main(){ gl_FragColor = vec4(mix(vec3(.55, .56, .58), vec3(.95, .97, 1.), vK) * vL, texture2D(tMap, gl_PointCoord).a * vA * .8); }`,
   }));
   smoke.frustumCulled = false; smoke.renderOrder = 4; scene.add(smoke);
+  // koi circling under the surface of the lake
+  const NK = 46, kg = new T.SphereGeometry(1, 8, 6); kg.scale(0.07, 0.06, 0.28);
+  { const p = kg.attributes.position; for (let i = 0; i < p.count; i++) if (p.getZ(i) < -0.2) { p.setX(i, p.getX(i) * 0.2); p.setY(i, p.getY(i) * 2.2); p.setZ(i, p.getZ(i) - 0.1); } kg.computeVertexNormals(); }
+  const koi = new T.InstancedMesh(kg, patch(new T.MeshLambertMaterial()), NK), kc = new T.Color(); koi.frustumCulled = false; scene.add(koi);
+  const fish = [...Array(NK)].map((_, i) => { const t0 = 3.14 + r() * 0.3, w = riverW(t0); koi.setColorAt(i, kc.set([0xff7a2a, 0xf4f0e6, 0xd8361e, 0xffb04a, 0x33302c][i % 5])); return { t0, z0: riverZ(t0) + (r() * 2 - 1) * (w - 9), rad: 1.5 + r() * 4, sp: (0.25 + r() * 0.4) * (r() < 0.5 ? 1 : -1), ph: r() * 9, d: 0.22 + r() * 0.4, s: 0.8 + r() * 0.9 }; });
   return {
     noAO: [fl, smoke],
     resize(px, h) { fl.material.uniforms.uPx.value = px; smoke.material.uniforms.uPx.value = px; smoke.material.uniforms.uH.value = h * px * 0.9; },
@@ -51,6 +57,12 @@ export function buildLife(scene, smokes) {
         wl.setMatrixAt(i, mm.multiplyMatrices(m, rot.makeRotationAxis(AX, -fa))); wr.setMatrixAt(i, mm.multiplyMatrices(m, rot.makeRotationAxis(AX, fa)));
       }
       wl.instanceMatrix.needsUpdate = wr.instanceMatrix.needsUpdate = true;
+      for (let i = 0; i < NK; i++) {
+        const f = fish[i], a = f.ph + tm * f.sp / f.rad * 1.2, rr = f.rad * (1 + 0.25 * sin(tm * 0.2 + f.ph)), dir = Math.sign(f.sp);
+        const t = f.t0 + cos(a) * rr / R, z = f.z0 + sin(a) * rr;
+        frame(t, z, waterLevel(t, z) - f.d, Math.atan2(-sin(a) * dir, cos(a) * dir) + 0.25 * sin(tm * 6 + f.ph), f.s, m); koi.setMatrixAt(i, m);
+      }
+      koi.instanceMatrix.needsUpdate = true;
     },
   };
 }
