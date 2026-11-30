@@ -59,7 +59,7 @@ function card(len, wid, droop, segs = 3) {
 }
 function softNormals(g, cx, cy, cz, up) {
   const p = g.attributes.position, n = g.attributes.normal;
-  for (let i = 0; i < p.count; i++) { const x = p.getX(i) - cx, y = p.getY(i) - cy + up, z = p.getZ(i) - cz, l = hypot(x, y, z) || 1; n.setXYZ(i, x / l, y / l, z / l); }
+  for (let i = 0; i < p.count; i++) { const x = p.getX(i) - cx, y = p.getY(i) - cy + up, z = p.getZ(i) - cz, l = hypot(x, y, z) || 1; const k = 0.38; n.setXYZ(i, x / l * (1 - k) + n.getX(i) * k, y / l * (1 - k) + n.getY(i) * k, z / l * (1 - k) + n.getZ(i) * k); }
 }
 
 export function pineGeo(seed) {
@@ -81,7 +81,7 @@ export function pineGeo(seed) {
   for (let i = 0; i < p.count; i++) { const x = p.getX(i), z = p.getZ(i), l = hypot(x * 0.5, 1, z * 0.5); nr.setXYZ(i, x * 0.5 / l, 1 / l, z * 0.5 / l); }
   colorize(g, (v, c) => {
     const q = sm(0.2, 3.4, hypot(v.x, v.z)) * 0.65 + 0.35 * sm(0, H, v.y) + 0.08 * noise(v.x, v.y, v.z);
-    c.setRGB(lerp(0.3, 0.72 + 0.1 * hue, q), lerp(0.36, 0.9, q), lerp(0.34, 0.74 - 0.1 * hue, q));
+    c.setRGB(lerp(0.2, 0.5 + 0.08 * hue, q), lerp(0.26, 0.66, q), lerp(0.24, 0.54 - 0.08 * hue, q));
   });
   const tr = new T.CylinderGeometry(0.05, 0.38, H, 7, 1); tr.translate(0, H / 2 - 0.3, 0);
   const uv = tr.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setY(i, uv.getY(i) * H / 2);
@@ -104,7 +104,7 @@ export function leafGeo(seed, bush, red) {
     }
   }
   const g = merge(parts); softNormals(g, 0, cy, 0, cr * 0.35);
-  const dark = red == 2 ? [0.8, 0.5, 0.12] : red ? [0.7, 0.22, 0.12] : [0.3, 0.38, 0.26], light = red == 2 ? [1.9, 1.45, 0.35] : red ? [1.9, 0.62, 0.3] : [0.85 + 0.15 * hue, 1.0, 0.68];
+  const dark = red == 2 ? [0.6, 0.36, 0.08] : red ? [0.5, 0.13, 0.08] : [0.17, 0.24, 0.15], light = red == 2 ? [1.7, 1.2, 0.3] : red ? [1.7, 0.5, 0.24] : [0.56 + 0.14 * hue, 0.72, 0.44];
   colorize(g, (v, c) => {
     const q = sm(0.15, 1.05, hypot(v.x, (v.y - cy) * 1.1, v.z) / cr) * 0.6 + 0.4 * sm(-0.6, 1, (v.y - cy) / cr) + 0.1 * noise(v.x * 1.5, v.y * 1.5, v.z * 1.5);
     c.setRGB(lerp(dark[0], light[0], q), lerp(dark[1], light[1], q), lerp(dark[2], light[2], q));

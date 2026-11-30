@@ -50,7 +50,8 @@ function rawH(t, z) {
   // karst: steep-sided towers with rounded, wooded tops, crowding the far bank
   const tw = fbm(x * 0.026 + 20, y * 0.026, z * 0.026, 3), tw2 = fbm(x * 0.05 - 9, y * 0.05, z * 0.05, 3);
   const bA = biome(t, 'alpine'), bM = biome(t, 'marsh'), bF = biome(t, 'meadow'), open = 1 - 0.8 * max(bM, bF), back = sm(-HW + 16, -HW + 2, z);
-  h += (Math.pow(m, 0.8) * (7 + 12 * max(0, ridge)) + m * (sm(0.0, 0.11, tw) * (16 + 30 * max(0, ridge)) + sm(0.1, 0.19, tw2) * 13) + m * 3 * crag) * clear * lerp(open, 1, back) * (1 + 0.6 * bA);
+  const sp = fbm(x * 0.075 + 31, y * 0.075, z * 0.075, 2); // thin spires standing off the main towers
+  h += (Math.pow(m, 0.8) * (6 + 10 * max(0, ridge)) + m * (sm(0.0, 0.075, tw) * (20 + 34 * max(0, ridge)) + sm(0.1, 0.16, tw2) * 15 + sm(0.2, 0.25, sp) * (14 + 16 * sm(0.0, 0.1, tw))) + m * 3 * crag) * clear * lerp(open, 1, back) * (1 + 0.6 * bA);
   h = lerp(h, min(h, 0.55 + 0.25 * crag), bM * (1 - back) * sm(w + 26, w + 4, d));
   // the sunward side stays low so light reaches the valley floor
   const pz = min(HW - 12, rz + w + 7), m2 = sm(pz + 10, pz + 30, z);
@@ -139,13 +140,28 @@ export function buildTerrain(scene, tex) {
     key: 'terrain', macro: '.86 + .28 * mc_; { float sn_ = smoothstep(1.5, 1.85, vColor.g); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.42, .44, .47), sn_); }',
     diffuse: `{ float hg_ = ${R.toFixed(1)} - length(vWp.xy); float uw_ = smoothstep(${(WATER + 0.05).toFixed(2)}, ${(WATER - 0.5).toFixed(2)}, hg_); float ca_ = pow(.5 + .5 * sin(vn_(vWp * 1.3 + uTime * .22) * 12.566), 6.) + .5 * pow(.5 + .5 * sin(vn_(vWp * 2.1 - uTime * .17) * 12.566), 6.); diffuseColor.rgb *= 1. + uw_ * ca_ * 1.3 * dayF(vWp) * insideF(vWp); }`,
     uniforms: { tC1: { value: tex.dirt_c }, tC2: { value: tex.rock_c }, tC3: { value: tex.pave_c }, tN1: { value: tex.dirt_n }, tN2: { value: tex.rock_n }, tN3: { value: tex.pave_n } },
-    vpars: 'attribute vec3 splat; varying vec3 vSplat;\n', vert: 'vSplat = splat;',
-    fpars: 'uniform sampler2D tC1, tC2, tC3, tN1, tN2, tN3; varying vec3 vSplat;\n',
+    vpars: 'attribute vec3 splat; varying vec3 vSplat, vWn;\n', vert: 'vSplat = splat; vWn = normal;',
+    fpars: 'uniform sampler2D tC1, tC2, tC3, tN1, tN2, tN3; varying vec3 vSplat, vWn;\n',
     fdefs: `
       vec4 gBw;
+      // cliff rock is projected sideways (two vertical planes blended by the wall's facing) so it never stretches,
+      // with tall dark weathering streaks and pale ledges like granite peaks in ink painting
+      vec4 cliffRock(){
+        float rr = length(vWp.xy), hg = ${R.toFixed(1)} - rr, s = atan(vWp.x, -vWp.y) * ${R.toFixed(1)};
+        vec3 n = normalize(vWn); vec2 et = vec2(-vWp.y, vWp.x) / rr;
+        float wt = abs(dot(n.xy, et)) + 1e-3, wz = abs(n.z) + 1e-3;
+        vec3 a = texture2D(tC2, vec2(vWp.z, hg * .6) * .16).rgb * .6 + texture2D(tC2, vec2(vWp.z, hg * .6) * .045).rgb * .4;
+        vec3 b = texture2D(tC2, vec2(s, hg * .6) * .16).rgb * .6 + texture2D(tC2, vec2(s, hg * .6) * .045).rgb * .4;
+        vec3 c = (a * wt + b * wz) / (wt + wz);
+        float l = dot(c, vec3(.3, .6, .1));
+        float streak = vn_(vec3(s * .55, hg * .035, vWp.z * .55)) * .6 + vn_(vec3(s * 1.7, hg * .09, vWp.z * 1.7)) * .4;
+        float ledge = smoothstep(.55, .9, vn_(vec3(s * .12, hg * .5, vWp.z * .12)));
+        c = mix(vec3(l), c, .35) * vec3(.9, .95, 1.) * (.5 + .95 * smoothstep(.25, .75, streak)) * (1. + .3 * ledge);
+        return vec4(c * 1.5, 1.);
+      }
       vec4 splatC(vec2 uv){
         vec4 c0 = mix(texture2D(map, uv), texture2D(map, uv * .28 + .37), .45) * vec4(.9, 1.08, .86, 1.);
-        vec4 c1 = texture2D(tC1, uv) * vec4(.78, .74, .68, 1.), c2 = mix(texture2D(tC2, uv * .5), texture2D(tC2, uv * .12), .4) * vec4(.95, 1.2, 1.08, 1.), c3 = texture2D(tC3, uv) * (.9 + .2 * texture2D(tC2, uv * .07).g);
+        vec4 c1 = texture2D(tC1, uv) * vec4(.78, .74, .68, 1.), c2 = cliffRock(), c3 = texture2D(tC3, uv) * (.9 + .2 * texture2D(tC2, uv * .07).g);
         float w0 = max(0., 1. - vSplat.x - vSplat.y - vSplat.z); vec3 L = vec3(.3, .6, .1);
         vec4 m = vec4(w0 + dot(c0.rgb, L) * .35, vSplat.x + dot(c1.rgb, L) * .35, vSplat.y + dot(c2.rgb, L) * .35, vSplat.z + dot(c3.rgb, L) * .35) * step(.004, vec4(w0, vSplat));
         float mx = max(max(m.x, m.y), max(m.z, m.w)) - .14;

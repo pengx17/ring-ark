@@ -47,7 +47,8 @@ export function buildVeg(scene, tex, colliders, blocked, MD) {
 
   const kinds = [pineGeo(1), pineGeo(2), pineGeo(3), leafGeo(11), leafGeo(12), leafGeo(13), leafGeo(14), leafGeo(15, 0, 1), leafGeo(16, 0, 1), leafGeo(17, 0, 2)].map(g => ({ ...g, list: [] }));
   const bushes = [leafGeo(21, 1), MD.fern_02, MD.fern_02, MD.shrub_03, MD.shrub_sorrel_01].map(g => ({ leaf: g.leaf || g.geo, mat: g.mat, list: [] }));
-  const rocks = [MD.rock_07, MD.rock_09, MD.rock_moss_set_01, MD.rock_moss_set_02, MD.stone_01, MD.rock_face_02].map(g => ({ leaf: g.geo, mat: g.mat, list: [] }));
+  const rocks = [MD.rock_07, MD.rock_09, MD.rock_moss_set_01, MD.rock_moss_set_02, MD.stone_01].map(g => ({ leaf: g.geo, mat: g.mat, list: [] }));
+  const stp = (t, z, d = 1.2) => abs(terrain(t + d / R, z) - terrain(t - d / R, z)) + abs(terrain(t, z + d) - terrain(t, z - d));
   const placed = [];
   const ok = (t, z, minD) => { for (const p of placed) if (abs(wrap(t - p[0])) * R < minD && abs(z - p[1]) < minD && hypot(wrap(t - p[0]) * R, z - p[1]) < minD) return false; return true; };
   let tries = 0;
@@ -79,8 +80,8 @@ export function buildVeg(scene, tex, colliders, blocked, MD) {
     const near = d > -2 && d < 3, mt = z < -18 && r() < 0.5;
     if (!(near || mt || r() < 0.06) || blocked(t, z, 1.5) || abs(z - pathZ(t)) < 2) continue;
     const [s, sd] = siteDist(t, z); if (sd < s.r) continue;
-    const sc = (mt ? 0.6 + r() * 2.2 : 0.3 + r() * 0.9);
-    rocks[floor(r() * (sc > 1.3 ? 6 : 5))].list.push(frame(t, z, h - (mt ? 0.45 : 0.2) * sc, r() * TAU, sc * 1.25).clone());
+    const sc = (mt ? 0.6 + r() * 2.2 : 0.3 + r() * 0.9); if (stp(t, z) > 1.1 + sc * 0.5) continue;
+    rocks[floor(r() * 5)].list.push(frame(t, z, h - (mt ? 0.45 : 0.2) * sc, r() * TAU, sc * 1.25).clone());
     if (sc > 1) colliders.push({ t, z, r: sc * 0.8 });
   }
   for (let i = 0; i < 260; i++) { // boulders in the rapids below the dam
@@ -89,9 +90,11 @@ export function buildVeg(scene, tex, colliders, blocked, MD) {
   }
   for (let i = 0; i < 520; i++) { // crags at the foot of the far-bank cliffs and along the lake
     const t = r() * TAU, w = riverW(t), z = riverZ(t) - w - 2 - r() * 26; if (z < -HW + 3 || blocked(t, z, 3)) continue;
-    const sc = 2.2 + r() * 4.2, k = r() < 0.5 ? 5 : r() < 0.5 ? 4 : floor(r() * 2);
+    if (stp(t, z, 2) > 3) continue;
+    const sc = 1.8 + r() * 2.6, k = r() < 0.4 ? 4 : 2 + floor(r() * 2);
     rocks[k].list.push(frame(t, z, terrain(t, z) - 0.28 * sc, r() * TAU, sc).clone());
   }
+  const steep = (t, z, d = 1.2) => abs(terrain(t + d / R, z) - terrain(t - d / R, z)) + abs(terrain(t, z + d) - terrain(t, z - d));
   const inst = (g, m, list, shadow = true) => {
     if (!g || !list.length) return;
     const NK = 24, bk = [...Array(NK)].map(() => []); // one mesh per sector of the ring, so culling works
@@ -108,15 +111,15 @@ export function buildVeg(scene, tex, colliders, blocked, MD) {
       const g = new T.CylinderGeometry(0.035, 0.06, hh, 6, 4); g.translate(0, hh / 2, 0);
       { const p = g.attributes.position; for (let k = 0; k < p.count; k++) { const y = p.getY(k), q = (y / hh) ** 2; p.setX(k, p.getX(k) + cos(a) * d + cos(la) * lean * hh * q); p.setZ(k, p.getZ(k) + sin(a) * d + sin(la) * lean * hh * q); } }
       g.computeVertexNormals(); culm.push(g);
-      for (let k = 0; k < 7; k++) {
-        const y = hh * (0.45 + 0.55 * k / 6), q = (y / hh) ** 2, s = 1.1 + rb() * 0.9, pg = new T.PlaneGeometry(s, s * 1.2); pg.translate(0, s * 0.5, 0);
+      for (let k = 0; k < 11; k++) {
+        const y = hh * (0.42 + 0.58 * k / 10), q = (y / hh) ** 2, s = 0.75 + rb() * 0.7, pg = new T.PlaneGeometry(s, s * 1.2); pg.translate(0, s * 0.5, 0);
         pg.rotateX(0.9 + rb() * 0.5); pg.rotateY(rb() * TAU); pg.translate(cos(a) * d + cos(la) * lean * hh * q, y, sin(a) * d + sin(la) * lean * hh * q); leaves.push(pg);
       }
     }
     const cg = merge(culm), lg = merge(leaves);
-    colorize(lg, (vv, cc) => { const q = 0.75 + 0.35 * noise(vv.x * 2, vv.y, vv.z * 2); cc.setRGB(0.75 * q, 1.05 * q, 0.5 * q); });
-    { const nr = lg.attributes.normal; for (let i = 0; i < nr.count; i++) nr.setXYZ(i, 0, 1, 0); }
-    const culmMat = patch(new T.MeshStandardMaterial({ color: 0x7c9a45, roughness: 0.45 }), { key: 'bamboo', vert: SWAY('.0022') });
+    colorize(lg, (vv, cc) => { const q = 0.8 + 0.45 * noise(vv.x * 2.3, vv.y * 0.9, vv.z * 2.3); cc.setRGB(0.4 * q * q, 0.58 * q * q, 0.27 * q * q); });
+    { const nr = lg.attributes.normal; for (let i = 0; i < nr.count; i++) nr.setXYZ(i, nr.getX(i) * 0.5, 0.75 + nr.getY(i) * 0.25, nr.getZ(i) * 0.5); }
+    const culmMat = patch(new T.MeshStandardMaterial({ color: 0x55703a, roughness: 0.55 }), { key: 'bamboo', vert: SWAY('.0022') });
     const leafB = patch(new T.MeshStandardMaterial({ map: lt, ...fol }), { key: 'bambooleaf', vert: SWAY('.0022'), light: TRANSLUCENT });
     const groves = [];
     for (let i = 0; i < 9000; i++) {
@@ -138,6 +141,7 @@ export function buildVeg(scene, tex, colliders, blocked, MD) {
       if (grassMask(t, z) < 0.6 || abs(z - pathZ(t)) < 3 || blocked(t, z, 3)) continue;
       const [s, sd] = siteDist(t, z); if (sd < s.r * 1.1) continue;
       const x = R * cos(t), y = R * sin(t); if (fbm(x * 0.022 + 11, y * 0.022, z * 0.022, 3) < 0.02 && z > -10) continue;
+      if (steep(t, z, 1.5) > 1.2) continue;
       if (r() < 0.45) { logs.push(frame(t, z, terrain(t, z) - 0.15, r() * TAU, 2 + r() * 1.6).clone()); } else stumps.push(frame(t, z, terrain(t, z), r() * TAU, 0.7 + r() * 0.8).clone());
     }
     const stat = patch(new T.MeshStandardMaterial({ map: tex.bark_c, normalMap: tex.bark_n, roughness: 0.95, color: 0x7a6c5e }), { macro: true });

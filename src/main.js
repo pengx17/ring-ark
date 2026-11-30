@@ -121,7 +121,7 @@ async function main() {
   }));
   air.frustumCulled = false; air.renderOrder = -5; scene.add(air);
   // lights
-  const amb = new T.AmbientLight(0xc8d4e6, 1.0); scene.add(amb);
+  const amb = new T.AmbientLight(0xc8d4e6, 1.35); scene.add(amb);
   const sun = new T.DirectionalLight(0xfff0dc, 5.4); sun.castShadow = true;
   const SM = qn('sm', 4096); sun.shadow.mapSize.set(SM, SM);
   Object.assign(sun.shadow.camera, { left: -150, right: 150, top: 150, bottom: -150, near: 50, far: 1500 });
@@ -284,13 +284,14 @@ async function main() {
   await tick('载入声音');
   await Promise.race([audio.preload(), new Promise(r => setTimeout(r, 8000))]);
   let entered = false;
-  const enter = () => { if (entered) return; entered = true; intro.style.display = 'none'; audio.start(!Q.has('nocine')); if (!Q.has('nocine')) { try { startCine(); } catch (err) { console.error('CINE-ERR ' + err.message); cine = null; hud.style.opacity = ''; hud.textContent = '开场镜头出错：' + err.message; } } if (Q.has('probe')) setTimeout(() => console.log('PROBE cine=' + (cine ? 'on t=' + cine.t.toFixed(2) + ' dur=' + cine.dur.toFixed(1) : 'off') + ' cam=' + cam.position.toArray().map(v => v.toFixed(0)).join(',')), 2500); };
+  const enter = () => { if (entered) return; entered = true; intro.style.display = 'none'; lockMouse(); audio.start(!Q.has('nocine')); if (!Q.has('nocine')) { try { startCine(); } catch (err) { console.error('CINE-ERR ' + err.message); cine = null; hud.style.opacity = ''; hud.textContent = '开场镜头出错：' + err.message; } } if (Q.has('probe')) setTimeout(() => console.log('PROBE cine=' + (cine ? 'on t=' + cine.t.toFixed(2) + ' dur=' + cine.dur.toFixed(1) : 'off') + ' cam=' + cam.position.toArray().map(v => v.toFixed(0)).join(',')), 2500); };
   if (Q.has('probe')) setTimeout(enter, qn('probe', 300));
   intro.onclick = enter; addEventListener('keydown', e => { if (!entered && (e.code == 'Enter' || e.code == 'Space')) { e.stopImmediatePropagation(); enter(); } }, true);
   addEventListener('keydown', e => { if (cine && !cine.fixed && (e.code == 'Escape' || e.code == 'Enter' || e.code == 'Space')) cine.t = cine.dur; if (e.code == 'KeyM') audio.toggle(); });
   if (Q.has('cine')) startCine(qn('cine', 0));
   let drag = false, lx = 0, ly = 0, pdx = 0, pdy = 0;
-  el.onmousedown = e => { drag = true; lx = e.clientX; ly = e.clientY; };
+  const lockMouse = () => { if (Q.has('nolock') || Q.has('shot') || locked()) return; try { const pr = el.requestPointerLock({ unadjustedMovement: true }); if (pr && pr.catch) pr.catch(() => { try { el.requestPointerLock(); } catch (e) {} }); } catch (e) { try { el.requestPointerLock(); } catch (e2) {} } };
+  el.onmousedown = e => { drag = true; lx = e.clientX; ly = e.clientY; lockMouse(); };
   addEventListener('mouseup', () => drag = false);
   addEventListener('keydown', e => { if (e.code == 'KeyL') { if (locked()) document.exitPointerLock(); else el.requestPointerLock(); } });
   addEventListener('mousemove', e => {
@@ -361,7 +362,7 @@ async function main() {
     const e = sin(ALPHA) * sin(phi - ct), camDay = inside ? sm(-0.08, 0.3, e) : 0.5;
     U.uCamDay.value = camDay; hubLight.intensity = inside ? lerp(0.75, 0.12, camDay) : 0.3; air.visible = inside; air.material.uniforms.uE.value = e; air.material.uniforms.uUp.value.set(-sin(ct), cos(ct), 0);
     const under = inside && R - rr < waterLevel(ct, p.z) - 0.02 && abs(p.z - riverZ(ct)) < riverW(ct) + 3.5;
-    scene.fog.density = under ? 0.085 : inside ? 0.00125 : 0.00002;
+    scene.fog.density = under ? 0.085 : inside ? 0.0021 : 0.00002;
     if (under != wasUnder) { wasUnder = under; U.uFogDay.value.copy(under ? fogUW : fogD0); U.uFogNight.value.copy(under ? fogUWn : fogN0); }
     motes.visible = inside;
     scene.environmentRotation.z = phi - phi0;
@@ -385,8 +386,9 @@ async function main() {
     const front = v.z < 1 && v.z > -1, sr = hypot(v.x, v.y);
     rays.uniforms.uSunUv.value.set(v.x * 0.5 + 0.5, v.y * 0.5 + 0.5);
     rays.uniforms.uVis.value += ((front ? (1 - sm(0.9, 1.7, sr)) : 0) * (inside ? sm(0.02, 0.2, e) : 0) - rays.uniforms.uVis.value) * min(1, dt * 4);
-    { const ctn = ((ct % TAU) + TAU) % TAU; let fd = abs(wrap(ct - 3.5)) * R; for (const ft of [0.78, 1.5, 2.55, 3.95, 5.05]) fd = min(fd, hypot(wrap(ct - ft) * R, (p.z + HW) * 0.8)); for (let i = 0; i < 5; i++) fd = min(fd, abs(wrap(ct - (3.57 + i * 0.09))) * R + 14);
-      audio.update(inside, camDay, sm(26, 2, abs((inside ? p.z : 99) - riverZ(ct)) - riverW(ct)), sm(60, 8, fd), sm(3.04, 3.12, ctn) * (1 - sm(3.44, 3.5, ctn))); }
+    { const ctn = ((ct % TAU) + TAU) % TAU, wn = sm(30, 2, abs((inside ? p.z : 99) - riverZ(ct)) - riverW(ct)); let fd = abs(wrap(ct - 3.5)) * R + 6, bd = 1e9;
+      for (const ft of [0.78, 1.5, 2.55, 3.95, 5.05]) { fd = min(fd, hypot(wrap(ct - ft) * R, (p.z + HW) * 0.8)); if (p.z < riverZ(ct)) bd = min(bd, abs(wrap(ct - ft)) * R); }
+      audio.update(inside, camDay, wn, sm(60, 8, fd), sm(3.04, 3.12, ctn) * (1 - sm(3.44, 3.5, ctn)) * wn, sm(3.5, 3.56, ctn) * (1 - sm(3.98, 4.06, ctn)) * sm(45, 6, abs(p.z - riverZ(ct))), sm(22, 3, bd)); }
     composer.render(dt);
     if (++frames == 3) document.title = 'ready';
     if (Q.has('stats')) { if (frames == 12) console.log('STATS calls=' + renderer.info.render.calls + ' tris=' + renderer.info.render.triangles + ' px=' + Math.round(innerWidth * innerHeight * renderer.getPixelRatio() ** 2)); renderer.info.reset(); }

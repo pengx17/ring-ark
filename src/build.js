@@ -1,5 +1,5 @@
 import * as T from 'three';
-import { R, HW, W, PI, TAU, WATER, sin, cos, abs, max, min, hypot, floor, tan, sm, lerp, wrap, noise, rng, P, frame, patch, Builder } from './common.js';
+import { R, HW, W, PI, TAU, WATER, sin, cos, abs, max, min, hypot, floor, tan, sm, lerp, wrap, noise, rng, P, frame, patch, Builder, setColor, merge } from './common.js';
 import { pavilion, pagoda, eastRoof } from './east.js';
 import { terrain, sites, bridges, decks, falls, fallC, LIFT, MID, TP, TD, waterLevel, riverLift, riverZ, riverW, pathZ } from './terrain.js';
 
@@ -184,7 +184,6 @@ export function buildWorld(scene, mats) {
       B.at(frame(t, z, terrain(t, z) - 0.15, yaw));
       pavilion(B, r, w, dd, r() < 0.4 ? 2 : 1, lamps);
       { const side = r() < 0.5 ? 1 : -1, pm = (x, zz, s, ry) => B.base.clone().multiply(new T.Matrix4().compose(new T.Vector3(x, 0.9, zz), new T.Quaternion().setFromAxisAngle(new T.Vector3(0, 1, 0), ry), new T.Vector3(s, s, s)));
-        for (let k = 0; k < 2 + floor(r() * 2); k++) props.barrel_03.push(pm(side * (w / 2 + 0.55), -dd / 4 + k * 0.75, 0.95 + r() * 0.15, r() * 6));
         if (r() < 0.7) { const tx = side * w / 4, tz = dd / 2 + 0.5; props.chinese_tea_table.push(pm(tx, tz, 0.5, r() * 6)); props.chinese_stool.push(pm(tx - 0.62, tz, 0.42, r() * 6)); props.chinese_stool.push(pm(tx + 0.62, tz + 0.1, 0.42, r() * 6)); if (r() < 0.6) props.brass_pot_01.push(B.base.clone().multiply(new T.Matrix4().compose(new T.Vector3(tx, 1.4, tz), new T.Quaternion(), new T.Vector3(0.22, 0.22, 0.22)))); }
         if (r() < 0.8) props.ceramic_vase_03.push(pm(-side * (w / 2 - 0.9), dd / 2 + 0.6, 0.75 + r() * 0.3, r() * 6)); if (r() < 0.5) props.ceramic_vase_03.push(pm(-side * (w / 2 - 1.5), dd / 2 + 0.7, 0.5 + r() * 0.2, r() * 6)); }
       addRect(t, z, w / 2 + 1.8, dd / 2 + 1.8, yaw);
@@ -464,16 +463,38 @@ export function buildWorld(scene, mats) {
     anim.push(tm => { for (const k of rings) k.g.rotation.set(k.ph + tm * k.sp, k.ph * 2 + tm * k.sp * 0.7, tm * k.sp * 0.4); });
   }
   const meshes = B.finish(scene, mats, ['glass', 'winLit', 'lampGlow', 'strip', 'beacon', 'nav', 'fall', 'frameNS']);
-  { // lily pads and lotus on the lake and the slow reaches of the river
-    const pads = [], buds = [], rl = rng(88), pg = new T.CircleGeometry(0.42, 14, 0.25, TAU - 0.5).rotateX(-PI / 2), fg = new T.ConeGeometry(0.16, 0.2, 8, 1, true).rotateX(PI).translate(0, 0.16, 0);
-    for (let i = 0; i < 16000 && pads.length < 2600; i++) {
-      const q = rl(), t = q < 0.5 ? 3.1 + rl() * 0.38 : q < 0.85 ? 1.45 + (rl() * 2 - 1) * 0.55 : rl() * TAU, w = riverW(t), z = riverZ(t) + (rl() * 2 - 1) * (w - 0.6), wl = waterLevel(t, z), x = R * cos(t), y = R * sin(t);
+  { // water lilies (flat notched pads, small star flowers) and lotus (cupped leaves and many-petalled flowers held above the water)
+    const rl = rng(88), V = new T.Vector3();
+    const vein = (() => { const n = 256, c = document.createElement('canvas'); c.width = c.height = n; const x = c.getContext('2d'), g = x.createRadialGradient(128, 128, 4, 128, 128, 128);
+      g.addColorStop(0, '#9fc27a'); g.addColorStop(0.15, '#5f9447'); g.addColorStop(0.8, '#3f7436'); g.addColorStop(1, '#2f5a2c'); x.fillStyle = g; x.fillRect(0, 0, n, n);
+      x.strokeStyle = 'rgba(190,220,150,.55)'; for (let k = 0; k < 22; k++) { const a = k / 22 * TAU; x.lineWidth = k % 2 ? 1 : 1.8; x.beginPath(); x.moveTo(128, 128); x.lineTo(128 + cos(a) * 126, 128 + sin(a) * 126); x.stroke(); }
+      const t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace; return t; })();
+    const disc = (rad, cup, notch) => { // radial fan with uv from the centre; cup lifts the rim, notch cuts a wedge
+      const seg = 22, rings = 4, pos = [], uv = [], idx = [], a0 = notch, a1 = TAU - notch;
+      for (let k = 0; k <= rings; k++) for (let s = 0; s <= seg; s++) { const u = k / rings, a = lerp(a0, a1, s / seg), rr = rad * u * (1 + 0.05 * sin(a * 7)); pos.push(cos(a) * rr, cup * u * u + 0.02 * sin(a * 5) * u, sin(a) * rr); uv.push(0.5 + cos(a) * u * 0.5, 0.5 + sin(a) * u * 0.5); if (k < rings && s < seg) { const p = k * (seg + 1) + s, q = p + seg + 1; idx.push(p, q, p + 1, p + 1, q, q + 1); } }
+      const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new T.Float32BufferAttribute(uv, 2)); g.setIndex(idx); g.computeVertexNormals(); return g; };
+    const petal = (len, wid, curl) => { const nu = 5, nv = 2, pos = [], col = [], idx = [];
+      for (let i = 0; i <= nu; i++) for (let jv = 0; jv <= nv; jv++) { const u = i / nu, v = jv / nv * 2 - 1, w = wid * Math.pow(sin(PI * min(1, u * 0.92 + 0.06)), 0.7) * (1 - 0.25 * u); pos.push(v * w, len * u * (1 - curl * 0.25 * u) + 0.0, len * curl * u * u + 0.35 * w * v * v); const k = Math.pow(u, 1.3); col.push(lerp(1.0, 0.98, k), lerp(0.93, 0.42, k), lerp(0.9, 0.62, k)); if (i < nu && jv < nv) { const p = i * (nv + 1) + jv, q = p + nv + 1; idx.push(p, q, p + 1, p + 1, q, q + 1); } }
+      const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new T.Float32BufferAttribute(col, 3)); g.setIndex(idx); return g; };
+    const flower = (np, len, wid, stem) => { const parts = [];
+      for (const [n, tilt, sc, off] of [[np, 1.15, 1, 0], [np, 0.75, 0.92, 0.5], [Math.ceil(np * 0.7), 0.38, 0.8, 0.25], [5, 0.12, 0.6, 0.6]]) for (let k = 0; k < n; k++) { const g = petal(len * sc, wid * sc, 0.5); g.computeVertexNormals(); g.rotateX(tilt); g.rotateY((k + off) / n * TAU); g.translate(0, stem, 0); parts.push(g); }
+      const core = new T.CylinderGeometry(len * 0.2, len * 0.13, len * 0.22, 10); core.translate(0, stem + len * 0.12, 0); setColor(core, [1.0, 0.82, 0.25]); core.deleteAttribute('uv'); parts.push(core);
+      if (stem > 0.05) { const st = new T.CylinderGeometry(0.012, 0.016, stem, 5); st.translate(0, stem / 2, 0); setColor(st, [0.3, 0.5, 0.22]); st.deleteAttribute('uv'); parts.push(st); }
+      return merge(parts); };
+    const leafUp = (() => { const g = disc(0.55, 0.16, 0), st = new T.CylinderGeometry(0.014, 0.02, 0.5, 5); g.translate(0, 0.5, 0); st.translate(0, 0.25, 0); { const uv = st.attributes.uv; for (let k = 0; k < uv.count; k++) uv.setXY(k, 0.97, 0.5); } return merge([g, st]); })();
+    const pads = [], lilies = [], lotusL = [], lotusF = [];
+    for (let i = 0; i < 20000 && pads.length + lotusL.length < 3000; i++) {
+      const q = rl(), t = q < 0.5 ? 3.1 + rl() * 0.38 : q < 0.85 ? 2.5 + (rl() * 2 - 1) * 0.52 : rl() * TAU, w = riverW(t), z = riverZ(t) + (rl() * 2 - 1) * (w - 0.6), wl = waterLevel(t, z), x = R * cos(t), y = R * sin(t);
       if (riverLift(t) > 0.05 && riverLift(t) < LIFT - 0.5) continue;
-      if (terrain(t, z) > wl - 0.35 || noise(x * 0.09, y * 0.09, z * 0.09) < (q >= 0.5 && q < 0.85 ? -0.1 : 0.12) || blocked(t, z, 0.5)) continue;
-      pads.push(frame(t, z, wl + 0.025, rl() * TAU, 0.6 + rl() * 0.9).clone()); if (rl() < 0.1) buds.push(frame(t, z, wl + 0.02, rl() * TAU, 0.8 + rl() * 0.6).clone());
+      const dep = wl - terrain(t, z), nz = noise(x * 0.09, y * 0.09, z * 0.09);
+      if (dep < 0.35 || nz < (q >= 0.5 && q < 0.85 ? -0.1 : 0.12) || blocked(t, z, 0.5)) continue;
+      if (dep < 1.6 && noise(x * 0.05 + 7, y * 0.05, z * 0.05) > 0) { // lotus stands in the shallows
+        lotusL.push(frame(t, z, wl - 0.12 + rl() * 0.25, rl() * TAU, 0.8 + rl() * 0.8).clone()); if (rl() < 0.22) lotusF.push(frame(t + 0.4 / R, z + 0.3, wl, rl() * TAU, 0.9 + rl() * 0.5).clone());
+      } else { pads.push(frame(t, z, wl + 0.02, rl() * TAU, 0.6 + rl() * 0.9).clone()); if (rl() < 0.1) lilies.push(frame(t, z, wl + 0.03, rl() * TAU, 0.8 + rl() * 0.5).clone()); }
     }
-    const mk = (g, col, list) => { const im = new T.InstancedMesh(g, patch(new T.MeshLambertMaterial({ color: col, side: T.DoubleSide })), list.length); list.forEach((mm, i) => im.setMatrixAt(i, mm)); im.receiveShadow = true; im.renderOrder = 3; scene.add(im); };
-    mk(pg, 0x4f7a3a, pads); mk(fg, 0xf2a7c0, buds);
+    const leafMat = patch(new T.MeshStandardMaterial({ map: vein, roughness: 0.55, side: T.DoubleSide }), { key: 'lilypad' }), flMat = patch(new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.6, side: T.DoubleSide }), { key: 'lotus', light: 'reflectedLight.indirectDiffuse *= 1.3;' });
+    const mk = (g, mat, list, sh) => { if (!list.length) return; const im = new T.InstancedMesh(g, mat, list.length); list.forEach((mm, i) => im.setMatrixAt(i, mm)); im.receiveShadow = true; im.castShadow = !!sh; im.renderOrder = 3; scene.add(im); };
+    mk(disc(0.42, 0.0, 0.22), leafMat, pads); mk(flower(9, 0.13, 0.035, 0.0), flMat, lilies); mk(leafUp, leafMat, lotusL, 1); mk(flower(12, 0.17, 0.06, 0.62), flMat, lotusF, 1);
   }
   fixed = colliders.filter(c => c.r);
   return { colliders, lamps, anim, blocked, meshes, smokes, props };

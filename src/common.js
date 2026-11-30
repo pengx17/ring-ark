@@ -53,7 +53,7 @@ export const U = {
   uSun: { value: new T.Vector3(1, 0, 0) },
   uTime: { value: 0 },
   uCamDay: { value: 1 },
-  uFogDay: { value: new T.Color(0.36, 0.5, 0.47) },
+  uFogDay: { value: new T.Color(0.52, 0.6, 0.6) },
   uFogNight: { value: new T.Color(0.012, 0.02, 0.035) },
 };
 
@@ -81,7 +81,7 @@ const FOG = o => `
 #ifdef USE_FOG
   float ff_ = 1. - exp(-fogDensity * fogDensity * vFogDepth * vFogDepth);
   float hgm_ = ${R.toFixed(1)} - length(vWp.xy);
-  float mist_ = (1. - exp(-vFogDepth * .007)) * (smoothstep(12., -1.5, hgm_) * .5 + .18 * smoothstep(9., 4., abs(hgm_ - 30. - 6. * vn_(vWp * .02 + uTime * .01))) * vn_(vWp * .035 + vec3(uTime * .02, 0., 0.))) * insideF(vWp);
+  float mist_ = (1. - exp(-vFogDepth * .007)) * (smoothstep(12., -1.5, hgm_) * .3 + .3 * smoothstep(12., 3., abs(hgm_ - 30. - 6. * vn_(vWp * .02 + uTime * .01))) * vn_(vWp * .035 + vec3(uTime * .02, 0., 0.))) * insideF(vWp);
   ff_ = 1. - (1. - ff_) * (1. - mist_ * ${o.noMist === 0 ? '0.' : o.noMist ? '.25' : '1.'});
   float fd_ = mix(dayF(vWp), uCamDay, .25); float sg_ = pow(max(dot(normalize(vWp - cameraPosition), uSun), 0.), 6.);
   gl_FragColor.rgb = mix(gl_FragColor.rgb, mix(uFogNight, uFogDay + vec3(1.1, .7, .35) * sg_, fd_), ff_);
@@ -115,7 +115,7 @@ export function patch(m, o = {}) {
 export const TRANSLUCENT = `
   { vec3 lDirV_ = normalize((viewMatrix * vec4(uSun, 0.)).xyz);
     float back_ = pow(clamp(dot(-normalize(vViewPosition), lDirV_ + normal * .35), 0., 1.), 3.);
-    reflectedLight.directDiffuse += diffuseColor.rgb * vec3(.6, .7, .2) * back_ * .9 * dk_ * smoothstep(-.02, .2, e_); }`;
+    reflectedLight.directDiffuse += diffuseColor.rgb * vec3(.6, .7, .2) * back_ * .35 * dk_ * smoothstep(-.02, .2, e_); }`;
 
 export const SWAY = k => `
   #ifdef USE_INSTANCING

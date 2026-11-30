@@ -5,14 +5,12 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { patch, SWAY, TRANSLUCENT } from './common.js';
 import rock_07 from '../models/rock_07.glb';
 import rock_09 from '../models/rock_09.glb';
-import rock_face_02 from '../models/rock_face_02.glb';
 import rock_moss_set_01 from '../models/rock_moss_set_01.glb';
 import rock_moss_set_02 from '../models/rock_moss_set_02.glb';
 import stone_01 from '../models/stone_01.glb';
 import fern_02 from '../models/fern_02.glb';
 import shrub_03 from '../models/shrub_03.glb';
 import shrub_sorrel_01 from '../models/shrub_sorrel_01.glb';
-import barrel_03 from '../models/barrel_03.glb';
 import ceramic_vase_03 from '../models/ceramic_vase_03.glb';
 import dead_tree_trunk from '../models/dead_tree_trunk.glb';
 import chinese_tea_table from '../models/chinese_tea_table.glb';
@@ -20,7 +18,7 @@ import chinese_stool from '../models/chinese_stool.glb';
 import brass_pot_01 from '../models/brass_pot_01.glb';
 
 // scanned CC0 models (Poly Haven): baked to one geometry each, base on the ground, normalised to unit size
-const SRC = { rock_07, rock_09, rock_face_02, rock_moss_set_01, rock_moss_set_02, stone_01, fern_02, shrub_03, shrub_sorrel_01, barrel_03, ceramic_vase_03, dead_tree_trunk, chinese_tea_table, chinese_stool, brass_pot_01 };
+const SRC = { rock_07, rock_09, rock_moss_set_01, rock_moss_set_02, stone_01, fern_02, shrub_03, shrub_sorrel_01, ceramic_vase_03, dead_tree_trunk, chinese_tea_table, chinese_stool, brass_pot_01 };
 const PLANT = ['fern_02', 'shrub_03', 'shrub_sorrel_01'], PROP = ['barrel_03', 'ceramic_vase_03', 'chinese_tea_table', 'chinese_stool', 'brass_pot_01'];
 
 export async function loadModels() {
@@ -45,7 +43,8 @@ export async function loadModels() {
     g.translate(-cx, -b.min.y, -cz); g.scale(s, s, s); g.computeBoundingSphere();
     mat.vertexColors = false;
     if (plant) { mat.side = T.DoubleSide; mat.alphaTest = Math.max(mat.alphaTest, 0.4); mat.transparent = false; patch(mat, { key: 'mplant', vert: SWAY('.05'), light: TRANSLUCENT }); }
-    else { if (!prop && name != 'dead_tree_trunk') mat.color.setRGB(0.72, 0.8, 0.76); patch(mat, { key: 'mrock' }); }
+    else if (!prop && name != 'dead_tree_trunk') patch(mat, { key: 'mrockg', diffuse: 'diffuseColor.rgb = mix(vec3(dot(diffuseColor.rgb, vec3(.3, .6, .1))), diffuseColor.rgb, .3) * vec3(.82, .88, .9);' });
+    else patch(mat, { key: 'mrock' });
     out[name] = { geo: g, mat };
   }));
   return out;
