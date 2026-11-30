@@ -82,12 +82,13 @@ const FOG = o => `
 #ifdef USE_FOG
   float ff_ = 1. - exp(-fogDensity * fogDensity * vFogDepth * vFogDepth);
   float hgm_ = ${R.toFixed(1)} - length(vWp.xy);
-  float mist_ = (1. - exp(-vFogDepth * .007)) * (smoothstep(12., -1.5, hgm_) * .3 + .3 * smoothstep(12., 3., abs(hgm_ - 30. - 6. * vn_(vWp * .02 + uTime * .01))) * vn_(vWp * .035 + vec3(uTime * .02, 0., 0.))) * insideF(vWp);
+  float mist_ = (1. - exp(-vFogDepth * .007)) * (smoothstep(9., -1.5, hgm_) * .42 + .34 * smoothstep(10., 2., abs(hgm_ - 30. - 6. * vn_(vWp * .02 + uTime * .01))) * vn_(vWp * .035 + vec3(uTime * .02, 0., 0.))) * insideF(vWp);
   ff_ = 1. - (1. - ff_) * (1. - mist_ * ${o.noMist === 0 ? '0.' : o.noMist ? '.25' : '1.'});
-  float fd_ = mix(dayF(vWp), uCamDay, .25); float sg_ = pow(max(dot(normalize(vWp - cameraPosition), uSun), 0.), 6.);
-  gl_FragColor.rgb = mix(gl_FragColor.rgb, mix(uFogNight, uFogDay + vec3(1.1, .7, .35) * sg_, fd_), ff_);
+  float fd_ = mix(dayF(vWp), uCamDay, .25); float sg_ = pow(max(dot(normalize(vWp - cameraPosition), uSun), 0.), 3.);
+  vec3 fgc_ = mix(uFogDay, vec3(.5, .62, .78), smoothstep(120., 520., vFogDepth) * .6);
+  gl_FragColor.rgb = mix(gl_FragColor.rgb, mix(uFogNight, fgc_ + vec3(1.5, .85, .35) * sg_ * (1. - smoothstep(.25, .7, sunE(vWp))), fd_), ff_);
 #endif`;
-const NIGHT = `float nk_ = max(.004, 1. - smoothstep(-.06, .1, sunE(vWp)));`;
+const NIGHT = `float nk_ = max(.004, 1. - smoothstep(.35, .8, sunE(vWp)));`;
 
 export function patch(m, o = {}) {
   m.onBeforeCompile = s => {
@@ -102,7 +103,7 @@ export function patch(m, o = {}) {
       vWp = (modelMatrix * wp_).xyz;`);
     let f = FPARS + (o.fpars || '') + s.fragmentShader;
     if (o.fdefs) f = f.replace('void main() {', o.fdefs + '\nvoid main() {');
-    f = f.replace('#include <lights_fragment_begin>', 'vec3 sunK_ = mix(vec3(1.), mix(vec3(1., .5, .26), vec3(1.), smoothstep(.0, .5, sunE(vWp))) * smoothstep(-.05, .05, sunE(vWp)), insideF(vWp));\n' + T.ShaderChunk.lights_fragment_begin.replace('getDirectionalLightInfo( directionalLight, directLight );', 'getDirectionalLightInfo( directionalLight, directLight ); directLight.color *= sunK_;')).replace('#include <lights_fragment_end>', LIGHT(o)).replace('#include <fog_fragment>', (o.nightAll ? NIGHT + 'gl_FragColor.rgb *= nk_;' : '') + FOG(o));
+    f = f.replace('#include <lights_fragment_begin>', 'vec3 sunK_ = mix(vec3(1.), mix(vec3(1., .52, .24), vec3(1.), smoothstep(.02, .62, sunE(vWp))) * smoothstep(-.05, .05, sunE(vWp)), insideF(vWp));\n' + T.ShaderChunk.lights_fragment_begin.replace('getDirectionalLightInfo( directionalLight, directLight );', 'getDirectionalLightInfo( directionalLight, directLight ); directLight.color *= sunK_;')).replace('#include <lights_fragment_end>', LIGHT(o)).replace('#include <fog_fragment>', (o.nightAll ? NIGHT + 'gl_FragColor.rgb *= nk_;' : '') + FOG(o));
     if (o.diffuse) f = f.replace('#include <map_fragment>', '#include <map_fragment>\n' + o.diffuse);
     if (o.macro) f = f.replace('#include <map_fragment>', '#include <map_fragment>\n float mc_ = vn_(vWp * .4) * .6 + vn_(vWp * 1.9) * .4; diffuseColor.rgb *= ' + (o.macro === true ? '.78 + .44 * mc_' : o.macro) + ';').replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n roughnessFactor = clamp(roughnessFactor * (.82 + .36 * mc_), 0., 1.);');
     if (o.night) f = f.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n' + NIGHT + 'totalEmissiveRadiance *= nk_;\n#ifdef USE_COLOR\n totalEmissiveRadiance *= vColor.rgb;\n#endif\n');

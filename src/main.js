@@ -209,8 +209,8 @@ async function main() {
   // state
   const s0 = sites[0];
   let fly = false, th = qn('th', 4.1), z = qn('z', pathZ(qn('th', 4.1))), hf = 0, vh = 0, yaw = qn('yaw', -PI / 2), pitch = qn('pitch', 0.05);
-  let phi = qn('phi', th + 0.95), timeScale = 1, tm = 0, raft = false;
-  const DAY = qn('day', 420), fq = new T.Quaternion(), qa = new T.Quaternion(), v = new T.Vector3(), vel = new T.Vector2(), keys = {};
+  let phi = qn('phi', th + 0.8), timeScale = 1, tm = 0, raft = false;
+  const DAY = qn('day', 1500), fq = new T.Quaternion(), qa = new T.Quaternion(), v = new T.Vector3(), vel = new T.Vector2(), keys = {};
   hf = ground(th, z);
   if (Q.has('fly')) { fly = true; const a = Q.get('fly').split(',').map(Number), b = (Q.get('look') || '0,0,0').split(',').map(Number); cam.position.set(...a); cam.up.set(-a[0], -a[1], 0).normalize(); cam.lookAt(...b); fq.copy(cam.quaternion); }
 
@@ -426,7 +426,7 @@ async function main() {
       let bi = -1, bd = 60 * 60;
       for (let i = 0; i < lampD.length; i++) if (lampD[i] < bd && !used.includes(i)) { bd = lampD[i]; bi = i; }
       if (bi < 0) { l.intensity = 0; continue; }
-      used.push(bi); const L = world.lamps[bi], night = 1 - sm(-0.06, 0.1, sin(ALPHA) * sin(phi - L.t));
+      used.push(bi); const L = world.lamps[bi], night = 1 - sm(0.35, 0.8, sin(ALPHA) * sin(phi - L.t));
       l.position.copy(L.p); l.intensity = (L.big ? 200 : 34) * night * (1 - sm(35, 60, Math.sqrt(bd))); l.distance = L.big ? 60 : 22;
     }
     for (const a of world.anim) a(tm);

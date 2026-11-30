@@ -97,6 +97,15 @@ export function buildVeg(scene, tex, colliders, blocked, MD) {
     rocks[k].list.push(frame(t, z, seat(t, z, sc), r() * TAU, sc).clone());
   }
   const steep = (t, z, d = 1.2) => abs(terrain(t + d / R, z) - terrain(t - d / R, z)) + abs(terrain(t, z + d) - terrain(t, z - d));
+  { // pines clinging to ledges and tops of the cliffs and pillars
+    let n = 0;
+    for (let i = 0; i < 60000 && n < (LOW ? 500 : 1500); i++) {
+      const t = r() * TAU, z = (r() * 2 - 1) * (HW - 2), h = terrain(t, z), wl = waterLevel(t, z);
+      if (h < wl + 7 || blocked(t, z, 3)) continue;
+      const s = stp(t, z, 1.5); if (s < 1.6 || s > 9) continue;
+      kinds[floor(r() * 3)].list.push(frame(t, z, h - 0.5, r() * TAU, 0.32 + r() * 0.38).clone()); n++;
+    }
+  }
   const nearMeshes = [];
   const inst = (g, m, list, shadow = true, near = 0) => {
     if (!g || !list.length) return;

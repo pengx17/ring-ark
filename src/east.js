@@ -34,7 +34,7 @@ function roofOn(B, y, A, Bz, ridge, rise, lift, c = TILE) {
 
 function lattice(B, r, x, y, z, ry, w, h) {
   B.push(x, y, z, ry);
-  if (r() < 0.3) { const k = 0.35 + r() * 0.8; B.box('winLit', w, h, 0.05, 0, 0, 0, { c: [k, k * 0.68, k * 0.34] }); } else B.box('winDark', w, h, 0.05, 0, 0, 0);
+  if (r() < 0.6) { const k = 0.35 + r() * 0.8; B.box('winLit', w, h, 0.05, 0, 0, 0, { c: [k, k * 0.68, k * 0.34] }); } else B.box('winDark', w, h, 0.05, 0, 0, 0);
   for (let i = 0; i <= 4; i++) B.box('beam', 0.045, h, 0.07, -w / 2 + i * w / 4, 0, 0.03, { c: DARKW });
   for (let i = 0; i <= 3; i++) B.box('beam', w, 0.045, 0.07, 0, -h / 2 + i * h / 3, 0.03, { c: DARKW });
   B.pop();
@@ -91,6 +91,7 @@ export function pagoda(B, r, tiers = 5) {
     const er = rad + 2.3, pts = []; for (let q = 0; q <= 8; q++) { const u = q / 8; pts.push(new T.Vector2(lerp(er, rad * 0.78, u), 1.9 * Math.pow(u, 1.5) + 0.45 * Math.pow(1 - u, 4))); }
     const lg = new T.LatheGeometry(pts, 8); lg.rotateY(PI / 8); { const uv = lg.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * 14, uv.getY(i) * 2); } lg.computeVertexNormals();
     B.add('roofD', lg, 0, y + h, 0, { c: TILE });
+    for (let i = 0; i < 8; i++) { const a = i / 8 * TAU + PI / 8, lr = er - 0.25; B.box('beam', 0.03, 0.45, 0.03, sin(a) * lr, y + h + 0.1, cos(a) * lr, { c: DARKW }); B.cyl('lampGlow', 0.15, 0.15, 0.36, sin(a) * lr, y + h - 0.3, cos(a) * lr, { seg: 6, c: [1, 0.55, 0.3] }); }
     y += h + 1.25; rad *= 0.86;
   }
   B.cyl('frame', 0.12, 0.5, 3.2, 0, y + 1.6, 0, { seg: 8 }); for (let k = 0; k < 4; k++) B.add('frame', new T.SphereGeometry(0.5 - k * 0.09, 10, 8), 0, y + 0.9 + k * 0.75, 0);
