@@ -67,7 +67,7 @@ function rawH(t, z) {
   const pzE = pathZ(t), offPath = sm(3, 9, abs(z - pzE)), bB = biome(t, 'bamboo'), bZ = biome(t, 'maple');
   if (bB > 0.001) { // Li River: a flat plain with separate round-topped karst hills, on both banks
     const k3 = fbm(x * 0.021 + 77, y * 0.021, z * 0.021, 3), dome = Math.pow(sm(0.1, 0.3, k3), 0.8) * (30 + 26 * max(0, ridge));
-    h = lerp(h, 0.9 + 0.5 * crag + dome * clear * sm(9, 24, abs(z - pzE)), bB);
+    h = lerp(h, 0.9 + 0.5 * crag + dome * clear * max(sm(pzE + 9, pzE + 24, z), sm(rz - w - 3, rz - w - 16, z)), bB); // hills stand beyond the far bank and behind the path, never between the walker and the water
   }
   if (bF > 0.001) { // paddy fields: the valley floor levelled into a patchwork of plots, each at its own slightly different height
     const mk = clear * sm(2.5, 6, abs(z - pzE)) * sm(HW - 30, HW - 44, abs(z)), pc = paddy(t, z);

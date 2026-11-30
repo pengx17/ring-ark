@@ -123,7 +123,7 @@ async function main() {
   }));
   air.frustumCulled = false; air.renderOrder = -5; scene.add(air);
   // lights
-  const amb = new T.AmbientLight(0xc8d4e6, 0.95); scene.add(amb);
+  const amb = new T.AmbientLight(0xc8d4e6, 1.15); scene.add(amb);
   const sun = new T.DirectionalLight(0xfff0dc, 6.2); sun.castShadow = true;
   const SM = qn('sm', LOW ? 1024 : 4096); sun.shadow.mapSize.set(SM, SM);
   Object.assign(sun.shadow.camera, { left: -150, right: 150, top: 150, bottom: -150, near: 50, far: 1500 });
