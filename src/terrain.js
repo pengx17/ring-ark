@@ -108,6 +108,11 @@ function rawH(t, z, noTrib) {
   { const pond = fbm(x * 0.045 + 60, y * 0.045, z * 0.045, 3); if (bM > 0.01 && STY != 1) h -= bM * 2.4 * sm(0.04, 0.16, pond) * sm(pz + 2.5, pz + 5, abs(z - pz) + pz) * sm(HW - 6, HW - 16, abs(z)); }
   h += bA * sm(pz + 8, pz + 40, z) * (4 + 26 * rg2);
   h -= (3.5 + 4.5 * lake(t) - 1.2 * biome(t, 'marsh')) * (1 - sm(w * 0.3, w + 2.2, d));
+  // strata: the hills and ranges are built of rock beds a few metres thick, so their slopes break into level shelves and short cliffs,
+  // each bed a slightly different thickness, and the shelves wander a little in height
+  if (STY == 1) { const tt = norm(t), sw = sm(3.5, 9, h) * (1 - biome(t, 'meadow')) * (1 - 0.7 * biome(t, 'maple')) * sm(w + 4, w + 12, d);
+    if (sw > 0.001) { const S = 7 + 2.5 * fbm(x * 0.009 + 71, y * 0.009, z * 0.009, 2), f = (h + 0.9 * crag) / S, i = floor(f), u = f - i, k = 0.5 + 0.5 * fbm(x * 0.03 + 5, y * 0.03, z * 0.03, 2);
+      const hT = (i + 0.12 * u + 0.88 * sm(lerp(0.7, 0.84, k), 0.99, u)) * S - 0.9 * crag; h = lerp(h, hT, sw); } }
   if (z < rz && !noTrib) for (const f of falls) { const ds = abs(wrap(t - f.t) * R - fallC(f, z)); if (ds > 17) continue;
     const lv = tribAt(f, z); if (lv == null) continue; const la = lift(t, z), wd = 1.7 + 1.3 * sm(rz - w - 12, rz - w, z), bed = lv - 1.0 - la, bank = max(h, lv + 0.45 + 0.18 * max(0, ds - wd) - la);
     const cv = lerp(bed, lerp(bank, h, sm(wd + 6, wd + 14, ds)), sm(wd - 0.4, wd + 1.2, ds)); h = z > rz - w - 1.5 ? min(h, cv) : cv; } // at the mouth the stream may only deepen the river, never fill it
@@ -171,7 +176,7 @@ export function buildTerrain(scene, tex) {
   if (STY == 1) { const S = 4, O = Float32Array.from(HF), g = (ci, cj) => O[((ci * S) % NT) * N1 + min(NZ, cj * S)];
     for (let i = 0; i <= NT; i++) for (let j = 0; j <= NZ; j++) {
       const t = (i % NT) / NT * TAU, z = -HW + j / NZ * W, a = i * N1 + j, h = O[a], [s, sd] = siteDist(t, z);
-      let m = sm(1.5, 5, h - waterLevel(t, z)) * sm(5, 11, abs(z - pathZ(t))) * sm(s.r * 1.1, s.r * 1.7, sd) * sm(12, 30, abs(wrap(t - TP)) * R) * sm(12, 30, abs(wrap(t - TD)) * R) * (1 - sm(TD - 0.02, TD + 0.05, t) * (1 - sm(TD + 0.5, TD + 0.62, t)));
+      let m = (1 - sm(3.5, 9, h - lift(t, z)) * sm(riverW(t) + 4, riverW(t) + 12, abs(z - riverZ(t))) * (1 - biome(t, 'meadow'))) * sm(1.5, 5, h - waterLevel(t, z)) * sm(5, 11, abs(z - pathZ(t))) * sm(s.r * 1.1, s.r * 1.7, sd) * sm(12, 30, abs(wrap(t - TP)) * R) * sm(12, 30, abs(wrap(t - TD)) * R) * (1 - sm(TD - 0.02, TD + 0.05, t) * (1 - sm(TD + 0.5, TD + 0.62, t)));
       for (const b of bridges) m *= sm(10, 22, abs(wrap(t - b.t)) * R);
       m *= 1 - max(biome(t, 'meadow'), biome(t, 'marsh'));
       if (z < riverZ(t)) for (const f of falls) { const [zs] = tribSpan(f); if (z > zs - 4) m *= sm(4, 14, abs(wrap(t - f.t) * R - fallC(f, z))); } // stream gullies keep their full detail
@@ -195,7 +200,7 @@ export function buildTerrain(scene, tex) {
     if (s.k == 'v') dirt = max(dirt, (1 - sm(s.r * 0.6, s.r * 0.95, sd + 2 * n1)) * 0.75);
     const wl = waterLevel(t, z);
     dirt = max(dirt, 1 - sm(wl + 0.05, wl + (STY == 1 ? 1.0 : 0.55), h + 0.15 * n1));
-    let rock = sm(STY == 1 ? 1.15 : 0.6, STY == 1 ? 1.6 : 1.0, slope + 0.15 * n1) * (1 - biome(t, 'bamboo') * (0.55 + 0.4 * sm(-0.1, 0.25, n2))); // Li River hills stay clothed in green, with bare limestone only in patches
+    let rock = sm(STY == 1 ? 1.15 : 0.6, STY == 1 ? 1.6 : 1.0, slope + 0.15 * n1) * (1 - biome(t, 'bamboo') * (STY == 1 ? 0.3 : 0.55 + 0.4 * sm(-0.1, 0.25, n2))); // Li River hills stay clothed in green, with bare limestone only in patches
     dirt *= 1 - pave; rock *= 1 - pave; rock *= 1 - dirt * (h < wl + 0.6 ? 0.3 : 1);
     const sum = pave + dirt + rock; if (sum > 1) { pave /= sum; dirt /= sum; rock /= sum; }
     SP[a * 3] = dirt; SP[a * 3 + 1] = rock; SP[a * 3 + 2] = pave;
@@ -262,8 +267,10 @@ export function buildTerrain(scene, tex) {
           vec3 g = mix(gA, gB, smoothstep(.4, .6, b1 * .85 + b2 * .15)); g = mix(g, gC, smoothstep(.6, .7, vn_(vWp * .07 + 21.)));
           c0 = vec4(g * 2.1, 1.);
           c1 = vec4(mix(vec3(.36, .25, .12), vec3(.47, .35, .18), smoothstep(.45, .55, b2 * .6 + b3 * .4)), 1.);
-          float st = hg * .16 + (vn_(vec3(sA * .06, 0., vWp.z * .06)) - .5) * 2.4, bd = floor(st), hb = fract(sin(bd * 12.9898) * 43758.5);
-          vec3 rk = mix(vec3(.16, .175, .18), vec3(.2, .205, .2), step(.5, vn_(vWp * .05 + 11.)));
+          float st = hg * .14 + (vn_(vec3(sA * .03, 0., vWp.z * .03)) - .5) * 1.2, bd = floor(st), hb = fract(sin(bd * 12.9898) * 43758.5);
+          // rock strata: horizontal beds of a few metres, each its own shade of grey, ochre or buff, a dark seam under each bed
+          vec3 rk = mix(mix(vec3(.25, .25, .25), vec3(.36, .29, .2), smoothstep(.3, .7, hb)), vec3(.42, .39, .33), step(.78, hb));
+          rk *= 1. - .35 * (1. - smoothstep(.0, .09, fract(st))) - .12 * smoothstep(.85, 1., fract(st));
           c2 = vec4(rk, 1.);
           c3 = vec4(mix(vec3(.4, .39, .36), vec3(.5, .48, .43), step(.5, b2 * .5 + b3 * .5)), 1.);
           pn_ = vec4(b2, vn_(vWp * .9 + 31.), vn_(vWp * .9 + 47.), vn_(vWp * .9 + 63.)) * .55;

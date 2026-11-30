@@ -99,7 +99,7 @@ async function main() {
   if (world.meshes.glass) world.meshes.glass.renderOrder = 3;
   await tick('种植植被');
   const updateGrass = buildVeg(scene, tex, world.colliders, world.blocked, MD);
-  if (Q.has('tcheck')) { const rs = terrainCheck(world, updateGrass); console.log('TCHECK\n' + reportText(rs)); console.log('LANDMARKS ' + JSON.stringify(world.LANDMARKS)); window.__tcheck = rs; }
+  if (Q.has('tcheck')) { let bt = 0, bz = 0, bh = -1; for (let t = 4.3; t < 4.8; t += 0.004) for (let z = -80; z < 80; z += 2) { const h = terrain(t, z); if (h > bh) { bh = h; bt = t; bz = z; } } const hs = []; for (let q = -30; q < 30; q += 0.85) hs.push(terrain(bt + q / 260, bz).toFixed(1)); console.log('PROFILE ' + bt.toFixed(3) + ',' + bz + ' ' + hs.join(' ')); const rs = terrainCheck(world, updateGrass); console.log('TCHECK\n' + reportText(rs)); console.log('LANDMARKS ' + JSON.stringify(world.LANDMARKS)); window.__tcheck = rs; }
   await tick('点亮星空');
   const { sky, sun: sunSprite, starMat } = buildSky(scene);
   for (const o of [sky, sunSprite]) if (o) reflBase.add(o);
