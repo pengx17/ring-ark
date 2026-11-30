@@ -74,8 +74,8 @@ const LIGHT = o => `#include <lights_fragment_end>
 {
   float e_ = sunE(vWp), in_ = insideF(vWp), dk_ = mix(1., smoothstep(-.08, .3, e_), in_);
   vec3 upV_ = normalize((viewMatrix * vec4(-vWp.xy, 0., 0.)).xyz); float hm_ = .5 + .5 * dot(normal, upV_);
-  reflectedLight.indirectDiffuse *= mix(vec3(1.), mix(vec3(.42, .46, .34), vec3(1.12, 1.14, 1.22), hm_), in_);
-  reflectedLight.indirectDiffuse *= mix(.3, 1., dk_) * mix(vec3(.42, .6, 1.), vec3(1.), dk_) * mix(.7, 1., in_);
+  reflectedLight.indirectDiffuse *= mix(vec3(1.), mix(mix(vec3(.4, .44, .36), vec3(.74, .68, .5), dk_), vec3(1.08, 1.12, 1.24), hm_), in_);
+  reflectedLight.indirectDiffuse *= mix(.16, 1., dk_) * mix(vec3(.42, .6, 1.), vec3(1.), dk_) * mix(.7, 1., in_);
   reflectedLight.indirectSpecular *= mix(.2, 1., dk_);
   ${o.light || ''}
 }`;

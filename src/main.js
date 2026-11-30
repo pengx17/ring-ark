@@ -74,7 +74,7 @@ async function main() {
     frame: pbr('iron', { metalness: 0.85, roughness: 0.75, color: new T.Color(1.5, 1.05, 0.55) }),
     winLit: S({ color: 0x2a3a48, metalness: 0.3, emissive: new T.Color(1, 0.62, 0.28), emissiveIntensity: 2.8, roughness: 0.1, vertexColors: true }, { night: true }),
     winDark: S({ color: 0x2a3a48, roughness: 0.08, metalness: 0.2, vertexColors: true }),
-    lampGlow: S({ color: 0x332211, emissive: new T.Color(1, 0.7, 0.35), emissiveIntensity: 6, vertexColors: true }, { night: true }),
+    lampGlow: S({ color: 0xcbb890, emissive: new T.Color(1, 0.7, 0.35), emissiveIntensity: 6, vertexColors: true }, { night: true }),
     strip: S({ color: 0x111111, emissive: new T.Color(0.7, 0.88, 1), emissiveIntensity: 1.3, vertexColors: true }),
     beacon: S({ color: 0x111111, emissive: new T.Color(1, 0.9, 0.6), emissiveIntensity: 30, vertexColors: true }, { night: true }),
     nav: S({ color: 0x111111, emissive: new T.Color(1, 0.15, 0.1), emissiveIntensity: 20, vertexColors: true }),
@@ -128,9 +128,9 @@ async function main() {
   // lights
   const amb = new T.AmbientLight(0xc8d4e6, 1.15); scene.add(amb);
   const sun = new T.DirectionalLight(0xfff0dc, 6.2); sun.castShadow = true;
-  const SM = qn('sm', LOW ? 1024 : 4096); sun.shadow.mapSize.set(SM, SM);
-  Object.assign(sun.shadow.camera, { left: -150, right: 150, top: 150, bottom: -150, near: 50, far: 1500 });
-  sun.shadow.bias = -0.0002; sun.shadow.normalBias = 0.07; sun.shadow.radius = 2.5;
+  const SM = qn('sm', LOW ? 1024 : 4096), SH = qn('sh', LOW ? 150 : 85); sun.shadow.mapSize.set(SM, SM);
+  Object.assign(sun.shadow.camera, { left: -SH, right: SH, top: SH, bottom: -SH, near: 50, far: 1500 });
+  sun.shadow.bias = -0.0002; sun.shadow.normalBias = SH < 100 ? 0.04 : 0.07; sun.shadow.radius = 1.6;
   scene.add(sun, sun.target);
   const hubLight = new T.PointLight(0xffd29a, 0.3, 0, 0); scene.add(hubLight);
   const pool = [0, 1, 2, 3].map(() => { const l = new T.PointLight(0xffc78a, 0, 22, 1.6); scene.add(l); return l; });
@@ -145,7 +145,7 @@ async function main() {
   composer.addPass(new RenderPass(scene, cam));
   const noAO = [water, world.meshes.glass, sky, ...scene.children.filter(o => o.material && (o.material.blending == T.AdditiveBlending || o.material.alphaTest > 0)), world.meshes.fall, ...life.noAO].filter(Boolean);
   class AO extends GTAOPass { render(...a) { for (const o of noAO) { o._v = o.visible; o.visible = false; } super.render(...a); for (const o of noAO) o.visible = o._v; } }
-  if (qn('ao', 0)) {
+  if (qn('ao', LOW ? 0 : 1)) {
     const ao = new AO(scene, cam, 2, 2);
     ao.updateGtaoMaterial({ radius: 1.1, distanceExponent: 1.4, thickness: 1.2, scale: 1.15, samples: 12, distanceFallOff: 1, screenSpaceRadius: false });
     ao.updatePdMaterial({ lumaPhi: 10, depthPhi: 2, normalPhi: 3, radius: 6, radiusExponent: 1.5, rings: 2, samples: 12 });
@@ -178,7 +178,7 @@ async function main() {
         vec2 q = vUv - .5; float r2 = dot(q, q);
         vec3 c = texture2D(tDiffuse, vUv).rgb;
         vec3 nb = (texture2D(tDiffuse, vUv + vec2(uPx.x, 0.)).rgb + texture2D(tDiffuse, vUv - vec2(uPx.x, 0.)).rgb + texture2D(tDiffuse, vUv + vec2(0., uPx.y)).rgb + texture2D(tDiffuse, vUv - vec2(0., uPx.y)).rgb) * .25;
-        c += clamp(c - nb, -.05, .05) * .25;
+        c += clamp(c - nb, -.05, .05) * .08;
         float l = dot(c, vec3(.299, .587, .114));
         c *= mix(vec3(.82, .98, 1.12), vec3(1.02, 1., .97), smoothstep(.03, .55, l));
         c = mix(c, c * c * (3. - 2. * c), .14);
@@ -224,7 +224,7 @@ async function main() {
     U.uSun.value.set(sin(ALPHA) * cos(phi), sin(ALPHA) * sin(phi), cos(ALPHA));
     // shadow frustum follows the camera (snapped to texels); wide and coarse when viewing from outside
     if (LOW && shadowTick++ % 3) return; renderer.shadowMap.needsUpdate = true;
-    const cp = cam.position, far_ = hypot(cp.x, cp.y) > R + 3 || abs(cp.z) > HW + 1, half = far_ ? R + 40 : 150, sc = sun.shadow.camera;
+    const cp = cam.position, far_ = hypot(cp.x, cp.y) > R + 3 || abs(cp.z) > HW + 1, half = far_ ? R + 40 : SH, sc = sun.shadow.camera;
     if (sc.right != half) { sc.left = sc.bottom = -half; sc.right = sc.top = half; sc.updateProjectionMatrix(); }
     const sd = U.uSun.value, ux = sAx.set(-sd.y, sd.x, 0).normalize(), uy = sAy.crossVectors(sd, ux).normalize(), tx = 2 * half / SM;
     const c0 = far_ ? sC.set(0, 0, 0) : cp, a1 = Math.round(c0.dot(ux) / tx) * tx, a2 = Math.round(c0.dot(uy) / tx) * tx, a3 = c0.dot(sd);
@@ -408,7 +408,7 @@ async function main() {
     }
     const p = cam.position, rr = hypot(p.x, p.y), inside = rr < R + 3 && abs(p.z) < HW + 1, ct = Math.atan2(p.x, -p.y);
     const e = sin(ALPHA) * sin(phi - ct), camDay = inside ? sm(-0.08, 0.3, e) : 0.5;
-    U.uCamDay.value = camDay; hubLight.intensity = inside ? lerp(0.75, 0.12, camDay) : 0.3; air.visible = inside; air.material.uniforms.uE.value = e; air.material.uniforms.uUp.value.set(-sin(ct), cos(ct), 0);
+    U.uCamDay.value = camDay; hubLight.intensity = inside ? lerp(0.3, 0.12, camDay) : 0.3; air.visible = inside; air.material.uniforms.uE.value = e; air.material.uniforms.uUp.value.set(-sin(ct), cos(ct), 0);
     const under = inside && R - rr < waterLevel(ct, p.z) - 0.02 && abs(p.z - riverZ(ct)) < riverW(ct) + 3.5;
     scene.fog.density = under ? 0.085 : inside ? 0.0017 : 0.00002;
     if (under != wasUnder) { wasUnder = under; U.uFogNight.value.copy(under ? fogUWn : fogN0); }
@@ -422,7 +422,7 @@ async function main() {
     }
     motes.visible = inside;
     scene.environmentRotation.z = phi - phi0;
-    expo += ((inside ? lerp(1.7, 1.28, camDay) : 1.0) - expo) * min(1, dt * 1.5);
+    expo += ((inside ? lerp(1.4, 1.28, camDay) : 1.0) - expo) * min(1, dt * 1.5);
     renderer.toneMappingExposure = expo;
     starMat.uniforms.uB.value = inside ? lerp(1.3, 0.9, camDay) : 1.2;
     // nearest lamps get real lights
