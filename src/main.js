@@ -76,7 +76,7 @@ async function main() {
     frame: pbr('iron', { metalness: 0.85, roughness: 0.75, color: new T.Color(1.5, 1.05, 0.55) }),
     winLit: S({ color: 0x2a3a48, metalness: 0.3, emissive: new T.Color(1, 0.62, 0.28), emissiveIntensity: 2.8, roughness: 0.1, vertexColors: true }, { night: true }),
     winDark: S({ color: qn('sty', 2) == 2 ? 0x2b2622 : 0x2a3a48, roughness: qn('sty', 2) == 2 ? 0.7 : 0.08, metalness: qn('sty', 2) == 2 ? 0 : 0.2, vertexColors: true }),
-    lampGlow: S({ color: 0xcbb890, emissive: new T.Color(1, 0.7, 0.35), emissiveIntensity: 6, vertexColors: true }, { night: true }),
+    lampGlow: S({ color: 0xcbb890, emissive: new T.Color(1, 0.7, 0.35), emissiveIntensity: 3.2, vertexColors: true }, { night: true }),
     strip: S({ color: 0x111111, emissive: new T.Color(0.7, 0.88, 1), emissiveIntensity: 1.3, vertexColors: true }),
     beacon: S({ color: 0x111111, emissive: new T.Color(1, 0.9, 0.6), emissiveIntensity: 30, vertexColors: true }, { night: true }),
     nav: S({ color: 0x111111, emissive: new T.Color(1, 0.15, 0.1), emissiveIntensity: 20, vertexColors: true }),
@@ -477,7 +477,7 @@ async function main() {
       for (let i = 0; i < lampD.length; i++) if (lampD[i] < bd && !used.includes(i)) { bd = lampD[i]; bi = i; }
       if (bi < 0) { l.intensity = 0; continue; }
       used.push(bi); const L = world.lamps[bi], night = 1 - sm(0.35, 0.8, sin(ALPHA) * sin(phi - L.t));
-      l.position.copy(L.p); l.intensity = (L.big ? 200 : 34) * (L.w || 1) * night * (1 - sm(35, 60, Math.sqrt(bd))); l.distance = L.big ? 60 : 22;
+      l.position.copy(L.p); l.intensity = (L.big ? 200 : 22) * (L.w || 1) * night * (1 - sm(35, 60, Math.sqrt(bd))); l.distance = L.big ? 60 : 22;
     }
     for (const a of world.anim) a(tm);
     life.update(tm, phi);

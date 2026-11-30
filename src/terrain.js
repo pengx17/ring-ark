@@ -208,7 +208,7 @@ export function buildTerrain(scene, tex) {
         vec4 m = (a * wt + b * wz) / (wt + wz); m.xy = (m.xy - .5) * 1.8 * (1. - .7 * uPaint) + .5; return m; }
       vec4 splatC(vec2 uv){
         vec4 c0 = mix(TEXL(map, uv), TEXL(map, uv * .28 + .37), .45) * vec4(.9, 1.08, .86, 1.);
-        vec4 c1 = texture2D(tC1, uv, uPaint * 3.) * vec4(.78, .74, .68, 1.), c2 = cliffRock(), c3 = texture2D(tC3, uv * vec2(.6, 1.2), uLook * 1.2 + uPaint * 3.) * (.9 + .2 * texture2D(tC2, uv * .07).g);
+        vec4 c1 = texture2D(tC1, uv, uPaint * 7.) * vec4(.78, .74, .68, 1.), c2 = cliffRock(), c3 = texture2D(tC3, uv * vec2(.6, 1.2), uLook * 1.2 + uPaint * 7.) * (.9 + .2 * texture2D(tC2, uv * .07).g);
         float w0 = max(0., 1. - vSplat.x - vSplat.y - vSplat.z); vec3 L = vec3(.3, .6, .1);
         float lk_ = .35 * (1. - .5 * uLook) * (1. - .6 * uPaint); vec4 m = vec4(w0 + dot(c0.rgb, L) * lk_, vSplat.x + dot(c1.rgb, L) * lk_, vSplat.y + dot(c2.rgb, L) * lk_, vSplat.z + dot(c3.rgb, L) * lk_) * step(.004, vec4(w0, vSplat));
         float mx = max(max(m.x, m.y), max(m.z, m.w)) - .14;
