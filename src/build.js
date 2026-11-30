@@ -429,6 +429,7 @@ export function buildWorld(scene, mats) {
     B.at(frame(t + TAU / 96, 0, -6.8)); B.box('nav', 0.4, 0.4, 0.4, 0, 0, i % 2 ? 14 : -14);
     if (i % 2 == 0) { B.at(frame(t, -HW - 3, -1)); B.box('metalDark', 12, 0.25, 15, 0, 0, -7.5, { c: [0.5, 0.5, 0.55] }); for (let k = -5; k <= 5; k += 2) B.box('hull', 0.3, 0.35, 15, k, 0.1, -7.5, { c: [0.9, 0.5, 0.3] }); }
   }
+  B.at(new T.Matrix4());
   for (const zz of [-42, -9, 9, 42]) B.add('metalDark', new T.TorusGeometry(R + 5, 0.4, 5, 240), 0, 0, zz);
 
   const meshes = B.finish(scene, mats, ['glass', 'winLit', 'lampGlow', 'strip', 'beacon', 'nav', 'fall']);
