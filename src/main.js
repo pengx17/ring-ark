@@ -147,10 +147,10 @@ async function main() {
       void main(){
         vec3 base = texture2D(tDiffuse, vUv).rgb;
         if (uVis < .002) { gl_FragColor = vec4(base, 1.); return; }
-        vec2 d = (uSunUv - vUv) / 32.; float j = fract(52.9829189 * fract(dot(gl_FragCoord.xy + fract(uT) * 31., vec2(.06711056, .00583715))));
-        vec2 uv = vUv + d * j; vec3 acc = vec3(0.); float ill = 1.;
-        for (int i = 0; i < 32; i++) { vec3 s = texture2D(tDiffuse, uv).rgb; float l = max(max(s.r, s.g), s.b); acc += min(s, vec3(14.)) * smoothstep(9., 16., l) * ill; ill *= .952; uv += d; }
-        gl_FragColor = vec4(base + acc / 32. * 2.2 * uVis * vec3(.95, .9, .82), 1.);
+        vec2 d = (uSunUv - vUv) / 64.; float j = fract(52.9829189 * fract(dot(gl_FragCoord.xy + fract(uT) * 31., vec2(.06711056, .00583715))));
+        vec2 uv = vUv + d * j * .3; vec3 acc = vec3(0.); float ill = 1.;
+        for (int i = 0; i < 64; i++) { vec3 s = texture2D(tDiffuse, uv).rgb; float l = max(max(s.r, s.g), s.b); acc += min(s, vec3(14.)) * smoothstep(9., 16., l) * ill; ill *= .976; uv += d; }
+        gl_FragColor = vec4(base + acc / 64. * 2.2 * uVis * vec3(.95, .9, .82), 1.);
       }`,
   });
   composer.addPass(rays);
@@ -172,7 +172,7 @@ async function main() {
         c = mix(vec3(l), c, .97) + vec3(.006, .0085, .012);
         c *= 1. - .3 * smoothstep(.15, .75, r2 * 2.2);
         float g = ign(gl_FragCoord.xy + fract(uT) * 97.);
-        c += (g - .5) * .02 * (1. - .5 * l) + (ign(gl_FragCoord.xy * 1.7) - .5) / 255.;
+        c += (g - .5) * .006 * (1. - .5 * l) + (ign(gl_FragCoord.xy * 1.7) - .5) / 255.;
         gl_FragColor = vec4(c, 1.);
       }`,
   }));
