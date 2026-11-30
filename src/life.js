@@ -25,6 +25,19 @@ export function buildLife(scene, smokes) {
   }));
   { const a = new Float32Array(500 * 3); for (let i = 0; i < a.length; i++) a[i] = Math.random() * 44; fl.geometry.setAttribute('position', new T.BufferAttribute(a, 3)); }
   fl.frustumCulled = false; scene.add(fl);
+  // ---- pollen and seed fluff drifting on the wind by day, catching the sun
+  const pol = new T.Points(new T.BufferGeometry(), new T.ShaderMaterial({
+    uniforms: { uTime: U.uTime, uCamDay: U.uCamDay, uPx: fl.material.uniforms.uPx }, transparent: true, depthWrite: false, blending: T.AdditiveBlending,
+    vertexShader: `uniform float uTime, uPx; varying float vA;
+      void main(){ vec3 ph = fract(position * .913) * 6.283; float th = atan(cameraPosition.x, -cameraPosition.y); vec3 wind = vec3(cos(th), sin(th), 0.);
+        vec3 p = position + wind * uTime * 1.1 + vec3(sin(uTime * .31 + ph.x), sin(uTime * .23 + ph.y), sin(uTime * .27 + ph.z)) * 1.2;
+        p = mod(p - cameraPosition + 18., 36.) - 18. + cameraPosition;
+        vec4 mv = viewMatrix * vec4(p, 1.); gl_Position = projectionMatrix * mv; float d = -mv.z;
+        gl_PointSize = uPx * clamp(26. / d, 1., 3.5); vA = smoothstep(18., 9., d) * smoothstep(.6, 2.5, d) * (.55 + .45 * sin(uTime * 2.3 + ph.y * 5.)); }`,
+    fragmentShader: `uniform float uCamDay; varying float vA; void main(){ float d = length(gl_PointCoord - .5); gl_FragColor = vec4(vec3(1., .95, .8) * .9 * smoothstep(.5, .1, d) * vA * smoothstep(.3, .7, uCamDay), 1.); }`,
+  }));
+  { const a = new Float32Array(350 * 3); for (let i = 0; i < a.length; i++) a[i] = Math.random() * 36; pol.geometry.setAttribute('position', new T.BufferAttribute(a, 3)); }
+  pol.frustumCulled = false; scene.add(pol);
   // ---- chimney smoke
   const NP = 14, n = smokes.length * NP, pos = new Float32Array(n * 3), up = new Float32Array(n * 3), ph = new Float32Array(n), kd = new Float32Array(n);
   smokes.forEach((s, i) => { const u = s.p.clone().set(-sin(s.t), cos(s.t), 0); for (let k = 0; k < NP; k++) { const j = i * NP + k; pos.set([s.p.x, s.p.y, s.p.z], j * 3); up.set([u.x, u.y, u.z], j * 3); ph[j] = k / NP + r() * 0.05 + i * 0.37; kd[j] = s.mist || 0; } });
@@ -79,7 +92,7 @@ export function buildLife(scene, smokes) {
   cloud.renderOrder = 5; cloud.frustumCulled = false; // not added: from below the deck read as a flat white slab
   return {
     boatGeo, boatMat: boats.material,
-    noAO: [fl, smoke],
+    noAO: [fl, smoke, pol],
     resize(px, h) { fl.material.uniforms.uPx.value = px; smoke.material.uniforms.uPx.value = px; smoke.material.uniforms.uH.value = h * px * 0.9; },
     update(tm, phi) {
       for (let i = 0; i < NB; i++) {

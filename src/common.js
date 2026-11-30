@@ -63,7 +63,7 @@ export const U = {
 };
 
 const FPARS = `
-varying vec3 vWp;
+varying vec3 vWp; varying float vG_;
 uniform vec3 uSun; uniform float uTime, uAlp, uLook, uPaint; uniform vec3 uFogDay, uFogNight; uniform float uCamDay;
 #define TEXL(s_, uv_) texture2D(s_, uv_, uLook * 2.6 + uPaint * 10.)
 float sunE(vec3 p){ return dot(normalize(-p.xy + vec2(1e-4)), uSun.xy); }
@@ -107,6 +107,7 @@ const FOG = o => `
   vec3 fgc_ = mix(mix(uFogDay, mix(vec3(.5, .62, .78), vec3(.3, .46, .66), uPaint), smoothstep(120., 520., vFogDepth) * mix(.6, .9, uPaint)), vec3(.42, .56, .7), uPaint * smoothstep(60., 260., vFogDepth));
   { float ap_ = uLook * insideF(vWp) * (1. - exp(-vFogDepth * .0013)); vec3 air_ = mix(vec3(.02, .035, .07), mix(vec3(.6, .74, .92), uFogDay, .35), fd_); float l_ = dot(gl_FragColor.rgb, vec3(.3, .6, .1));
     gl_FragColor.rgb = mix(mix(gl_FragColor.rgb, vec3(l_), ap_ * .2), mix(air_, air_ * vec3(.62, .8, 1.), uPaint), ap_ * mix(.45, .28, uPaint)); }
+  { float lay_ = uPaint * insideF(vWp) * smoothstep(70., 480., vFogDepth) * .55; gl_FragColor.rgb = mix(gl_FragColor.rgb, gl_FragColor.rgb * mix(vec3(.5, .56, .7), vec3(.72, .86, 1.08), fd_) + mix(vec3(.0, .01, .03), vec3(.03, .07, .13), fd_), lay_); } // distance layers: far land turns cooler and bluer without going pale
   gl_FragColor.rgb = mix(gl_FragColor.rgb, mix(uFogNight, fgc_ * .8 + vec3(.5, .3, .12) * sg_ * (1. - smoothstep(.25, .7, sunE(vWp))), fd_), ff_);
 #endif`;
 const NIGHT = `float nk_ = max(.004, 1. - smoothstep(.02, .22, sunE(vWp)));`;
@@ -114,7 +115,7 @@ const NIGHT = `float nk_ = max(.004, 1. - smoothstep(.02, .22, sunE(vWp)));`;
 export function patch(m, o = {}) {
   m.onBeforeCompile = s => {
     Object.assign(s.uniforms, U, o.uniforms || {});
-    s.vertexShader = 'varying vec3 vWp; uniform float uTime; uniform vec3 uSun;\n' + (o.vpars || '') + s.vertexShader.replace('#include <begin_vertex>',
+    s.vertexShader = 'varying vec3 vWp; varying float vG_; uniform float uTime; uniform float uPaint; uniform vec3 uSun;\n' + (o.vpars || '') + s.vertexShader.replace('#include <begin_vertex>',
       `#include <begin_vertex>
       ${o.vert || ''}
       vec4 wp_ = vec4(transformed, 1.);
@@ -144,7 +145,7 @@ export const TRANSLUCENT = `
     float back_ = pow(clamp(dot(-normalize(vViewPosition), lDirV_ + normal * .35), 0., 1.), 3.);
     reflectedLight.directDiffuse += diffuseColor.rgb * vec3(.6, .7, .2) * back_ * .35 * dk_ * smoothstep(-.02, .2, e_); }`;
 
-export const SWAY = k => `
+export const SWAY = (k, gk = '4.') => `
   #ifdef USE_INSTANCING
     vec3 ip_ = instanceMatrix[3].xyz;
   #else
@@ -152,8 +153,19 @@ export const SWAY = k => `
   #endif
   float ph_ = dot(ip_, vec3(.31, .17, .23));
   float sw_ = transformed.y * transformed.y * ${k};
-  transformed.x += (sin(uTime * 1.3 + ph_) + .4 * sin(uTime * 3.1 + ph_ * 2.3)) * sw_;
-  transformed.z += cos(uTime * 1.1 + ph_ * 1.7) * sw_ * .7;`;
+  transformed.x += (sin(uTime * 1.3 + ph_) + .4 * sin(uTime * 3.1 + ph_ * 2.3)) * sw_ * (1. - .6 * uPaint);
+  transformed.z += cos(uTime * 1.1 + ph_ * 1.7) * sw_ * .7 * (1. - .6 * uPaint);
+  // gusts: bands of wind roll along the ring, every plant in a band leans the same way at once
+  { vec3 gw_ = (modelMatrix * vec4(ip_, 1.)).xyz; float th_ = atan(gw_.x, -gw_.y), s_ = th_ * ${R.toFixed(1)};
+    float gn_ = sin(s_ * .045 + gw_.z * .02 - uTime * 1.25) * .5 + .5, gm_ = sin(s_ * .011 - gw_.z * .013 - uTime * .21) * .5 + .5;
+    vG_ = pow(gn_, 3.) * (.35 + .65 * gm_) * uPaint;
+    #ifdef USE_INSTANCING
+      vec3 wl_ = normalize(transpose(mat3(instanceMatrix)) * vec3(cos(th_), sin(th_), 0.));
+    #else
+      vec3 wl_ = vec3(1., 0., 0.);
+    #endif
+    transformed.xz += wl_.xz * sw_ * vG_ * ${gk};
+    transformed.y -= sw_ * vG_ * ${gk} * .25; }`;
 
 export function setColor(g, c) {
   const n = g.attributes.position.count, a = new Float32Array(n * 3);

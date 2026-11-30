@@ -237,16 +237,17 @@ export function buildVeg(scene, tex, colliders, blocked, MD) {
       const [s, sd] = siteDist(t, z); if (sd < s.r * 1.1) continue;
       const x = R * cos(t), y = R * sin(t); if (fbm(x * 0.022 + 11, y * 0.022, z * 0.022, 3) < 0.02 && z > -10) continue;
       if (steep(t, z, 1.5) > 1.2) continue;
-      if (r() < 0.45) { logs.push(frame(t, z, terrain(t, z) - 0.15, r() * TAU, 2 + r() * 1.6).clone()); } else stumps.push(frame(t, z, terrain(t, z), r() * TAU, 0.55 + r() * 0.5).clone());
+      if (r() < 0.45 && abs(z - pathZ(t)) > 9) { logs.push(frame(t, z, terrain(t, z) - 0.15, r() * TAU, 2 + r() * 1.6).clone()); } else stumps.push(frame(t, z, terrain(t, z), r() * TAU, 0.55 + r() * 0.5).clone());
     }
     const stat = patch(new T.MeshStandardMaterial({ map: tex.bark_c, normalMap: tex.bark_n, roughness: 0.95, color: 0x7a6c5e }), { macro: true });
-    inst(MD.dead_tree_trunk.geo, MD.dead_tree_trunk.mat, logs, true, 150); inst(sg, stat, stumps, true, 150);
+    if (STY && MD.dead_tree_trunk.mat.color) MD.dead_tree_trunk.mat.color.setRGB(2.4, 2.1, 1.8); inst(MD.dead_tree_trunk.geo, MD.dead_tree_trunk.mat, logs, true, 150); inst(sg, stat, stumps, true, 150);
   }
 
   // grass in sectors
   const NS = 150, grassMat = patch(new T.MeshLambertMaterial({ vertexColors: true, side: T.DoubleSide }), {
-    key: 'grass', light: TRANSLUCENT,
-    vert: SWAY('.32') + `transformed *= 1. - smoothstep(34., 50., distance(cameraPosition, (modelMatrix * vec4(ip_, 1.)).xyz));`,
+    key: 'grass', light: TRANSLUCENT, vpars: 'varying float vH_;\n', fpars: 'varying float vH_;\n',
+    diffuse: 'if (uPaint > .5) { diffuseColor.rgb *= mix(.66, 1.06, vH_) * (1. + .3 * vG_ * vH_); diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.1, 1.05, .85), .25 * vH_ * vH_); }',
+    vert: 'vH_ = clamp(position.y / .5, 0., 1.);\n' + SWAY('.32', '5.') + `transformed *= 1. - smoothstep(34., 50., distance(cameraPosition, (modelMatrix * vec4(ip_, 1.)).xyz));`,
     frag: s => { s.fragmentShader = s.fragmentShader.replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n normal = normalize(vNormal);'); },
   });
   const tufts = [tuftGeo(1), tuftGeo(2), tuftGeo(3)], flowers = [tuftGeo(7, 1), tuftGeo(8, 1)], sectors = [], c = new T.Color();
@@ -261,6 +262,7 @@ export function buildVeg(scene, tex, colliders, blocked, MD) {
       const bF = biome(t, 'meadow');
       if (r() < 0.008 + 0.02 * bF * sm(-0.15, 0.2, noise(x * 0.035 + 9, y * 0.035, z * 0.035)) && noise(x * 0.07 + 9, y * 0.07, z * 0.07) > 0.05 - bF) { const fc = fcols[floor((noise(x * 0.02, y * 0.02, z * 0.02 + 4) * 0.5 + 0.5 + r() * 0.25) * 5) % 5]; fl[floor(r() * 2)].push([mm, [fc[0] * 0.45, fc[1] * 0.45, fc[2] * 0.45]]); }
       else { const bMp = biome(t, 'maple'), bA = biome(t, 'alpine'), bMs = biome(t, 'marsh'), bB = biome(t, 'bamboo'); if (r() < 0.2 * bA) continue;
+        if (STY >= 1) { const v = 0.85 + 0.3 * r() + 0.25 * n; lists[floor(r() * 3)].push([mm, [v * (0.82 + 0.12 * bMp - 0.1 * bB + 0.1 * bA), v * (1 + 0.06 * bF - 0.05 * bA), v * (0.8 + 0.2 * bA + 0.1 * bB)]]); continue; }
         lists[floor(r() * 3)].push([mm, [b * (1 + 0.5 * max(0, -n)) * (1 + 0.5 * bF + 0.05 * bMp + 0.45 * bMs - 0.25 * bB - 0.2 * bA), b * (1 + 0.1 * bF - 0.05 * bMp + 0.05 * bMs - 0.2 * bB - 0.1 * bA), b * (0.8 - 0.25 * bF - 0.3 * bMs + 0.15 * bA)]]); }
     }
     for (let i = 0, nR = (STY == 1 ? 40 : 520) + 2600 * biome(sec.t, 'marsh'); i < nR; i++) { // reeds along the banks, dense beds in the marsh
