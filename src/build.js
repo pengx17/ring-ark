@@ -441,6 +441,16 @@ export function buildWorld(scene, mats) {
   }
 
   // ---- five-storey pagoda on the largest island of the lake, a small pavilion on the second
+  // landmarks seen from far off, one per reach, so there is always something on the skyline to walk toward
+  const LANDMARKS = [];
+  { const slopeAt = (t, z) => { const d = 3; return Math.atan(hypot((terrain(t + d / R, z) - terrain(t - d / R, z)) / (2 * d), (terrain(t, z + d) - terrain(t, z - d)) / (2 * d))) * 57.3; };
+    const best = (t0, t1, zf, maxSl) => { let b = null; for (let t = t0; t < t1; t += 0.006) for (const z of zf(t)) { const h = terrain(t, z); if (slopeAt(t, z) > maxSl || h < waterLevel(t, z) + 1.5 || blocked(t, z, 9)) continue; if (!b || h > b.h) b = { t, z, h }; } return b; };
+    const range = (a, b, st = 3) => { const o = []; for (let z = a; z <= b; z += st) o.push(z); return o; };
+    const peak = best(0.05, 0.42, t => range(-HW + 22, riverZ(t) - riverW(t) - 24), 24); // a stone pagoda on a summit of the snowy range
+    if (peak) { B.at(frame(peak.t, peak.z, peak.h - 0.8, 0.3)); pagoda(B, r, 7); fixed.push({ t: peak.t, z: peak.z, r: 10 }); colliders.push({ t: peak.t, z: peak.z, r: 9 }); LANDMARKS.push(['pagoda', peak]); }
+    const marsh = best(2.3, 2.75, t => range(riverZ(t) - riverW(t) - 22, riverZ(t) - riverW(t) - 8, 2), 10); // a watchtower over the reeds
+    if (marsh) { B.at(frame(marsh.t, marsh.z, marsh.h - 0.6, 0.9)); B.cyl('stone', 4.2, 4.8, 7, 0, 2.5, 0, { seg: 8, tile: 3, c: [0.78, 0.76, 0.72] }); B.at(frame(marsh.t, marsh.z, marsh.h + 5.4, 0.9)); pagoda(B, r, 3); fixed.push({ t: marsh.t, z: marsh.z, r: 10 }); colliders.push({ t: marsh.t, z: marsh.z, r: 8.5 }); LANDMARKS.push(['tower', marsh]); }
+    B.at(new T.Matrix4()); }
   { const t = 3.24, z = riverZ(3.24) - 14; B.at(frame(t, z, terrain(t, z) - 0.6, 0.4)); pagoda(B, r, 5); colliders.push({ t, z, r: 11 });
     const t2 = 3.34, z2 = riverZ(3.34) + 8; B.at(frame(t2, z2, terrain(t2, z2) - 0.5, 1.1)); pavilion(B, r, 4.4, 4.4, 1, lamps); colliders.push({ t: t2, z: z2, r: 6.5 }); }
 
@@ -565,5 +575,5 @@ export function buildWorld(scene, mats) {
     mk(disc(0.42, 0.0, 0.22), leafMat, pads); mk(flower(9, 0.13, 0.035, 0.0), flMat, lilies); mk(leafUp, leafMat, lotusL, 1); mk(flower(12, 0.17, 0.06, 0.62), flMat, lotusF, 1);
   }
   fixed = colliders.filter(c => c.r);
-  return { colliders, lamps, anim, blocked, meshes, smokes, props, locks };
+  return { colliders, lamps, anim, blocked, meshes, smokes, props, locks, LANDMARKS };
 }

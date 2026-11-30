@@ -98,6 +98,9 @@ export function buildVeg(scene, tex, colliders, blocked, MD) {
     stamp(t, z, (pine ? 2.2 : 3.4) * sc, 0.75, pine ? 0.4 : 0.5);
     colliders.push({ t, z, r: k.rad * sc + 0.1 });
   }
+  { // a lone old tree on a rise in the meadow, seen from far off
+    let b = null; for (let t = 1.2; t < 1.66; t += 0.005) for (let z = pathZ(t) + 16; z < HW - 24; z += 2.5) { const h = terrain(t, z); if (slopeDeg(t, z) > 14 || blocked(t, z, 12) || placed.some(p => hypot(wrap(t - p[0]) * R, z - p[1]) < 9)) continue; if (!b || h > b.h) b = { t, z, h }; }
+    if (b && STY) { const k = kinds[nP + 1]; k.list.push(frame(b.t, b.z, b.h - 0.2, 0.7, 3.4).clone()); colliders.push({ t: b.t, z: b.z, r: k.rad * 3.4 + 0.2 }); stamp(b.t, b.z, 9, 0.5, 0.35); } }
   for (let i = 0; i < 3200; i++) {
     const t = r() * TAU, z = (r() * 2 - 1) * (HW - 1);
     if (grassMask(t, z) < 0.5 || abs(z - pathZ(t)) < 2.2 || blocked(t, z, 1.2)) continue;
