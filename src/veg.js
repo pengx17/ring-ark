@@ -123,11 +123,11 @@ export function buildVeg(scene, tex, colliders, blocked, MD) {
   { // Zhangjiajie: free-standing sandstone columns, real geometry with strata and ledges, pines on their tops
     // after photographs of the Wulingyuan pillars: squarish in plan, cut by vertical joints, built of horizontal beds that step
     // in and out as ledges, pale cream-ochre rock with dark weathering streaks, broken irregular summits, green on every ledge
-    const mkCol = seed => { const rr = rng(seed * 13 + 1), NA = 12, pos = [], col = [], uv = [], idx = [], rings = [];
-      const joints = [...Array(3)].map(() => rr() * TAU), sq = 0.25 + rr() * 0.3, ph = rr() * TAU;
-      const plan = a => { const c = cos(a + ph), s = sin(a + ph), se = Math.pow(Math.pow(abs(c), 5) + Math.pow(abs(s) * (1 + sq), 5), -1 / 5); let k = se; for (const jn of joints) { const d = abs(wrap(a - jn)); k *= 1 - 0.22 * sm(0.22, 0, d); } return k * (1 + 0.1 * noise(c * 2 + seed, 3, s * 2)); };
+    const mkCol = seed => { const rr = rng(seed * 13 + 1), NA = STY == 2 ? 10 : 12, pos = [], col = [], uv = [], idx = [], rings = [];
+      const joints = [...Array(STY == 2 ? 4 : 3)].map(() => rr() * TAU), sq = 0.25 + rr() * 0.3, ph = rr() * TAU;
+      const plan = a => { const c = cos(a + ph), s = sin(a + ph), se = Math.pow(Math.pow(abs(c), 5) + Math.pow(abs(s) * (1 + sq), 5), -1 / 5); let k = se; for (const jn of joints) { const d = abs(wrap(a - jn)); k *= 1 - (STY == 2 ? 0.3 : 0.22) * sm(STY == 2 ? 0.3 : 0.22, 0, d); } return k * (1 + 0.1 * noise(c * 2 + seed, 3, s * 2)); };
       let y = 0, k = 0, ox = 0, oz = 0; const slabs = [];
-      while (y < 1) { const hh = (0.012 + rr() * rr() * 0.07) * (y > 0.8 ? 0.6 : 1), top = y > 0.84, m = (1 - 0.3 * y) * (0.86 + 0.22 * rr()) * (top ? max(0.25, 1 - (y - 0.84) * 4.5 * (0.6 + rr() * 0.8)) : 1) * (y < 0.06 ? 1.25 : 1);
+      while (y < 1) { const hh = STY == 2 ? (0.09 + rr() * 0.16) * (y > 0.8 ? 0.45 : 1) : (0.012 + rr() * rr() * 0.07) * (y > 0.8 ? 0.6 : 1), top = y > 0.84, m = (1 - 0.3 * y) * (STY == 2 ? 0.95 + 0.08 * rr() : 0.86 + 0.22 * rr()) * (top ? max(0.25, 1 - (y - 0.84) * 4.5 * (0.6 + rr() * 0.8)) : 1) * (y < 0.06 ? 1.25 : 1);
         if (top) { ox += (rr() - 0.5) * 0.3; oz += (rr() - 0.5) * 0.3; } slabs.push({ y0: y, y1: min(1, y + hh), m, ox, oz, tone: STY == 2 ? 0.94 + 0.1 * rr() : 0.82 + 0.3 * rr() }); y += hh; }
       const ring = (yy, m, ox, oz, tone, ledge) => { const base = pos.length / 3; for (let i = 0; i <= NA; i++) { const a = i / NA * TAU, pr = plan(a) * m; pos.push(cos(a) * pr + ox, yy, sin(a) * pr + oz); uv.push(i / NA * 3, yy * 6);
           const streak = sm(0.42, 0.7, noise(cos(a) * 2.2 + seed, yy * 0.8, sin(a) * 2.2) * 0.5 + 0.5 + 0.25 * noise(a * 6, yy * 3, seed));
@@ -138,7 +138,10 @@ export function buildVeg(scene, tex, colliders, blocked, MD) {
       let g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new T.Float32BufferAttribute(uv, 2)); g.setAttribute('color', new T.Float32BufferAttribute(col, 3)); g.setIndex(idx); g = g.toNonIndexed(); g.computeVertexNormals();
       g.userData.ledges = slabs.filter((s, q) => q > 2 && q < slabs.length - 1 && slabs[q + 1].m < s.m * 0.93).map(s => [s.y1, s.m, s.ox, s.oz]); return g; };
     const cols = [mkCol(1), mkCol(5), mkCol(9)].map(g => ({ g, list: [] })), M4 = new T.Matrix4(), S4 = new T.Matrix4();
-    const colMat = patch(new T.MeshStandardMaterial({ map: tex.rock_c, normalMap: tex.rock_n, roughness: 0.95, vertexColors: true, color: STY == 2 ? new T.Color(1.75, 1.42, 1.05) : new T.Color(1.5, 1.5, 1.5) }), { macro: true, key: 'column', frag: s => { s.fragmentShader = s.fragmentShader.replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n if (uPaint > .5) { vec3 up_ = normalize((viewMatrix * vec4(normalize(-vWp.xy), 0., 0.)).xyz); normal = normalize(normal - up_ * dot(normal, up_) * .8); }\n'); } });
+    const colMat = patch(new T.MeshStandardMaterial({ map: tex.rock_c, normalMap: tex.rock_n, roughness: 0.95, vertexColors: true, color: STY == 2 ? new T.Color(1.75, 1.42, 1.05) : new T.Color(1.5, 1.5, 1.5) }), { macro: true, key: 'column', diffuse: `if (uPaint > .5) { float hg_ = 260. - length(vWp.xy), sA_ = atan(vWp.x, -vWp.y) * 260.;
+        float ck_ = abs(vn_(vec3(sA_ * .55, hg_ * .03, vWp.z * .55)) - .5), ck2_ = abs(vn_(vec3(sA_ * 1.6, hg_ * .08, vWp.z * 1.6) + 7.) - .5);
+        float bed_ = abs(fract(hg_ * .22 + vn_(vWp * .15) * 1.5) - .5);
+        diffuseColor.rgb *= (1. - .45 * smoothstep(.035, .0, ck_)) * (1. - .25 * smoothstep(.025, .0, ck2_)) * (1. - .12 * smoothstep(.06, .0, bed_)) * (.9 + .2 * step(.5, vn_(vec3(sA_ * .2, hg_ * .02, vWp.z * .2)))); }`, frag: s => { s.fragmentShader = s.fragmentShader.replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n if (uPaint > .5) { vec3 up_ = normalize((viewMatrix * vec4(normalize(-vWp.xy), 0., 0.)).xyz); normal = normalize(normal - up_ * dot(normal, up_) * .8); }\n'); } });
     let n = 0;
     for (let i = 0; i < 6000 && n < 420; i++) {
       const tc = 5.5 + (r() * 2 - 1) * 0.62, zc = (r() * 2 - 1) * (HW - 14), bz = biome(tc, 'maple'); if (r() > bz) continue;
