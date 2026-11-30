@@ -28,7 +28,7 @@ async function main() {
   renderer.setPixelRatio(pixRatio());
   if (Q.has('stats')) renderer.info.autoReset = false;
   renderer.shadowMap.enabled = true; renderer.shadowMap.autoUpdate = false; renderer.shadowMap.type = T.PCFSoftShadowMap;
-  const LOOK = qn('look', 1); U.uLook.value = LOOK; U.uPaint.value = qn('paint', qn('sty', 2) == 2 ? 1 : 0);
+  const LOOK = qn('look', 1); U.uLook.value = LOOK; U.uPaint.value = qn('paint', qn('sty', 1) >= 1 ? 1 : 0);
   renderer.toneMapping = qn('agx', 0) ? T.AgXToneMapping : T.ACESFilmicToneMapping;
   document.body.prepend(renderer.domElement);
   const scene = new T.Scene(), cam = new T.PerspectiveCamera(68, 1, 0.35, 15000);
@@ -76,7 +76,7 @@ async function main() {
     strut: pbr('iron', { metalness: 0.1, roughness: 0.9, normalScale: new T.Vector2(0.3, 0.3), color: new T.Color(0.62, 0.58, 0.52) }, { macro: true, real: true }),
     frame: pbr('iron', { metalness: 0.85, roughness: 0.75, color: new T.Color(1.5, 1.05, 0.55) }, { macro: true, real: true }),
     winLit: S({ color: 0x2a3a48, metalness: 0.3, emissive: new T.Color(1, 0.62, 0.28), emissiveIntensity: 2.8, roughness: 0.1, vertexColors: true }, { night: true }),
-    winDark: S({ color: qn('sty', 2) == 2 ? 0x2b2622 : 0x2a3a48, roughness: qn('sty', 2) == 2 ? 0.7 : 0.08, metalness: qn('sty', 2) == 2 ? 0 : 0.2, vertexColors: true }),
+    winDark: S({ color: qn('sty', 1) >= 1 ? 0x2b2622 : 0x2a3a48, roughness: qn('sty', 1) >= 1 ? 0.7 : 0.08, metalness: qn('sty', 1) >= 1 ? 0 : 0.2, vertexColors: true }),
     lampGlow: S({ color: 0xcbb890, emissive: new T.Color(1, 0.7, 0.35), emissiveIntensity: 3.2, vertexColors: true }, { night: true }),
     strip: S({ color: 0x111111, emissive: new T.Color(0.7, 0.88, 1), emissiveIntensity: 1.3, vertexColors: true }),
     beacon: S({ color: 0x111111, emissive: new T.Color(1, 0.9, 0.6), emissiveIntensity: 30, vertexColors: true }, { night: true }),

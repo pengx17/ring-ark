@@ -3,7 +3,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 export const R = 260, W = 176, HW = W / 2, EYE = 1.7, PI = Math.PI, TAU = 2 * PI, WATER = -0.9, ALPHA = 58 * PI / 180;
 export const LOW = typeof location != 'undefined' && (/[?&]low=1/.test(location.search) || (!/[?&]low=0/.test(location.search) && typeof matchMedia != 'undefined' && matchMedia('(pointer: coarse)').matches)); // phones and tablets get a lighter scene
-export const STY = typeof location != 'undefined' ? parseFloat(new URLSearchParams(location.search).get('sty') || '2') : 2;
+export const STY = typeof location != 'undefined' ? parseFloat(new URLSearchParams(location.search).get('sty') || '1') : 1;
 export const { sin, cos, abs, max, min, sqrt, floor, exp, atan2, hypot, tan } = Math;
 
 export function rng(seed) {

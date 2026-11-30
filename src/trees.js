@@ -1,4 +1,5 @@
 import * as T from 'three';
+import { ConvexGeometry } from 'three/examples/jsm/geometries/ConvexGeometry.js';
 import { Tree } from '../node_modules/@dgreenheck/ez-tree/src/lib/tree.js';
 import { TreePreset } from '../node_modules/@dgreenheck/ez-tree/src/lib/presets/index.js';
 import { LOW, PI, TAU, sin, cos, abs, max, min, hypot, floor, sm, lerp, noise, rng, AX, colorize, merge } from './common.js';
@@ -194,6 +195,31 @@ export function styTree(seed, kind, tint) {
   if (kind != 'pine') for (let i = 0; i < 3; i++) { const a = i / 3 * TAU + r() * 2, len = 2 + r(), g = new T.CylinderGeometry(0.06, 0.15, len, 5, 1); g.translate(0, len / 2, 0); g.rotateZ(-0.8 - 0.3 * r()); g.rotateY(a); g.translate(0.2 * sin(2 + seed) , H * (0.62 + 0.1 * i), 0); tparts.push(g); }
   const trunk = facet(merge(tparts.map(g => { g.deleteAttribute('uv'); return g.toNonIndexed(); })), (c, col) => { const k = 0.8 + 0.3 * r(); col[0] = 0.2 * k; col[1] = 0.12 * k; col[2] = 0.07 * k; });
   return { leaf, lo: leaf, trunk, trunkLo: trunk, rad: 0.4, pine: kind == 'pine', sty: 1 };
+}
+// low-poly pine: drooping star-shaped skirts, each a ring of sharp tips with notches between them, overlapping down the stem
+function pineSkirts(r, H) {
+  const pos = [], n = 6 + floor(r() * 4), base = H * 0.18, top = H * 1.02, lean = (r() - 0.5) * 0.25;
+  for (let i = 0; i < n; i++) {
+    const u = i / (n - 1), rad = lerp(H * 0.27, H * 0.05, Math.pow(u, 0.9)) * (0.85 + 0.3 * r()), yT = lerp(base, top - H * 0.08, u), droop = rad * (0.55 + 0.25 * r()), k = 5 + floor(r() * 3), a0 = r() * TAU;
+    const cx = lean * u * H * 0.06 + (r() - 0.5) * 0.15, cz = (r() - 0.5) * 0.15, apex = [cx, yT + (i == n - 1 ? H * 0.12 : rad * 0.35), cz], under = [cx, yT - droop * 0.55, cz], ring = [];
+    for (let j = 0; j < 2 * k; j++) { const tip = j % 2 == 0, a = a0 + j / (2 * k) * TAU + (r() - 0.5) * 0.25, rr = rad * (tip ? 0.9 + 0.25 * r() : 0.5 + 0.12 * r()); ring.push([cx + cos(a) * rr, yT - (tip ? droop : droop * 0.45) + (r() - 0.5) * 0.15, cz + sin(a) * rr]); }
+    for (let j = 0; j < ring.length; j++) { const p0 = ring[j], p1 = ring[(j + 1) % ring.length]; pos.push(...apex, ...p1, ...p0, ...under, ...p0, ...p1); }
+  }
+  const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); return g;
+}
+export function lpPine(seed, tint) {
+  const r = rng(seed * 23 + 7), H = 9 + r() * 6, hue = r();
+  const leaf = facet(pineSkirts(r, H), (c, col, ny) => { const k = (0.55 + 0.38 * sm(-0.3, 0.8, ny) + 0.12 * sm(H * 0.4, H, c.y)) * (0.94 + 0.12 * r()); col[0] = tint[0] * k * (0.92 + 0.16 * hue); col[1] = tint[1] * k; col[2] = tint[2] * k * (0.95 + 0.1 * hue); });
+  const tg = new T.CylinderGeometry(0.07, 0.32, H * 0.9, 5, 1); tg.translate(0, H * 0.45 - 0.4, 0);
+  const trunk = facet(tg, (c, col) => { const k = 0.85 + 0.25 * r(); col[0] = 0.19 * k; col[1] = 0.12 * k; col[2] = 0.08 * k; });
+  return { leaf, lo: leaf, trunk, trunkLo: trunk, rad: 0.35, pine: true, sty: 1 };
+}
+// low-poly rock: the hull of a few scattered points, so it is made of a handful of large flat faces; tops catch moss
+export function lpRock(seed, flat = 0.6) {
+  const r = rng(seed * 31 + 3), pts = [], n = 9 + floor(r() * 6), sx = 0.8 + 0.5 * r(), sz = 0.7 + 0.5 * r();
+  for (let i = 0; i < n; i++) { const a = r() * TAU, z = r() * 2 - 1, s = Math.sqrt(1 - z * z), q = 0.75 + 0.35 * r(); pts.push(new T.Vector3(cos(a) * s * q * sx, max(-0.3, z * q * flat), sin(a) * s * q * sz)); }
+  const g = new ConvexGeometry(pts), tone = r();
+  return facet(g, (c, col, ny) => { const k = (0.55 + 0.4 * sm(-0.4, 0.7, ny)) * (0.9 + 0.2 * r()), moss = sm(0.6, 0.85, ny); col[0] = lerp(0.42 + 0.06 * tone, 0.2, moss) * k; col[1] = lerp(0.4 + 0.03 * tone, 0.36, moss) * k; col[2] = lerp(0.37, 0.1, moss) * k; });
 }
 export function styRock(seed) { const r = rng(seed * 5 + 2), g = new T.IcosahedronGeometry(1, 1), p = g.attributes.position;
   for (let k = 0; k < p.count; k++) { const x = p.getX(k), y = p.getY(k), z = p.getZ(k), q = 0.8 + 0.4 * noise(x * 1.3 + seed, y * 1.3, z * 1.3) + 0.25 * noise(x * 3 + seed, y * 3, z * 3); p.setXYZ(k, x * q * 1.15, max(-0.35, y * q * 0.7), z * q); }

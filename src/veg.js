@@ -1,6 +1,6 @@
 import * as T from 'three';
 import { LOW, STY, BAND, R, HW, PI, TAU, WATER, sin, cos, abs, max, min, hypot, floor, sm, lerp, wrap, noise, fbm, rng, P, frame, patch, SWAY, TRANSLUCENT, colorize, merge } from './common.js';
-import { pineGeo, leafGeo, ezGeo, styTree, styRock, hullTree, clumpTex, leafTex, needleTex } from './trees.js';
+import { pineGeo, leafGeo, ezGeo, styTree, styRock, lpPine, lpRock, hullTree, clumpTex, leafTex, needleTex } from './trees.js';
 import { stamp, terrain, grassMask, siteDist, waterLevel, TD, biome, riverZ, riverW, pathZ } from './terrain.js';
 
 const V = new T.Vector3();
@@ -12,13 +12,13 @@ function rockGeo(seed) {
   return g;
 }
 function tuftGeo(seed, flower) {
-  const r = rng(seed), pos = [], nor = [], col = [], n = flower ? 3 : STY == 2 ? 5 : 7;
+  const r = rng(seed), pos = [], nor = [], col = [], n = flower ? 3 : STY >= 1 ? 5 : 7;
   for (let k = 0; k < n; k++) {
-    const a = r() * TAU, d = r() * 0.3, ox = cos(a) * d, oz = sin(a) * d, hh = flower ? 0.32 + r() * 0.2 : 0.22 + r() * 0.36, w = flower ? 0.01 : STY == 2 ? 0.05 + r() * 0.035 : 0.016 + r() * 0.014, b = r() * TAU, lx = cos(b) * hh * 0.35, lz = sin(b) * hh * 0.35;
+    const a = r() * TAU, d = r() * 0.3, ox = cos(a) * d, oz = sin(a) * d, hh = flower ? 0.32 + r() * 0.2 : 0.22 + r() * 0.36, w = flower ? 0.01 : STY >= 1 ? 0.05 + r() * 0.035 : 0.016 + r() * 0.014, b = r() * TAU, lx = cos(b) * hh * 0.35, lz = sin(b) * hh * 0.35;
     const px = -sin(b) * w, pz = cos(b) * w;
     const bl = [ox - px, 0, oz - pz], br = [ox + px, 0, oz + pz], ml = [ox - px * 0.7 + lx * 0.35, hh * 0.55, oz - pz * 0.7 + lz * 0.35], mr = [ox + px * 0.7 + lx * 0.35, hh * 0.55, oz + pz * 0.7 + lz * 0.35], tp = [ox + lx, hh, oz + lz];
     const tris = [bl, br, mr, bl, mr, ml, ml, mr, tp], cs = [0, 0, 0.55, 0, 0.55, 0.55, 0.55, 0.55, 1];
-    tris.forEach((p, i) => { pos.push(...p); nor.push(lx * 0.6, 1, lz * 0.6); const q = cs[i]; if (STY == 2) col.push(lerp(0.1, 0.2, q), lerp(0.24, 0.4, q), lerp(0.045, 0.07, q)); else col.push(lerp(0.035, 0.12, q), lerp(0.075, 0.21, q), lerp(0.03, 0.075, q)); });
+    tris.forEach((p, i) => { pos.push(...p); nor.push(lx * 0.6, 1, lz * 0.6); const q = cs[i]; if (STY >= 1) col.push(lerp(0.1, 0.2, q), lerp(0.24, 0.4, q), lerp(0.045, 0.07, q)); else col.push(lerp(0.035, 0.12, q), lerp(0.075, 0.21, q), lerp(0.03, 0.075, q)); });
     if (flower) {
       const s = 0.038, c = [tp[0], tp[1], tp[2]];
       for (let m = 0; m < 5; m++) {
@@ -54,7 +54,7 @@ export function buildVeg(scene, tex, colliders, blocked, MD) {
     kinds = [...[[14, 6, 8], [17, 7, 9], [11, 5.2, 7], [19, 6.4, 10], [13, 7.4, 7], [9, 4.8, 6]].map(([H, W, n], i) => hullTree(1 + i, H, W, n, [0.07 - 0.01 * (i % 2), 0.24 - 0.015 * (i % 3), 0.15], 'pine')),
       ...[[9, 6.5, 6], [11, 7.5, 6], [8, 6, 6], [10, 7, 6], [13, 5.2, 5], [7.5, 8.5, 8], [12, 9, 9], [6.5, 5, 4]].map(([H, W, n], i) => hullTree(11 + i * 7, H, W, n, Gs[i % 4].map((v, j) => v * (i > 3 ? [0.9, 1.06, 1.2][j] : 1)))), hullTree(15, 9, 6.5, 6, [0.7, 0.2, 0.06]), hullTree(16, 8, 6, 6, [0.58, 0.1, 0.06]), hullTree(17, 10, 7, 6, [0.8, 0.5, 0.06])].map(g => ({ ...g, sty: 1, mat: pLeaf, bmat: pCore, list: [] })); }
   else if (STY) { const Gs = [[0.16, 0.36, 0.08], [0.12, 0.3, 0.07], [0.22, 0.4, 0.08], [0.1, 0.28, 0.12]];
-    kinds = [...[1, 2, 3].map(sd => styTree(sd, 'pine', [0.06, 0.2, 0.12])), ...[11, 12, 13, 14].map((sd, i) => styTree(sd, 'leaf', Gs[i])), styTree(15, 'leaf', [0.62, 0.16, 0.05]), styTree(16, 'leaf', [0.5, 0.08, 0.05]), styTree(17, 'leaf', [0.7, 0.42, 0.05])].map(g => ({ ...g, mat: styM, bmat: styM, list: [] })); }
+    nP = 6; nG = 8; kinds = [...[1, 2, 3, 4, 5, 6].map(sd => lpPine(sd, [0.075 + 0.01 * (sd % 2), 0.24 - 0.012 * (sd % 3), 0.15])), ...[11, 12, 13, 14, 15, 16, 17, 18].map((sd, i) => styTree(sd + 30 * (i > 3), 'leaf', Gs[i % 4])), styTree(15, 'leaf', [0.62, 0.16, 0.05]), styTree(16, 'leaf', [0.5, 0.08, 0.05]), styTree(17, 'leaf', [0.7, 0.42, 0.05])].map(g => ({ ...g, mat: styM, bmat: styM, list: [] })); }
   else {
   const ezMat = {}; for (const n of ['oak', 'ash', 'aspen', 'pine']) ezMat[n] = patch(new T.MeshStandardMaterial({ map: tex['ez' + n + '_c'], ...fol, alphaTest: n == 'pine' ? 0.3 : 0.45 }), { key: 'leaf', vert: SWAY('.0011'), light: TRANSLUCENT });
   const G = [0.8, 0.95, 0.62]; kinds = [['Pine Medium', 1, 15, [0.75, 0.95, 0.78]], ['Pine Large', 2, 18, [0.75, 0.95, 0.78]], ['Pine Small', 3, 11, [0.8, 1, 0.8]],
@@ -64,7 +64,7 @@ export function buildVeg(scene, tex, colliders, blocked, MD) {
   const bushes = [leafGeo(21, 1), MD.fern_02, MD.fern_02, MD.shrub_03, MD.shrub_sorrel_01].map(g => ({ leaf: g.leaf || g.geo, mat: g.mat, list: [] }));
   const rocks = [MD.rock_07, MD.rock_09, MD.rock_moss_set_01, MD.rock_moss_set_02, MD.stone_01].map(g => ({ leaf: g.geo, mat: g.mat, list: [] }));
   if (STY == 2) { rocks.forEach((k, j) => { k.leaf = styRock(j + 1); k.leaf.scale(0.55, 0.55, 0.55); k.mat = styS; }); [[0, 21, [0.2, 0.42, 0.1]], [3, 22, [0.14, 0.34, 0.12]]].forEach(([bi, sd, tn]) => { const b = hullTree(sd, 1.4, 2.2, 4, tn, 'bush'); bushes[bi].leaf = b.leaf; bushes[bi].mat = pLeaf; bushes.push({ leaf: b.core, mat: pCore, list: bushes[bi].list }); }); }
-  else if (STY) { rocks.forEach((k, j) => { k.leaf = styRock(j + 1); k.leaf.scale(0.55, 0.55, 0.55); k.mat = styS; }); const sb = styTree(21, 'bush', [0.14, 0.33, 0.09]); bushes[0].leaf = sb.leaf; bushes[0].mat = styM; bushes[3].leaf = styTree(22, 'bush', [0.1, 0.28, 0.1]).leaf; bushes[3].mat = styM; }
+  else if (STY) { rocks.forEach((k, j) => { k.leaf = lpRock(j + 1); k.leaf.scale(0.55, 0.55, 0.55); k.mat = styS; }); const sb = styTree(21, 'bush', [0.14, 0.33, 0.09]); bushes[0].leaf = sb.leaf; bushes[0].mat = styM; bushes[3].leaf = styTree(22, 'bush', [0.1, 0.28, 0.1]).leaf; bushes[3].mat = styM; }
   const stp = (t, z, d = 1.2) => abs(terrain(t + d / R, z) - terrain(t - d / R, z)) + abs(terrain(t, z + d) - terrain(t, z - d));
   // seat a rock: lowest ground under its footprint, then bury a little, so no edge ever hangs in the air
   const seat = (t, z, sc) => { let g = terrain(t, z); for (let k = 0; k < 6; k++) { const a = k / 6 * TAU; g = min(g, terrain(t + cos(a) * sc * 0.8 / R, z + sin(a) * sc * 0.8)); } return g - 0.1 * sc; };
@@ -79,7 +79,7 @@ export function buildVeg(scene, tex, colliders, blocked, MD) {
     if (abs(z - pathZ(t)) < 6.5) continue; // keep a clear corridor so branches never hang in the walker's face
     const x = R * cos(t), y = R * sin(t), f = fbm(x * 0.022 + 11, y * 0.022, z * 0.022, 3), m = sm(-4, -HW + 6, z), h = terrain(t, z);
     const bB = biome(t, 'bamboo'), bMp = biome(t, 'maple'), bA = biome(t, 'alpine'), bMs = biome(t, 'marsh'), bF = biome(t, 'meadow');
-    const dens = (1 - 0.45 * bA * sm(30, 8, abs(z - pathZ(t)))) * max(STY == 2 ? 0.06 + 0.1 * bMp : 0.5 + 0.2 * bMp, sm(-0.05, 0.2, f) * 0.9) * sm(3, 9, abs(z - pathZ(t))) * (1 - 0.55 * bB) * (1 - 0.93 * bMs) * (1 - bF * sm(-HW + 2, -HW + 10, z));
+    const dens = (1 - 0.45 * bA * sm(30, 8, abs(z - pathZ(t)))) * max(STY >= 1 ? 0.06 + 0.1 * bMp : 0.5 + 0.2 * bMp, sm(-0.05, 0.2, f) * 0.9) * sm(3, 9, abs(z - pathZ(t))) * (1 - 0.55 * bB) * (1 - 0.93 * bMs) * (1 - bF * sm(-HW + 2, -HW + 10, z));
     // the strip between the path and the river is kept open (a few specimen trees only), so the walk always looks out over the water to the far bank
     { const rz_ = riverZ(t), pz_ = pathZ(t); if (z > rz_ && z < pz_ + 3 && r() > 0.05) continue; if (z < rz_ && z > rz_ - riverW(t) - 9 && r() > 0.35) continue; }
     if (r() > dens) continue;
@@ -87,7 +87,7 @@ export function buildVeg(scene, tex, colliders, blocked, MD) {
     const pine = max(bA * 2.4 - 1.2, (h - 17) / 6) + 0.5 * (fbm(x * 0.012 + 40, y * 0.012, z * 0.012, 2)) + 0.1 * (r() - 0.5) > 0;
     if (!ok(t, z, pine ? 2.4 : 5.2)) continue;
     placed.push([t, z]);
-    const k = kinds[pine ? floor(r() * nP) : r() < (STY == 2 ? 0.7 * sm(0.3, 0.7, bMp) : 0.05 + 0.2 * bMp) ? nP + nG + floor(r() * 3) : nP + floor(r() * nG)], sc = (pine ? 0.7 : 0.8) + r() * 0.6;
+    const k = kinds[pine ? floor(r() * nP) : r() < (STY >= 1 ? 0.7 * sm(0.3, 0.7, bMp) : 0.05 + 0.2 * bMp) ? nP + nG + floor(r() * 3) : nP + floor(r() * nG)], sc = (pine ? 0.7 : 0.8) + r() * 0.6;
     // trees lean a little, each its own way, more on slopes; the ground beneath is shaded litter
     { const lean = 0.03 + 0.07 * r() + 0.02 * min(3, stp(t, z)), la = r() * TAU; k.list.push(frame(t, z, h - 0.1, r() * TAU, sc).multiply(TILT.makeRotationFromEuler(EUL.set(lean * cos(la), 0, lean * sin(la)))).clone()); }
     stamp(t, z, (pine ? 2.2 : 3.4) * sc, 0.75, pine ? 0.4 : 0.5);
@@ -123,22 +123,22 @@ export function buildVeg(scene, tex, colliders, blocked, MD) {
   { // Zhangjiajie: free-standing sandstone columns, real geometry with strata and ledges, pines on their tops
     // after photographs of the Wulingyuan pillars: squarish in plan, cut by vertical joints, built of horizontal beds that step
     // in and out as ledges, pale cream-ochre rock with dark weathering streaks, broken irregular summits, green on every ledge
-    const mkCol = seed => { const rr = rng(seed * 13 + 1), NA = STY == 2 ? 10 : 12, pos = [], col = [], uv = [], idx = [], rings = [];
-      const joints = [...Array(STY == 2 ? 4 : 3)].map(() => rr() * TAU), sq = 0.25 + rr() * 0.3, ph = rr() * TAU;
-      const plan = a => { const c = cos(a + ph), s = sin(a + ph), se = Math.pow(Math.pow(abs(c), 5) + Math.pow(abs(s) * (1 + sq), 5), -1 / 5); let k = se; for (const jn of joints) { const d = abs(wrap(a - jn)); k *= 1 - (STY == 2 ? 0.3 : 0.22) * sm(STY == 2 ? 0.3 : 0.22, 0, d); } return k * (1 + 0.1 * noise(c * 2 + seed, 3, s * 2)); };
+    const mkCol = seed => { const rr = rng(seed * 13 + 1), NA = STY >= 1 ? 10 : 12, pos = [], col = [], uv = [], idx = [], rings = [];
+      const joints = [...Array(STY >= 1 ? 4 : 3)].map(() => rr() * TAU), sq = 0.25 + rr() * 0.3, ph = rr() * TAU;
+      const plan = a => { const c = cos(a + ph), s = sin(a + ph), se = Math.pow(Math.pow(abs(c), 5) + Math.pow(abs(s) * (1 + sq), 5), -1 / 5); let k = se; for (const jn of joints) { const d = abs(wrap(a - jn)); k *= 1 - (STY >= 1 ? 0.3 : 0.22) * sm(STY >= 1 ? 0.3 : 0.22, 0, d); } return k * (1 + 0.1 * noise(c * 2 + seed, 3, s * 2)); };
       let y = 0, k = 0, ox = 0, oz = 0; const slabs = [];
-      while (y < 1) { const hh = STY == 2 ? (0.09 + rr() * 0.16) * (y > 0.8 ? 0.45 : 1) : (0.012 + rr() * rr() * 0.07) * (y > 0.8 ? 0.6 : 1), top = y > 0.84, m = (1 - 0.3 * y) * (STY == 2 ? 0.95 + 0.08 * rr() : 0.86 + 0.22 * rr()) * (top ? max(0.25, 1 - (y - 0.84) * 4.5 * (0.6 + rr() * 0.8)) : 1) * (y < 0.06 ? 1.25 : 1);
-        if (top) { ox += (rr() - 0.5) * 0.3; oz += (rr() - 0.5) * 0.3; } else if (STY == 2 && slabs.length) { const dm = slabs[slabs.length - 1].m - m; ox += cos(ph) * dm * 0.9; oz += sin(ph) * dm * 0.9; } slabs.push({ y0: y, y1: min(1, y + hh), m, ox, oz, tone: STY == 2 ? 0.94 + 0.1 * rr() : 0.82 + 0.3 * rr() }); y += hh; }
+      while (y < 1) { const hh = STY >= 1 ? (0.09 + rr() * 0.16) * (y > 0.8 ? 0.45 : 1) : (0.012 + rr() * rr() * 0.07) * (y > 0.8 ? 0.6 : 1), top = y > 0.84, m = (1 - 0.3 * y) * (STY >= 1 ? 0.95 + 0.08 * rr() : 0.86 + 0.22 * rr()) * (top ? max(0.25, 1 - (y - 0.84) * 4.5 * (0.6 + rr() * 0.8)) : 1) * (y < 0.06 ? 1.25 : 1);
+        if (top) { ox += (rr() - 0.5) * 0.3; oz += (rr() - 0.5) * 0.3; } else if (STY >= 1 && slabs.length) { const dm = slabs[slabs.length - 1].m - m; ox += cos(ph) * dm * 0.9; oz += sin(ph) * dm * 0.9; } slabs.push({ y0: y, y1: min(1, y + hh), m, ox, oz, tone: STY >= 1 ? 0.94 + 0.1 * rr() : 0.82 + 0.3 * rr() }); y += hh; }
       const ring = (yy, m, ox, oz, tone, ledge) => { const base = pos.length / 3; for (let i = 0; i <= NA; i++) { const a = i / NA * TAU, pr = plan(a) * m; pos.push(cos(a) * pr + ox, yy, sin(a) * pr + oz); uv.push(i / NA * 3, yy * 6);
           const streak = sm(0.42, 0.7, noise(cos(a) * 2.2 + seed, yy * 0.8, sin(a) * 2.2) * 0.5 + 0.5 + 0.25 * noise(a * 6, yy * 3, seed));
-          let c = STY == 2 ? [2.05 * tone, 2.0 * tone, 1.88 * tone] : [2.5 * tone, 2.2 * tone, 1.65 * tone]; c = c.map((q, n) => lerp(q, STY == 2 ? [1.25, 1.05, 0.85][n] : [0.8, 0.8, 0.82][n], streak * (STY == 2 ? 0.55 : 0.8))); if (ledge) c = c.map((q, n) => lerp(q, [0.42, 0.62, 0.3][n], STY == 2 ? 0.2 : 0.75)); col.push(...c); } return base; };
+          let c = STY >= 1 ? [2.05 * tone, 2.0 * tone, 1.88 * tone] : [2.5 * tone, 2.2 * tone, 1.65 * tone]; c = c.map((q, n) => lerp(q, STY >= 1 ? [1.25, 1.05, 0.85][n] : [0.8, 0.8, 0.82][n], streak * (STY >= 1 ? 0.55 : 0.8))); if (ledge) c = c.map((q, n) => lerp(q, [0.42, 0.62, 0.3][n], STY >= 1 ? 0.2 : 0.75)); col.push(...c); } return base; };
       for (const s of slabs) { const a0 = ring(s.y0, s.m, s.ox, s.oz, s.tone, true), a1 = ring(s.y1, s.m * (0.97 + 0.05 * rr()), s.ox, s.oz, s.tone, false); for (let i = 0; i < NA; i++) idx.push(a0 + i, a1 + i, a0 + i + 1, a0 + i + 1, a1 + i, a1 + i + 1); rings.push([a0, a1, s]); }
       for (let q = 0; q < rings.length - 1; q++) { const a1 = rings[q][1], b0 = rings[q + 1][0]; for (let i = 0; i < NA; i++) idx.push(a1 + i, b0 + i, a1 + i + 1, a1 + i + 1, b0 + i, b0 + i + 1); } // ledges between beds
       { const last = rings[rings.length - 1], c0 = pos.length / 3; pos.push(last[2].ox, 1.0, last[2].oz); uv.push(0.5, 6); col.push(0.42, 0.62, 0.3); for (let i = 0; i < NA; i++) idx.push(last[1] + i, c0, last[1] + i + 1); }
       let g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new T.Float32BufferAttribute(uv, 2)); g.setAttribute('color', new T.Float32BufferAttribute(col, 3)); g.setIndex(idx); g = g.toNonIndexed(); g.computeVertexNormals();
       g.userData.ledges = slabs.filter((s, q) => q > 2 && q < slabs.length - 1 && slabs[q + 1].m < s.m * 0.93).map(s => [s.y1, s.m, s.ox, s.oz]); return g; };
     const cols = [mkCol(1), mkCol(5), mkCol(9)].map(g => ({ g, list: [] })), M4 = new T.Matrix4(), S4 = new T.Matrix4();
-    const colMat = patch(new T.MeshStandardMaterial({ map: tex.rock_c, normalMap: tex.rock_n, roughness: 0.95, vertexColors: true, color: STY == 2 ? new T.Color(1.5, 1.42, 1.28) : new T.Color(1.5, 1.5, 1.5) }), { macro: true, key: 'column', diffuse: `if (uPaint > .5) { float hg_ = 260. - length(vWp.xy), sA_ = atan(vWp.x, -vWp.y) * 260.;
+    const colMat = patch(new T.MeshStandardMaterial({ map: STY == 1 ? null : tex.rock_c, normalMap: STY == 1 ? null : tex.rock_n, roughness: 0.95, vertexColors: true, color: STY == 1 ? new T.Color(0.2, 0.172, 0.135) : STY >= 1 ? new T.Color(1.5, 1.42, 1.28) : new T.Color(1.5, 1.5, 1.5) }), { macro: STY != 1, key: 'column', diffuse: STY == 1 ? '' : `if (uPaint > .5) { float hg_ = 260. - length(vWp.xy), sA_ = atan(vWp.x, -vWp.y) * 260.;
         float ck_ = abs(vn_(vec3(sA_ * .55, hg_ * .03, vWp.z * .55)) - .5), ck2_ = abs(vn_(vec3(sA_ * 1.6, hg_ * .08, vWp.z * 1.6) + 7.) - .5);
         float bed_ = abs(fract(hg_ * .22 + vn_(vWp * .15) * 1.5) - .5);
         diffuseColor.rgb *= (1. - .45 * smoothstep(.035, .0, ck_)) * (1. - .25 * smoothstep(.025, .0, ck2_)) * (1. - .12 * smoothstep(.06, .0, bed_)) * (.9 + .2 * step(.5, vn_(vec3(sA_ * .2, hg_ * .02, vWp.z * .2)))); }`, frag: () => {}  });
