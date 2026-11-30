@@ -244,8 +244,8 @@ async function main() {
     // approach the spoked front wheel off-axis, thread its hub, pass the armillary, drop through the gate ring to the lake
     const ua = new T.Vector3(-sin(3.13), cos(3.13), 0), p0 = new T.Vector3(0, 0, 1150).addScaledVector(ua, -520).applyAxisAngle(ua, 0.5);
     const T0 = 3.13, T1 = th - 0.02, avg = (f, t, w) => { let a = 0; for (let k = -4; k <= 4; k++) a += f(t + k * w / 4); return a / 9; };
-    const hgt = t => waterLevel(t, 0) + lerp(34, 3.6, sm(T0, 3.26, t)) + 9.5 * Math.exp(-(((t - 3.5) / 0.04) ** 2)) + 1.2 * sm(3.56, 3.7, t);
-    const A = [p0, new T.Vector3(0, 0, HW + 330).addScaledVector(ua, -60), new T.Vector3(0, 0, HW + 52), new T.Vector3(0, 0, 62).addScaledVector(ua, -34), P(T0, 30, R - 112), P(T0, 8, WH_ - 4)], Bp = [];
+    const hgt = t => waterLevel(t, 0) + lerp(40, 3.6, sm(T0, 3.27, t)) + 9.5 * Math.exp(-(((t - 3.5) / 0.04) ** 2)) + 1.2 * sm(3.56, 3.7, t);
+    const A = [p0, new T.Vector3(0, 0, HW + 330).addScaledVector(ua, -60), new T.Vector3(0, 0, HW + 52), new T.Vector3(0, 0, HW - 4), new T.Vector3(0, 0, 24).addScaledVector(ua, -46), P(T0, 14, R - 120), P(T0 + 0.02, 6, 78)], Bp = [];
     for (let t = T0; t < T1; t += 0.02) {
       const k = sm(T1 - 0.2, T1, t);
       Bp.push(P(t, lerp(avg(riverZ, t, 0.07), z, k), lerp(avg(hgt, t, 0.05), hf + EYE + 1.5, k * k)));

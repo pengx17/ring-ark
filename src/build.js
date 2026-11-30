@@ -414,8 +414,12 @@ export function buildWorld(scene, mats) {
   for (const s of [-1, 1]) {
     const zf = s * (HW + 0.6), fl = s < 0 ? 1 : 0;
     B.band('hull', R + 4, s * HW, R - 3.2, s * HW, { tile: 6, flip: fl }).band('hull', R - 3.2, s * HW, R - 3.2, s * (HW + 1.2), { flip: fl }).band('hull', R - 3.2, s * (HW + 1.2), R + 4, s * (HW + 1.2), { tile: 8, flip: fl });
-    B.band('glass', R - 3.2, zf, WT, zf, {});
-    for (const h of HS) B.add('frame', new T.TorusGeometry(R - h, h == WH ? 1.0 : 0.32, 6, 240), 0, 0, zf);
+    // the end wall is a full glazed disc from the rim to the axis: the habitat is one closed drum, not a tube
+    B.band('glass', R - 3.2, zf, 0.5, zf, {});
+    for (const h of HS) B.add('frame', new T.TorusGeometry(R - h, h == WH ? 0.8 : 0.32, 6, 240), 0, 0, zf);
+    for (const rr of [165, 132, 98, 64, 34, 14]) B.add('frame', new T.TorusGeometry(rr, rr == 14 ? 1.3 : rr % 3 == 0 ? 0.7 : 0.45, 6, 160), 0, 0, zf);
+    for (let i = 0; i < 48; i++) { B.at(frame(i / 48 * TAU, zf, R - (WT + (i % 3 ? 64 : 14)) / 2)); B.box('frame', i % 3 ? 0.4 : 0.9, WT - (i % 3 ? 64 : 14), i % 3 ? 0.5 : 1.2, 0, 0, i % 3 ? 0 : s * 0.3); }
+    B.at(new T.Matrix4());
     for (let i = 0; i < 144; i++) {
       const t = i / 144 * TAU;
       B.at(frame(t, zf, 0)); B.box('frame', i % 3 ? 0.35 : 0.8, WH - 3, i % 3 ? 0.5 : 1.3, 0, 3 + (WH - 3) / 2, i % 3 ? 0 : s * 0.4);
@@ -426,14 +430,8 @@ export function buildWorld(scene, mats) {
     }
     B.at(new T.Matrix4());
   }
-  // glazed vault between the walls
-  B.band('glass', WT, -HW - 0.6, WT, HW + 0.6, {});
-  for (let k = 1; k < 8; k++) B.add('frame', new T.TorusGeometry(WT, k % 2 ? 0.35 : 0.6, 6, 240), 0, 0, -HW + k * W / 8);
-  for (let i = 0; i < 72; i++) { B.at(frame(i / 72 * TAU, 0, WH)); B.box('frame', i % 3 ? 0.4 : 0.8, i % 3 ? 0.4 : 0.9, W + 1.2, 0, 0, 0); }
-  B.at(new T.Matrix4());
-  B.add('frame', new T.TorusGeometry(15, 1.1, 8, 40).rotateX(PI / 2), ...P(3.13, 8, WH).toArray(), {}); // the gate ring the arrival flight passes through
   // axle and the spoked front wheel; a smaller wheel and finial astern
-  B.cyl('frame', 2.4, 2.4, HW + 70, 0, 0, -(HW + 70) / 2 - 24, { seg: 16, rx: PI / 2 });
+  B.cyl('frame', 2.4, 2.4, HW + 46, 0, 0, -(HW + 46) / 2 - 24, { seg: 16, rx: PI / 2 });
   const ZF = HW + 52, RF = R + 10, RH = 26;
   B.add('frame', new T.TorusGeometry(RF, 6, 10, 220), 0, 0, ZF).add('frame', new T.TorusGeometry(RF - 9, 0.9, 6, 220), 0, 0, ZF).add('frame', new T.TorusGeometry(RH, 4.5, 10, 56), 0, 0, ZF).add('frame', new T.TorusGeometry(R * 0.52, 1.1, 6, 160), 0, 0, ZF);
   for (let i = 0; i < 8; i++) {
