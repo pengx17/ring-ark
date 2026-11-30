@@ -1,0 +1,334 @@
+import * as T from 'three';
+import { R, HW, W, PI, TAU, WATER, sin, cos, abs, max, min, hypot, floor, tan, sm, lerp, wrap, noise, rng, P, frame, patch, Builder } from './common.js';
+import { terrain, sites, bridges, decks, riverZ, riverW, pathZ } from './terrain.js';
+
+const DARK = [0.32, 0.25, 0.2], pick = (r, a) => a[floor(r() * a.length)];
+const WALLS = [[0.8, 0.76, 0.67], [0.74, 0.68, 0.56], [0.82, 0.8, 0.75], [0.7, 0.62, 0.53], [0.68, 0.7, 0.66]];
+const ROOFS = [[0.72, 0.42, 0.34], [0.55, 0.36, 0.3], [0.36, 0.4, 0.47], [0.62, 0.48, 0.36], [0.42, 0.43, 0.42]];
+const SHUT = [[0.16, 0.24, 0.3], [0.2, 0.28, 0.2], [0.36, 0.17, 0.13], [0.42, 0.34, 0.22], [0.26, 0.26, 0.28]];
+
+const WT = 0.24, FH = 2.6;
+function opening(B, r, o, sh) { // on a wall whose outer face is z=0; x centre, y bottom
+  const { x, y, w, h } = o, cy = y + h / 2;
+  if (o.door) {
+    const dc = pick(r, SHUT), dk = [dc[0] * 0.6, dc[1] * 0.6, dc[2] * 0.6];
+    B.box('paint', w, h, 0.07, x, cy, -0.13, { c: dc });
+    for (let k = 1; k < 4; k++) B.box('paint', 0.02, h, 0.02, x - w / 2 + k * w / 4, cy, -0.09, { c: dk });
+    for (const yy of [0.35, h - 0.35]) B.box('metalDark', w * 0.7, 0.06, 0.02, x - w * 0.12, y + yy, -0.085);
+    B.box('metalDark', 0.05, 0.14, 0.06, x + w * 0.36, y + h * 0.48, -0.07);
+    B.box('wood', w + 0.4, 0.2, WT + 0.1, x, y + h + 0.1, -WT / 2 + 0.05, { c: DARK });
+    for (const s of [-1, 1]) B.box('wood', 0.16, h, WT + 0.06, x + s * (w / 2 + 0.08), cy, -WT / 2 + 0.03, { c: DARK });
+    const lx = x + w / 2 + 0.5;
+    B.box('metalDark', 0.035, 0.035, 0.3, lx, y + h - 0.18, 0.15).box('metalDark', 0.2, 0.03, 0.2, lx, y + h - 0.24, 0.26).box('lampGlow', 0.14, 0.2, 0.14, lx, y + h - 0.36, 0.26).box('metalDark', 0.18, 0.03, 0.18, lx, y + h - 0.47, 0.26);
+    return;
+  }
+  if (r() < 0.24) { const k = 0.3 + r() * 0.9, wt = r(); B.box('winLit', w, h, 0.04, x, cy, -WT + 0.04, { c: [k, k * (0.62 + 0.2 * wt), k * (0.3 + 0.3 * wt)] }); }
+  else B.box('winDark', w, h, 0.04, x, cy, -WT + 0.04);
+  const fc = [0.62, 0.58, 0.5];
+  for (const s of [-1, 1]) B.box('wood', 0.07, h, 0.1, x + s * (w / 2 - 0.035), cy, -WT + 0.11, { c: fc }).box('wood', w, 0.07, 0.1, x, cy + s * (h / 2 - 0.035), -WT + 0.11, { c: fc });
+  B.box('wood', 0.045, h, 0.06, x, cy, -WT + 0.1, { c: fc }).box('wood', w, 0.045, 0.06, x, y + h * 0.6, -WT + 0.1, { c: fc });
+  B.box('stone', w + 0.3, 0.08, WT + 0.14, x, y - 0.04, -WT / 2 + 0.07, { c: [0.85, 0.85, 0.85] });
+  B.box('wood', w + 0.34, 0.15, 0.09, x, y + h + 0.075, 0.025, { c: DARK });
+  if (sh) for (const s of [-1, 1]) {
+    const sx = x + s * (w * 0.75 + 0.07), ang = (r() - 0.5) * 0.06;
+    B.box('paint', w * 0.5, h, 0.045, sx, cy, 0.035, { c: sh, rz: ang });
+    for (let k = 0; k < 7; k++) B.box('paint', w * 0.4, 0.025, 0.02, sx, y + 0.12 + k * (h - 0.24) / 6, 0.065, { c: [sh[0] * 0.65, sh[1] * 0.65, sh[2] * 0.65], rz: ang });
+    for (const yy of [0.2, h - 0.2]) B.box('metalDark', 0.12, 0.03, 0.02, sx - s * w * 0.2, y + yy, 0.07);
+  }
+  if (r() < 0.3) {
+    B.box('wood', w + 0.1, 0.18, 0.22, x, y - 0.2, 0.13, { c: DARK });
+    for (let k = 0; k < 3; k++) B.add('ivy', new T.PlaneGeometry(0.6, 0.5), x - 0.3 + k * 0.3, y + 0.05, 0.12 + k * 0.03, { c: [0.22 + 0.1 * r(), 0.34, 0.12], rz: (r() - 0.5) * 0.8, rx: -0.3 });
+  }
+}
+function wall(B, r, len, ops, mat, c, sh, grime) {
+  ops.sort((a, b) => a.x - b.x); let x0 = -len / 2;
+  const P = (w, h, x, y, g) => { if (w > 0.01 && h > 0.01) B.box(mat, w, h, WT, x, y, -WT / 2, { c, tile: mat == 'stone' ? 2 : 3, grime: g }); };
+  for (const o of ops) {
+    const l = o.x - o.w / 2, top = o.y + o.h;
+    P(l - x0, FH, (l + x0) / 2, FH / 2, grime); P(o.w, o.y, o.x, o.y / 2, grime ? grime * 1.1 : 0); P(o.w, FH - top, o.x, (FH + top) / 2, 0);
+    opening(B, r, o, sh); x0 = o.x + o.w / 2;
+  }
+  P(len / 2 - x0, FH, (len / 2 + x0) / 2, FH / 2, grime);
+}
+function ivy(B, r, len, hgt) {
+  const x0 = (r() - 0.5) * len * 0.7, n = 9 + floor(r() * 9);
+  for (let k = 0; k < n; k++) {
+    const u = k / n, s = 1.0 + r() * 0.9, g = 0.6 + r() * 0.5;
+    B.add('ivy', new T.PlaneGeometry(s, s), x0 + (r() - 0.5) * (1.8 - u), 0.3 + u * hgt * (0.5 + 0.4 * r()), 0.06 + (k % 4) * 0.025, { c: [0.1 * g, 0.19 * g, 0.075 * g], rz: (r() - 0.5) * 2.4, rx: (r() - 0.5) * 0.25 });
+  }
+}
+
+function house(B, r, w, d, fl) {
+  const y0 = 0.7, tint = pick(r, WALLS), roofC = pick(r, ROOFS), sh = r() < 0.8 ? pick(r, SHUT) : null, stoneG = fl > 1 && r() < 0.45, jet = fl > 1 ? 0.22 : 0;
+  B.box('stone', w + 0.34, 1.5, d + 0.34, 0, -0.05, 0, { c: [0.8, 0.8, 0.8] });
+  const n = max(2, floor(w / 2.3)), di = floor(r() * n);
+  let ww = w, dd = d;
+  for (let f = 0; f < fl; f++) {
+    const j = f > 0 ? jet : 0, yb = y0 + f * FH, mat = f == 0 && stoneG ? 'stone' : 'plaster', c = mat == 'stone' ? [0.92, 0.9, 0.86] : tint;
+    ww = w + 2 * j; dd = d + 2 * j;
+    const sides = [[0, dd / 2, 0, ww, 'f'], [0, -dd / 2, PI, ww, 'b'], [ww / 2, 0, PI / 2, dd, 's'], [-ww / 2, 0, -PI / 2, dd, 's']];
+    for (const [px, pz, ry, len, kind] of sides) {
+      const ops = [], xs = i => -len / 2 + (i + 0.5) * len / n;
+      if (kind == 'f') for (let i = 0; i < n; i++) ops.push(f == 0 && i == di ? { x: xs(i), y: 0, w: 1.05, h: 2.05, door: 1 } : { x: xs(i), y: 0.95, w: 0.9, h: 1.2 });
+      else if (kind == 'b') { for (let i = 0; i < n; i++) if (r() < 0.8) ops.push({ x: xs(i), y: 0.95, w: 0.9, h: 1.2 }); }
+      else if (r() < 0.75) ops.push({ x: (r() - 0.5) * len * 0.25, y: 0.95, w: 0.9, h: 1.2 });
+      B.push(px, yb, pz, ry);
+      wall(B, r, len, ops, mat, c, kind == 's' && r() < 0.5 ? null : sh, f == 0 ? 0.6 : 0);
+      B.box('wood', len + 0.3, 0.22, 0.1, 0, 0.11, 0.03, { c: DARK }).box('wood', len + 0.3, 0.2, 0.1, 0, FH - 0.1, 0.03, { c: DARK });
+      if (mat == 'plaster') {
+        const nb = kind == 's' ? 2 : n;
+        for (let k = 1; k < nb; k++) if (kind != 's' || !ops.length) B.box('wood', 0.15, FH - 0.4, 0.08, -len / 2 + k * len / nb, FH / 2, 0.03, { c: DARK });
+        if (f > 0 || r() < 0.5) for (const s of [-1, 1]) B.box('wood', 0.12, 1.5, 0.07, s * (len / 2 - 0.5), FH - 0.75, 0.03, { c: DARK, rz: s * 0.62 });
+      }
+      if (f == 0 && r() < 0.4) ivy(B, r, len, FH * fl);
+      B.pop();
+    }
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) B.box('wood', 0.28, FH, 0.28, sx * ww / 2, yb + FH / 2, sz * dd / 2, { c: DARK });
+    if (j) for (const s of [-1, 1]) for (let x = -ww / 2 + 0.3; x < ww / 2; x += 0.62) B.box('wood', 0.13, 0.17, 0.5, x, yb - 0.03, s * (d / 2 + 0.06), { c: DARK });
+  }
+  const top = y0 + fl * FH, pitch = 0.74 + r() * 0.12, ov = 0.6, rise = dd / 2 * tan(pitch), sl = (dd / 2 + ov) / cos(pitch), ey = top - ov * tan(pitch);
+  for (const s of [-1, 1]) {
+    const ry = top + (rise - ov * tan(pitch)) / 2, rz = s * (dd / 2 + ov) / 2, k = 0.85 + r() * 0.3;
+    B.box('roof', ww + 2 * ov, 0.1, sl + 0.12, 0, ry + 0.2, rz, { rx: s * pitch, c: [roofC[0] * k, roofC[1] * k, roofC[2] * k], tile: 1.6 });
+    B.box('wood', ww + 2 * ov - 0.06, 0.07, sl + 0.04, 0, ry + 0.11, rz, { rx: s * pitch, c: DARK });
+    for (let x = -ww / 2 - ov + 0.25; x < ww / 2 + ov; x += 0.7) B.box('wood', 0.09, 0.13, sl * 0.98, x, ry + 0.01, rz, { rx: s * pitch, c: DARK });
+    B.box('wood', ww + 2 * ov, 0.2, 0.05, 0, ey + 0.06, s * (dd / 2 + ov + 0.04), { c: DARK });
+    B.cyl('metalDark', 0.07, 0.07, ww + 2 * ov + 0.1, 0, ey - 0.02, s * (dd / 2 + ov + 0.11), { seg: 6, rz: PI / 2 });
+    for (const q of [-1, 1]) B.box('wood', 0.07, 0.24, sl + 0.1, q * (ww / 2 + ov + 0.02), ry + 0.12, rz, { rx: s * pitch, c: DARK });
+    const x = s * ww / 2;
+    B.tri('plaster', [x, top, -dd / 2], [x, top, dd / 2], [x, top + rise, 0], { c: tint, tile: 3 });
+    B.box('wood', 0.1, rise, 0.16, x + s * 0.03, top + rise / 2, 0, { c: DARK }).box('wood', 0.1, 0.16, dd * 0.5, x + s * 0.03, top + rise * 0.5, 0, { c: DARK });
+    for (const q of [-1, 1]) B.box('wood', 0.09, 0.14, rise * 0.75, x + s * 0.03, top + rise * 0.28, q * dd * 0.2, { c: DARK, rx: q * 0.75 });
+    if (rise > 2.3) { B.box('winDark', 0.06, 0.6, 0.5, x + s * 0.02, top + rise * 0.72, 0); B.box('wood', 0.1, 0.07, 0.64, x + s * 0.04, top + rise * 0.72 - 0.33, 0, { c: DARK }); }
+  }
+  B.box('roof', ww + 2 * ov + 0.04, 0.2, 0.2, 0, top + rise + 0.2, 0, { rx: PI / 4, c: [roofC[0] * 0.7, roofC[1] * 0.7, roofC[2] * 0.7], tile: 0.8 });
+  B.cyl('metalDark', 0.045, 0.045, ey - 0.25, ww / 2 + 0.12, (ey + 0.2) / 2, dd / 2 + ov + 0.11 - 0.45, { seg: 6 }).box('metalDark', 0.07, 0.07, 0.5, ww / 2 + 0.12, ey - 0.06, dd / 2 + ov - 0.12);
+  const cx = (r() - 0.5) * ww * 0.5, cz = dd * 0.18, ch = rise + 1.4;
+  B.box('stone', 0.8, ch, 0.8, cx, top + ch / 2 - 0.1, cz).box('stone', 1.0, 0.16, 1.0, cx, top + ch - 0.12, cz, { c: [0.7, 0.7, 0.7] }).box('stone', 0.92, 0.1, 0.92, cx, top + ch - 0.45, cz, { c: [0.75, 0.75, 0.75] });
+  for (const q of [-1, 1]) B.cyl('roof', 0.11, 0.14, 0.4, cx + q * 0.2, top + ch + 0.15, cz, { seg: 8, c: [0.7, 0.42, 0.32] });
+  const dx = -w / 2 + (di + 0.5) * w / n;
+  B.box('stone', 1.9, 0.36, 0.7, dx, y0 - 0.2, d / 2 + 0.45).box('stone', 2.3, 0.2, 1.3, dx, y0 - 0.5, d / 2 + 0.7);
+  if (!jet && r() < 0.6) { // porch roof
+    B.box('roof', 2.4, 0.1, 1.5, dx, y0 + 2.75, d / 2 + 0.65, { rx: 0.35, c: roofC, tile: 1.6 }).box('wood', 2.3, 0.06, 1.45, dx, y0 + 2.69, d / 2 + 0.65, { rx: 0.35, c: DARK });
+    for (const s of [-1, 1]) B.box('wood', 0.12, 2.5, 0.12, dx + s * 1.05, y0 + 1.2, d / 2 + 1.25, { c: DARK }).box('wood', 0.08, 0.9, 0.08, dx + s * 1.05, y0 + 2.2, d / 2 + 0.95, { c: DARK, rx: -0.8 });
+  }
+  let annex = 0;
+  if (r() < 0.45) { // lean-to shed
+    annex = r() < 0.5 ? 1 : -1; const aw = 2.4, ad = d * 0.7, ah = 2.1, ax = annex * (w / 2 + aw / 2);
+    B.box('stone', aw + 0.1, 0.9, ad + 0.2, ax, 0.25, 0, { c: [0.8, 0.8, 0.8] }).box('wood', aw, ah, ad, ax, y0 + ah / 2, 0, { c: [0.62, 0.56, 0.5], tile: 1.2 });
+    for (let z = -ad / 2 + 0.2; z < ad / 2; z += 0.42) B.box('wood', 0.03, ah, 0.03, ax + annex * (aw / 2 + 0.012), y0 + ah / 2, z, { c: DARK });
+    B.box('roof', aw + 0.5, 0.1, ad + 0.6, ax + annex * 0.1, y0 + ah + 0.42, 0, { rz: -annex * 0.33, c: roofC, tile: 1.6 }).box('wood', aw + 0.4, 0.07, ad + 0.5, ax + annex * 0.1, y0 + ah + 0.34, 0, { rz: -annex * 0.33, c: DARK });
+    B.box('paint', 0.9, 1.8, 0.06, ax, y0 + 0.9, ad / 2 + 0.03, { c: pick(r, SHUT) }).box('stone', 1.2, 0.3, 0.5, ax, y0 - 0.2, ad / 2 + 0.3);
+  }
+  // clutter
+  const side = annex ? -annex : (r() < 0.5 ? 1 : -1), bx = side * (w / 2 + 0.55);
+  if (r() < 0.7) for (let i = 0; i < 3; i++) { B.cyl('wood', 0.3, 0.3, 0.8, bx, y0 - 0.25 + 0.2, -d * 0.2 + i * 0.7, { seg: 10, c: [0.6, 0.5, 0.4], tile: 1 }); for (const yy of [0.1, 0.5]) B.cyl('metalDark', 0.31, 0.31, 0.05, bx, y0 - 0.25 - 0.1 + yy, -d * 0.2 + i * 0.7, { seg: 10, open: true }); }
+  if (r() < 0.7) for (let i = 0; i < 5; i++) for (let j = 0; j < 4 - (i > 3); j++) B.cyl('bark', 0.12, 0.12, 0.9, bx - side * 0.05, 0.42 + j * 0.23, d * 0.12 + i * 0.25 + (j % 2) * 0.12, { seg: 6, rz: PI / 2 });
+  if (r() < 0.5) { B.push(-side * (w / 2 + 0.25), 0.3, -d * 0.1, 0, 0, -side * 0.22); for (const s of [-1, 1]) B.box('wood', 0.06, 3.4, 0.05, 0, 1.7, s * 0.22, { c: [0.6, 0.52, 0.42] }); for (let k = 0; k < 9; k++) B.box('wood', 0.04, 0.04, 0.44, 0, 0.3 + k * 0.36, 0, { c: [0.6, 0.52, 0.42] }); B.pop(); }
+  return annex;
+}
+
+function lamp(B, lamps, t, z, yaw) {
+  const h = terrain(t, z);
+  B.at(frame(t, z, h, yaw));
+  B.cyl('metalDark', 0.05, 0.08, 3.3, 0, 1.65, 0, { seg: 6 }).cyl('metalDark', 0.14, 0.16, 0.3, 0, 0.15, 0, { seg: 6 });
+  B.box('metalDark', 0.04, 0.04, 0.7, 0, 3.25, 0.3).box('metalDark', 0.34, 0.05, 0.34, 0, 3.12, 0.62).box('metalDark', 0.1, 0.1, 0.1, 0, 3.2, 0.62);
+  B.box('lampGlow', 0.24, 0.34, 0.24, 0, 2.92, 0.62);
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) B.box('metalDark', 0.025, 0.36, 0.025, sx * 0.13, 2.92, 0.62 + sz * 0.13);
+  const p = new T.Vector3(0, 2.9, 0.62).applyMatrix4(B.base);
+  lamps.push({ p, t, g: P(t, z + 0.62 * cos(yaw), h + 0.12) });
+}
+
+export function buildWorld(scene, mats) {
+  const B = new Builder(), r = rng(7), colliders = [], lamps = [], anim = [];
+  const rects = [];
+  const addRect = (t, z, hw, hd, yaw) => { const c = { t, z, hw, hd, yaw, rr: hypot(hw, hd) }; colliders.push(c); rects.push(c); };
+  const blocked = (t, z, rad) => { for (const c of rects) if (hypot(wrap(t - c.t) * R, z - c.z) < c.rr + rad) return true; return false; };
+
+  // ---- villages
+  sites.filter(s => s.k == 'v').forEach((s, vi) => {
+    let n = 0, tries = 0; const hs = [];
+    while (n < 9 && tries++ < 400) {
+      const a = r() * TAU, d = s.r * (0.72 + 0.34 * r()), t = s.t + cos(a) * d / R, z = s.z + sin(a) * d;
+      const w = 5.5 + r() * 3.5, dd = 4.6 + r() * 1.8;
+      if (abs(z) > HW - 6 || abs(z - pathZ(t)) < dd / 2 + 3 || z - riverZ(t) < riverW(t) + 5.5 || terrain(t, z) < 0.2) continue;
+      if (hs.some(h => hypot((h[0] - t) * R, h[1] - z) < 9.5)) continue;
+      hs.push([t, z]); n++;
+      const yaw = Math.atan2((s.t - t) * R, s.z - z) + (r() - 0.5) * 0.3;
+      B.at(frame(t, z, terrain(t, z) - 0.15, yaw));
+      const ax = house(B, r, w, dd, r() < 0.45 ? 2 : 1);
+      addRect(t, z, w / 2 + 0.5, dd / 2 + 0.5, yaw);
+      if (ax) { const ox = ax * (w / 2 + 1.2); addRect(t + ox * cos(yaw) / R, z - ox * sin(yaw), 1.4, dd * 0.35 + 0.3, yaw); }
+    }
+    // well
+    const wt = s.t + 2.5 / R, wz = s.z + (pathZ(s.t) > s.z ? -3.5 : 3.5);
+    B.at(frame(wt, wz, terrain(wt, wz)));
+    B.cyl('stone', 1.0, 1.1, 0.9, 0, 0.45, 0, { seg: 12, open: true }).cyl('stone', 0.8, 0.8, 0.9, 0, 0.47, 0, { seg: 12, c: [0.3, 0.3, 0.3] });
+    B.cyl('winDark', 0.78, 0.78, 0.05, 0, 0.5, 0, { seg: 12 });
+    for (const sx of [-1, 1]) B.box('wood', 0.14, 2.3, 0.14, sx * 0.95, 1.15, 0, { c: DARK });
+    B.cyl('wood', 0.08, 0.08, 2, 0, 1.9, 0, { seg: 6, rz: PI / 2, c: DARK });
+    for (const sz of [-1, 1]) B.box('roof', 2.5, 0.08, 1.0, 0, 2.55, sz * 0.38, { rx: sz * 0.6, c: ROOFS[vi % 5], tile: 1.6 });
+    colliders.push({ t: wt, z: wz, r: 1.2 });
+    // lamps + benches + stalls around plaza
+    for (let i = 0; i < 5; i++) {
+      const a = i / 5 * TAU + 0.4, d = s.r * 0.46, t = s.t + cos(a) * d / R, z = s.z + sin(a) * d;
+      if (abs(z - pathZ(t)) < 1.6 || blocked(t, z, 0.5)) continue;
+      lamp(B, lamps, t, z, Math.atan2((s.t - t) * R, s.z - z)); colliders.push({ t, z, r: 0.2 });
+    }
+    for (let i = 0; i < 3; i++) {
+      const a = i / 3 * TAU + 1.3 + vi, d = s.r * 0.36, t = s.t + cos(a) * d / R, z = s.z + sin(a) * d, yaw = Math.atan2((s.t - t) * R, s.z - z);
+      if (abs(z - pathZ(t)) < 2.2 || blocked(t, z, 1.5)) continue;
+      B.at(frame(t, z, terrain(t, z), yaw));
+      if (i == 0) { // market stall
+        for (const sx of [-1, 1]) for (const sz of [-1, 1]) B.box('wood', 0.1, 2.3, 0.1, sx * 1.2, 1.15, sz * 0.7, { c: DARK });
+        B.box('wood', 2.6, 0.08, 1.5, 0, 0.9, 0).box('cloth', 2.9, 0.05, 1.9, 0, 2.4, 0.05, { rx: 0.22, c: pick(r, [[0.8, 0.25, 0.2], [0.85, 0.7, 0.3], [0.25, 0.45, 0.65]]) });
+        for (let k = 0; k < 4; k++) B.box('wood', 0.5, 0.3, 0.4, -0.9 + k * 0.6, 1.1, 0, { c: pick(r, [[0.9, 0.5, 0.2], [0.6, 0.8, 0.3], [0.8, 0.2, 0.2], [0.9, 0.8, 0.4]]), tile: 1 });
+        addRect(t, z, 1.4, 0.9, yaw);
+      } else { // bench
+        B.box('wood', 1.7, 0.07, 0.45, 0, 0.48, 0).box('wood', 1.7, 0.4, 0.06, 0, 0.85, -0.22, { rx: -0.15 });
+        for (const sx of [-1, 1]) B.box('metalDark', 0.06, 0.48, 0.4, sx * 0.75, 0.24, 0);
+        addRect(t, z, 0.9, 0.3, yaw);
+      }
+    }
+  });
+
+  // ---- path lamps and fences
+  for (let i = 0; i < 60; i++) {
+    const t = i / 60 * TAU + 0.03, side = i % 2 ? 1 : -1, z = pathZ(t) + side * 2.1;
+    if (sites.some(s => hypot(wrap(t - s.t) * R, z - s.z) < s.r * 0.6) || abs(z) > HW - 3) continue;
+    lamp(B, lamps, t, z, side > 0 ? PI : 0); colliders.push({ t, z, r: 0.2 });
+  }
+  {
+    const n = 420; let prev = null;
+    for (let i = 0; i <= n; i++) {
+      const t = i / n * TAU, z = pathZ(t) - 2.6, x = R * cos(t), y = R * sin(t);
+      const on = noise(x * 0.025, y * 0.025, 3.3) > 0.02 && !sites.some(s => hypot(wrap(t - s.t) * R, z - s.z) < s.r * 1.05) && !bridges.some(b => abs(wrap(t - b.t)) * R < 3);
+      const h = terrain(t, z);
+      if (on) {
+        B.at(frame(t, z, h)); B.box('wood', 0.11, 1.15, 0.11, 0, 0.5, 0, { c: [0.8, 0.72, 0.6], tile: 1 });
+        if (prev) {
+          const ds = (t - prev.t) * R, dz = z - prev.z, len = hypot(ds, dz), mt = (t + prev.t) / 2, mz = (z + prev.z) / 2, mh = (h + prev.h) / 2;
+          B.at(frame(mt, mz, mh, Math.atan2(ds, dz)));
+          B.box('wood', 0.05, 0.11, len, 0, 0.92, 0, { c: [0.8, 0.72, 0.6], tile: 1, rx: -Math.atan2(h - prev.h, len) }).box('wood', 0.05, 0.11, len, 0, 0.5, 0, { c: [0.8, 0.72, 0.6], tile: 1, rx: -Math.atan2(h - prev.h, len) });
+        }
+        prev = { t, z, h };
+      } else prev = null;
+    }
+  }
+
+  // ---- bridges and dock
+  const deck = (t, z0, z1, hw, h0, h1, arch, rail) => {
+    decks.push({ t, hw: hw + 0.1, z0, z1, h0, h1, arch });
+    const n = Math.ceil((z1 - z0) / 1.4), yy = u => lerp(h0, h1, u) + arch * (1 - (2 * u - 1) ** 2);
+    for (let i = 0; i < n; i++) {
+      const u0 = i / n, u1 = (i + 1) / n, um = (u0 + u1) / 2, z = lerp(z0, z1, um), len = (z1 - z0) / n, sl = Math.atan2(yy(u1) - yy(u0), len);
+      B.at(frame(t, z, yy(um)));
+      for (let k = 0; k < 4; k++) B.box('wood', hw * 2, 0.08, len / 4 - 0.02, 0, -0.04, (k - 1.5) * len / 4, { rx: -sl, c: [0.85 + 0.15 * r(), 0.8, 0.7], tile: 1.5 });
+      for (const sx of [-1, 1]) {
+        B.box('wood', 0.16, 0.2, len + 0.05, sx * (hw - 0.1), -0.2, 0, { rx: -sl, c: DARK });
+        if (rail) B.box('wood', 0.08, 0.1, len + 0.05, sx * (hw - 0.06), 1.0, 0, { rx: -sl, c: DARK }).box('wood', 0.05, 0.07, len + 0.05, sx * (hw - 0.06), 0.55, 0, { rx: -sl, c: DARK });
+        if (i % 2 == 0) {
+          if (rail) B.box('wood', 0.12, 1.25, 0.12, sx * (hw - 0.06), 0.45, -len / 2, { c: DARK });
+          const bed = terrain(t, z - len / 2), top = yy(u0);
+          if (bed < top - 0.5) B.cyl('bark', 0.13, 0.15, top - bed + 0.6, sx * (hw - 0.1), -(top - bed) / 2 - 0.3 + (top - yy(um)), -len / 2, { seg: 7 });
+        }
+      }
+    }
+  };
+  for (const b of bridges) {
+    const rz = riverZ(b.t), w = riverW(b.t), z0 = rz - w - 2.6, z1 = rz + w + 2.6;
+    deck(b.t, z0, z1, 1.3, terrain(b.t, z0) + 0.05, terrain(b.t, z1) + 0.05, 0.75, true);
+  }
+  {
+    const t = PI + 0.03, sh = riverZ(t) + riverW(t) + 1.2;
+    deck(t, sh - 11, sh + 1.5, 1.1, WATER + 0.55, WATER + 0.55, 0, false);
+    deck(t + 3.6 / R, sh - 11, sh - 8.6, 2.6, WATER + 0.55, WATER + 0.55, 0, false);
+    for (let i = 0; i < 3; i++) { // boats
+      const bt = t + (i == 2 ? 6 : -2.4 + i * 0.3) / R, bz = sh - 4 - i * 3.2 - (i == 2 ? 2 : 0);
+      B.at(frame(bt, bz, WATER - 0.05, 0.2 + i * 0.5 + (i == 2 ? 1 : 0)));
+      const g = new T.SphereGeometry(1, 14, 7, 0, TAU, PI / 2, PI / 2); g.scale(0.72, 0.55, 2.0);
+      B.add('paint', g, 0, 0.32, 0, { c: pick(r, [[0.3, 0.5, 0.7], [0.9, 0.86, 0.75], [0.7, 0.25, 0.2]]) });
+      B.box('wood', 1.3, 0.05, 0.3, 0, 0.2, 0.2).box('wood', 1.1, 0.05, 0.3, 0, 0.2, -0.9).box('wood', 0.06, 0.06, 2.4, 0.5, 0.36, 0.3, { ry: 0.25, c: DARK });
+    }
+  }
+
+  // ---- spoke stations
+  for (const s of sites.filter(s => s.k == 's')) {
+    const fm = frame(s.t, s.z, s.h - 0.2); B.at(fm);
+    const L = R - s.h - 5;
+    B.cyl('stone', 7.2, 7.6, 0.9, 0, 0.25, 0, { seg: 8 }).cyl('stone', 6.2, 6.6, 0.3, 0, 0.8, 0, { seg: 8 });
+    B.cyl('metal', 2.3, 2.3, L, 0, L / 2 + 0.8, 0, { seg: 20, tile: 4, c: [0.85, 0.87, 0.9] });
+    B.cyl('metal', 3.1, 3.4, 4.2, 0, 2.9, 0, { seg: 8, tile: 4, c: [0.7, 0.72, 0.76] });
+    B.cyl('metalDark', 5.6, 5.6, 0.3, 0, 5.1, 0, { seg: 8 });
+    for (let i = 0; i < 8; i++) { const a = i / 8 * TAU; B.box('strip', 1.6, 0.05, 0.18, cos(a) * 4.6, 4.93, sin(a) * 4.6, { ry: PI / 2 - a }); }
+    for (let i = 0; i < 8; i++) {
+      const a = i / 8 * TAU + PI / 8;
+      B.cyl('metalDark', 0.14, 0.14, 4.2, cos(a) * 5.2, 2.9, sin(a) * 5.2, { seg: 6 });
+      if (i % 2 == 0) { B.push(cos(a) * 3.28, 0, sin(a) * 3.28, PI / 2 - a); B.box('winLit', 1.5, 2.3, 0.08, 0, 2.2, 0).box('metalDark', 1.8, 0.15, 0.2, 0, 3.42, 0); B.pop(); }
+    }
+    for (let i = 0; i < 4; i++) { const a = i / 4 * TAU + PI / 4; B.box('metalDark', 0.22, L - 4, 0.22, cos(a) * 3.3, L / 2 + 3, sin(a) * 3.3); }
+    for (let y = 9; y < L; y += 8) {
+      B.add('metalDark', new T.TorusGeometry(3.35, 0.1, 5, 20).rotateX(PI / 2), 0, y, 0);
+      for (let i = 0; i < 4; i++) { const a = i / 4 * TAU; B.box('strip', 0.12, 0.7, 0.05, cos(a) * 2.34, y + 1.5, sin(a) * 2.34, { ry: PI / 2 - a }); }
+      for (let i = 0; i < 4; i++) { const a = i / 4 * TAU + PI / 2, b = PI / 4; B.box('metalDark', 0.07, 9.2, 0.07, cos(a + b) * 2.36 + 0, y - 4, sin(a + b) * 2.36, { ry: -a - b, rz: ((y / 8) | 0) % 2 ? 0.52 : -0.52 }); }
+    }
+    colliders.push({ t: s.t, z: s.z, r: 3.7 });
+    for (let i = 0; i < 4; i++) { const a = i / 4 * TAU + 0.3, t = s.t + cos(a) * 6.3 / R, z = s.z + sin(a) * 6.3; lamp(B, lamps, t, z, Math.atan2((s.t - t) * R, s.z - z)); B.at(fm); colliders.push({ t, z, r: 0.2 }); }
+  }
+
+  // ---- hub, walls, hull (world space)
+  B.at(new T.Matrix4());
+  B.cyl('metal', 6, 6, W + 34, 0, 0, 0, { seg: 40, rx: PI / 2, tile: 6, c: [0.8, 0.82, 0.86] });
+  for (const z of [-HW - 17, -HW - 2, -12, 12, HW + 2, HW + 17]) B.add('metalDark', new T.TorusGeometry(6.4, 0.5, 6, 40), 0, 0, z);
+  for (const s of [-1, 1]) {
+    B.cyl('metal', 9, 6, 6, 0, 0, s * (HW + 20), { seg: 24, rx: s * PI / 2, tile: 6, c: [0.6, 0.62, 0.66] });
+    B.cyl('strip', 7.2, 7.2, 0.3, 0, 0, s * (HW + 23.1), { seg: 24, rx: PI / 2 });
+    for (let i = 0; i < 16; i++) { const a = i / 16 * TAU; B.box('strip', 0.25, 0.08, 5, cos(a) * 6.02, sin(a) * 6.02, s * 24, { rz: a + PI / 2 }); }
+  }
+  const HC = [0.72, 0.74, 0.78], WH = 34, WT = R - WH;
+  // -z solid wall
+  B.band('hull', R + 4, -HW, WT, -HW, { c: [0.8, 0.78, 0.74], tile: 6, flip: 1 }).band('hull', WT, -HW, WT, -HW - 3, { c: HC, flip: 1 }).band('hull', WT, -HW - 3, R + 4, -HW - 3, { c: HC, tile: 8, flip: 1 });
+  for (const [hh, tb] of [[33.2, 0.9], [11.5, 0.7], [9.9, 0.45]]) B.add('frame', new T.TorusGeometry(R - hh, tb, 7, 240), 0, 0, -HW + 2.4);
+  // +z glass wall with solid base
+  B.band('hull', R + 4, HW, R - 3.2, HW, { c: [0.8, 0.78, 0.74], tile: 6 }).band('hull', R - 3.2, HW, R - 3.2, HW + 1.2, { c: HC }).band('hull', R - 3.2, HW + 1.2, R + 4, HW + 1.2, { c: HC, tile: 8 });
+  B.band('glass', R - 3.2, HW + 0.6, WT, HW + 0.6, {});
+  for (const h of [3.2, 13.5, 23.8, WH]) B.add('frame', new T.TorusGeometry(R - h, h == WH ? 0.7 : 0.3, 6, 240), 0, 0, HW + 0.6);
+  B.add('frame', new T.TorusGeometry(WT, 0.9, 6, 240), 0, 0, -HW - 1.5);
+  // hull
+  B.band('hull', R + 4, -HW - 3, R + 4, HW + 1.2, { c: HC, tile: 8, flip: 1 });
+  for (const z of [-HW - 3, -HW / 2, 0, HW / 2, HW + 1.2]) B.add('metalDark', new T.TorusGeometry(R + 4, 1.1, 6, 240), 0, 0, z);
+  for (let i = 0; i < 72; i++) {
+    const t = i / 72 * TAU;
+    B.at(frame(t, HW + 0.6, 0)); B.box('frame', 0.45, WH - 3, 0.7, 0, 3 + (WH - 3) / 2, 0);
+    if (i % 3 == 0) B.box('frame', 0.9, WH - 3, 1.5, 0, 3 + (WH - 3) / 2, 0.5);
+  }
+  for (let i = 0; i < 48; i++) {
+    const t = (i + 0.5) / 48 * TAU, bay = TAU / 48 * (R - 20);
+    B.at(frame(t - TAU / 96, -HW, 0)); B.box('hull', 1.6, WH, 1.3, 0, WH / 2, 0.6, { c: [0.6, 0.6, 0.6], tile: 6 }).box('hull', 2.6, 12, 3.2, 0, 6, 1.6, { c: [0.55, 0.55, 0.56], tile: 6 }).box('hull', 2.2, 9, 2.6, 0, 14, 1.3, { c: [0.58, 0.58, 0.6], tile: 6, rx: 0.12 });
+    B.at(frame(t, -HW, 0));
+    B.box('metalDark', bay - 1.5, 0.14, 1.5, 0, 18, 0.75).box('metalDark', bay - 1.5, 0.06, 0.06, 0, 19.1, 1.45).box('metalDark', bay - 1.5, 0.14, 1.5, 0, 26, 0.75).box('metalDark', bay - 1.5, 0.06, 0.06, 0, 27.1, 1.45);
+    const bayLit = r() < 0.3 ? 0.55 : 0.05, bayCool = r() < 0.25;
+    for (let rw = 0; rw < 5; rw++) for (let cl = 0; cl < 6; cl++) {
+      const q = r(), y = 15 + rw * 4 - (rw > 2 ? 1 : 0), x = (cl - 2.5) * 1.7;
+      if (q > 0.6) continue;
+      if (r() < bayLit) { const k = 0.25 + r() * 0.8, cool = bayCool; B.box('winLit', 0.8, 1.3, 0.1, x, y, 0.05, { c: cool ? [k * 0.55, k * 0.8, k] : [k, k * 0.7, k * 0.4] }); } else B.box('winDark', 0.8, 1.3, 0.1, x, y, 0.05);
+    }
+    if (i % 4 == 0) B.box('strip', 0.25, 6, 0.1, bay / 2 - 1.4, 30, 0.1);
+  }
+  // exterior: tank farms and service modules in 24 sectors, radiators behind the solid wall
+  for (let i = 0; i < 24; i++) {
+    const t = i / 24 * TAU;
+    for (const zz of [-17, 17]) {
+      B.at(frame(t, zz, -6.6));
+      B.cyl('hull', 2.3, 2.3, 22, 0, 0, 0, { seg: 14, rx: PI / 2, tile: 8, c: i % 3 ? [0.82, 0.83, 0.85] : [0.75, 0.6, 0.42] });
+      for (const s of [-1, 1]) { B.add('hull', new T.SphereGeometry(2.3, 14, 8).scale(1, 1, 0.6), 0, 0, s * 11); B.box('metalDark', 5.4, 2.6, 0.6, 0, 1.4, s * 6); }
+    }
+    B.at(frame(t + TAU / 48, 0, -5.2)); B.box('hull', 7, 2.4, 30, 0, 0, 0, { tile: 8, c: [0.7, 0.72, 0.75] }).box('metalDark', 8.2, 0.5, 4, 0, -1.2, -9).box('metalDark', 8.2, 0.5, 4, 0, -1.2, 9);
+    B.at(frame(t + TAU / 48, 0, -6.8)); B.box('nav', 0.4, 0.4, 0.4, 0, 0, i % 2 ? 14 : -14);
+    if (i % 2 == 0) { B.at(frame(t, -HW - 3, -1)); B.box('metalDark', 12, 0.25, 15, 0, 0, -7.5, { c: [0.5, 0.5, 0.55] }); for (let k = -5; k <= 5; k += 2) B.box('hull', 0.3, 0.35, 15, k, 0.1, -7.5, { c: [0.9, 0.5, 0.3] }); }
+  }
+  for (const zz of [-28, -6, 6, 28]) B.add('metalDark', new T.TorusGeometry(R + 5, 0.4, 5, 240), 0, 0, zz);
+
+  const meshes = B.finish(scene, mats, ['glass', 'winLit', 'lampGlow', 'strip', 'beacon', 'nav']);
+  return { colliders, lamps, anim, blocked, meshes };
+}

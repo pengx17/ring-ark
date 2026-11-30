@@ -1,0 +1,124 @@
+import * as T from 'three';
+import { R, HW, PI, TAU, WATER, sin, cos, abs, max, min, hypot, floor, sm, lerp, wrap, noise, fbm, rng, P, frame, patch, SWAY, TRANSLUCENT, colorize, merge } from './common.js';
+import { pineGeo, leafGeo, leafTex, needleTex } from './trees.js';
+import { terrain, grassMask, siteDist, riverZ, riverW, pathZ } from './terrain.js';
+
+const V = new T.Vector3();
+
+function rockGeo(seed) {
+  const g = new T.IcosahedronGeometry(1, 1), p = g.attributes.position, r = rng(seed), sx = 0.7 + r() * 0.7, sy = 0.45 + r() * 0.4, sz = 0.7 + r() * 0.7;
+  for (let k = 0; k < p.count; k++) { V.fromBufferAttribute(p, k); const s = 1 + 0.35 * noise(V.x * 1.3 + seed, V.y * 1.3, V.z * 1.3); p.setXYZ(k, V.x * s * sx, V.y * s * sy, V.z * s * sz); }
+  g.computeVertexNormals();
+  return g;
+}
+function tuftGeo(seed, flower) {
+  const r = rng(seed), pos = [], nor = [], col = [], n = flower ? 3 : 7;
+  for (let k = 0; k < n; k++) {
+    const a = r() * TAU, d = r() * 0.3, ox = cos(a) * d, oz = sin(a) * d, hh = flower ? 0.32 + r() * 0.2 : 0.22 + r() * 0.36, w = flower ? 0.01 : 0.016 + r() * 0.014, b = r() * TAU, lx = cos(b) * hh * 0.35, lz = sin(b) * hh * 0.35;
+    const px = -sin(b) * w, pz = cos(b) * w;
+    const bl = [ox - px, 0, oz - pz], br = [ox + px, 0, oz + pz], ml = [ox - px * 0.7 + lx * 0.35, hh * 0.55, oz - pz * 0.7 + lz * 0.35], mr = [ox + px * 0.7 + lx * 0.35, hh * 0.55, oz + pz * 0.7 + lz * 0.35], tp = [ox + lx, hh, oz + lz];
+    const tris = [bl, br, mr, bl, mr, ml, ml, mr, tp], cs = [0, 0, 0.55, 0, 0.55, 0.55, 0.55, 0.55, 1];
+    tris.forEach((p, i) => { pos.push(...p); nor.push(lx * 0.6, 1, lz * 0.6); const q = cs[i]; col.push(lerp(0.04, 0.17, q), lerp(0.1, 0.31, q), lerp(0.025, 0.07, q)); });
+    if (flower) {
+      const s = 0.038, c = [tp[0], tp[1], tp[2]];
+      for (let m = 0; m < 5; m++) {
+        const a0 = m / 5 * TAU, a1 = (m + 1) / 5 * TAU;
+        pos.push(c[0], c[1] + 0.01, c[2], c[0] + cos(a0) * s, c[1], c[2] + sin(a0) * s, c[0] + cos(a1) * s, c[1], c[2] + sin(a1) * s);
+        for (let q = 0; q < 3; q++) { nor.push(0, 1, 0); col.push(1.5, 1.5, 1.5); }
+      }
+    }
+  }
+  const g = new T.BufferGeometry();
+  g.setAttribute('position', new T.Float32BufferAttribute(pos, 3));
+  g.setAttribute('normal', new T.Float32BufferAttribute(nor, 3));
+  g.setAttribute('color', new T.Float32BufferAttribute(col, 3));
+  return g;
+}
+
+export function buildVeg(scene, tex, colliders, blocked) {
+  const r = rng(42), M = new T.Matrix4();
+  const lt = leafTex(), ntx = needleTex();
+  const fol = { alphaTest: 0.42, alphaToCoverage: true, vertexColors: true, roughness: 0.78, side: T.DoubleSide };
+  const leafMat = patch(new T.MeshStandardMaterial({ map: lt, ...fol }), { key: 'leaf', vert: SWAY('.0011'), light: TRANSLUCENT });
+  const pineMat = patch(new T.MeshStandardMaterial({ map: ntx, ...fol }), { key: 'leaf', vert: SWAY('.0011'), light: TRANSLUCENT });
+  const barkMat = patch(new T.MeshStandardMaterial({ map: tex.bark_c, normalMap: tex.bark_n, roughness: 0.95, color: 0x8a7a6a }), { key: 'bark', vert: SWAY('.0011') });
+  const bushMat = patch(new T.MeshStandardMaterial({ map: lt, ...fol }), { key: 'bush', vert: SWAY('.006'), light: TRANSLUCENT });
+  const rockMat = patch(new T.MeshStandardMaterial({ map: tex.rock_c, roughness: 0.95, flatShading: true, color: 0xb5b0a8 }));
+
+  const kinds = [pineGeo(1), pineGeo(2), pineGeo(3), leafGeo(11), leafGeo(12), leafGeo(13), leafGeo(14)].map(g => ({ ...g, list: [] }));
+  const bushes = [leafGeo(21, 1), leafGeo(22, 1)].map(g => ({ ...g, list: [] })), rocks = [rockGeo(1), rockGeo(2), rockGeo(3)].map(g => ({ leaf: g, list: [] }));
+  const placed = [];
+  const ok = (t, z, minD) => { for (const p of placed) if (abs(wrap(t - p[0])) * R < minD && abs(z - p[1]) < minD && hypot(wrap(t - p[0]) * R, z - p[1]) < minD) return false; return true; };
+  let tries = 0;
+  while (placed.length < 1300 && tries++ < 60000) {
+    const t = r() * TAU, z = (r() * 2 - 1) * (HW - 1.5);
+    if (grassMask(t, z) < 0.55 || blocked(t, z, 2.5)) continue;
+    const [s, sd] = siteDist(t, z); if (sd < s.r * (s.k == 'v' ? 1.0 : 1.05)) continue;
+    if (abs(z - pathZ(t)) < 3.2) continue;
+    const x = R * cos(t), y = R * sin(t), f = fbm(x * 0.022 + 11, y * 0.022, z * 0.022, 3), m = sm(-4, -HW + 6, z), h = terrain(t, z);
+    const dens = max(m * 0.95, sm(0.0, 0.25, f) * 0.6, 0.03) * sm(3, 9, abs(z - pathZ(t)));
+    if (r() > dens) continue;
+    const pine = r() < 0.12 + 0.85 * m;
+    if (!ok(t, z, pine ? 2.4 : 5.2)) continue;
+    placed.push([t, z]);
+    const k = kinds[pine ? floor(r() * 3) : 3 + floor(r() * 4)], sc = (pine ? 0.7 : 0.8) + r() * 0.6;
+    k.list.push(frame(t, z, h - 0.25, r() * TAU, sc).clone());
+    colliders.push({ t, z, r: k.rad * sc + 0.1 });
+  }
+  for (let i = 0; i < 1400; i++) {
+    const t = r() * TAU, z = (r() * 2 - 1) * (HW - 1);
+    if (grassMask(t, z) < 0.5 || abs(z - pathZ(t)) < 2.2 || blocked(t, z, 1.2)) continue;
+    const [s, sd] = siteDist(t, z); if (sd < s.r * 0.55) continue;
+    const x = R * cos(t), y = R * sin(t); if (fbm(x * 0.03 + 5, y * 0.03, z * 0.03, 3) < -0.05 && r() < 0.8) continue;
+    bushes[floor(r() * 2)].list.push(frame(t, z, terrain(t, z) - 0.1, r() * TAU, 0.7 + r() * 0.8).clone());
+  }
+  for (let i = 0; i < 900; i++) {
+    const t = r() * TAU, z = (r() * 2 - 1) * (HW - 1), h = terrain(t, z), d = abs(z - riverZ(t)) - riverW(t);
+    const near = d > -2 && d < 3, mt = z < -12 && r() < 0.5;
+    if (!(near || mt || r() < 0.06) || blocked(t, z, 1.5) || abs(z - pathZ(t)) < 2) continue;
+    const [s, sd] = siteDist(t, z); if (sd < s.r) continue;
+    const sc = (mt ? 0.6 + r() * 2.2 : 0.3 + r() * 0.9);
+    rocks[floor(r() * 3)].list.push(frame(t, z, h - 0.15 * sc, r() * TAU, sc).clone());
+    if (sc > 1) colliders.push({ t, z, r: sc * 0.8 });
+  }
+  const inst = (g, m, list, shadow = true) => {
+    if (!g || !list.length) return;
+    const x = new T.InstancedMesh(g, m, list.length); list.forEach((mm, i) => x.setMatrixAt(i, mm));
+    x.castShadow = shadow; x.receiveShadow = true; scene.add(x); return x;
+  };
+  for (const k of kinds) { inst(k.leaf, k.pine ? pineMat : leafMat, k.list); inst(k.trunk, barkMat, k.list); }
+  for (const k of bushes) inst(k.leaf, bushMat, k.list);
+  for (const k of rocks) inst(k.leaf, rockMat, k.list);
+
+  // grass in sectors
+  const NS = 72, grassMat = patch(new T.MeshLambertMaterial({ vertexColors: true, side: T.DoubleSide }), {
+    key: 'grass', light: TRANSLUCENT,
+    vert: SWAY('.32') + `transformed *= 1. - smoothstep(42., 62., distance(cameraPosition, (modelMatrix * vec4(ip_, 1.)).xyz));`,
+    frag: s => { s.fragmentShader = s.fragmentShader.replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n normal = normalize(vNormal);'); },
+  });
+  const tufts = [tuftGeo(1), tuftGeo(2), tuftGeo(3)], flowers = [tuftGeo(7, 1), tuftGeo(8, 1)], sectors = [], c = new T.Color();
+  const fcols = [[1, 1, 1], [1, 0.85, 0.2], [0.75, 0.45, 1], [1, 0.4, 0.45], [0.5, 0.7, 1]];
+  for (let s = 0; s < NS; s++) {
+    const lists = tufts.map(() => []), fl = flowers.map(() => []), sec = { t: (s + 0.5) / NS * TAU, meshes: [] };
+    for (let i = 0; i < 9500; i++) {
+      const t = (s + r()) / NS * TAU, z = (r() * 2 - 1) * (HW - 0.5), gm = grassMask(t, z);
+      if (gm < 0.25 || r() > gm * 1.2) continue;
+      const x = R * cos(t), y = R * sin(t), n = fbm(x * 0.05, y * 0.05, z * 0.05, 2), sc = 0.7 + r() * 0.8 + n * 0.6, b = 0.8 + 0.5 * r() + n * 0.5;
+      const mm = frame(t, z, terrain(t, z) - 0.03, r() * TAU, max(0.4, sc)).clone();
+      if (r() < 0.02 && noise(x * 0.07 + 9, y * 0.07, z * 0.07) > 0.05) { const fc = fcols[floor((noise(x * 0.02, y * 0.02, z * 0.02 + 4) * 0.5 + 0.5 + r() * 0.25) * 5) % 5]; fl[floor(r() * 2)].push([mm, [fc[0] * 0.45, fc[1] * 0.45, fc[2] * 0.45]]); }
+      else lists[floor(r() * 3)].push([mm, [b * (1 + 0.5 * max(0, -n)), b, b * 0.8]]);
+    }
+    const mk = (g, list) => {
+      if (!list.length) return;
+      const x = new T.InstancedMesh(g, grassMat, list.length);
+      list.forEach(([mm, cc], i) => { x.setMatrixAt(i, mm); x.setColorAt(i, c.setRGB(cc[0], cc[1], cc[2])); });
+      x.receiveShadow = true; scene.add(x); sec.meshes.push(x);
+    };
+    lists.forEach((l, i) => mk(tufts[i], l)); fl.forEach((l, i) => mk(flowers[i], l));
+    sectors.push(sec);
+  }
+  return Object.assign(cam => {
+    const p = cam.position, rr = hypot(p.x, p.y), out = rr > R + 8 || abs(p.z) > HW + 40, ct = Math.atan2(p.x, -p.y);
+    for (const s of sectors) { const vis = !out && abs(wrap(s.t - ct)) * R < 66; for (const m of s.meshes) m.visible = vis; }
+  }, { sectors });
+}

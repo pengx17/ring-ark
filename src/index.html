@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="zh"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>环形方舟</title>
+<style>
+html,body{margin:0;height:100%;overflow:hidden;background:#000;font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif}
+canvas{display:block}
+#hud{position:fixed;left:14px;bottom:12px;color:#fff;opacity:.72;font-size:12px;line-height:1.6;text-shadow:0 1px 3px #000;pointer-events:none}
+#intro{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;color:#fff;background:radial-gradient(#0008,#000d);text-align:center}
+#intro.ready{cursor:pointer;background:radial-gradient(#0003,#000a)}
+#intro h1{font-weight:200;letter-spacing:.6em;font-size:38px;margin:0 0 10px .6em}
+#intro p{opacity:.75;font-size:14px;line-height:2;margin:0}
+#prog{margin-top:26px;font-size:15px;letter-spacing:.2em;opacity:.9}
+</style></head><body>
+<div id="hud">WASD 移动 · 按住鼠标拖动 或 方向键 转视角 · L 切换鼠标锁定 · 空格 跳 · Shift 加速 · F 飞行/落地（飞行时 空格/C 升降，Q/E 滚转）· T 时间加速 · H 隐藏提示</div>
+<div id="intro"><h1>环形方舟</h1><p>一艘自转的环形居住舱。阳光从玻璃幕墙斜射进来，昼夜随自转交替。</p><div id="prog">载入中</div></div>
+<script>/*JS*/</script>
+</body></html>
