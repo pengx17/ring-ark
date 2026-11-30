@@ -63,7 +63,7 @@ export function buildVeg(scene, tex, colliders, blocked, MD) {
     ['Aspen Medium', 15, 12, [1.5, 0.55, 0.3]], ['Oak Medium', 16, 10, [1.45, 0.42, 0.26]], ['Aspen Large', 17, 14, [1.6, 1.25, 0.35]]].map(([ps, sd, hh, tint]) => { const g = ezGeo(ps, sd, hh, tint); return { ...g, mat: ezMat[g.tex], pine: g.tex == 'pine', list: [] }; });
   }
   const bushes = [leafGeo(21, 1), MD.fern_02, MD.fern_02, MD.shrub_03, MD.shrub_sorrel_01].map(g => ({ leaf: g.leaf || g.geo, mat: g.mat, list: [] }));
-  const rocks = [MD.rock_07, MD.rock_09, MD.rock_moss_set_01, MD.rock_moss_set_02, MD.stone_01].map(g => ({ leaf: g.geo, mat: g.mat, list: [] }));
+  const rocks = [MD.rock_07, MD.rock_09, MD.rock_moss_set_01, MD.rock_moss_set_02, MD.stone_01].map((g, j) => g ? { leaf: g.geo, mat: g.mat, list: [] } : { leaf: lpRock(j + 1).scale(0.55, 0.55, 0.55), mat: styS, list: [] });
   if (STY == 2) { rocks.forEach((k, j) => { k.leaf = styRock(j + 1); k.leaf.scale(0.55, 0.55, 0.55); k.mat = styS; }); [[0, 21, [0.2, 0.42, 0.1]], [3, 22, [0.14, 0.34, 0.12]]].forEach(([bi, sd, tn]) => { const b = hullTree(sd, 1.4, 2.2, 4, tn, 'bush'); bushes[bi].leaf = b.leaf; bushes[bi].mat = pLeaf; bushes.push({ leaf: b.core, mat: pCore, list: bushes[bi].list }); }); }
   else if (STY) { rocks.forEach((k, j) => { k.leaf = lpRock(j + 1); k.leaf.scale(0.55, 0.55, 0.55); k.mat = styS; }); const sb = styTree(21, 'bush', [0.14, 0.33, 0.09]); bushes[0].leaf = sb.leaf; bushes[0].mat = styM; bushes[3].leaf = styTree(22, 'bush', [0.1, 0.28, 0.1]).leaf; bushes[3].mat = styM; }
   const slopeDeg = (t, z, d = 1.5) => Math.atan(Math.hypot((terrain(t + d / R, z) - terrain(t - d / R, z)) / (2 * d), (terrain(t, z + d) - terrain(t, z - d)) / (2 * d))) * 57.3;
@@ -198,7 +198,7 @@ export function buildVeg(scene, tex, colliders, blocked, MD) {
     for (const b of bk) { if (!b.length) continue; const x = new T.InstancedMesh(g, m, b.length); b.forEach((mm, i) => x.setMatrixAt(i, mm)); x.castShadow = shadow; x.receiveShadow = true; scene.add(x); if (near) nearMeshes.push({ m: x, t: (bk.indexOf(b) + 0.5) / NK * TAU, d: near }); }
   };
   // two levels of detail per sector: full crowns near the walker, a few large cards beyond
-  for (const k of kinds) { const D = LOW ? 34 : 55; if (k.sty) { inst(k.trunk, k.bmat, k.list, true, 0); inst(k.leaf, k.mat, k.list, true, 0); if (k.core) inst(k.core, k.bmat, k.list, true, 0); continue; } inst(k.leaf, k.mat, k.list, !LOW, D); inst(k.lo, k.mat, k.list, false, -D); inst(k.trunk, barkMat, k.list, true, D); inst(k.trunkLo, barkMat, k.list, false, -D); }
+  for (const k of kinds) { const D = LOW ? 34 : 55; if (k.sty && k.lod) { inst(k.trunk, k.bmat, k.list, true, 0); inst(k.leaf, k.mat, k.list, true, 70); inst(k.lo, k.mat, k.list, false, -70); continue; } if (k.sty) { inst(k.trunk, k.bmat, k.list, true, 0); inst(k.leaf, k.mat, k.list, true, 0); if (k.core) inst(k.core, k.bmat, k.list, true, 0); continue; } inst(k.leaf, k.mat, k.list, !LOW, D); inst(k.lo, k.mat, k.list, false, -D); inst(k.trunk, barkMat, k.list, true, D); inst(k.trunkLo, barkMat, k.list, false, -D); }
   for (const k of bushes) inst(k.leaf, k.mat || bushMat, k.list, false, 120);
   for (const k of rocks) inst(k.leaf, k.mat, k.list, true, 230);
   { // bamboo groves along the path and around the villages
@@ -243,7 +243,8 @@ export function buildVeg(scene, tex, colliders, blocked, MD) {
       if (r() < 0.45 && abs(z - pathZ(t)) > 9) { logs.push(frame(t, z, terrain(t, z) - 0.15, r() * TAU, 2 + r() * 1.6).clone()); } else stumps.push(frame(t, z, terrain(t, z), r() * TAU, 0.55 + r() * 0.5).clone());
     }
     const stat = patch(new T.MeshStandardMaterial({ map: tex.bark_c, normalMap: tex.bark_n, roughness: 0.95, color: 0x7a6c5e }), { macro: true });
-    if (STY && MD.dead_tree_trunk.mat.color) MD.dead_tree_trunk.mat.color.setRGB(2.4, 2.1, 1.8); inst(MD.dead_tree_trunk.geo, MD.dead_tree_trunk.mat, logs, true, 150); inst(sg, stat, stumps, true, 150);
+    if (MD.dead_tree_trunk && STY != 1) inst(MD.dead_tree_trunk.geo, MD.dead_tree_trunk.mat, logs, true, 150);
+    else { const g = new T.CylinderGeometry(0.1, 0.13, 1, 7, 1).toNonIndexed(); g.rotateZ(PI / 2); g.translate(0, 0.1, 0); g.computeVertexNormals(); const c = new Float32Array(g.attributes.position.count * 3); for (let i = 0; i < c.length; i += 9) { const k = 0.8 + 0.3 * r(); for (let j = 0; j < 9; j += 3) c.set([0.3 * k, 0.21 * k, 0.14 * k], i + j); } g.setAttribute('color', new T.BufferAttribute(c, 3)); inst(g, styM, logs, true, 150); } inst(sg, stat, stumps, true, 150);
   }
 
   // grass in sectors

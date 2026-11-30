@@ -2,7 +2,7 @@ import * as T from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { patch, SWAY, TRANSLUCENT } from './common.js';
+import { patch, SWAY, TRANSLUCENT, STY } from './common.js';
 import rock_07 from '../models/rock_07.glb';
 import rock_09 from '../models/rock_09.glb';
 import rock_moss_set_01 from '../models/rock_moss_set_01.glb';
@@ -23,8 +23,9 @@ const PLANT = ['fern_02', 'shrub_03', 'shrub_sorrel_01'], PROP = ['barrel_03', '
 
 export async function loadModels() {
   const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder), out = {}, v = new T.Vector3();
-  await Promise.all(Object.entries(SRC).map(async ([name, url]) => {
-    const gltf = await loader.loadAsync(url), geos = []; let mat = null;
+  const ROCKS = ['rock_07', 'rock_09', 'rock_moss_set_01', 'rock_moss_set_02', 'stone_01', 'dead_tree_trunk']; // only the old look uses the scanned rocks; they are fetched, not bundled
+  await Promise.all(Object.entries(SRC).filter(([name]) => STY != 1 || !ROCKS.includes(name)).map(async ([name, url]) => {
+    let gltf; try { gltf = await loader.loadAsync(url); } catch (e) { return; } const geos = []; let mat = null;
     gltf.scene.updateMatrixWorld(true);
     gltf.scene.traverse(o => {
       if (!o.isMesh) return; mat = mat || o.material;

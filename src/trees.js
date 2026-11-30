@@ -187,20 +187,22 @@ export function styTree(seed, kind, tint) {
       for (let k = 0; k < p.count; k++) { const x = p.getX(k), y = p.getY(k), z = p.getZ(k), q = 1 + 0.16 * sin(x * 2.3 + seed) * cos(z * 2.1 + y * 1.7 + i); p.setXYZ(k, x * q, y * 0.78 * q, z * q); }
       g.translate(cos(a) * d, (kind == 'bush' ? 0.6 : H) + (i ? (r() - 0.35) * R0 * 0.7 : R0 * 0.25), sin(a) * d); parts.push(g); } }
   const top = kind == 'bush' ? 1.6 : H + 3, hue = r();
-  const leaf = facet(merge(parts.map(g => { g.deleteAttribute('uv'); return g.toNonIndexed(); })), (c, col, ny) => { const k = (0.62 + 0.3 * sm(-0.6, 0.9, ny) + 0.16 * sm(top * 0.45, top, c.y)) * (0.93 + 0.14 * r()); col[0] = tint[0] * k * (0.95 + 0.1 * hue); col[1] = tint[1] * k; col[2] = tint[2] * k; });
+  const loParts = kind == 'leaf' ? parts.filter((g, i) => i < 4).map(g => { g.computeBoundingSphere(); const b = g.boundingSphere, q = new T.IcosahedronGeometry(b.radius * 0.92, 0); q.translate(b.center.x, b.center.y, b.center.z); return q; }) : null;
+  const lcol = (c, col, ny) => { const k = (0.62 + 0.3 * sm(-0.6, 0.9, ny) + 0.16 * sm(top * 0.45, top, c.y)) * (0.93 + 0.14 * r()); col[0] = tint[0] * k * (0.95 + 0.1 * hue); col[1] = tint[1] * k; col[2] = tint[2] * k; };
+  const leaf = facet(merge(parts.map(g => { g.deleteAttribute('uv'); return g.toNonIndexed(); })), lcol), lo = loParts ? facet(merge(loParts.map(g => { g.deleteAttribute('uv'); return g.toNonIndexed(); })), lcol) : leaf;
   if (kind == 'bush') return { leaf, rad: 0 };
   const tg = new T.CylinderGeometry(kind == 'pine' ? 0.1 : 0.2, kind == 'pine' ? 0.34 : 0.42, H + 0.6, 6, 3), tp = tg.attributes.position;
   for (let k = 0; k < tp.count; k++) { const y = tp.getY(k) / (H + 0.6) + 0.5, fl = 1 + 0.9 * (1 - y) ** 6, b = kind == 'pine' ? 0 : 0.25 * sin(y * 2.4 + seed); tp.setXYZ(k, tp.getX(k) * fl + b, tp.getY(k), tp.getZ(k) * fl + 0.6 * b * cos(seed)); }
   tg.translate(0, (H + 0.6) / 2 - 0.5, 0); const tparts = [tg];
   if (kind != 'pine') for (let i = 0; i < 3; i++) { const a = i / 3 * TAU + r() * 2, len = 2 + r(), g = new T.CylinderGeometry(0.06, 0.15, len, 5, 1); g.translate(0, len / 2, 0); g.rotateZ(-0.8 - 0.3 * r()); g.rotateY(a); g.translate(0.2 * sin(2 + seed) , H * (0.62 + 0.1 * i), 0); tparts.push(g); }
   const trunk = facet(merge(tparts.map(g => { g.deleteAttribute('uv'); return g.toNonIndexed(); })), (c, col) => { const k = 0.8 + 0.3 * r(); col[0] = 0.2 * k; col[1] = 0.12 * k; col[2] = 0.07 * k; });
-  return { leaf, lo: leaf, trunk, trunkLo: trunk, rad: 0.4, pine: kind == 'pine', sty: 1 };
+  return { leaf, lo, trunk, trunkLo: trunk, rad: 0.4, pine: kind == 'pine', sty: 1, lod: kind == 'leaf' };
 }
 // low-poly pine: drooping star-shaped skirts, each a ring of sharp tips with notches between them, overlapping down the stem
-function pineSkirts(r, H) {
-  const pos = [], n = 8 + floor(r() * 4), base = H * 0.14, top = H * 1.02, lean = (r() - 0.5) * 0.25;
+function pineSkirts(r, H, lo) {
+  const pos = [], n = lo ? 4 : 8 + floor(r() * 4), base = H * 0.14, top = H * 1.02, lean = (r() - 0.5) * 0.25;
   for (let i = 0; i < n; i++) {
-    const u = i / (n - 1), rad = lerp(H * 0.31, H * 0.07, Math.pow(u, 0.85)) * (0.9 + 0.2 * r()), yT = lerp(base, top - H * 0.08, u), droop = rad * (0.55 + 0.25 * r()), k = 5 + floor(r() * 3), a0 = r() * TAU;
+    const u = i / (n - 1), rad = lerp(H * 0.31, H * 0.07, Math.pow(u, 0.85)) * (0.9 + 0.2 * r()), yT = lerp(base, top - H * 0.08, u), droop = rad * (0.55 + 0.25 * r()), k = lo ? 4 : 5 + floor(r() * 3), a0 = r() * TAU;
     const cx = lean * u * H * 0.06 + (r() - 0.5) * 0.15, cz = (r() - 0.5) * 0.15, apex = [cx, yT + (i == n - 1 ? H * 0.12 : rad * 0.35), cz], under = [cx, yT - droop * 0.55, cz], ring = [];
     for (let j = 0; j < 2 * k; j++) { const tip = j % 2 == 0, a = a0 + j / (2 * k) * TAU + (r() - 0.5) * 0.25, rr = rad * (tip ? 0.9 + 0.12 * r() : 0.76 + 0.08 * r()); ring.push([cx + cos(a) * rr, yT - (tip ? droop : droop * 0.45) + (r() - 0.5) * 0.15, cz + sin(a) * rr]); }
     for (let j = 0; j < ring.length; j++) { const p0 = ring[j], p1 = ring[(j + 1) % ring.length]; pos.push(...apex, ...p1, ...p0, ...under, ...p0, ...p1); }
@@ -209,10 +211,12 @@ function pineSkirts(r, H) {
 }
 export function lpPine(seed, tint) {
   const r = rng(seed * 23 + 7), H = 9 + r() * 6, hue = r();
-  const leaf = facet(pineSkirts(r, H), (c, col, ny) => { const k = (0.6 + 0.3 * sm(-0.3, 0.8, ny) + 0.08 * sm(H * 0.4, H, c.y)) * (0.96 + 0.08 * r()); col[0] = tint[0] * k * (0.92 + 0.16 * hue); col[1] = tint[1] * k; col[2] = tint[2] * k * (0.95 + 0.1 * hue); });
+  const r2 = rng(seed * 23 + 7); r2(); r2();
+  const pc = (c, col, ny) => { const k = (0.6 + 0.3 * sm(-0.3, 0.8, ny) + 0.08 * sm(H * 0.4, H, c.y)) * (0.96 + 0.08 * r()); col[0] = tint[0] * k * (0.92 + 0.16 * hue); col[1] = tint[1] * k; col[2] = tint[2] * k * (0.95 + 0.1 * hue); };
+  const leaf = facet(pineSkirts(r, H), pc), lo = facet(pineSkirts(r2, H, true), pc);
   const tg = new T.CylinderGeometry(0.07, 0.32, H * 0.9, 5, 1); tg.translate(0, H * 0.45 - 0.4, 0);
   const trunk = facet(tg, (c, col) => { const k = 0.85 + 0.25 * r(); col[0] = 0.19 * k; col[1] = 0.12 * k; col[2] = 0.08 * k; });
-  return { leaf, lo: leaf, trunk, trunkLo: trunk, rad: 0.35, pine: true, sty: 1 };
+  return { leaf, lo, trunk, trunkLo: trunk, rad: 0.35, pine: true, sty: 1, lod: 1 };
 }
 // low-poly rock: the hull of a few scattered points, so it is made of a handful of large flat faces; tops catch moss
 export function lpRock(seed, flat = 0.6) {

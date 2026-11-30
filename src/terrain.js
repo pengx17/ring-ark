@@ -61,7 +61,7 @@ function tribs() {
   if (TRIB) return TRIB;
   TRIB = falls.map(f => { const z0 = riverZ(f.t) - riverW(f.t) + 0.5, wl = WATER + riverLift(f.t), raw = []; let lev = wl, gmax = -99, zEnd = z0;
     for (let z = z0; z > -HW + 3; z -= 0.5) { const g = rawH(f.t + fallC(f, z) / R, z, true); if (g > gmax) { gmax = g; zEnd = z; } if (g < gmax - 4) break; lev = max(lev, g - 1.3); raw.push(lev); }
-    const n = max(1, floor((z0 - zEnd) / 0.5)), q = []; let cur = raw[0]; for (let i = 0; i < n; i++) { if (raw[i] - cur > 1.1) cur = raw[i]; q.push(cur); }
+    const n = max(1, floor((z0 - zEnd) / 0.5)), q = []; for (let i = 0; i < n; i++) { let a = 0, c = 0; for (let k = -4; k <= 4; k++) { const j = min(n - 1, max(0, i + k)); a += raw[j]; c++; } q.push(a / c); } for (let i = 1; i < n; i++) q[i] = max(q[i], q[i - 1]); // a cascade: the surface follows the smoothed slope down, never stepping back up
     return { f, z0, zEnd: z0 - n * 0.5, q, wl }; });
   return TRIB;
 }
@@ -345,8 +345,8 @@ export function buildWater(scene, tex, foam) {
   for (const f of falls) {
     const [zs, z0] = tribSpan(f), z1 = riverZ(f.t) - riverW(f.t) * 0.5, base = pos.length / 3, nz = Math.ceil((z1 - zs) / 0.5), mm = 6;
     for (let i = 0; i <= nz; i++) for (let j = 0; j <= mm; j++) {
-      const z = zs + 0.25 + (z1 - zs - 0.25) * i / nz, q = j / mm * 2 - 1, wd = 1.7 + 1.3 * sm(z0 - 12, z0, z), off = fallC(f, z) + q * (wd + 0.3), lv = tribAt(f, z) ?? WATER + riverLift(f.t), drop = abs((tribAt(f, z - 0.6) ?? lv) - (tribAt(f, z + 0.6) ?? lv));
-      push(f.t + off / R, z, z / 6, off / 6, (0.6 + min(3.4, drop * 2.2)) * (1 - 0.5 * q * q), lv);
+      const z = zs + 0.25 + (z1 - zs - 0.25) * i / nz, q = j / mm * 2 - 1, wd = 1.7 + 1.3 * sm(z0 - 12, z0, z), off = fallC(f, z) + q * (wd + 0.3), lv = tribAt(f, z) ?? WATER + riverLift(f.t), drop = abs((tribAt(f, z - 1) ?? lv) - (tribAt(f, z + 1) ?? lv)) / 2;
+      push(f.t + off / R, z, z / 6, off / 6, (0.5 + min(2.6, drop * 2.4)) * (1 - 0.4 * q * q), lv + 0.12 * min(1, drop));
       if (i < nz && j < mm) { const a = base + i * (mm + 1) + j, c = a + mm + 1; idx.push(a, c, a + 1, a + 1, c, c + 1); }
     }
   }
@@ -399,11 +399,11 @@ export function buildWater(scene, tex, foam) {
       float st_ = flowS(tFoam, vMapUvW, 1.1, 1.2).r * .6 + flowS(tFoam, vMapUvW, 2.9, 1.6).r * .4;
       float foam_ = clamp(edge_ * smoothstep(.2, .55, st_ + edge_ * .35) + smoothstep(.7, 2.2, vFl) * smoothstep(.3, .68, st_ * .65 + .5 * vn_(vWp * 1.3 + vec3(uTime * .9, uTime * .7, uTime * 1.3))), 0., 1.) * step(-.02, vDp);
       if (uPaint > .5) { float rg_ = (vn_(vWp * .7 + vec3(uTime * .05)) - .5) * .5 + (vn_(vWp * 2.3) - .5) * .15, d_ = vDp + rg_ * (.3 + .5 * vDp);
-        vec3 wc_ = mix(vec3(.3, .58, .62), vec3(.12, .4, .55), smoothstep(.4, .47, d_)); wc_ = mix(wc_, vec3(.06, .24, .42), smoothstep(1.4, 1.52, d_));
+        vec3 wc_ = mix(vec3(.3, .58, .62), vec3(.12, .4, .55), smoothstep(.4, .47, d_)); wc_ = mix(wc_, vec3(.06, .24, .42), smoothstep(1.4, 1.52, d_)); wc_ = mix(wc_, vec3(.62, .82, .86), smoothstep(1.1, 2.4, vFl) * .7);
         float a0_ = diffuseColor.a; diffuseColor.rgb = wc_; diffuseColor.a = mix(.86, 1., smoothstep(.1, .5, d_)) * step(.004, a0_);
         float ring_ = step(vDp + rg_ * .22, .12) + step(abs(fract(vDp * 2.4 - uTime * .1 + rg_ * .8) - .5), .07) * step(vDp, .75) * step(.52, vn_(vWp * .5 + vec3(0., uTime * .2, 0.)));
         if (uSsr > .5) { float gap_ = linZ(texture2D(tDepth, gl_FragCoord.xy / uRes).r) - linZ(gl_FragCoord.z); ring_ += step(gap_ + rg_ * .25, .22) * step(.12, vDp); }
-        float str_ = smoothstep(.74, .77, st_) * mix(.15, .55, smoothstep(.3, 1., vFl)) + smoothstep(.7, 2.2, vFl) * smoothstep(.5, .56, st_);
+        float str_ = smoothstep(.74, .77, st_) * mix(.15, .55, smoothstep(.3, 1., vFl)) + smoothstep(.7, 2.2, vFl) * smoothstep(.5, .56, st_) + smoothstep(1.3, 2.6, vFl) * smoothstep(.3, .42, st_ + .1 * sin(vMapUvW.x * 9. + uTime * 6.));
         foam_ = clamp(ring_ + str_, 0., 1.) * step(-.02, vDp); gWp_ = vec4(mix(wc_, vec3(.86, .92, .9), foam_ * .92), max(diffuseColor.a, foam_ * .95)); }
       diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.8, .86, .86), foam_ * .9); diffuseColor.a = max(diffuseColor.a, foam_ * .92); }`,
     light: `{ float fr_ = .025 + .975 * pow(1. - max(dot(normal, geometryViewDir), 0.), 5.);

@@ -45,7 +45,7 @@ const sm = (a, b, x) => { const u = Math.min(1, Math.max(0, (x - a) / (b - a)));
 export function makeAudio() {
   let ac = null, master, lp, musicBus, ambBus, on = true, g = null, buf = {}, nextShot = 0, lastShot = '';
   let cur = null, nextMusic = 1e9, pending = false, dayTurn = Math.random() < 0.5 ? 1 : 2, ready = false, startAsked = null, askedAt = 0;
-  const mbuf = {}, decodeUrl = url => { const b = atob(url.slice(url.indexOf(',') + 1)), a = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) a[i] = b.charCodeAt(i); return ac.decodeAudioData(a.buffer); };
+  const mbuf = {}, decodeUrl = url => url.startsWith('data:') ? (() => { const b = atob(url.slice(url.indexOf(',') + 1)), a = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) a[i] = b.charCodeAt(i); return ac.decodeAudioData(a.buffer); })() : fetch(url).then(r => { if (!r.ok) throw new Error(url); return r.arrayBuffer(); }).then(b => ac.decodeAudioData(b)); // shipped as separate files, fetched after the page is up
   const music = name => mbuf[name] || (mbuf[name] = decodeUrl(MUSIC[name]).catch(e => { delete mbuf[name]; throw e; })); // decoded on demand, dropped after playing (a decoded piece is tens of MB)
   const loop = (k, b) => {
     const P = loopLen(b.duration), gn = ac.createGain(), sp = SPREAD[k] ?? 0.65, o = Math.random() * P;

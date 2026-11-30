@@ -2,7 +2,14 @@ import { build } from 'esbuild';
 import fs from 'fs';
 const ezStub = { name: 'ez-stub', setup(b) { b.onLoad({ filter: /ez-tree\/src\/lib\/textures\.js$/ }, () => ({ contents: "import * as THREE from 'three'; const t = new THREE.Texture(); export const getBarkTexture = () => t, getLeafTexture = () => t;", loader: 'js' })); } };
 const audioPrev = { name: 'audio-prev', setup(b) { if (process.env.AUDIO_PREV) b.onResolve({ filter: /^\.\/audio\.js$/ }, a => ({ path: a.resolveDir + '/audio_prev.js' })); } };
-const r = await build({ plugins: [ezStub, audioPrev], entryPoints: ['src/main.js'], bundle: true, minify: true, format: 'iife', write: false, loader: { '.jpg': 'dataurl', '.webp': 'dataurl', '.mp3': 'dataurl', '.glb': 'dataurl' }, target: 'es2022', legalComments: 'none' });
+import crypto from 'crypto';
+// heavy assets that the first frame does not need (sound, the scanned rocks of the old look) ship as separate files next to the page and are fetched later
+fs.rmSync('a', { recursive: true, force: true }); fs.mkdirSync('a');
+const ext = { name: 'ext-asset', setup(b) { b.onLoad({ filter: /(\.mp3|rock_0\d\.glb|rock_moss_set_0\d\.glb|stone_01\.glb|dead_tree_trunk\.glb)$/ }, a => { const d = fs.readFileSync(a.path), h = crypto.createHash('sha1').update(d).digest('hex').slice(0, 10), n = a.path.split('/').pop().replace(/(\.\w+)$/, '-' + h + '$1');
+  fs.writeFileSync('a/' + n, d); return { contents: 'export default ' + JSON.stringify('a/' + n), loader: 'js' }; }); } };
+// the low-poly look samples surface textures only for a faint tone, so the bundle carries 256px copies (tex_lite/); the bronze hull and water keep full size
+const lite = { name: 'tex-lite', setup(b) { if (process.env.FULLTEX) return; b.onResolve({ filter: /\/tex\/[^/]+\.webp$/ }, a => { const n = a.path.split('/').pop(), p = a.resolveDir + '/../tex_lite/' + n; return fs.existsSync(p) ? { path: fs.realpathSync(p) } : undefined; }); } };
+const r = await build({ plugins: [ezStub, audioPrev, ext, lite], entryPoints: ['src/main.js'], bundle: true, minify: true, format: 'iife', write: false, loader: { '.jpg': 'dataurl', '.webp': 'dataurl', '.mp3': 'dataurl', '.glb': 'dataurl' }, target: 'es2022', legalComments: 'none' });
 const js = r.outputFiles[0].text.replaceAll('</script', '<\\/script');
 const intro = fs.readFileSync('src/intro.html', 'utf8');
 const html = fs.readFileSync('src/index.html', 'utf8').replace('<!--INTRO-->', () => intro).replace('/*JS*/', () => js);
