@@ -74,19 +74,21 @@ function roots(rad, n, seed) {
 }
 export function pineGeo(seed) {
   // Norway spruce: narrow cone, branches droop then lift at the tip, each bough crossed by a hanging curtain
-  const r = rng(seed), H = 13 + r() * 8, parts = [], n = 13, hue = r();
+  const r = rng(seed), H = 13 + r() * 8, parts = [], n = LOW ? 12 : 17, hue = r();
   for (let i = 0; i < n; i++) {
-    const f = i / (n - 1), len = lerp(3.4 + r() * 0.6, 0.6, Math.pow(f, 0.75)), y = lerp(H * 0.14, H * 0.94, f), k = Math.round(lerp(9, 5, f)), a0 = r() * TAU;
+    const f = i / (n - 1), len = lerp(3.4 + r() * 0.6, 0.6, Math.pow(f, 0.75)), y = lerp(H * 0.14, H * 0.94, f), k = Math.round(lerp(11, 6, f)), a0 = r() * TAU;
     for (let j = 0; j < k; j++) {
       const a = a0 + j / k * TAU + (r() - 0.5) * 0.4, L = len * (0.8 + 0.4 * r()), tilt = lerp(-0.42, 0.3, f) + (r() - 0.5) * 0.2, yy = y + (r() - 0.5) * 0.5;
       for (let c = 0; c < 2; c++) {
-        const g = card(L, L * (c ? 0.5 : 1.0), L * lerp(0.3, 0.08, f) * (c ? 1.4 : 1), 2);
+        const g = card(L, L * (c ? 0.75 : 1.35), L * lerp(0.3, 0.08, f) * (c ? 1.4 : 1), 2);
         M.compose(V.set(0, yy, 0), Q.setFromAxisAngle(AY_, a).multiply(Q2.setFromAxisAngle(AZ_, tilt)).multiply(Q2.setFromAxisAngle(AX, c ? PI / 2 : (r() - 0.5) * 0.4)), ONE);
         g.applyMatrix4(M); parts.push(g);
       }
     }
   }
   for (let j = 0; j < 3; j++) { const g = card(2.4, 1.2, 0, 2); M.compose(V.set(0, H - 1.7, 0), Q.setFromAxisAngle(AY_, j * PI / 3).multiply(Q2.setFromAxisAngle(AZ_, PI / 2)), ONE); g.applyMatrix4(M); parts.push(g); }
+  { // a soft inner cone of foliage so the crown reads as a solid mass, not a pole with fins
+    const core = new T.ConeGeometry(1.25, H * 0.84, 9, 4, true); core.translate(0, H * 0.56, 0); const uv = core.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * 3, 0.25 + uv.getY(i) * 0.6); parts.push(core); }
   const g = merge(parts), p = g.attributes.position, nr = g.attributes.normal;
   for (let i = 0; i < p.count; i++) { const x = p.getX(i), z = p.getZ(i), l = hypot(x * 0.5, 1, z * 0.5); nr.setXYZ(i, x * 0.5 / l, 1 / l, z * 0.5 / l); }
   colorize(g, (v, c) => {

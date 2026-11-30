@@ -53,6 +53,7 @@ export function frame(t, z, h, yaw = 0, s = 1, o = new T.Matrix4()) {
 export const U = {
   uSun: { value: new T.Vector3(1, 0, 0) },
   uTime: { value: 0 },
+  uAlp: { value: 0 },
   uCamDay: { value: 1 },
   uFogDay: { value: new T.Color(0.52, 0.6, 0.6) },
   uFogNight: { value: new T.Color(0.012, 0.02, 0.035) },
@@ -60,7 +61,7 @@ export const U = {
 
 const FPARS = `
 varying vec3 vWp;
-uniform vec3 uSun; uniform float uTime; uniform vec3 uFogDay, uFogNight; uniform float uCamDay;
+uniform vec3 uSun; uniform float uTime, uAlp; uniform vec3 uFogDay, uFogNight; uniform float uCamDay;
 float sunE(vec3 p){ return dot(normalize(-p.xy + vec2(1e-4)), uSun.xy); }
 float dayF(vec3 p){ return smoothstep(-.08, .3, sunE(p)); }
 float h3_(vec3 p){ p = fract(p * .3183099 + .1); p *= 17.; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
@@ -82,7 +83,7 @@ const FOG = o => `
 #ifdef USE_FOG
   float ff_ = 1. - exp(-fogDensity * fogDensity * vFogDepth * vFogDepth);
   float hgm_ = ${R.toFixed(1)} - length(vWp.xy);
-  float mist_ = (1. - exp(-vFogDepth * .007)) * (smoothstep(9., -1.5, hgm_) * .42 + .34 * smoothstep(10., 2., abs(hgm_ - 30. - 6. * vn_(vWp * .02 + uTime * .01))) * vn_(vWp * .035 + vec3(uTime * .02, 0., 0.))) * insideF(vWp);
+  float mist_ = (1. - exp(-vFogDepth * .007)) * (smoothstep(9., -1.5, hgm_) * .42 + (.34 + .5 * uAlp) * smoothstep(10. + 6. * uAlp, 2., abs(hgm_ - 30. - 6. * vn_(vWp * .02 + uTime * .01))) * vn_(vWp * .035 + vec3(uTime * .02, 0., 0.))) * insideF(vWp);
   ff_ = 1. - (1. - ff_) * (1. - mist_ * ${o.noMist === 0 ? '0.' : o.noMist ? '.25' : '1.'});
   float fd_ = mix(dayF(vWp), uCamDay, .25); float sg_ = pow(max(dot(normalize(vWp - cameraPosition), uSun), 0.), 3.);
   vec3 fgc_ = mix(uFogDay, vec3(.5, .62, .78), smoothstep(120., 520., vFogDepth) * .6);

@@ -412,6 +412,7 @@ async function main() {
     else { // each biome has its own air: green shade, amber haze, cold white, pale gold, grey-green damp
       const fd = U.uFogDay.value.copy(fogD0), wB = biome(ct, 'bamboo'), wMp = biome(ct, 'maple'), wA = biome(ct, 'alpine'), wF = biome(ct, 'meadow'), wMs = biome(ct, 'marsh');
       fd.lerp(fogB, wB).lerp(fogMp, wMp).lerp(fogA, wA).lerp(fogF, wF).lerp(fogMs, wMs);
+      U.uAlp.value = wA;
       if (inside) scene.fog.density = 0.0021 * (1 + 0.4 * wA + 0.9 * wMs + 0.15 * wB - 0.35 * wF + 0.7 * wMp) * (1 + 1.3 * INK);
       if (INK) fd.lerp(inkFog, 0.75 * INK);
     }
