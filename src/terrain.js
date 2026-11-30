@@ -163,7 +163,7 @@ export function buildTerrain(scene, tex) {
     if (s.k == 'v') dirt = max(dirt, (1 - sm(s.r * 0.6, s.r * 0.95, sd + 2 * n1)) * 0.75);
     const wl = waterLevel(t, z);
     dirt = max(dirt, 1 - sm(wl + 0.05, wl + 0.55, h + 0.15 * n1));
-    let rock = sm(STY == 1 ? 0.85 : 0.6, STY == 1 ? 1.2 : 1.0, slope + 0.15 * n1) * (1 - biome(t, 'bamboo') * (0.55 + 0.4 * sm(-0.1, 0.25, n2))); // Li River hills stay clothed in green, with bare limestone only in patches
+    let rock = sm(STY == 1 ? 1.15 : 0.6, STY == 1 ? 1.6 : 1.0, slope + 0.15 * n1) * (1 - biome(t, 'bamboo') * (0.55 + 0.4 * sm(-0.1, 0.25, n2))); // Li River hills stay clothed in green, with bare limestone only in patches
     dirt *= 1 - pave; rock *= 1 - pave; rock *= 1 - dirt * (h < wl + 0.6 ? 0.3 : 1);
     const sum = pave + dirt + rock; if (sum > 1) { pave /= sum; dirt /= sum; rock /= sum; }
     SP[a * 3] = dirt; SP[a * 3 + 1] = rock; SP[a * 3 + 2] = pave;
@@ -231,7 +231,7 @@ export function buildTerrain(scene, tex) {
           c0 = vec4(g * 2.1, 1.);
           c1 = vec4(mix(vec3(.36, .25, .12), vec3(.47, .35, .18), smoothstep(.45, .55, b2 * .6 + b3 * .4)), 1.);
           float st = hg * .16 + (vn_(vec3(sA * .06, 0., vWp.z * .06)) - .5) * 2.4, bd = floor(st), hb = fract(sin(bd * 12.9898) * 43758.5);
-          vec3 rk = mix(vec3(.19, .19, .2), vec3(.24, .22, .2), step(.5, vn_(vWp * .05 + 11.)));
+          vec3 rk = mix(vec3(.16, .175, .18), vec3(.2, .205, .2), step(.5, vn_(vWp * .05 + 11.)));
           c2 = vec4(rk, 1.);
           c3 = vec4(mix(vec3(.4, .39, .36), vec3(.5, .48, .43), step(.5, b2 * .5 + b3 * .5)), 1.);
           pn_ = vec4(b2, vn_(vWp * .9 + 31.), vn_(vWp * .9 + 47.), vn_(vWp * .9 + 63.)) * .55;
@@ -242,7 +242,12 @@ export function buildTerrain(scene, tex) {
         vec4 out_ = c0 * gBw.x + c1 * gBw.y + c2 * gBw.z + c3 * gBw.w;
         if (uPaint > .5) { float u_ = mod(atan(vWp.x, -vWp.y) / ${TAU.toFixed(6)}, 1.) * ${(1920/8).toFixed(1)}, v_ = (vWp.z + ${HW.toFixed(1)}) / ${W.toFixed(1)} * ${(208/8).toFixed(1)};
           vec2 ce_ = floor(vec2(u_, v_)), f_ = fract(vec2(u_, v_)); float par_ = mod(ce_.x * 7. + ce_.y * 13., 2.), tri_ = par_ > .5 ? step(1., f_.x + f_.y) : step(f_.y, f_.x);
-          float hs_ = fract(sin(dot(ce_ + tri_ * vec2(.37, .71), vec2(12.9898, 78.233))) * 43758.5453); out_.rgb *= .86 + .28 * hs_; }
+          float hs_ = fract(sin(dot(ce_ + tri_ * vec2(.37, .71), vec2(12.9898, 78.233))) * 43758.5453); out_.rgb *= .8 + .4 * hs_;
+          #ifdef USE_COLOR
+          { float up_ = dot(normalize(vWn), vec3(normalize(-vWp.xy), 0.)); vec3 rkT_ = mix(vec3(.13, .15, .15), vec3(.09, .17, .085), smoothstep(.2, .5, up_)) * (.82 + .36 * hs_);
+            out_.rgb = mix(out_.rgb, rkT_ / max(vColor.rgb, vec3(.2)), gBw.z); }
+          #endif
+          }
         return out_;
       }
       vec4 splatN(vec2 uv){
