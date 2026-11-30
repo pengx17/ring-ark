@@ -86,7 +86,7 @@ const LIGHT = o => `#include <lights_fragment_end>
   if (uPaint > 0. && in_ > .5) { // paint look: two flat tones with a ragged edge, shade is the surface colour washed blue, cloud shadows drift over the land
     vec3 l_ = normalize((viewMatrix * vec4(uSun, 0.)).xyz); float nl_ = dot(normal, l_), rg_ = (vn_(vWp * 1.3) - .5) * .16;
     float cl_ = 1. - .08 * smoothstep(.45, .75, vn_(vWp * .03 + vec3(uTime * .012, 0., uTime * .004)));
-    reflectedLight.directDiffuse *= mix(1., smoothstep(-.03, .05, nl_ - .1 + rg_) * .6 * cl_ / max(nl_, .05), uPaint);
+    reflectedLight.directDiffuse *= mix(1., mix(smoothstep(-.03, .05, nl_ - .1 + rg_) * .6, smoothstep(-.05, .95, nl_) * .7, .5) * cl_ / max(nl_, .05), uPaint);
     reflectedLight.directDiffuse *= mix(vec3(1.), vec3(1.08, .96, .78), uPaint);
     vec3 nf_ = mix(.16, 1., dk_) * mix(vec3(.42, .6, 1.), vec3(1.), dk_);
     reflectedLight.indirectDiffuse = mix(reflectedLight.indirectDiffuse, diffuseColor.rgb * vec3(.5, .6, .78) * .95 * nf_ * (.8 + .2 * hm_), uPaint);

@@ -1,5 +1,5 @@
 import * as T from 'three';
-import { R, HW, W, PI, TAU, WATER, sin, cos, abs, max, min, exp, hypot, floor, sm, lerp, clamp, wrap, noise, fbm, P, patch } from './common.js';
+import { R, HW, W, PI, TAU, WATER, sin, cos, abs, max, min, exp, hypot, floor, sm, lerp, clamp, wrap, noise, fbm, P, patch, STY } from './common.js';
 
 export const NT = 1920, NZ = 208, UN = 542;
 // biomes around the ring: weight 0..1 for each, blending over ~25 m at the borders
@@ -137,6 +137,18 @@ export function stamp(t, z, rad, dirt = 0.7, dark = 0.45) {
 }
 export function buildTerrain(scene, tex) {
   for (let i = 0; i <= NT; i++) for (let j = 0; j <= NZ; j++) HF[i * N1 + j] = terrainH((i % NT) / NT * TAU, -HW + j / NZ * W);
+  // low-poly hills: away from water, paths, villages and bridges the surface is laid onto a coarse triangulated lattice, so slopes read as big flat facets
+  if (STY == 1) { const S = 8, O = Float32Array.from(HF), g = (ci, cj) => O[((ci * S) % NT) * N1 + min(NZ, cj * S)];
+    for (let i = 0; i <= NT; i++) for (let j = 0; j <= NZ; j++) {
+      const t = (i % NT) / NT * TAU, z = -HW + j / NZ * W, a = i * N1 + j, h = O[a], [s, sd] = siteDist(t, z);
+      let m = sm(1.5, 5, h - waterLevel(t, z)) * sm(5, 11, abs(z - pathZ(t))) * sm(s.r * 1.1, s.r * 1.7, sd) * sm(12, 30, abs(wrap(t - TP)) * R) * sm(12, 30, abs(wrap(t - TD)) * R);
+      for (const b of bridges) m *= sm(10, 22, abs(wrap(t - b.t)) * R);
+      if (m <= 0) continue;
+      const ci = floor(i / S), cj = floor(j / S), u = (i - ci * S) / S, v = (j - cj * S) / S, h00 = g(ci, cj), h10 = g(ci + 1, cj), h01 = g(ci, cj + 1), h11 = g(ci + 1, cj + 1);
+      let hc; if ((ci * 7 + cj * 13) % 2) hc = u + v < 1 ? h00 + (h10 - h00) * u + (h01 - h00) * v : h11 + (h01 - h11) * (1 - u) + (h10 - h11) * (1 - v);
+      else hc = u > v ? h00 + (h10 - h00) * u + (h11 - h10) * v : h00 + (h01 - h00) * v + (h11 - h01) * u;
+      HF[a] = lerp(h, hc, m);
+    } }
   const pos = [], uv = [], col = [], idx = [], v = new T.Vector3(), dt = TAU / NT * R, dz = W / NZ;
   for (let i = 0; i <= NT; i++) for (let j = 0; j <= NZ; j++) {
     const t = (i % NT) / NT * TAU, tt = i / NT * TAU, z = -HW + j / NZ * W, a = i * N1 + j, h = HF[a];
@@ -151,7 +163,7 @@ export function buildTerrain(scene, tex) {
     if (s.k == 'v') dirt = max(dirt, (1 - sm(s.r * 0.6, s.r * 0.95, sd + 2 * n1)) * 0.75);
     const wl = waterLevel(t, z);
     dirt = max(dirt, 1 - sm(wl + 0.05, wl + 0.55, h + 0.15 * n1));
-    let rock = sm(0.6, 1.0, slope + 0.15 * n1) * (1 - biome(t, 'bamboo') * (0.55 + 0.4 * sm(-0.1, 0.25, n2))); // Li River hills stay clothed in green, with bare limestone only in patches
+    let rock = sm(STY == 1 ? 0.85 : 0.6, STY == 1 ? 1.2 : 1.0, slope + 0.15 * n1) * (1 - biome(t, 'bamboo') * (0.55 + 0.4 * sm(-0.1, 0.25, n2))); // Li River hills stay clothed in green, with bare limestone only in patches
     dirt *= 1 - pave; rock *= 1 - pave; rock *= 1 - dirt * (h < wl + 0.6 ? 0.3 : 1);
     const sum = pave + dirt + rock; if (sum > 1) { pave /= sum; dirt /= sum; rock /= sum; }
     SP[a * 3] = dirt; SP[a * 3 + 1] = rock; SP[a * 3 + 2] = pave;
@@ -219,8 +231,7 @@ export function buildTerrain(scene, tex) {
           c0 = vec4(g * 2.1, 1.);
           c1 = vec4(mix(vec3(.36, .25, .12), vec3(.47, .35, .18), smoothstep(.45, .55, b2 * .6 + b3 * .4)), 1.);
           float st = hg * .16 + (vn_(vec3(sA * .06, 0., vWp.z * .06)) - .5) * 2.4, bd = floor(st), hb = fract(sin(bd * 12.9898) * 43758.5);
-          vec3 rk = mix(vec3(.2, .21, .25), vec3(.34, .31, .26), hb); rk = mix(rk, vec3(.13, .15, .2), smoothstep(.62, .68, vn_(vec3(sA * .5, hg * .04, vWp.z * .5))) * .8);
-          rk *= 1. - .3 * (1. - smoothstep(.0, .1, fract(st)));
+          vec3 rk = mix(vec3(.19, .19, .2), vec3(.24, .22, .2), step(.5, vn_(vWp * .05 + 11.)));
           c2 = vec4(rk, 1.);
           c3 = vec4(mix(vec3(.4, .39, .36), vec3(.5, .48, .43), step(.5, b2 * .5 + b3 * .5)), 1.);
           pn_ = vec4(b2, vn_(vWp * .9 + 31.), vn_(vWp * .9 + 47.), vn_(vWp * .9 + 63.)) * .55;
@@ -228,7 +239,11 @@ export function buildTerrain(scene, tex) {
         float lk_ = .35 * (1. - .5 * uLook) * (1. - .6 * uPaint); vec4 m = vec4(w0 + dot(c0.rgb, L) * lk_, vSplat.x + dot(c1.rgb, L) * lk_, vSplat.y + dot(c2.rgb, L) * lk_, vSplat.z + dot(c3.rgb, L) * lk_); if (uPaint > .5) m = vec4(w0, vSplat) + pn_; m *= step(.004, vec4(w0, vSplat));
         float mx = max(max(m.x, m.y), max(m.z, m.w)) - mix(.14, .025, uPaint);
         gBw = max(m - mx, 0.); gBw /= max(gBw.x + gBw.y + gBw.z + gBw.w, 1e-4);
-        return c0 * gBw.x + c1 * gBw.y + c2 * gBw.z + c3 * gBw.w;
+        vec4 out_ = c0 * gBw.x + c1 * gBw.y + c2 * gBw.z + c3 * gBw.w;
+        if (uPaint > .5) { float u_ = mod(atan(vWp.x, -vWp.y) / ${TAU.toFixed(6)}, 1.) * ${(1920/8).toFixed(1)}, v_ = (vWp.z + ${HW.toFixed(1)}) / ${W.toFixed(1)} * ${(208/8).toFixed(1)};
+          vec2 ce_ = floor(vec2(u_, v_)), f_ = fract(vec2(u_, v_)); float par_ = mod(ce_.x * 7. + ce_.y * 13., 2.), tri_ = par_ > .5 ? step(1., f_.x + f_.y) : step(f_.y, f_.x);
+          float hs_ = fract(sin(dot(ce_ + tri_ * vec2(.37, .71), vec2(12.9898, 78.233))) * 43758.5453); out_.rgb *= .86 + .28 * hs_; }
+        return out_;
       }
       vec4 splatN(vec2 uv){
         if (uPaint > .5) return vec4(.5, .5, 1., 1.);
@@ -237,7 +252,7 @@ export function buildTerrain(scene, tex) {
     frag: s => {
       s.fragmentShader = s.fragmentShader
         .replace('#include <map_fragment>', T.ShaderChunk.map_fragment.replace('texture2D( map, vMapUv )', 'splatC( vMapUv )'))
-        .replace('#include <normal_fragment_maps>', T.ShaderChunk.normal_fragment_maps.replaceAll('texture2D( normalMap, vNormalMapUv )', 'splatN( vNormalMapUv )') + '\n if (uPaint > .5) normal = normalize(mix(normal, normalize(cross(dFdx(vViewPosition), dFdy(vViewPosition))), gBw.z));\n');
+        .replace('#include <normal_fragment_maps>', T.ShaderChunk.normal_fragment_maps.replaceAll('texture2D( normalMap, vNormalMapUv )', 'splatN( vNormalMapUv )') + '\n if (uPaint > .5) normal = normalize(cross(dFdx(vViewPosition), dFdy(vViewPosition)));\n');
     },
   });
   // split into sectors that share the vertex buffers, so only the part of the ring in view is drawn
