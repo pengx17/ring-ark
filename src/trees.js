@@ -62,6 +62,16 @@ function softNormals(g, cx, cy, cz, up) {
   for (let i = 0; i < p.count; i++) { const x = p.getX(i) - cx, y = p.getY(i) - cy + up, z = p.getZ(i) - cz, l = hypot(x, y, z) || 1; const k = 0.38; n.setXYZ(i, x / l * (1 - k) + n.getX(i) * k, y / l * (1 - k) + n.getY(i) * k, z / l * (1 - k) + n.getZ(i) * k); }
 }
 
+// surface roots spreading from the foot of the trunk and diving into the ground
+function roots(rad, n, seed) {
+  const r = rng(seed * 7 + 3), out = [];
+  for (let i = 0; i < n; i++) {
+    const a = i / n * TAU + r() * 0.7, len = rad * (2.2 + r() * 2.2), g = new T.CylinderGeometry(rad * 0.1, rad * 0.42, len, 5, 3); g.translate(0, len / 2, 0);
+    const p = g.attributes.position; for (let k = 0; k < p.count; k++) { const u = p.getY(k) / len; p.setX(k, p.getX(k) + 0.12 * len * sin(u * 3 + seed + i)); }
+    g.rotateZ(-1.12 - r() * 0.2); g.rotateY(a); g.translate(0, rad * 0.75, 0); g.computeVertexNormals(); out.push(g);
+  }
+  return out;
+}
 export function pineGeo(seed) {
   // Norway spruce: narrow cone, branches droop then lift at the tip, each bough crossed by a hanging curtain
   const r = rng(seed), H = 13 + r() * 8, parts = [], n = 13, hue = r();
@@ -83,7 +93,8 @@ export function pineGeo(seed) {
     const q = sm(0.2, 3.4, hypot(v.x, v.z)) * 0.65 + 0.35 * sm(0, H, v.y) + 0.08 * noise(v.x, v.y, v.z);
     c.setRGB(lerp(0.2, 0.5 + 0.08 * hue, q), lerp(0.26, 0.66, q), lerp(0.24, 0.54 - 0.08 * hue, q));
   });
-  const tr = new T.CylinderGeometry(0.05, 0.38, H, 7, 1); tr.translate(0, H / 2 - 0.3, 0);
+  const tr0 = new T.CylinderGeometry(0.05, 0.38, H, 7, 6); { const p = tr0.attributes.position; for (let k = 0; k < p.count; k++) { const y = p.getY(k) / H + 0.5, fl = 1 + 1.3 * Math.pow(1 - y, 9); p.setX(k, p.getX(k) * fl); p.setZ(k, p.getZ(k) * fl); } tr0.computeVertexNormals(); } tr0.translate(0, H / 2 - 0.6, 0);
+  const tr = merge([tr0, ...roots(0.5, 5, seed)]);
   const uv = tr.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setY(i, uv.getY(i) * H / 2);
   return { leaf: g, trunk: tr, rad: 0.42, pine: 1 };
 }
@@ -112,7 +123,7 @@ export function leafGeo(seed, bush, red) {
   if (bush) return { leaf: g, rad: 0 };
   const tp = [], th = H + cr * 0.55, tr = new T.CylinderGeometry(0.13, 0.36, th, 8, 4);
   { const p = tr.attributes.position; for (let k = 0; k < p.count; k++) { const y = p.getY(k) / th + 0.5; p.setX(k, p.getX(k) * (1 + 0.6 * (1 - y) ** 4) + 0.22 * sin(y * 2.2 + seed)); p.setZ(k, p.getZ(k) * (1 + 0.6 * (1 - y) ** 4) + 0.12 * sin(y * 3.1 + seed * 2)); } }
-  tr.computeVertexNormals(); tr.translate(0, th / 2 - 0.25, 0); tp.push(tr);
+  tr.computeVertexNormals(); tr.translate(0, th / 2 - 0.55, 0); tp.push(tr, ...roots(0.48, 6, seed));
   const AYv = new T.Vector3(0, 1, 0);
   for (let i = 0; i < 7; i++) {
     const d = dirs[floor(r() * dirs.length)].clone(); d.y = abs(d.y) * 0.8 + 0.35; d.normalize();

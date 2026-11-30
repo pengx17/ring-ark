@@ -1,7 +1,7 @@
 import * as T from 'three';
 import { LOW, R, HW, PI, TAU, WATER, sin, cos, abs, max, min, hypot, floor, sm, lerp, wrap, noise, fbm, rng, P, frame, patch, SWAY, TRANSLUCENT, colorize, merge } from './common.js';
 import { pineGeo, leafGeo, leafTex, needleTex } from './trees.js';
-import { terrain, grassMask, siteDist, waterLevel, TD, biome, riverZ, riverW, pathZ } from './terrain.js';
+import { stamp, terrain, grassMask, siteDist, waterLevel, TD, biome, riverZ, riverW, pathZ } from './terrain.js';
 
 const V = new T.Vector3();
 
@@ -51,6 +51,7 @@ export function buildVeg(scene, tex, colliders, blocked, MD) {
   const stp = (t, z, d = 1.2) => abs(terrain(t + d / R, z) - terrain(t - d / R, z)) + abs(terrain(t, z + d) - terrain(t, z - d));
   // seat a rock: lowest ground under its footprint, then bury a little, so no edge ever hangs in the air
   const seat = (t, z, sc) => { let g = terrain(t, z); for (let k = 0; k < 6; k++) { const a = k / 6 * TAU; g = min(g, terrain(t + cos(a) * sc * 0.8 / R, z + sin(a) * sc * 0.8)); } return g - 0.1 * sc; };
+  const TILT = new T.Matrix4(), EUL = new T.Euler();
   const placed = [];
   const ok = (t, z, minD) => { for (const p of placed) if (abs(wrap(t - p[0])) * R < minD && abs(z - p[1]) < minD && hypot(wrap(t - p[0]) * R, z - p[1]) < minD) return false; return true; };
   let tries = 0;
@@ -67,7 +68,9 @@ export function buildVeg(scene, tex, colliders, blocked, MD) {
     if (!ok(t, z, pine ? 2.4 : 5.2)) continue;
     placed.push([t, z]);
     const k = kinds[pine ? floor(r() * 3) : r() < 0.05 + 0.2 * bMp ? 7 + floor(r() * 3) : 3 + floor(r() * 4)], sc = (pine ? 0.7 : 0.8) + r() * 0.6;
-    k.list.push(frame(t, z, h - 0.25, r() * TAU, sc).clone());
+    // trees lean a little, each its own way, more on slopes; the ground beneath is shaded litter
+    { const lean = 0.03 + 0.07 * r() + 0.02 * min(3, stp(t, z)), la = r() * TAU; k.list.push(frame(t, z, h - 0.1, r() * TAU, sc).multiply(TILT.makeRotationFromEuler(EUL.set(lean * cos(la), 0, lean * sin(la)))).clone()); }
+    stamp(t, z, (pine ? 2.2 : 3.4) * sc, 0.75, pine ? 0.4 : 0.5);
     colliders.push({ t, z, r: k.rad * sc + 0.1 });
   }
   for (let i = 0; i < 3200; i++) {

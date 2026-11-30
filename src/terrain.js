@@ -119,6 +119,17 @@ export function ground(t, z) {
   return g;
 }
 
+let COL = null;
+// ground under a tree or rock: bare litter instead of lawn, darkened toward the trunk, and no grass tufts growing through it
+export function stamp(t, z, rad, dirt = 0.7, dark = 0.45) {
+  const ci = ((t / TAU) % 1 + 1) % 1 * NT, cj = (z + HW) / W * NZ, ri = Math.ceil(rad / (TAU * R / NT)), rj = Math.ceil(rad / (W / NZ));
+  for (let di = -ri; di <= ri; di++) for (let dj = -rj; dj <= rj; dj++) {
+    const i = ((Math.round(ci) + di) % NT + NT) % NT, j = Math.round(cj) + dj; if (j < 0 || j > NZ) continue;
+    const d = hypot((Math.round(ci) + di - ci) * TAU * R / NT, (j - cj) * W / NZ) / rad; if (d >= 1) continue;
+    const k = (1 - d) * (1 - d) * (3 - 2 * (1 - d));
+    for (const ii of i == 0 ? [0, NT] : [i]) { const a = ii * N1 + j; SP[a * 3] = max(SP[a * 3], min(1 - SP[a * 3 + 1] - SP[a * 3 + 2], dirt * k)); const s = 1 - dark * k; COL[a * 3] *= s; COL[a * 3 + 1] *= s; COL[a * 3 + 2] *= s; GM[a] *= 1 - 0.9 * k; }
+  }
+}
 export function buildTerrain(scene, tex) {
   for (let i = 0; i <= NT; i++) for (let j = 0; j <= NZ; j++) HF[i * N1 + j] = terrainH((i % NT) / NT * TAU, -HW + j / NZ * W);
   const pos = [], uv = [], col = [], idx = [], v = new T.Vector3(), dt = TAU / NT * R, dz = W / NZ;
@@ -154,7 +165,7 @@ export function buildTerrain(scene, tex) {
   const g = new T.BufferGeometry();
   g.setAttribute('position', new T.Float32BufferAttribute(pos, 3));
   g.setAttribute('uv', new T.Float32BufferAttribute(uv, 2));
-  g.setAttribute('color', new T.Float32BufferAttribute(col, 3));
+  COL = new Float32Array(col); g.setAttribute('color', new T.BufferAttribute(COL, 3));
   g.setAttribute('splat', new T.BufferAttribute(SP, 3));
   g.setIndex(idx); g.computeVertexNormals();
   const nr = g.attributes.normal;
