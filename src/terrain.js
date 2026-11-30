@@ -143,6 +143,7 @@ export function buildTerrain(scene, tex) {
       const t = (i % NT) / NT * TAU, z = -HW + j / NZ * W, a = i * N1 + j, h = O[a], [s, sd] = siteDist(t, z);
       let m = sm(1.5, 5, h - waterLevel(t, z)) * sm(5, 11, abs(z - pathZ(t))) * sm(s.r * 1.1, s.r * 1.7, sd) * sm(12, 30, abs(wrap(t - TP)) * R) * sm(12, 30, abs(wrap(t - TD)) * R);
       for (const b of bridges) m *= sm(10, 22, abs(wrap(t - b.t)) * R);
+      m *= 1 - max(biome(t, 'meadow'), biome(t, 'marsh'));
       if (m <= 0) continue;
       const ci = floor(i / S), cj = floor(j / S), u = (i - ci * S) / S, v = (j - cj * S) / S, h00 = g(ci, cj), h10 = g(ci + 1, cj), h01 = g(ci, cj + 1), h11 = g(ci + 1, cj + 1);
       let hc; if ((ci * 7 + cj * 13) % 2) hc = u + v < 1 ? h00 + (h10 - h00) * u + (h01 - h00) * v : h11 + (h01 - h11) * (1 - u) + (h10 - h11) * (1 - v);
@@ -242,7 +243,7 @@ export function buildTerrain(scene, tex) {
         vec4 out_ = c0 * gBw.x + c1 * gBw.y + c2 * gBw.z + c3 * gBw.w;
         if (uPaint > .5) { float u_ = mod(atan(vWp.x, -vWp.y) / ${TAU.toFixed(6)}, 1.) * ${(1920/8).toFixed(1)}, v_ = (vWp.z + ${HW.toFixed(1)}) / ${W.toFixed(1)} * ${(208/8).toFixed(1)};
           vec2 ce_ = floor(vec2(u_, v_)), f_ = fract(vec2(u_, v_)); float par_ = mod(ce_.x * 7. + ce_.y * 13., 2.), tri_ = par_ > .5 ? step(1., f_.x + f_.y) : step(f_.y, f_.x);
-          float hs_ = fract(sin(dot(ce_ + tri_ * vec2(.37, .71), vec2(12.9898, 78.233))) * 43758.5453); out_.rgb *= .8 + .4 * hs_;
+          float hs_ = fract(sin(dot(ce_ + tri_ * vec2(.37, .71), vec2(12.9898, 78.233))) * 43758.5453); float fl_ = 1. - smoothstep(.93, .99, dot(normalize(vWn), vec3(normalize(-vWp.xy), 0.))); out_.rgb *= 1. + (hs_ - .5) * .4 * fl_;
           #ifdef USE_COLOR
           { float up_ = dot(normalize(vWn), vec3(normalize(-vWp.xy), 0.)); vec3 rkT_ = mix(vec3(.13, .15, .15), vec3(.09, .17, .085), smoothstep(.2, .5, up_)) * (.82 + .36 * hs_);
             out_.rgb = mix(out_.rgb, rkT_ / max(vColor.rgb, vec3(.2)), gBw.z); }
