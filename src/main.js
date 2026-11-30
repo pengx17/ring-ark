@@ -433,7 +433,7 @@ async function main() {
       for (let i = 0; i < lampD.length; i++) if (lampD[i] < bd && !used.includes(i)) { bd = lampD[i]; bi = i; }
       if (bi < 0) { l.intensity = 0; continue; }
       used.push(bi); const L = world.lamps[bi], night = 1 - sm(0.35, 0.8, sin(ALPHA) * sin(phi - L.t));
-      l.position.copy(L.p); l.intensity = (L.big ? 200 : 34) * night * (1 - sm(35, 60, Math.sqrt(bd))); l.distance = L.big ? 60 : 22;
+      l.position.copy(L.p); l.intensity = (L.big ? 200 : 34) * (L.w || 1) * night * (1 - sm(35, 60, Math.sqrt(bd))); l.distance = L.big ? 60 : 22;
     }
     for (const a of world.anim) a(tm);
     life.update(tm, phi);

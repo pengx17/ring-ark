@@ -43,9 +43,9 @@ function lattice(B, r, x, y, z, ry, w, h) {
 // timber hall on a stone terrace: red columns, white infill, lattice windows, sweeping tiled roof; optional upper storey
 export function pavilion(B, r, w, d, tiers, lamps) {
   const py = 0.9, ch = 3.1, cy = py + ch, nx = max(2, Math.round(w / 2.5)), nz = max(1, Math.round(d / 2.6));
-  B.box('slab', w + 2, 1.38, d + 2, 0, py - 0.81, 0, { tile: 5, c: [0.8, 0.8, 0.78] }).box('slab', w + 2.16, 0.12, d + 2.16, 0, py - 0.06, 0, { tile: 5, c: [1, 1, 0.98] });
+  B.box('slab', w + 2, 3.38, d + 2, 0, py - 1.81, 0, { tile: 5, c: [0.8, 0.8, 0.78] }).box('slab', w + 2.16, 0.12, d + 2.16, 0, py - 0.06, 0, { tile: 5, c: [1, 1, 0.98] });
   for (let k = 0; k < 3; k++) B.box('slab', 2.6, 0.3, 0.42, 0, py - 0.15 - k * 0.3, d / 2 + 1.2 + k * 0.4, { tile: 5, c: [0.95, 0.95, 0.93] });
-  for (const s of [-1, 1]) { B.push(s * 1.45, py - 0.55, d / 2 + 1.62, 0, 0.64); B.box('slab', 0.3, 0.22, 1.7, 0, 0.16, 0, { tile: 5 }); B.pop(); B.box('slab', 0.3, 0.9, 1.3, s * 1.45, py - 1.05, d / 2 + 1.6, { tile: 5, c: [0.8, 0.8, 0.78] }); }
+  for (const s of [-1, 1]) { const q = new T.Shape(); q.moveTo(0, -1.0); q.lineTo(1.3, -1.0); q.lineTo(1.3, -0.82); q.lineTo(0.12, 0.06); q.lineTo(0, 0.06); q.closePath(); const g = new T.ExtrudeGeometry(q, { depth: 0.3, bevelEnabled: false }); g.translate(0, 0, -0.15); g.rotateY(-PI / 2); const uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) / 5, uv.getY(i) / 5); B.add('slab', g, s * 1.45, py, d / 2 + 1.0, { c: [1, 1, 0.98] }); }
   const cols = [];
   for (let i = 0; i <= nx; i++) for (const sz of [-1, 1]) cols.push([-w / 2 + i * w / nx, sz * d / 2]);
   for (let j = 1; j < nz; j++) for (const sx of [-1, 1]) cols.push([sx * w / 2, -d / 2 + j * d / nz]);
@@ -78,7 +78,7 @@ export function pavilion(B, r, w, d, tiers, lamps) {
 
 // octagonal tower of stacked storeys, each with flared eaves, a gallery and lit lattice windows
 export function pagoda(B, r, tiers = 5) {
-  B.cyl('slab', 8.2, 8.4, 1.6, 0, 0.5, 0, { seg: 8, tile: 5 }).cyl('slab', 6.6, 6.7, 0.6, 0, 1.6, 0, { seg: 8, tile: 5 });
+  B.cyl('slab', 8.2, 8.4, 5.6, 0, -1.5, 0, { seg: 8, tile: 5 }).cyl('slab', 6.6, 6.7, 0.6, 0, 1.6, 0, { seg: 8, tile: 5 });
   let y = 1.9, rad = 5.2;
   for (let k = 0; k < tiers; k++) {
     const h = 3.5 - k * 0.12;

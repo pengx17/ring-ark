@@ -68,7 +68,8 @@ function roots(rad, n, seed) {
   for (let i = 0; i < n; i++) {
     const a = i / n * TAU + r() * 0.7, len = rad * (2.2 + r() * 2.2), g = new T.CylinderGeometry(rad * 0.1, rad * 0.42, len, 5, 3); g.translate(0, len / 2, 0);
     const p = g.attributes.position; for (let k = 0; k < p.count; k++) { const u = p.getY(k) / len; p.setX(k, p.getX(k) + 0.12 * len * sin(u * 3 + seed + i)); }
-    g.rotateZ(-1.95 - r() * 0.22); g.rotateY(a); g.translate(0, rad * 0.55, 0); // angled down and outward so the tips are buried g.computeVertexNormals(); out.push(g);
+    g.rotateZ(-1.95 - r() * 0.22); g.rotateY(a); g.translate(0, rad * 0.55, 0); // angled down and outward so the tips are buried
+    g.computeVertexNormals(); out.push(g);
   }
   return out;
 }
