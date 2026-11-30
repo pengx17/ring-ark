@@ -138,17 +138,17 @@ export function stamp(t, z, rad, dirt = 0.7, dark = 0.45) {
 export function buildTerrain(scene, tex) {
   for (let i = 0; i <= NT; i++) for (let j = 0; j <= NZ; j++) HF[i * N1 + j] = terrainH((i % NT) / NT * TAU, -HW + j / NZ * W);
   // low-poly hills: away from water, paths, villages and bridges the surface is laid onto a coarse triangulated lattice, so slopes read as big flat facets
-  if (STY == 1) { const S = 8, O = Float32Array.from(HF), g = (ci, cj) => O[((ci * S) % NT) * N1 + min(NZ, cj * S)];
+  if (STY == 1) { const S = 4, O = Float32Array.from(HF), g = (ci, cj) => O[((ci * S) % NT) * N1 + min(NZ, cj * S)];
     for (let i = 0; i <= NT; i++) for (let j = 0; j <= NZ; j++) {
       const t = (i % NT) / NT * TAU, z = -HW + j / NZ * W, a = i * N1 + j, h = O[a], [s, sd] = siteDist(t, z);
-      let m = sm(1.5, 5, h - waterLevel(t, z)) * sm(5, 11, abs(z - pathZ(t))) * sm(s.r * 1.1, s.r * 1.7, sd) * sm(12, 30, abs(wrap(t - TP)) * R) * sm(12, 30, abs(wrap(t - TD)) * R);
+      let m = sm(1.5, 5, h - waterLevel(t, z)) * sm(5, 11, abs(z - pathZ(t))) * sm(s.r * 1.1, s.r * 1.7, sd) * sm(12, 30, abs(wrap(t - TP)) * R) * sm(12, 30, abs(wrap(t - TD)) * R) * (1 - sm(TD - 0.02, TD + 0.05, t) * (1 - sm(TD + 0.5, TD + 0.62, t)));
       for (const b of bridges) m *= sm(10, 22, abs(wrap(t - b.t)) * R);
       m *= 1 - max(biome(t, 'meadow'), biome(t, 'marsh'));
       if (m <= 0) continue;
       const ci = floor(i / S), cj = floor(j / S), u = (i - ci * S) / S, v = (j - cj * S) / S, h00 = g(ci, cj), h10 = g(ci + 1, cj), h01 = g(ci, cj + 1), h11 = g(ci + 1, cj + 1);
       let hc; if ((ci * 7 + cj * 13) % 2) hc = u + v < 1 ? h00 + (h10 - h00) * u + (h01 - h00) * v : h11 + (h01 - h11) * (1 - u) + (h10 - h11) * (1 - v);
       else hc = u > v ? h00 + (h10 - h00) * u + (h11 - h10) * v : h00 + (h01 - h00) * v + (h11 - h01) * u;
-      HF[a] = lerp(h, hc, m);
+      HF[a] = lerp(h, hc, m * 0.85);
     } }
   const pos = [], uv = [], col = [], idx = [], v = new T.Vector3(), dt = TAU / NT * R, dz = W / NZ;
   for (let i = 0; i <= NT; i++) for (let j = 0; j <= NZ; j++) {
@@ -241,7 +241,7 @@ export function buildTerrain(scene, tex) {
         float mx = max(max(m.x, m.y), max(m.z, m.w)) - mix(.14, .025, uPaint);
         gBw = max(m - mx, 0.); gBw /= max(gBw.x + gBw.y + gBw.z + gBw.w, 1e-4);
         vec4 out_ = c0 * gBw.x + c1 * gBw.y + c2 * gBw.z + c3 * gBw.w;
-        if (uPaint > .5) { float u_ = mod(atan(vWp.x, -vWp.y) / ${TAU.toFixed(6)}, 1.) * ${(1920/8).toFixed(1)}, v_ = (vWp.z + ${HW.toFixed(1)}) / ${W.toFixed(1)} * ${(208/8).toFixed(1)};
+        if (uPaint > .5) { float u_ = mod(atan(vWp.x, -vWp.y) / ${TAU.toFixed(6)}, 1.) * ${(1920/4).toFixed(1)}, v_ = (vWp.z + ${HW.toFixed(1)}) / ${W.toFixed(1)} * ${(208/4).toFixed(1)};
           vec2 ce_ = floor(vec2(u_, v_)), f_ = fract(vec2(u_, v_)); float par_ = mod(ce_.x * 7. + ce_.y * 13., 2.), tri_ = par_ > .5 ? step(1., f_.x + f_.y) : step(f_.y, f_.x);
           float hs_ = fract(sin(dot(ce_ + tri_ * vec2(.37, .71), vec2(12.9898, 78.233))) * 43758.5453); float fl_ = 1. - smoothstep(.93, .99, dot(normalize(vWn), vec3(normalize(-vWp.xy), 0.))); out_.rgb *= 1. + (hs_ - .5) * .4 * fl_;
           #ifdef USE_COLOR

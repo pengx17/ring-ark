@@ -86,7 +86,8 @@ export function buildVeg(scene, tex, colliders, blocked, MD) {
     if (r() > dens) continue;
     // forests are zoned, not mixed: conifers hold the alpine reach and the high slopes, broadleaf the valleys; the line between them wanders but each stand is pure
     const pine = max(bA * 2.4 - 1.2, (h - 17) / 6) + 0.5 * (fbm(x * 0.012 + 40, y * 0.012, z * 0.012, 2)) + 0.1 * (r() - 0.5) > 0;
-    if (!ok(t, z, pine ? 2.6 : STY == 1 ? 4.2 : 5.2)) continue;
+    if (!ok(t, z, pine ? (STY == 1 ? 4.2 : 2.6) : STY == 1 ? 4.2 : 5.2)) continue;
+    if (STY == 1 && pine && r() < 0.35) continue;
     placed.push([t, z]);
     const k = kinds[pine ? floor(r() * nP) : r() < (STY >= 1 ? 0.7 * sm(0.3, 0.7, bMp) : 0.05 + 0.2 * bMp) ? nP + nG + floor(r() * 3) : nP + floor(r() * nG)], sc = STY == 1 ? (pine ? 0.85 : 0.95) + r() * 0.35 : (pine ? 0.7 : 0.8) + r() * 0.6;
     // trees lean a little, each its own way, more on slopes; the ground beneath is shaded litter
