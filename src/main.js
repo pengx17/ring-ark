@@ -164,9 +164,11 @@ async function main() {
   const bloom = new UnrealBloomPass(new T.Vector2(1, 1), 0.06, 0.75, 0.0); composer.addPass(bloom);
   composer.addPass(new OutputPass());
   composer.addPass(new ShaderPass({
-    uniforms: { tDiffuse: { value: null }, uT: U.uTime, uPx: { value: new T.Vector2(1, 1) } },
+    uniforms: { tDiffuse: { value: null }, uT: U.uTime, uPx: { value: new T.Vector2(1, 1) }, uInk: { value: qn('ink', 0) } },
     vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
-    fragmentShader: `uniform sampler2D tDiffuse; uniform float uT; uniform vec2 uPx; varying vec2 vUv;
+    fragmentShader: `uniform sampler2D tDiffuse; uniform float uT, uInk; uniform vec2 uPx; varying vec2 vUv;
+      float lum(vec2 o){ return dot(texture2D(tDiffuse, vUv + o * uPx).rgb, vec3(.299, .587, .114)); }
+      float pn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); float a = fract(sin(dot(i, vec2(127.1, 311.7))) * 43758.5), b = fract(sin(dot(i + vec2(1, 0), vec2(127.1, 311.7))) * 43758.5), c2 = fract(sin(dot(i + vec2(0, 1), vec2(127.1, 311.7))) * 43758.5), d = fract(sin(dot(i + vec2(1, 1), vec2(127.1, 311.7))) * 43758.5); return mix(mix(a, b, f.x), mix(c2, d, f.x), f.y); }
       float ign(vec2 p){ return fract(52.9829189 * fract(dot(p, vec2(.06711056, .00583715)))); }
       void main(){
         vec2 q = vUv - .5; float r2 = dot(q, q);
@@ -179,6 +181,23 @@ async function main() {
         c = mix(vec3(l), c, .97) + vec3(.006, .0085, .012);
         c *= 1. - .3 * smoothstep(.15, .75, r2 * 2.2);
         float g = ign(gl_FragCoord.xy);
+        if (uInk > 0.) { // ink-and-wash: soft tonal bands on paper, brushed contour lines, colour kept only as a faint tint with red and jade accents
+          float w = 2.6; float gx = lum(vec2(w, -w)) + 2. * lum(vec2(w, 0.)) + lum(vec2(w, w)) - lum(vec2(-w, -w)) - 2. * lum(vec2(-w, 0.)) - lum(vec2(-w, w));
+          float gy = lum(vec2(-w, w)) + 2. * lum(vec2(0., w)) + lum(vec2(w, w)) - lum(vec2(-w, -w)) - 2. * lum(vec2(0., -w)) - lum(vec2(w, -w));
+          float edge = smoothstep(.34, .95, length(vec2(gx, gy))) * (.5 + .6 * pn(gl_FragCoord.xy * .05));
+          float t = pow(clamp(l * 1.25, 0., 1.), .8), bands = 5.; float q = floor(t * bands) / bands, fq = smoothstep(.25, .75, fract(t * bands)); t = mix(t, q + fq / bands, .55);
+          vec3 paper = vec3(.93, .9, .82) * (.95 + .07 * pn(gl_FragCoord.xy * .5) * pn(gl_FragCoord.xy * .013 + 3.));
+          vec3 ink = vec3(.07, .09, .11);
+          vec3 wash = mix(ink, paper, smoothstep(.02, .95, t));
+          float sat = max(max(c.r, c.g), c.b) - min(min(c.r, c.g), c.b);
+          float red = smoothstep(.12, .35, c.r - max(c.g, c.b)), jade = smoothstep(.05, .2, min(c.g, c.b) - c.r) * smoothstep(.25, .6, l);
+          vec3 tint = normalize(c + 1e-3) * 1.6;
+          vec3 hue = c / max(l, .04); hue = mix(vec3(1.), hue, .62); hue *= vec3(.94, 1.02, 1.04);
+          wash = wash * mix(vec3(1.), hue, .85 * smoothstep(.04, .5, t));
+          wash = mix(wash, vec3(.74, .22, .15), red * .5); wash = mix(wash, vec3(.42, .66, .6), jade * .25);
+          wash = mix(wash, ink, edge * .6);
+          c = mix(c, wash, uInk);
+        }
         c += (g - .5) * .006 * (1. - .5 * l) + (ign(gl_FragCoord.xy * 1.7) - .5) / 255.;
         gl_FragColor = vec4(c, 1.);
       }`,
@@ -246,6 +265,7 @@ async function main() {
   let cine = null;
   const walkQuat = o => o.setFromAxisAngle(AZ, th).multiply(qa.setFromAxisAngle(AY, yaw)).multiply(qa.setFromAxisAngle(AX, pitch));
   let last = performance.now(), frames = 0, expo = 1;
+  const INK = qn('ink', 0), inkFog = new T.Color(0.86, 0.86, 0.8);
   const fogD0 = U.uFogDay.value.clone(), fogN0 = U.uFogNight.value.clone(), fogUW = new T.Color(0.03, 0.2, 0.19), fogUWn = new T.Color(0.004, 0.02, 0.025), fogB = new T.Color(0.32, 0.5, 0.36), fogMp = new T.Color(0.72, 0.56, 0.4), fogA = new T.Color(0.74, 0.8, 0.88), fogF = new T.Color(0.7, 0.72, 0.56), fogMs = new T.Color(0.5, 0.56, 0.5); let wasUnder = false;
   const WH_ = 64;
   const startCine = fixed => {
@@ -384,7 +404,8 @@ async function main() {
     else { // each biome has its own air: green shade, amber haze, cold white, pale gold, grey-green damp
       const fd = U.uFogDay.value.copy(fogD0), wB = biome(ct, 'bamboo'), wMp = biome(ct, 'maple'), wA = biome(ct, 'alpine'), wF = biome(ct, 'meadow'), wMs = biome(ct, 'marsh');
       fd.lerp(fogB, wB).lerp(fogMp, wMp).lerp(fogA, wA).lerp(fogF, wF).lerp(fogMs, wMs);
-      if (inside) scene.fog.density = 0.0021 * (1 + 0.5 * wA + 0.9 * wMs + 0.3 * wB - 0.35 * wF);
+      if (inside) scene.fog.density = 0.0021 * (1 + 0.5 * wA + 0.9 * wMs + 0.3 * wB - 0.35 * wF) * (1 + 1.3 * INK);
+      if (INK) fd.lerp(inkFog, 0.75 * INK);
     }
     motes.visible = inside;
     scene.environmentRotation.z = phi - phi0;
