@@ -156,7 +156,27 @@ function lamp(B, lamps, t, z, yaw) {
   lamps.push({ p, t, g: P(t, z, h + 0.12) });
 }
 
+// ship lock: a walled chamber with a gate at each end; its water and gates are separate meshes so a passing boat can be raised or lowered
+function lockAt(B, scene, mats, t, zl, lo, hi, crest) {
+  const base = frame(t, zl, 0, PI / 2).clone(), bot = lo - 3, H = crest + 0.4 - bot;
+  B.at(base);
+  for (const sx of [-1, 1]) B.box('ashlar', 1.2, H, 13, sx * 3.6, bot + H / 2, 1, { tile: 3, c: [0.74, 0.74, 0.76] }).box('ashlar', 1.5, 0.3, 13.2, sx * 3.6, crest + 0.55, 1, { tile: 3, c: [0.62, 0.62, 0.64] });
+  for (const sx of [-1, 1]) for (const zz of [-5.2, 7.2]) B.box('metalDark', 0.5, H + 1.6, 0.5, sx * 3.1, bot + (H + 1.6) / 2, zz).box('metalDark', 0.3, 0.3, 6.6, 0, crest + 1.2, zz);
+  B.at(new T.Matrix4());
+  const M = new T.Matrix4(), mk = (g, m) => { const o = new T.Mesh(g, m); o.matrixAutoUpdate = false; o.castShadow = true; scene.add(o); return o; };
+  const water = mk(new T.PlaneGeometry(6, 12.6).rotateX(-PI / 2), new T.MeshStandardMaterial({ color: 0x1f5d6e, roughness: 0.35, metalness: 0 })); water.castShadow = false;
+  const gm = new T.MeshStandardMaterial({ color: 0x5a4632, roughness: 0.9 }), gH = hi - lo + 3.5, gU = mk(new T.BoxGeometry(6, gH, 0.5), gm), gD = mk(new T.BoxGeometry(6, gH, 0.5), gm);
+  const L = { t, z: zl, lo, hi, level: lo, up: 1, dn: 0, base, water, gU, gD };
+  L.set = (level, up, dn) => { L.level = level; L.up = up; L.dn = dn;
+    water.matrix.copy(base).multiply(M.makeTranslation(0, level, 1)); water.matrixWorldNeedsUpdate = true;
+    gU.matrix.copy(base).multiply(M.makeTranslation(0, lo - 3 + gH / 2 + up * (gH - 1), -5.2)); gU.matrixWorldNeedsUpdate = true;
+    gD.matrix.copy(base).multiply(M.makeTranslation(0, lo - 3 + gH / 2 + dn * (gH - 1), 7.2)); gD.matrixWorldNeedsUpdate = true; };
+  L.idle = () => L.set(t == TD ? hi : lo, 1, 0); L.idle();
+  return L;
+}
+
 export function buildWorld(scene, mats) {
+  const locks = [];
   const B = new Builder(), r = rng(7), colliders = [], lamps = [], anim = [], smokes = [], props = { barrel_03: [], ceramic_vase_03: [], chinese_tea_table: [], chinese_stool: [], brass_pot_01: [] };
   { // material routing: structural timber gets its own grain-aligned beam material, painted parts become tinted planks
     const box0 = B.box.bind(B), cyl0 = B.cyl.bind(B), rr = rng(31);
@@ -369,7 +389,7 @@ export function buildWorld(scene, mats) {
     let L0 = w + 18, L1 = w + 18; for (let s = w + 3; s < w + 18; s++) if (terrain(TD - 0.012, zc - s) > top - 0.2) { L0 = s; break; } for (let s = w + 3; s < w + 18; s++) if (terrain(TD - 0.012, zc + s) > top - 0.2) { L1 = s; break; }
     const span = L0 + L1 + 8, mid = (L1 - L0) / 2, xs = mid;
     B.at(frame(TD, zc + mid, 0, PI / 2)); // local X runs across the river (toward -z), local +Z points downstream
-    for (const [xa, xb] of [[-span / 2, xs - G], [xs + G, span / 2]]) {
+    for (const [xa, xb] of [[-span / 2, xs - G], [xs + G, xs + G + 1.2], [xs + G + 8, span / 2]]) {
       const ww = xb - xa, xm = (xa + xb) / 2;
       B.box('stone', ww, H, 4, xm, bot + H / 2, 0, { tile: 2.6 }).box('stone', ww, H * 0.62, 3, xm, bot + H * 0.31, 3.3, { tile: 2.6, c: [0.86, 0.86, 0.86] }).box('stone', ww, H * 0.3, 2.6, xm, bot + H * 0.15, 5.9, { tile: 2.6, c: [0.8, 0.8, 0.8] });
       for (const sz of [-1, 1]) B.box('stone', ww, 1.0, 0.45, xm, top + 0.5, sz * 1.78, { tile: 2.6, c: [0.9, 0.9, 0.9] }).box('stone', ww + 0.1, 0.14, 0.62, xm, top + 1.05, sz * 1.78, { tile: 2.6, c: [0.75, 0.75, 0.75] });
@@ -395,13 +415,15 @@ export function buildWorld(scene, mats) {
       const cp = new T.Vector3(x, 0, 4.2).applyMatrix4(B.base); addRect(Math.atan2(cp.x, -cp.y), cp.z, 2.0, 2.2, 0);
     }
     decks.push({ t: TD, hw: 1.55, z0: zc + mid - span / 2, z1: zc + mid + span / 2, h0: top, h1: top, arch: 0 });
+    locks.push(lockAt(B, scene, mats, TD, zc - G - 4.6, LO, RES, top)); B.at(frame(TD, zc + mid, 0, PI / 2));
 
     // pump station: intakes on the low side, three riser pipes over the crest that discharge under the reservoir surface
     const zp = riverZ(TP), wp = riverW(TP), sp2 = 2 * (wp + 13), botP = WATER - 2.6, ptop = RES + 5.5, PH = ptop - botP;
     B.at(frame(TP, zp, 0, PI / 2));
-    B.box('ashlar', sp2, PH, 9, 0, botP + PH / 2, 0, { tile: 6, c: [0.72, 0.74, 0.78] }).box('ashlar', sp2 + 3, 1.2, 10.4, 0, ptop + 0.4, 0, { tile: 6, c: [0.6, 0.62, 0.66] }).box('ashlar', sp2 * 0.5, 4, 6, 0, ptop + 3, 0, { tile: 6, c: [0.66, 0.68, 0.72] });
-    for (let k = -2; k <= 2; k++) B.box('ashlar', 1.6, PH + 1.5, 10.2, k * sp2 / 4.6, botP + (PH + 1.5) / 2, 0, { tile: 6, c: [0.55, 0.56, 0.6] });
-    for (let k = -1; k <= 1; k++) {
+    for (const [xa, xb] of [[-sp2 / 2, -4.2], [4.2, sp2 / 2]]) B.box('ashlar', xb - xa, PH, 9, (xa + xb) / 2, botP + PH / 2, 0, { tile: 6, c: [0.72, 0.74, 0.78] });
+    B.box('ashlar', sp2 + 3, 1.2, 10.4, 0, ptop + 0.4, 0, { tile: 6, c: [0.6, 0.62, 0.66] }).box('ashlar', sp2 * 0.5, 4, 6, 0, ptop + 3, 0, { tile: 6, c: [0.66, 0.68, 0.72] });
+    for (let k = -2; k <= 2; k++) if (k) B.box('ashlar', 1.6, PH + 1.5, 10.2, k * sp2 / 4.6, botP + (PH + 1.5) / 2, 0, { tile: 6, c: [0.55, 0.56, 0.6] });
+    for (let k = -1; k <= 1; k += 2) {
       const x = k * sp2 / 4.6 * 1.0 + sp2 / 9.2 * (k == 0 ? 0 : 0); const xo = (k) * sp2 / 4.6 + (k == 0 ? 0 : -Math.sign(k) * 0) ;
       B.box('winDark', sp2 / 6.2, 3.4, 0.3, xo + sp2 / 9.2, WATER + 1.2, -4.6).box('winDark', sp2 / 6.2, 3.4, 0.3, xo - sp2 / 9.2, WATER + 1.2, -4.6);
       for (let q = -3; q <= 3; q++) B.box('metalDark', 0.12, 3.6, 0.2, xo + q * 0.9, WATER + 1.2, -4.75);
@@ -415,6 +437,7 @@ export function buildWorld(scene, mats) {
     for (const sz of [-1, 1]) { B.box('metalDark', sp2 + 3, 0.08, 0.08, 0, ptop + 2.1, sz * 5, {}).box('metalDark', sp2 + 3, 0.06, 0.06, 0, ptop + 1.55, sz * 5, {}); for (let x = -sp2 / 2 - 1; x <= sp2 / 2 + 1; x += 3) B.box('metalDark', 0.08, 1.1, 0.08, x, ptop + 1.55, sz * 5); }
     for (const sx of [-1, 1]) { B.cyl('frame', 1.3, 1.3, PH + 6, sx * (sp2 / 2 - 2), botP + (PH + 6) / 2, -5.6, { seg: 14 }); B.box('nav', 0.4, 0.4, 0.4, sx * (sp2 / 2 - 2), ptop + 6.4, -5.6); }
     decks.push({ t: TP, hw: 4.6, z0: zp - sp2 / 2 - 1.5, z1: zp + sp2 / 2 + 1.5, h0: ptop + 1.0, h1: ptop + 1.0, arch: 0 });
+    locks.push(lockAt(B, scene, mats, TP, zp, WATER, RES, ptop - 0.2));
   }
 
   // ---- five-storey pagoda on the largest island of the lake, a small pavilion on the second
@@ -542,5 +565,5 @@ export function buildWorld(scene, mats) {
     mk(disc(0.42, 0.0, 0.22), leafMat, pads); mk(flower(9, 0.13, 0.035, 0.0), flMat, lilies); mk(leafUp, leafMat, lotusL, 1); mk(flower(12, 0.17, 0.06, 0.62), flMat, lotusF, 1);
   }
   fixed = colliders.filter(c => c.r);
-  return { colliders, lamps, anim, blocked, meshes, smokes, props };
+  return { colliders, lamps, anim, blocked, meshes, smokes, props, locks };
 }

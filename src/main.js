@@ -7,7 +7,7 @@ import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { Pass, FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { LOW, R, HW, EYE, PI, TAU, WATER, ALPHA, sin, cos, abs, max, min, hypot, floor, sm, lerp, clamp, wrap, P, AX, AY, AZ, U, patch, frame } from './common.js';
-import { buildTerrain, buildWater, foamTex, REFL, waterLevel, biome, terrain, ground, sites, pathZ, riverZ, riverW } from './terrain.js';
+import { buildTerrain, buildWater, foamTex, REFL, waterLevel, biome, terrain, ground, sites, pathZ, riverZ, riverW, TD } from './terrain.js';
 import { buildWorld } from './build.js';
 import { buildVeg } from './veg.js';
 import { buildSky } from './sky.js';
@@ -269,7 +269,7 @@ async function main() {
   const s0 = sites[0];
   let fly = false, th = qn('th', 4.1), z = qn('z', pathZ(qn('th', 4.1))), hf = 0, vh = 0, yaw = qn('yaw', -PI / 2), pitch = qn('pitch', 0.05);
   let phi = qn('phi', th + 0.8), timeScale = 1, tm = 0, raft = false;
-  let boatNext = false;
+  let boatNext = false, lockS = null;
   const raftPose = () => { boatNext = true; th = 4.02; z = riverZ(th); hf = waterLevel(th, z) + 0.35 + 1.25 - EYE; yaw = -PI / 2; pitch = -0.02; fly = false; };
   const DAY = qn('day', 1500), fq = new T.Quaternion(), qa = new T.Quaternion(), v = new T.Vector3(), vel = new T.Vector2(), keys = {};
   hf = ground(th, z);
@@ -431,6 +431,9 @@ async function main() {
   const K = (a, b) => (keys[a] ? 1 : 0) - (keys[b] ? 1 : 0);
   const lampD = world.lamps.map(() => 0);
   if (Q.has('walk')) keys[Q.get('walk')] = 1;
+  { const p0 = cam.position.clone(), q0 = cam.quaternion.clone(); // compile the inside's shaders now, so flying in does not stall on them
+    for (const tt of [4.02, 1.0, 5.5]) { P(tt, riverZ(tt), waterLevel(tt, riverZ(tt)) + 3, cam.position); cam.quaternion.setFromAxisAngle(AZ, tt).multiply(qa.setFromAxisAngle(AY, -PI / 2)); cam.updateMatrixWorld(); renderer.compile(scene, cam); composer.render(0.016); }
+    cam.position.copy(p0); cam.quaternion.copy(q0); cam.updateMatrixWorld(); }
   frames = 0; expo = 1;
   intro.classList.add('ready'); prog.textContent = '点击 或 按回车 进入';
   if (Q.has('shot')) { intro.style.display = 'none'; hud.style.display = 'none'; }
@@ -445,9 +448,17 @@ async function main() {
     if (cine && cine.boat && raftBoat.visible) { raftBoat.matrixAutoUpdate = false; frame(th + 1.5 / R, riverZ(th + 1.5 / R), waterLevel(th, z) - 0.12, PI / 2, 1, raftBoat.matrix); raftBoat.matrixWorldNeedsUpdate = true; }
     if (cine) stepCine(dt);
     else if (raft && !fly) { // drift downstream on the river, free to look around
-      th = wrap(th + 3.2 * dt / R); z = riverZ(th); hf = waterLevel(th, z) + 0.35 + 0.05 * sin(tm * 1.3);
+      // at the dam and the pump station the boat leaves the river for the ship lock beside it: in, gate shut, water down (or up), gate open, out
+      let L = null, d = 9; for (const l of world.locks) { const dd = wrap(th - l.t); if (abs(dd) < abs(d)) { d = dd; L = l; } }
+      const stop = 1 / R, upL = L.t == TD ? L.hi : L.lo, dnL = L.t == TD ? L.lo : L.hi;
+      if (lockS) { lockS.k += dt; const k = lockS.k; L.set(lerp(upL, dnL, sm(2.5, 9.5, k)), 1 - sm(0, 2, k), sm(10, 12, k)); if (k > 12.5) { lockS = null; L.done = true; } }
+      else { const nth = wrap(th + 3.2 * dt / R); if (!L.done && d < stop && wrap(nth - L.t) >= stop && abs(d) < 0.05) { th = wrap(L.t + stop); lockS = { k: 0 }; } else th = nth; }
+      const dd = wrap(th - L.t); if (L.done && abs(dd) > 0.1) { L.done = false; L.idle(); }
+      z = lerp(riverZ(th), L.z, sm(-0.045, -0.016, dd) * (1 - sm(0.016, 0.045, dd)));
+      const wl = lockS ? L.level : abs(dd) < 0.03 ? (dd < stop ? upL : dnL) : waterLevel(th, z);
+      hf = wl + 0.35 + 0.05 * sin(tm * 1.3);
       P(th, z, hf + 1.25, cam.position);
-      raftBoat.matrixAutoUpdate = false; frame(th + 1.5 / R, riverZ(th + 1.5 / R), waterLevel(th, z) - 0.12 + 0.04 * sin(tm * 1.3), PI / 2, 1, raftBoat.matrix); raftBoat.matrixWorldNeedsUpdate = true;
+      raftBoat.matrixAutoUpdate = false; frame(th + 1.5 / R, z, wl - 0.12 + 0.04 * sin(tm * 1.3), PI / 2, 1, raftBoat.matrix); raftBoat.matrixWorldNeedsUpdate = true;
       cam.quaternion.setFromAxisAngle(AZ, th).multiply(qa.setFromAxisAngle(AY, yaw)).multiply(qa.setFromAxisAngle(AX, pitch));
     } else if (fly) {
       const sp = (run ? 280 : 60) * dt;
