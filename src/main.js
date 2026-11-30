@@ -393,7 +393,7 @@ async function main() {
     cine = null;
   }
   if (Q.has('cine')) { if (Q.has('boat')) raftPose(); startCine(qn('cine', 0)); if (Q.has('boat')) cine.boat = true; }
-  if (Q.has('raft')) { raftPose(); raft = true; }
+  if (Q.has('raft')) { raftPose(); th = qn('th', th); z = riverZ(th); hf = waterLevel(th, z) + 1.6 - EYE; raft = true; }
   else if (!Q.has('shot') && !Q.has('nocine') && !Q.has('fly') || Q.has('idle')) { raftPose(); startCine(0); cine.boat = true; idleHold = true; } // wait in space, looking at the wheel, until the visitor enters
   let drag = false, lx = 0, ly = 0, pdx = 0, pdy = 0;
   const lockMouse = () => { if (Q.has('nolock') || Q.has('shot') || locked()) return; try { const pr = el.requestPointerLock({ unadjustedMovement: true }); if (pr && pr.catch) pr.catch(() => { try { el.requestPointerLock(); } catch (e) {} }); } catch (e) { try { el.requestPointerLock(); } catch (e2) {} } };

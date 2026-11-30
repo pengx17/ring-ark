@@ -9,7 +9,7 @@ export const biome = (t, k) => { const [c, hw] = BIO[k]; return sm(hw + 0.17, hw
 export const riverZ = t => 30 * sin(2 * t - 0.317) + 12 * sin(5 * t - 0.79) + 9 * sin(9 * t - 1.43) + 5 * sin(16 * t - 1.6); // wide meanders; phases chosen so the lake sits mid-valley
 const lake = t => sm(3.08, 3.2, t) * (1 - sm(3.36, 3.485, t));
 export const jz = t => { const tt = ((t % TAU) + TAU) % TAU; return sm(3.53, 3.6, tt) * (1 - sm(3.97, 4.03, tt)); }; // the stepped colour pools below the dam
-export const riverW = t => 4.6 + 1.3 * sin(7 * t) + 0.8 * sin(17 * t) + 31 * lake(t) + 8 * biome(t, 'marsh') + 7 * biome(t, 'bamboo') + 7 * jz(t);
+export const riverW = t => 8 + 1.5 * sin(7 * t) + 0.8 * sin(17 * t) - 2 * chute(t) + 31 * lake(t) + 6 * biome(t, 'marsh') + 6 * biome(t, 'bamboo') + 7 * jz(t);
 export const pathZ = t => min(HW - 12, riverZ(t) + riverW(t) + 12 + 5 * sin(3 * t + 1) + 2 * sin(9 * t) + 1.5 * sin(23 * t));
 
 // flattened sites: villages (v) and spoke stations (s)
@@ -20,19 +20,25 @@ export const sites = [
 export const bridges = [0.05, 1.38, 2.3, 3.75, 4.8, 5.8].map(t => ({ t }));
 export const falls = [0.78, 1.5, 2.55, 3.95, 5.05].map(t => ({ t }));
 export const fallC = (f, z) => 5 * sin(z * 0.13 + f.t * 7) * sm(-HW, -HW + 14, z);
-export const LIFT = 16, MID = 7, TP = 3.06, TD = 3.5; // pump station at TP lifts the river into the lake; the dam at TD drops it into a gorge
+export const LIFT = 16, MID = 10, TP = 3.06, TD = 3.5; // pump station at TP lifts the river into the lake; the dam at TD drops it into a gorge
 const norm = t => ((t % TAU) + TAU) % TAU;
 // water surface height along the river: lake level between pump and dam, then a staircase of rapids through the gorge
+// the river's water level all round the ring: the lake (highest) behind the dam, a big drop at the dam, rapids down the gorge,
+// then calm reaches broken by low rock sills, each dropping a little, down to the marsh; the pump station lifts it back into the lake
+export const STEPS = [[4.45, 1], [5.25, 1], [6.2, 1], [0.65, 1], [1.15, 0.8], [1.95, 0.8], [2.6, 0.4]], GORGE = 6;
 export function riverLift(t) {
-  const tt = norm(t); if (tt < TP - 0.01 || tt > TD + 0.52) return 0;
-  if (tt < TD) return LIFT * sm(TP - 0.006, TP + 0.006, tt);
-  let v = MID; for (let i = 0; i < 5; i++) { const c = TD + 0.07 + i * 0.09; v -= MID / 5 * sm(c - 0.005, c + 0.005, tt); }
-  return lerp(LIFT, v, sm(TD, TD + 0.01, tt));
+  const tt = norm(t);
+  if (tt >= TP - 0.006 && tt < TD) return LIFT * sm(TP - 0.006, TP + 0.006, tt);
+  const s = norm(tt - TD); let v = lerp(LIFT, MID, sm(0, 0.01, s));
+  for (let i = 0; i < 5; i++) { const c = 0.07 + i * 0.09; v -= (MID - GORGE) / 5 * sm(c - 0.005, c + 0.005, s); }
+  for (const [c, d] of STEPS) { const sc = norm(c - TD); v -= d * sm(sc - 0.006, sc + 0.006, s); }
+  return v;
 }
+export const chute = t => min(1, abs(riverLift(t + 0.008) - riverLift(t - 0.008)) * 1.5);
 // the land rises and falls gently; where it stands above the river, the banks become cliffs
 export function lift(t, z) {
-  const tt = norm(t); if (tt < TP - 0.34 || tt > TD + 0.82) return 0;
-  const land = LIFT * sm(TP - 0.32, TP - 0.02, tt) * (1 - sm(TD + 0.03, TD + 0.8, tt)), rv = riverLift(tt);
+  const tt = norm(t), rv = riverLift(tt); let sr = 0; for (let k = -4; k <= 4; k++) sr += riverLift(tt + k * 0.03); sr /= 9;
+  const plateau = tt > TP - 0.34 && tt < TD + 0.82 ? LIFT * sm(TP - 0.32, TP - 0.02, tt) * (1 - sm(TD + 0.03, TD + 0.8, tt)) : 0, land = max(sr, plateau);
   if (abs(land - rv) < 0.01) return land;
   const w = riverW(t), d = abs(z - riverZ(t)) + 1.6 * noise(R * cos(t) * 0.16, R * sin(t) * 0.16, z * 0.16);
   return lerp(rv, land, sm(w + 1.2, w + 5.8, d));
@@ -78,7 +84,7 @@ function rawH(t, z) {
   const pz = pathZ(t), m2 = sm(pz + 8, pz + 50, z);
   h += Math.pow(m2, 1.3) * (2 + 20 * rg2) * (1 - 0.6 * max(bM, bF)) + 1.3 * sm(HW - 7, HW, z);
   // marsh: ponds and side channels break up the flat ground; alpine: the near side rises too, closing the valley in
-  { const pond = fbm(x * 0.045 + 60, y * 0.045, z * 0.045, 3); if (bM > 0.01) h -= bM * 2.4 * sm(0.04, 0.16, pond) * sm(pz + 2.5, pz + 5, abs(z - pz) + pz) * sm(HW - 6, HW - 16, abs(z)); }
+  { const pond = fbm(x * 0.045 + 60, y * 0.045, z * 0.045, 3); if (bM > 0.01 && STY != 1) h -= bM * 2.4 * sm(0.04, 0.16, pond) * sm(pz + 2.5, pz + 5, abs(z - pz) + pz) * sm(HW - 6, HW - 16, abs(z)); }
   h += bA * sm(pz + 8, pz + 40, z) * (4 + 26 * rg2);
   h -= (3.5 + 4.5 * lake(t) - 1.6 * biome(t, 'marsh')) * (1 - sm(w * 0.3, w + 2.2, d));
   if (z < rz) for (const f of falls) { const ds = abs(wrap(t - f.t) * R - fallC(f, z)), wd = 1; if (ds < 40) h = lerp(WATER - 1.1, h, sm(1.4 * wd, (5.5 + 0.55 * max(h, 0)) * wd, ds)); }

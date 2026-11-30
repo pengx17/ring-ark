@@ -64,7 +64,7 @@ export function buildLife(scene, smokes) {
     return merge(parts);
   })();
   const NBT = 9, boats = new T.InstancedMesh(boatGeo, patch(new T.MeshLambertMaterial({ vertexColors: true, side: T.DoubleSide })), NBT); boats.frustumCulled = false; boats.castShadow = true; scene.add(boats);
-  const fleet = [...Array(NBT)].map((_, i) => i < 5 ? { lake: 1, t0: 3.2 + i * 0.045, z0: (i % 2 ? -1 : 1) * (6 + i * 3), rad: 7 + i * 2.5, sp: (i % 2 ? 1 : -1) * (0.6 + 0.1 * i), ph: i * 1.7 } : { t0: 4.3 + (i - 5) * 0.14, sp: i % 2 ? 1 : -1, ph: i * 2.1, off: (i % 2 ? 1 : -1) * 2.2 });
+  const fleet = [...Array(NBT)].map((_, i) => i < 5 ? { lake: 1, t0: 3.2 + i * 0.045, z0: (i % 2 ? -1 : 1) * (6 + i * 3), rad: 7 + i * 2.5, sp: (i % 2 ? 1 : -1) * (0.6 + 0.1 * i), ph: i * 1.7 } : { t0: [4.18, 4.62, 4.9, 5.5][i - 5], sp: i % 2 ? 1 : -1, ph: i * 2.1, off: (i % 2 ? 1 : -1) * 2.2 });
   // sea of clouds over the Huangshan reach: a drifting deck half-way up the peaks, seen from below as a soft ceiling and from afar as peaks standing out of cloud
   const cg = (() => { const NT_ = 90, NZ_ = 20, pos = [], idx = [], v = new T.Vector3(); for (let i = 0; i <= NT_; i++) for (let j = 0; j <= NZ_; j++) { P(0.22 + (i / NT_ * 2 - 1) * 0.74, (j / NZ_ * 2 - 1) * (HW - 1), 31, v); pos.push(v.x, v.y, v.z); if (i < NT_ && j < NZ_) { const a = i * (NZ_ + 1) + j, c = a + NZ_ + 1; idx.push(a, a + 1, c, a + 1, c + 1, c); } } const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); g.setIndex(idx); return g; })();
   const cloud = new T.Mesh(cg, new T.ShaderMaterial({ uniforms: { uTime: U.uTime, uSun: U.uSun }, transparent: true, depthWrite: false, side: T.DoubleSide,
@@ -99,7 +99,7 @@ export function buildLife(scene, smokes) {
       for (let i = 0; i < NBT; i++) {
         const f = fleet[i]; let t, z, yaw;
         if (f.lake) { const a = f.ph + tm * f.sp / f.rad * 0.9, d = Math.sign(f.sp); t = f.t0 + cos(a) * f.rad / R; z = riverZ(f.t0) + f.z0 * 0.5 + sin(a) * f.rad * 0.7; yaw = Math.atan2(-sin(a) * d, cos(a) * 0.7 * d); }
-        else { const s = sin(tm * 0.012 + f.ph); t = f.t0 + 0.1 * s; z = riverZ(t) + f.off; yaw = (cos(tm * 0.012 + f.ph) > 0 ? PI / 2 : -PI / 2); }
+        else { const s = sin(tm * 0.012 + f.ph); t = f.t0 + 0.07 * s; z = riverZ(t) + f.off; yaw = (cos(tm * 0.012 + f.ph) > 0 ? PI / 2 : -PI / 2); }
         frame(t, z, waterLevel(t, z) - 0.06 + 0.025 * sin(tm * 1.3 + i), yaw, 1.15, m); boats.setMatrixAt(i, m);
       }
       boats.instanceMatrix.needsUpdate = true;

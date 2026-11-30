@@ -1,7 +1,7 @@
 import * as T from 'three';
 import { R, HW, W, PI, TAU, WATER, sin, cos, abs, max, min, hypot, floor, tan, sm, lerp, wrap, noise, rng, P, frame, patch, Builder, setColor, merge } from './common.js';
 import { pavilion, pagoda, eastRoof, jiangnan } from './east.js';
-import { terrain, sites, bridges, decks, falls, fallC, LIFT, MID, TP, TD, waterLevel, riverLift, riverZ, riverW, pathZ } from './terrain.js';
+import { terrain, sites, bridges, decks, falls, fallC, LIFT, MID, TP, TD, STEPS, waterLevel, riverLift, riverZ, riverW, pathZ } from './terrain.js';
 
 const DARK = [0.32, 0.25, 0.2], pick = (r, a) => a[floor(r() * a.length)];
 const WALLS = [[0.84, 0.8, 0.73], [0.78, 0.74, 0.66], [0.8, 0.79, 0.76], [0.74, 0.7, 0.64], [0.76, 0.77, 0.74]];
@@ -235,6 +235,7 @@ export function buildWorld(scene, mats) {
     const t = i / 130 * TAU + 0.03, side = i % 2 ? 1 : -1, z = pathZ(t) + side * 2.1;
     if (sites.some(s => hypot(wrap(t - s.t) * R, z - s.z) < s.r * 0.6) || abs(z) > HW - 3) continue;
     if (bridges.some(b => abs(wrap(t - b.t)) * R < 5 && abs(z - riverZ(b.t)) < riverW(b.t) + 9.5)) continue;
+    if (terrain(t, z) < waterLevel(t, z) + 0.4) continue;
     lamp(B, lamps, t, z, side > 0 ? PI : 0); colliders.push({ t, z, r: 0.2 });
   }
   {
@@ -428,6 +429,9 @@ export function buildWorld(scene, mats) {
   }
 
   // ---- spray where the rapids step down through the gorge
+  { const rr = rng(77); for (const [st, d] of STEPS) { const rz = riverZ(st), w = riverW(st); // rock sills: a broken line of boulders across each step, mist where the water spills over
+      for (let k = 0; k < 9; k++) { if (rr() < 0.3) continue; const z = rz + (k / 8 * 2 - 1) * (w + 0.5), sc = 0.6 + rr() * 0.9, g = new T.IcosahedronGeometry(1, 0); g.scale(sc * 1.3, sc * 0.7, sc); B.at(frame(st + (rr() - 0.5) * 1.2 / R, z, WATER + riverLift(st + 0.008) + 0.1, rr() * TAU)); B.add('stone', g, 0, 0, 0, { c: [0.75, 0.72, 0.66] }); }
+      B.at(new T.Matrix4()); for (let k = -1; k <= 1; k++) smokes.push({ p: P(st + 0.01, rz + k * w * 0.5, WATER + riverLift(st + 0.02) + 0.4), t: st, mist: 0.3 * d }); } }
   for (let i = 0; i < 5; i++) { const t = TD + 0.07 + i * 0.09, rz = riverZ(t); for (let k = -1; k <= 1; k++) smokes.push({ p: P(t + 0.008, rz + k * 2.2, WATER + riverLift(t + 0.02) + 0.5), t, mist: 0.45 }); }
 
   // ---- spoke stations
