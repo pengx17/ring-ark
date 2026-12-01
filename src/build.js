@@ -1,7 +1,7 @@
 import * as T from 'three';
 import { R, HW, W, PI, TAU, WATER, sin, cos, abs, max, min, hypot, floor, tan, sm, lerp, wrap, noise, rng, P, frame, patch, Builder, setColor, merge, U, STY } from './common.js';
 import { pavilion, pagoda, eastRoof } from './east.js';
-import { softRock } from './trees.js';
+import { facetRock } from './trees.js';
 import { buildVillages, waterTown } from './village.js';
 import { terrain, sites, bridges, decks, falls, fallC, LIFT, MID, TP, TD, STEPS, TRAILS, waterLevel, riverLift, riverZ, riverW, pathZ } from './terrain.js';
 
@@ -290,7 +290,8 @@ export function buildWorld(scene, mats) {
     decks.push({ t: TD, hw: 1.55, z0: zc + mid - span / 2, z1: zc + mid + span / 2, h0: top, h1: top, arch: 0 });
     locks.push(lockAt(B, scene, mats, TD, zc - G - 4.6, LO, RES, top)); B.at(frame(TD, zc + mid, 0, PI / 2));
     if (STY == 1) { // reservoir works: a boom of floats across the water before the dam, open where boats head for the lock
-      for (let k = 0, tb = TD - 0.07; k < 40; k++) { const z = riverZ(tb) - 40 + k * 2.2; if (terrain(tb, z) > RES - 0.6 || abs(z - (zc - G - 4.6)) < 7) continue; /* a gap for boats heading into the lock */ B.at(frame(tb + 0.5 * sin(k * 1.7) / R, z, RES - 0.15, 0)); B.add('paint', new T.SphereGeometry(0.42, 8, 6), 0, 0, 0, { c: [0.95, 0.45, 0.12] }); }
+      const FLT = new T.CapsuleGeometry(0.2, 1.1, 3, 10).rotateX(PI / 2).scale(1, 0.85, 1), RPE = new T.CylinderGeometry(0.03, 0.03, 2.2, 5).rotateX(PI / 2);
+      for (let k = 0, tb = TD - 0.07; k < 40; k++) { const z = riverZ(tb) - 40 + k * 2.2; if (terrain(tb, z) > RES - 0.6 || abs(z - (zc - G - 4.6)) < 7) continue; /* a gap for boats heading into the lock */ B.at(frame(tb, z, RES - 0.07, 0)); B.add('paint', FLT.clone(), 0, 0, 0, { c: k % 2 ? [0.52, 0.22, 0.11] : [0.62, 0.58, 0.5] }).add('paint', RPE.clone(), 0, 0.06, 0, { c: [0.14, 0.12, 0.1] }); } /* a boom: long floats lying along the line, strung on a rope, not balls bobbing on their own */
       B.at(frame(TD, zc + mid, 0, PI / 2)); }
 
     // pump station: intakes on the low side, three riser pipes over the crest that discharge under the reservoir surface
@@ -358,7 +359,7 @@ export function buildWorld(scene, mats) {
 
   // ---- spray where the rapids step down through the gorge
   { const rr = rng(77); for (const [st, d] of STEPS) { const rz = riverZ(st), w = riverW(st); // rock sills: a broken line of boulders across each step, mist where the water spills over
-      for (let k = 0; k < 9; k++) { if (rr() < 0.3) continue; const z = rz + (k / 8 * 2 - 1) * (w + 0.5), sc = 0.6 + rr() * 0.9, g = softRock(k * 7 + 3).clone(); g.setAttribute("uv", new T.BufferAttribute(new Float32Array(g.attributes.position.count * 2), 2)); g.scale(sc * 1.3, sc * 1.1, sc); B.at(frame(st + (rr() - 0.5) * 1.2 / R, z, WATER + riverLift(st - 0.012) - 0.05, rr() * TAU)); B.add('paint', g, 0, 0, 0); } /* (vertex-coloured: a normal-mapped stone material needs real uvs) */
+      for (let k = 0; k < 9; k++) { if (rr() < 0.3) continue; const z = rz + (k / 8 * 2 - 1) * (w + 0.5), sc = 0.6 + rr() * 0.9, g = facetRock(k * 7 + 3).clone(); g.setAttribute("uv", new T.BufferAttribute(new Float32Array(g.attributes.position.count * 2), 2)); g.scale(sc * 1.3, sc * 1.1, sc); B.at(frame(st + (rr() - 0.5) * 1.2 / R, z, WATER + riverLift(st - 0.012) - 0.05, rr() * TAU)); B.add('paint', g, 0, 0, 0); } /* (vertex-coloured: a normal-mapped stone material needs real uvs) */
       B.at(new T.Matrix4()); for (let k = -1; k <= 1; k++) smokes.push({ p: P(st + 0.01, rz + k * w * 0.5, WATER + riverLift(st + 0.02) + 0.4), t: st, mist: 0.3 * d }); } }
   for (let i = 0; i < 5; i++) { const t = TD + 0.07 + i * 0.09, rz = riverZ(t); for (let k = -1; k <= 1; k++) smokes.push({ p: P(t + 0.008, rz + k * 2.2, WATER + riverLift(t + 0.02) + 0.5), t, mist: 0.45 }); }
 

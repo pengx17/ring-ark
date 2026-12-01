@@ -1,5 +1,5 @@
 import * as T from 'three';
-import { R, HW, W, PI, TAU, WATER, sin, cos, abs, max, min, exp, hypot, floor, sm, lerp, clamp, wrap, noise, fbm, P, patch, STY, SMOOTH } from './common.js';
+import { R, HW, W, PI, TAU, WATER, sin, cos, abs, max, min, exp, hypot, floor, sm, lerp, clamp, wrap, noise, fbm, P, patch, STY, SMOOTH, rng } from './common.js';
 
 export const NT = 1920, NZ = 208, UN = 542;
 // biomes around the ring: weight 0..1 for each, blending over ~25 m at the borders
@@ -222,7 +222,7 @@ function terrainH(t, z) {
 
 const N1 = NZ + 1;
 export const HF = new Float32Array((NT + 1) * N1), GM = new Float32Array((NT + 1) * N1); // height, grass mask
-const SP = new Float32Array((NT + 1) * N1 * 3), AUT = new Float32Array((NT + 1) * N1);
+const SP = new Float32Array((NT + 1) * N1 * 3), AUT = new Float32Array((NT + 1) * N1), SKY = new Float32Array((NT + 1) * N1);
 function sample(a, t, z) {
   let u = ((t / TAU) % 1 + 1) % 1 * NT, v = clamp((z + HW) / W * NZ, 0, NZ - 1e-4);
   const i = floor(u), j = floor(v); u -= i; v -= j;
@@ -250,9 +250,19 @@ export function stamp(t, z, rad, dirt = 0.7, dark = 0.45) {
     const i = ((Math.round(ci) + di) % NT + NT) % NT, j = Math.round(cj) + dj; if (j < 0 || j > NZ) continue;
     const d = hypot((Math.round(ci) + di - ci) * TAU * R / NT, (j - cj) * W / NZ) / rad; if (d >= 1) continue;
     const k = (1 - d) * (1 - d) * (3 - 2 * (1 - d));
-    for (const ii of i == 0 ? [0, NT] : [i]) { const a = ii * N1 + j; SP[a * 3] = max(SP[a * 3], min(1 - SP[a * 3 + 1] - SP[a * 3 + 2], dirt * k)); const s = 1 - dark * k; COL[a * 3] *= s; COL[a * 3 + 1] *= s; COL[a * 3 + 2] *= s; GM[a] *= 1 - 0.9 * k; }
+    for (const ii of i == 0 ? [0, NT] : [i]) { const a = ii * N1 + j; SP[a * 3] = max(SP[a * 3], min(1 - SP[a * 3 + 1] - SP[a * 3 + 2], dirt * k)); const s = 1 - dark * k * (STY == 1 ? 0.4 : 1); COL[a * 3] *= s; COL[a * 3 + 1] *= s; COL[a * 3 + 2] *= s; SKY[a] *= 1 - 0.7 * k * min(1, dark / 0.45); GM[a] *= 1 - 0.9 * k; } /* under a crown the ground sees little sky: it takes the shade in its sky light, not in its colour */
   }
 }
+// a painted grass texture (as the ground of The Witness is painted): a tileable sheet of short tapered blade strokes, mostly upright,
+// in four close tones (grey: the ground colour tints it); its mipmaps melt the strokes into an even wash with distance
+let GSTEX = null;
+function grassStrokeTex() {
+  if (GSTEX) return GSTEX; const n = 512, c = document.createElement('canvas'); c.width = c.height = n; const x = c.getContext('2d'), r = rng(9191);
+  x.fillStyle = 'rgb(214,214,214)'; x.fillRect(0, 0, n, n); x.lineCap = 'round';
+  for (let i = 0; i < 3600; i++) { const px = r() * n, py = r() * n, L = 18 + 34 * r(), a = -Math.PI / 2 + (r() - 0.5) * 0.9, w = 2 + 3.5 * r(), v = floor([176, 200, 226, 250][floor(r() * 4)] + 6 * r()), bend = (r() - 0.5) * 0.5;
+    for (const ox of [-n, 0, n]) for (const oy of [-n, 0, n]) { const x0 = px + ox, y0 = py + oy; if (x0 < -60 || x0 > n + 60 || y0 < -60 || y0 > n + 60) continue;
+      x.strokeStyle = `rgb(${v},${v},${v})`; x.lineWidth = w; x.beginPath(); x.moveTo(x0, y0); x.quadraticCurveTo(x0 + Math.cos(a + bend) * L * 0.5, y0 + Math.sin(a + bend) * L * 0.5, x0 + Math.cos(a) * L, y0 + Math.sin(a) * L); x.stroke(); } }
+  GSTEX = new T.CanvasTexture(c); GSTEX.wrapS = GSTEX.wrapT = T.RepeatWrapping; GSTEX.colorSpace = T.NoColorSpace; GSTEX.anisotropy = 8; GSTEX.needsUpdate = true; return GSTEX; }
 export function buildTerrain(scene, tex) {
   for (let i = 0; i <= NT; i++) for (let j = 0; j <= NZ; j++) HF[i * N1 + j] = terrainH((i % NT) / NT * TAU, -HW + j / NZ * W);
   // low-poly hills: away from water, paths, villages and bridges the surface is laid onto a coarse triangulated lattice, so slopes read as big flat facets
@@ -301,6 +311,14 @@ export function buildTerrain(scene, tex) {
       HF[a] = lerp(h, TIER(t, z), m * wT); // (the coarse triangle lattice is gone: where it met the smooth ground it left rows of saw-teeth)
     } }
   if (STY == 1) carveTrails();
+  { // baked sky visibility: from each vertex look out along 8 directions for the highest horizon (the floor of the drum rises away
+    // from any point by d^2/2R, which counts too); valleys, the feet of slopes and gullies see less sky and take less sky light
+    const dI = TAU * R / NT, dJ = W / NZ, steps = [1, 2, 4, 7, 12, 20, 32], dirs = [[1, 0], [1, 1], [0, 1], [-1, 1], [-1, 0], [-1, -1], [0, -1], [1, -1]];
+    for (let i = 0; i <= NT; i++) for (let j = 0; j <= NZ; j++) { const a = i * N1 + j, h = HF[a]; let occ = 0;
+      for (const [di, dj] of dirs) { let mx = 0; for (const st of steps) { const jj = j + dj * st; if (jj < 0 || jj > NZ) break; const ii = (((i + di * st) % NT) + NT) % NT, d = hypot(di * st * dI, dj * st * dJ), e = (HF[ii * N1 + jj] - h + d * d / (2 * R)) / d; if (e > mx) mx = e; }
+        occ += mx / Math.sqrt(1 + mx * mx); }
+      SKY[a] = 1 - occ / dirs.length * 1.15; } }
+    if (typeof location != 'undefined' && location.search.includes('skystat')) { const v = Array.from(SKY).sort((p, q) => p - q); console.log('SKYSTAT ' + [0.01, 0.05, 0.25, 0.5, 0.75, 0.95].map(q => v[floor(q * v.length)].toFixed(2)).join(' ')); }
   const pos = [], uv = [], col = [], idx = [], v = new T.Vector3(), dt = TAU / NT * R, dz = W / NZ;
   for (let i = 0; i <= NT; i++) for (let j = 0; j <= NZ; j++) {
     const t = (i % NT) / NT * TAU, tt = i / NT * TAU, z = -HW + j / NZ * W, a = i * N1 + j, h = HF[a];
@@ -315,14 +333,14 @@ export function buildTerrain(scene, tex) {
     for (const b of bridges) { const ds = abs(wrap(t - b.t)) * R; if (ds < 3 && z > riverZ(t) - riverW(t) - 9 && z < pathZ(t)) dirt = max(dirt, 1 - sm(0.8, 1.8, ds + 0.4 * n1)); }
     if (s.k == 'v') dirt = max(dirt, (1 - sm(s.r * 0.6, s.r * 0.95, sd + 2 * n1)) * 0.75);
     const wl = waterLevel(t, z);
-    dirt = max(dirt, 1 - sm(wl + 0.05, wl + (STY == 1 ? 1.0 : 0.55), h + 0.15 * n1));
+    dirt = max(dirt, (1 - sm(wl + 0.05, wl + (STY == 1 ? 0.4 : 0.55), h + 0.1 * n1)) * (STY == 1 ? 1 - sm(0.75, 1.1, slope) : 1)); /* grass runs nearly to the water, as on the banks of The Witness */ /* (a cliff goes straight into the water: no strip of earth, which on a steep face only shows as a row of yellow teeth) */
     let rock = sm(STY == 1 ? 1.15 : 0.6, STY == 1 ? 1.6 : 1.0, slope + 0.15 * n1) * (1 - biome(t, 'bamboo') * (STY == 1 ? 0.3 : 0.55 + 0.4 * sm(-0.1, 0.25, n2))); // Li River hills stay clothed in green, with bare limestone only in patches
     dirt *= 1 - pave; rock *= 1 - pave; rock *= 1 - dirt * (h < wl + 0.6 ? 0.3 : 1);
     const lkR = STY == 1 ? lake(t) : 0; // the reservoir's drawdown band: bare pale rock a couple of metres up from the waterline, as round any working reservoir
     if (lkR > 0.3) { const band = (1 - sm(wl + 1.1, wl + 1.6, h + 0.25 * n1)) * sm(wl - 0.6, wl - 0.1, h) * sm(0.12, 0.3, slope); dirt *= 1 - band; rock = max(rock, band); }
     const sum = pave + dirt + rock; if (sum > 1) { pave /= sum; dirt /= sum; rock /= sum; }
     SP[a * 3] = dirt; SP[a * 3 + 1] = rock; SP[a * 3 + 2] = pave; AUT[a] = autumn(t, z) * sm(wl + 0.02, wl + 0.35, h) * sm(15, 9, h - wl) * sm(1.0, 0.62, slope); /* only the valley floor and the lower slopes, where the maples stand */ /* the wood's floor, not the mountain tops (steep faces turn to rock in the shader anyway) */
-    GM[a] = h < wl + (STY == 1 ? 1.1 : 0.3) ? 0 : max(0, 1 - 1.6 * (pave + dirt + rock));
+    GM[a] = h < wl + (STY == 1 ? 0.3 : 0.3) ? 0 : max(0, 1 - 1.6 * (pave + dirt + rock)) * (STY == 1 ? sm(wl + 0.3, wl + 1.0, h) * 0.6 + 0.4 : 1); /* grass thins towards the water, not cut off a step short of it */
     const b = 0.86 + 0.5 * n2 + 0.06 * n1, wet = 1 - 0.45 * (1 - sm(wl - 0.2, wl + 0.5, h));
     const hh = h - lift(t, z), sn = sm(25, 31, hh + 5 * n2 + 2 * n1) * (1 - sm(0.9, 1.5, slope));
     { const hh = h - lift(t, z), bA = biome(t, 'alpine'), bF = biome(t, 'meadow'), bB = biome(t, 'bamboo'), bMp = biome(t, 'maple'), bMs = biome(t, 'marsh');
@@ -340,19 +358,31 @@ export function buildTerrain(scene, tex) {
   g.setAttribute('position', new T.Float32BufferAttribute(pos, 3));
   g.setAttribute('uv', new T.Float32BufferAttribute(uv, 2));
   COL = new Float32Array(col); g.setAttribute('color', new T.BufferAttribute(COL, 3));
-  g.setAttribute('splat', new T.BufferAttribute(SP, 3)); g.setAttribute('aut', new T.BufferAttribute(AUT, 1));
+  g.setAttribute('splat', new T.BufferAttribute(SP, 3)); g.setAttribute('aut', new T.BufferAttribute(AUT, 1)); g.setAttribute('skyv', new T.BufferAttribute(SKY, 1));
   g.setIndex(idx); g.computeVertexNormals();
   const nr = g.attributes.normal;
   for (let j = 0; j <= NZ; j++) {
     const a = j, b = NT * N1 + j, x = nr.getX(a) + nr.getX(b), y = nr.getY(a) + nr.getY(b), z = nr.getZ(a) + nr.getZ(b), l = hypot(x, y, z);
     nr.setXYZ(a, x / l, y / l, z / l); nr.setXYZ(b, x / l, y / l, z / l);
   }
+  if (STY == 1) { // hills and cliffs are cut into big flat planes about 5 m across (the faceted rock of The Witness): steep ground takes the
+    // normal of the coarse triangle it lies in, so it shades plane by plane and grass and rock part along the planes; only normals
+    // change, the surface itself stays as it is (moving it onto the coarse lattice once left rows of saw-teeth where it met smooth ground)
+    const S = 6, Pp = (i, j) => { const q = (min(NT, i) * N1 + min(NZ, j)) * 3; return [pos[q], pos[q + 1], pos[q + 2]]; }, fn = [0, 0, 0];
+    const triN = (A, B, C) => { const ux = B[0] - A[0], uy = B[1] - A[1], uz = B[2] - A[2], vx = C[0] - A[0], vy = C[1] - A[1], vz = C[2] - A[2]; let x = uy * vz - uz * vy, y = uz * vx - ux * vz, z = ux * vy - uy * vx; const l = hypot(x, y, z); if (l < 1e-6) { fn[0] = NaN; return; } x /= l; y /= l; z /= l; if (x * -A[0] + y * -A[1] < 0) { x = -x; y = -y; z = -z; } fn[0] = x; fn[1] = y; fn[2] = z; };
+    for (let i = 0; i <= NT; i++) for (let j = 0; j <= NZ; j++) { const a = i * N1 + j, px = pos[a * 3], py = pos[a * 3 + 1], rl = hypot(px, py), up = (nr.getX(a) * -px + nr.getY(a) * -py) / rl; if (up > 0.95) continue;
+      const t = (i % NT) / NT * TAU, z = -HW + j / NZ * W, h = HF[a], [s_, sd_] = siteDist(t, z);
+      const w = sm(0.95, 0.82, up) * sm(1.2, 3, h - waterLevel(t, z)) * sm(2, 4, abs(z - pathZ(t))) * sm(s_.r * 1.05, s_.r * 1.4, sd_) * (TRD ? sm(1.5, 4, TRD[a]) : 1); if (w <= 0) continue;
+      const ci = floor(i / S), cj = floor(j / S), u = (i - ci * S) / S, v = (j - cj * S) / S, i0 = ci * S, i1 = ci * S + S, j0 = cj * S, j1 = cj * S + S;
+      if ((ci * 7 + cj * 13) % 2) { if (u + v < 1) triN(Pp(i0, j0), Pp(i1, j0), Pp(i0, j1)); else triN(Pp(i1, j1), Pp(i0, j1), Pp(i1, j0)); }
+      else { if (u > v) triN(Pp(i0, j0), Pp(i1, j0), Pp(i1, j1)); else triN(Pp(i0, j0), Pp(i1, j1), Pp(i0, j1)); }
+      if (fn[0] !== fn[0]) continue; const x = lerp(nr.getX(a), fn[0], w), y = lerp(nr.getY(a), fn[1], w), zz = lerp(nr.getZ(a), fn[2], w), l = hypot(x, y, zz); if (l > 1e-4) nr.setXYZ(a, x / l, y / l, zz / l); } } /* (a degenerate cell at the edge of the land keeps its smooth normal) */
   const mat = patch(new T.MeshStandardMaterial({ map: tex.grass_c, normalMap: tex.grass_n, roughness: 0.92, vertexColors: true, shadowSide: T.DoubleSide }), {
-    key: 'terrain', macro: '.86 + .28 * mc_; { float sn_ = smoothstep(1.5, 1.85, vColor.g); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.42, .44, .47), sn_); }',
+    key: 'terrain', sky: true, macro: '1.; { float sn_ = smoothstep(1.5, 1.85, vColor.g); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.42, .44, .47), sn_); }',
     diffuse: `{ float hg_ = ${R.toFixed(1)} - length(vWp.xy); float uw_ = smoothstep(${(WATER + 0.05).toFixed(2)}, ${(WATER - 0.5).toFixed(2)}, hg_); float ca_ = pow(.5 + .5 * sin(vn_(vWp * 1.3 + uTime * .22) * 12.566), 6.) + .5 * pow(.5 + .5 * sin(vn_(vWp * 2.1 - uTime * .17) * 12.566), 6.); diffuseColor.rgb *= 1. + uw_ * ca_ * 1.3 * dayF(vWp) * insideF(vWp); }`,
-    uniforms: { tC1: { value: tex.dirt_c }, tC2: { value: tex.rock_c }, tC3: { value: tex.slab_c }, tN1: { value: tex.dirt_n }, tN2: { value: tex.rock_n }, tN3: { value: tex.slab_n } },
+    uniforms: { tGS: { value: grassStrokeTex() }, tC1: { value: tex.dirt_c }, tC2: { value: tex.rock_c }, tC3: { value: tex.slab_c }, tN1: { value: tex.dirt_n }, tN2: { value: tex.rock_n }, tN3: { value: tex.slab_n } },
     vpars: 'attribute vec3 splat; attribute float aut; varying vec3 vSplat, vWn; varying float vAut;\n', vert: 'vSplat = splat; vWn = normal; vAut = aut;',
-    fpars: 'uniform sampler2D tC1, tC2, tC3, tN1, tN2, tN3; varying vec3 vSplat, vWn; varying float vAut;\n#define FLATT ' + (typeof location != 'undefined' && location.search.includes('flatt') ? '1.' : '0.') + '\n#define SMOOTHT ' + (SMOOTH ? '1.' : '0.') + '\n',
+    fpars: 'uniform sampler2D tC1, tC2, tC3, tN1, tN2, tN3; varying vec3 vSplat, vWn; varying float vAut; uniform sampler2D tGS;\n#define FLATT ' + (typeof location != 'undefined' && location.search.includes('flatt') ? '1.' : '0.') + '\n#define SMOOTHT ' + (SMOOTH ? '1.' : '0.') + '\n',
     fdefs: `
       vec4 gBw;
       // cliff rock is projected sideways (two vertical planes blended by the wall's facing) so it never stretches,
@@ -375,32 +405,50 @@ export function buildTerrain(scene, tex) {
         float wt = abs(dot(n.xy, et)) + 1e-3, wz = abs(n.z) + 1e-3;
         vec4 a = texture2D(tN2, vec2(vWp.z, hg * .6) * .16), b = texture2D(tN2, vec2(s, hg * .6) * .16);
         vec4 m = (a * wt + b * wz) / (wt + wz); m.xy = (m.xy - .5) * 1.8 * (1. - .7 * uPaint) + .5; return m; }
+      // painted strokes splatted one per cell of size S: tapered dabs turned to a direction that drifts slowly over the land
+      void strokes(vec2 sp, float S, float fade, inout float lgt, inout float drk, inout float wm){
+        if (fade <= 0.) return; vec2 cs = floor(sp / S);
+        for (int i = -1; i <= 1; i++) for (int j = -1; j <= 1; j++) { vec2 c = cs + vec2(float(i), float(j)), h = fract(sin(vec2(dot(c, vec2(127.1, 311.7)), dot(c, vec2(269.5, 183.3))) + S) * 43758.5453);
+          vec2 ce = (c + .2 + .6 * h) * S, d = sp - ce; float th = 6.2832 * vn_(vec3(ce * .03, 1.)) + (h.x - .5) * .7, ct = cos(th), st = sin(th); d = vec2(ct * d.x + st * d.y, -st * d.x + ct * d.y) / S;
+          float L = .64 + .45 * h.y, W = .08 + .055 * h.x, u = d.x / L, m = (1. - smoothstep(.8, 1., length(vec2(u, d.y / (W * max(.05, 1. - .7 * u * u)))))) * fade, k = fract(h.x * 7.31 + h.y * 3.17);
+          if (k < .3) lgt = max(lgt, m); else if (k < .55) drk = max(drk, m); else if (k < .7) wm = max(wm, m); } }
       vec4 splatC(vec2 uv){
-        vec4 c0 = mix(TEXL(map, uv), TEXL(map, uv * .28 + .37), .45) * vec4(.9, 1.08, .86, 1.);
-        vec4 c1 = texture2D(tC1, uv, uPaint * 7.) * vec4(.78, .74, .68, 1.), c2 = cliffRock(), c3 = texture2D(tC3, uv * vec2(.6, 1.2), uLook * 1.2 + uPaint * 7.) * (.9 + .2 * texture2D(tC2, uv * .07).g);
+        vec4 c0, c1, c2, c3; // (the photo textures only for the old look: the painted look never samples them)
+        if (uPaint < .5) { c0 = mix(TEXL(map, uv), TEXL(map, uv * .28 + .37), .45) * vec4(.9, 1.08, .86, 1.);
+          c1 = texture2D(tC1, uv) * vec4(.78, .74, .68, 1.); c2 = cliffRock(); c3 = texture2D(tC3, uv * vec2(.6, 1.2), uLook * 1.2) * (.9 + .2 * texture2D(tC2, uv * .07).g); }
         float w0 = max(0., 1. - vSplat.x - vSplat.y - vSplat.z); vec3 L = vec3(.3, .6, .1);
         vec4 pn_ = vec4(0.);
         if (uPaint > .5) {
           float b1 = vn_(vWp * .22), b2 = vn_(vWp * .9 + 5.), b3 = vn_(vWp * 2.6 + 9.);
           float rr = length(vWp.xy), hg = ${R.toFixed(1)} - rr, sA = atan(vWp.x, -vWp.y) * ${R.toFixed(1)};
-          vec3 gA = vec3(.085, .2, .035), gB = vec3(.108, .232, .04), gC = vec3(.078, .185, .045);
+          vec3 gA = vec3(.125, .19, .035), gB = vec3(.145, .21, .04), gC = vec3(.11, .175, .045); /* olive, as the Witness' turf: not a lime green */
           vec3 g = mix(gA, gB, smoothstep(.4, .6, b1 * .85 + b2 * .15)); g = mix(g, gC, smoothstep(.6, .7, vn_(vWp * .07 + 21.)));
           // painted grass: short strokes of a lighter and a darker green laid in patches, so the ground reads as grass, not a flat sheet
           // fine strokes of grass a hand's width across, warped so they never line up with anything, gentle, and gone beyond ~30 m
-          { vec3 wp_ = vWp * 2.2 + vec3(vn_(vWp * .5) * 3., vn_(vWp * .5 + 13.) * 3., vn_(vWp * .5 + 27.) * 3.); float st_ = vn_(wp_) * .65 + vn_(wp_ * 2.3) * .35, fd_ = 1. - smoothstep(12., 32., length(vWp - cameraPosition));
-            g *= 1. + ((smoothstep(.55, .72, st_) - smoothstep(.42, .28, st_)) * .11 + (b2 - .5) * .1) * fd_; }
+          // hand-painted strokes (as on the ground of The Witness): long strokes about 1.5 m by a hand's width, their direction drifting
+          // slowly across the land, in a lighter warm and a darker cool shade over the base; drawn crisp near by, merging into one wash far
+          // off (each stroke fades as it shrinks under two pixels across, so the pattern never shimmers or moires into stripes)
+          // strokes are splatted, one per ~1.1 m cell: each a tapered dab ~1.5 m long and a hand wide, turned to a direction that drifts
+          // slowly over the land (rotating local coordinates, so no swirls), each in one of three shades or left out
+          vec2 sp_ = vec2(sA, vWp.z); float lgt_ = 0., drk_ = 0., wm_ = 0.;
+           // broad dabs of lighter, darker and warmer green, laid over
+          // the painted grass sheet, at two scales and two turns (blended by slow noise, so no tiling shows); mipmapping melts it far off
+          // (no painted strokes: the ground is a plain wash of colour; its life comes from the light, as in The Witness)
+          { float dB_ = abs(mod(atan(vWp.x, -vWp.y) - 4.52 + 3.14159, 6.28318) - 3.14159); g = mix(g, g * vec3(1.22, 1.1, .62), smoothstep(.66, .3, dB_) * .85); } /* the bamboo reach: a sunny yellow-green */
           // the autumn wood's floor: fallen leaves in a few oranges, with darker bracken strokes
-          float lf_ = vn_(vWp * .3 + 50.), lf2_ = vn_(vWp * 3.1 + 70.) * .6 + vn_(vWp * 7.3 + 90.) * .4; /* broad patches, and a fine speckle of single leaves */
-          vec3 lit_ = mix(vec3(.33, .07, .007), vec3(.41, .12, .01), smoothstep(.3, .7, lf_)) * (.86 + .28 * smoothstep(.3, .7, lf2_));
+          float lf_ = vn_(vWp * .3 + 50.); /* broad patches, then the same painted strokes in oranges and gold */
+          vec3 lit_ = mix(vec3(.33, .07, .007), vec3(.41, .12, .01), smoothstep(.3, .7, lf_)); lit_ = mix(lit_, vec3(.48, .2, .012), lgt_ * 0.); lit_ = mix(lit_, vec3(.24, .05, .008), drk_ * .7); lit_ = mix(lit_, vec3(.5, .28, .02), wm_ * .5 * (1. - lgt_));
           g = mix(g, lit_, smoothstep(.15, .6, vAut + (b2 - .5) * .35));
           c0 = vec4(g * 2.1, 1.);
-          c1 = vec4(mix(mix(vec3(.36, .25, .12), vec3(.47, .35, .18), smoothstep(.45, .55, b2 * .6 + b3 * .4)), lit_ * 1.7, smoothstep(.15, .6, vAut)), 1.); /* under the autumn wood, bare ground is leaf litter too */
+          c1 = vec4(mix(mix(vec3(.38, .27, .13), vec3(.45, .33, .17), smoothstep(.2, .8, vn_(vWp * .06 + 9.))), lit_ * 1.7, smoothstep(.15, .6, vAut)), 1.); /* (only a slow drift of tone over tens of metres: no patches) */ /* under the autumn wood, bare ground is leaf litter too */
           float st = hg * .14 + (vn_(vec3(sA * .03, 0., vWp.z * .03)) - .5) * 1.2, bd = floor(st), hb = fract(sin(bd * 12.9898) * 43758.5);
           // rock strata: horizontal beds of a few metres, each its own shade of grey, ochre or buff, a dark seam under each bed
           vec3 rk = mix(mix(vec3(.25, .25, .25), vec3(.36, .29, .2), smoothstep(.3, .7, hb)), vec3(.42, .39, .33), step(.78, hb));
           rk *= 1. - .35 * (1. - smoothstep(.0, .09, fract(st))) - .12 * smoothstep(.85, 1., fract(st));
           c2 = vec4(rk, 1.);
-          c3 = vec4(mix(vec3(.4, .39, .36), vec3(.5, .48, .43), step(.5, b2 * .5 + b3 * .5)), 1.);
+          c3 = vec4(mix(vec3(.47, .44, .38), vec3(.5, .465, .4), smoothstep(.2, .8, vn_(vWp * .05 + 21.))), 1.);
+          { vec2 q_ = vec2(atan(vWp.x, -vWp.y) * 260., vWp.z) / vec2(1.15, .8); q_.x += floor(q_.y) * .5; vec2 id_ = floor(q_), f_ = fract(q_); float hs_ = fract(sin(dot(id_, vec2(12.99, 78.23))) * 43758.5), e_ = min(min(f_.x, 1. - f_.x) * 1.15, min(f_.y, 1. - f_.y) * .8);
+            c3.rgb *= (.95 + .1 * hs_) * mix(.7, 1., smoothstep(.012, .03, e_)); } /* the yards are paved: courses of flagstones, each its own shade, with thin dark joints */
           pn_ = vec4(b2, vn_(vWp * .9 + 31.), vn_(vWp * .9 + 47.), vn_(vWp * .9 + 63.)) * .55;
         }
         float lk_ = .35 * (1. - .5 * uLook) * (1. - .6 * uPaint); vec4 m = vec4(w0 + dot(c0.rgb, L) * lk_, vSplat.x + dot(c1.rgb, L) * lk_, vSplat.y + dot(c2.rgb, L) * lk_, vSplat.z + dot(c3.rgb, L) * lk_); if (uPaint > .5) m = vec4(w0, vSplat) + pn_; m *= step(.004, vec4(w0, vSplat));
@@ -418,7 +466,8 @@ export function buildTerrain(scene, tex) {
             // slate in the snowy range, warm grey elsewhere; linear values, so they read as mid-dark rock after the light
             // rock faces are banded by height, like the 3.2 m terraces they are the risers of, so steep faces read as strata, not as vertical streaks
             float bdF_ = hgS_ / (3.2 + 2.4 * vn_(vWp * .02 + 3.)) + 1.2 * vn_(vWp * .04), bdH_ = fract(sin(floor(bdF_) * 12.9898) * 43758.5); // beds of uneven thickness that wander, so slopes never read as a striped cone
-            vec3 rkT_ = mix(mix(mix(vec3(.105, .1, .095), vec3(.14, .125, .105), step(.5, bdH_)), vec3(.16, .17, .15) * (.92 + .16 * vn_(vWp * .3)), bam_), mix(vec3(.06, .068, .085), vec3(.085, .092, .11), step(.5, bdH_)), alp_) * (.9 + .2 * bdH_) * (1. - .1 * (1. - smoothstep(.0, .12, fract(bdF_)))) * (.9 + .2 * vn_(vWp * .15));
+            float fh_ = .5; // (a tone per plane taken from the interpolated normal striped the seams: plain stone)
+            vec3 rkT_ = mix(mix(vec3(.2, .188, .17), vec3(.17, .18, .16), bam_), vec3(.11, .12, .14), alp_) * (.84 + .3 * fh_);
             out_.rgb = mix(out_.rgb, rkT_ / max(vColor.rgb, vec3(.2)), rockF_);
             out_.rgb = mix(out_.rgb, vec3(.86, .9, .96) * (.94 + .06 * hs_) / max(vColor.rgb, vec3(.2)), snow_); }
           #endif
@@ -432,7 +481,7 @@ export function buildTerrain(scene, tex) {
     frag: s => {
       s.fragmentShader = s.fragmentShader
         .replace('#include <map_fragment>', T.ShaderChunk.map_fragment.replace('texture2D( map, vMapUv )', 'splatC( vMapUv )'))
-        .replace('#include <normal_fragment_maps>', T.ShaderChunk.normal_fragment_maps.replaceAll('texture2D( normalMap, vNormalMapUv )', 'splatN( vNormalMapUv )') + '\n if (uPaint > .5 && FLATT > .5) { vec3 fn_ = cross(dFdx(vViewPosition), dFdy(vViewPosition)); if (dot(fn_, fn_) > 1e-14) normal = normalize(fn_); }\n');
+        .replace('#include <normal_fragment_maps>', (STY == 1 ? '' : T.ShaderChunk.normal_fragment_maps.replaceAll('texture2D( normalMap, vNormalMapUv )', 'splatN( vNormalMapUv )')) /* (sty 1: no bump maps on the land, only its true facets) */ + '\n if (uPaint > .5 && FLATT > .5) { vec3 fn_ = cross(dFdx(vViewPosition), dFdy(vViewPosition)); if (dot(fn_, fn_) > 1e-14) normal = normalize(fn_); }\n');
     },
   });
   // split into sectors that share the vertex buffers, so only the part of the ring in view is drawn
@@ -522,14 +571,14 @@ export function buildWater(scene, tex, foam) {
         float k0 = 1. / h0.w, k1 = 1. / h1.w; vec2 p0 = h0.xy * k0, p1 = h1.xy * k1, dp = p1 - p0;
         // stop where the ray leaves the screen
         float se = 1.; if (abs(dp.x) > 1e-5) se = min(se, ((dp.x > 0. ? 1. : -1.) - p0.x) / dp.x); if (abs(dp.y) > 1e-5) se = min(se, ((dp.y > 0. ? 1. : -1.) - p0.y) / dp.y);
-        const int N = 56; float ds = se / float(N), sPrev = 0., zPrev = h0.w, sHit = -1., s = ds * (.3 + .7 * jit);
+        const int N = 34; float ds = se / float(N), sPrev = 0., zPrev = h0.w, sHit = -1., s = ds * (.3 + .7 * jit);
         for (int i = 0; i < N; i++) {
           float zr = 1. / mix(k0, k1, s), zs = linZ(texture2D(tDepth, (p0 + dp * s) * .5 + .5).r);
           if (zs < zr - .04 - .002 * zr) { if (zr - zs < abs(zr - zPrev) + mix(1.2, .6, uPaint) + mix(.04, .02, uPaint) * zr) sHit = s; else { sPrev = s; zPrev = zr; s += ds; continue; } break; }
           sPrev = s; zPrev = zr; s += ds;
         }
         vec2 uv;
-        if (sHit > 0.) { float a = sPrev, b = sHit; for (int i = 0; i < 5; i++) { float m = .5 * (a + b); if (linZ(texture2D(tDepth, (p0 + dp * m) * .5 + .5).r) < 1. / mix(k0, k1, m)) b = m; else a = m; } uv = (p0 + dp * b) * .5 + .5; gT_ = tm * k1 * b / mix(k0, k1, b); }
+        if (sHit > 0.) { float a = sPrev, b = sHit; for (int i = 0; i < 7; i++) { float m = .5 * (a + b); if (linZ(texture2D(tDepth, (p0 + dp * m) * .5 + .5).r) < 1. / mix(k0, k1, m)) b = m; else a = m; } uv = (p0 + dp * b) * .5 + .5; gT_ = tm * k1 * b / mix(k0, k1, b); }
         else { if (uPaint > .5) return vec4(0.); float sx = se * .96; uv = (p0 + dp * sx) * .5 + .5; if (linZ(texture2D(tDepth, uv).r) < 1. / mix(k0, k1, sx) - 5.) return vec4(0.); return vec4(min(texture2D(tScene, uv).rgb, vec3(24.)), se < .999 ? .75 : 1.); } // ran out of screen or distance: take the background it was heading for
         gDbg = sHit > 0. ? 1. : 2.; gUv_ = uv; gHz_ = linZ(texture2D(tDepth, uv).r);
         float ef = smoothstep(0., .06, uv.x) * smoothstep(1., .94, uv.x) * smoothstep(0., .04, uv.y) * smoothstep(1., .9, uv.y);
@@ -554,7 +603,7 @@ export function buildWater(scene, tex, foam) {
         wc_ = mix(wc_, wc_ * 1.18 + .03, smoothstep(.6, .7, sk_) * calm_ * .8);
         if (uSsr > .5) { // where anything stands in the water (piers, hulls, rocks, walls) the water piles up white against it, with a ripple ring pulsing out
           float gap_ = linZ(texture2D(tDepth, gl_FragCoord.xy / uRes).r) - linZ(gl_FragCoord.z), wob_ = vn_(vWp * 1.7 + vec3(uTime * .6, 0., uTime * .4));
-          ring_ += (step(gap_ + rg_ * .3, .32 + .18 * wob_) + .7 * step(abs(gap_ - (.75 + .35 * fract(uTime * .35 + wob_))), .07) * step(.5, vn_(vWp * 3. + uTime))) * step(.1, vDp) * step(gap_ * 2. + .15, vDp); } // only round things standing in the water: the sloping bed itself is never nearer than its own depth
+          ring_ += (step(gap_ + rg_ * .3, mix(.32 + .18 * wob_, .05 + .04 * wob_, calm_)) + .7 * (1. - .8 * calm_) * step(abs(gap_ - (.75 + .35 * fract(uTime * .35 + wob_))), .07) * step(.5, vn_(vWp * 3. + uTime))) * step(.1, vDp) * step(gap_ * 2. + .15, vDp); } /* (still water only laps a thin line round what stands in it: a wide white collar is for the rapids) */ // only round things standing in the water: the sloping bed itself is never nearer than its own depth
         float str_ = smoothstep(.74, .77, st_) * mix(.15, .55, smoothstep(.3, 1., vFl)) * (1. - calm_) + smoothstep(.7, 2.2, vFl) * smoothstep(.5, .56, st_) + smoothstep(1.3, 2.6, vFl) * smoothstep(.3, .42, st_ + .1 * sin(vMapUvW.x * 9. + uTime * 6.));
         foam_ = clamp(ring_ + str_, 0., 1.) * step(-.02, vDp); gFoam_ = foam_; gWp_ = vec4(mix(wc_, vec3(.86, .92, .9), foam_ * .92), max(diffuseColor.a, foam_ * .95)); }
       diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.8, .86, .86), foam_ * .9); diffuseColor.a = max(diffuseColor.a, foam_ * .92); }`,
@@ -594,7 +643,7 @@ export function buildWater(scene, tex, foam) {
         gBand_ = ((vn_(a0_ + 83.1) - .5) * (1. - fl_) + (vn_(a1_ + 83.1) - .5) * fl_) * 2. * wn_ * near_; /* the tilt of the ripple: its eye-facing faces a little lighter, the far ones darker */
         if (dot(vW_, upW_) < -.01) { vec3 rd_ = reflect(vW_, upW_); vec4 s_ = ssr(vWp + upW_ * .03, rd_, .5);
           vec3 hw_ = vWp + rd_ * gT_; s_.a *= smoothstep(.62, .38, dot(rd_, upW_)) * smoothstep(260., 170., gHz_) * smoothstep(55., 40., dot(hw_ - vWp, upW_)) * smoothstep(${HW.toFixed(1)}, ${(HW - 3).toFixed(1)}, abs(hw_.z)); /* steep rays, far hits, anything high above the water or on the glass end walls would bring in the land overhead and the dome */
-          if (s_.a > .001) { vec2 px_ = 1. / uRes, u0_ = gUv_ + px_ * vec2(6. * sx_, 3. * sy_); vec3 c_ = vec3(0.); float wt_ = 0.;
+          if (s_.a > .001) { vec2 px_ = 1. / uRes, u0_ = gUv_ + px_ * vec2(2.5 * sx_, 1.8 * sy_); /* a nearly still mirror with a faint shiver, as the water of The Witness */ vec3 c_ = vec3(0.); float wt_ = 0.;
             // a short vertical soften (2.4 px) that only takes texels at about the depth of the hit, so nothing nearer is dragged into it
             for (int i = 0; i < 5; i++) { vec2 u_ = clamp(u0_ + vec2(0., px_.y) * (float(i) - 2.) * .6, .001, .999); float w_ = exp(-abs(linZ(texture2D(tDepth, u_).r) - gHz_) / (1. + .08 * gHz_)) * (i == 2 ? 1.5 : 1.); c_ += texture2D(tScene, u_).rgb * w_; wt_ += w_; }
             pRc_ = min(c_ / wt_, vec3(3.)); pRefl_ = s_.a * smoothstep(0., 2., dd_); }

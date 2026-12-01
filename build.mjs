@@ -29,3 +29,6 @@ ${intro.replace('载入中', '下载中')}<script>
 </script></body></html>`);
 fs.writeFileSync('ringship.html', html);
 console.log((html.length / 1e6).toFixed(2) + ' MB');
+// the asset gallery (src/gallery.js): each model on its own, for judging and fixing it apart from the scene
+{ const g = await build({ plugins: [ezStub, lite], entryPoints: ['src/gallery.js'], bundle: true, minify: !process.env.NOMIN, format: 'iife', write: false, loader: { '.jpg': 'dataurl', '.webp': 'dataurl', '.glb': 'dataurl' }, target: 'es2022', legalComments: 'none' });
+  fs.writeFileSync('gallery.html', `<!doctype html><html lang="zh"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>星海山水 · 物件</title><style>html,body{margin:0;height:100%;overflow:hidden;background:#222}#labels{position:fixed;inset:0;pointer-events:none}</style></head><body><div id="labels"></div><script>${g.outputFiles[0].text.replaceAll('</script', '<\\/script')}</script></body></html>`); }

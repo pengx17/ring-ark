@@ -1,6 +1,12 @@
 import * as T from 'three';
 import { mergeGeometries, toCreasedNormals } from 'three/addons/utils/BufferGeometryUtils.js';
 
+// soft shadows without noise: three's PCF turns a few taps by a per-pixel noise (meant for a TAA we do not run), which leaves a fine
+// sieve over every shadowed surface and streaks on culms. A fixed 3x3 grid of hardware-filtered taps with Gaussian weights instead,
+// as The Witness did when it threw out its stochastic sampling
+T.ShaderChunk.shadowmap_pars_fragment = T.ShaderChunk.shadowmap_pars_fragment.replace(/float phi = interleavedGradientNoise\( gl_FragCoord\.xy \) \* PI2;\s*shadow = \([\s\S]*?\) \* 0\.2;/,
+  'vec2 d_ = radius * .5; shadow = 0.;\n for (int i = -1; i <= 1; i++) for (int j = -1; j <= 1; j++) shadow += (i == 0 ? 2. : 1.) * (j == 0 ? 2. : 1.) * texture( shadowMap, vec3( shadowCoord.xy + vec2(float(i), float(j)) * d_, shadowCoord.z ) );\n shadow /= 16.;');
+
 export const R = 260, W = 176, HW = W / 2, EYE = 1.7, PI = Math.PI, TAU = 2 * PI, WATER = -0.9, ALPHA = 58 * PI / 180;
 export const LOW = typeof location != 'undefined' && (/[?&]low=1/.test(location.search) || (!/[?&]low=0/.test(location.search) && typeof matchMedia != 'undefined' && matchMedia('(pointer: coarse)').matches)); // phones and tablets get a lighter scene
 export const STY = typeof location != 'undefined' ? parseFloat(new URLSearchParams(location.search).get('sty') || '1') : 1;
@@ -86,22 +92,24 @@ const LIGHT = o => `#include <lights_fragment_end>
   reflectedLight.indirectDiffuse *= mix(vec3(1.), vec3(.74, .92, 1.3) * mix(1., .82, dk_), uLook * in_);
   reflectedLight.directDiffuse *= mix(vec3(1.), vec3(1.16, 1.03, .84), uLook * in_);
   if (uPaint > 0. && in_ > .5) { // paint look: two flat tones with a ragged edge, shade is the surface colour washed blue, cloud shadows drift over the land
-    vec3 l_ = normalize((viewMatrix * vec4(uSun, 0.)).xyz); float nl_ = dot(normal, l_), rg_ = (vn_(vWp * 1.3) - .5) * .16;
+    vec3 l_ = normalize((viewMatrix * vec4(uSun, 0.)).xyz); float nl_ = dot(normal, l_), rg_ = 0.; // (no ragged noise on the terminator, nor mottling of the surfaces: the Witness' war on noise)
     float cl_ = 1. - .08 * smoothstep(.45, .75, vn_(vWp * .03 + vec3(uTime * .012, 0., uTime * .004)));
-    reflectedLight.directDiffuse *= mix(1., mix(smoothstep(-.03, .05, nl_ - .1 + rg_) * .6, smoothstep(-.05, .95, nl_) * .7, .5) * cl_ / max(nl_, .05), uPaint);
+    reflectedLight.directDiffuse *= mix(1., mix(smoothstep(-.12, .32, nl_ - .06 + rg_) * .62, smoothstep(-.05, .95, nl_) * .7, .5) * cl_ / max(nl_, .05), uPaint); // a soft, wrapped terminator, not a hard cel edge
     reflectedLight.directDiffuse *= mix(vec3(1.), vec3(1.08, .96, .78), uPaint);
     vec3 nf_ = mix(.65, 1., dk_) * mix(vec3(.42, .6, 1.), vec3(1.), dk_);
-    reflectedLight.indirectDiffuse = mix(reflectedLight.indirectDiffuse, diffuseColor.rgb * vec3(.5, .6, .78) * .95 * nf_ * (.8 + .2 * hm_), uPaint);
+    { vec3 hemi_ = mix(vec3(.62, .58, .38) * .62, vec3(.5, .6, .92) * 1.04, hm_); /* (the shade is the sky's: cool, a little violet, never grey) */ float sv_ = ${o.sky ? 'vSky_' : '1.'}; // sky light from above, a warm bounce from the land below, dimmed where little sky is seen (baked)
+      reflectedLight.indirectDiffuse = mix(reflectedLight.indirectDiffuse, diffuseColor.rgb * hemi_ * nf_ * (.28 + .72 * sv_), uPaint); }
     { float rim_ = pow(1. - max(dot(normal, geometryViewDir), 0.), 3.) * smoothstep(-.35, .25, nl_); reflectedLight.indirectDiffuse += diffuseColor.rgb * vec3(1., .88, .66) * rim_ * .3 * dk_ * uPaint; }
-    { float br_ = vn_(vWp * .8 + 3.) * .6 + vn_(vWp * 2.7) * .4; br_ = 1. + (smoothstep(.36, .64, br_) - .5) * .1 * uPaint; reflectedLight.directDiffuse *= br_; reflectedLight.indirectDiffuse *= br_; }
     reflectedLight.directSpecular *= 1. - .85 * uPaint; reflectedLight.indirectSpecular *= 1. - .8 * uPaint; }
   ${o.light || ''}
 }`;
+const QA_ = typeof location != 'undefined' ? new URLSearchParams(location.search) : new Map(), AWN = (+(QA_.get('awn') || 120)).toFixed(1), AWF = (+(QA_.get('awf') || 480)).toFixed(1), AWK = (+(QA_.get('awk') || 0.55)).toFixed(3);
 const FOG = o => `
 #ifdef USE_FOG
   float ff_ = 1. - exp(-fogDensity * fogDensity * vFogDepth * vFogDepth);
   float hgm_ = ${R.toFixed(1)} - length(vWp.xy);
-  float mist_ = (1. - exp(-vFogDepth * .007)) * (smoothstep(9., -1.5, hgm_) * .42 + (.34 + .5 * uAlp) * smoothstep(10. + 6. * uAlp, 2., abs(hgm_ - 30. - 6. * vn_(vWp * .02 + uTime * .01))) * vn_(vWp * .035 + vec3(uTime * .02, 0., 0.))) * insideF(vWp);
+  float mb_ = 0.; if (abs(hgm_ - 30.) < 23.) mb_ = (.34 + .5 * uAlp) * smoothstep(10. + 6. * uAlp, 2., abs(hgm_ - 30. - 6. * vn_(vWp * .02 + uTime * .01))) * vn_(vWp * .035 + vec3(uTime * .02, 0., 0.)); // (the noise only inside the mist band's reach)
+  float mist_ = (1. - exp(-vFogDepth * .007)) * (smoothstep(9., -1.5, hgm_) * .42 + mb_) * insideF(vWp);
   ff_ = 1. - (1. - ff_) * (1. - mist_ * ${o.noMist === 0 ? '0.' : o.noMist ? '.25' : '1.'});
   ff_ = min(ff_, mix(.62, .22, uPaint));
   { float lay_ = uPaint * insideF(vWp) * smoothstep(80., 300., vFogDepth) * smoothstep(-.1, .4, sunE(vWp)); ff_ = max(ff_, lay_ * .42 * (1. - uPaint)); } // distant land across the drum stays readable through the haze instead of whiting out
@@ -110,26 +118,34 @@ const FOG = o => `
   { float ap_ = uLook * insideF(vWp) * (1. - exp(-vFogDepth * .0013)); vec3 air_ = mix(vec3(.02, .035, .07), mix(vec3(.6, .74, .92), uFogDay, .35), fd_); float l_ = dot(gl_FragColor.rgb, vec3(.3, .6, .1));
     gl_FragColor.rgb = mix(mix(gl_FragColor.rgb, vec3(l_), ap_ * .2), mix(air_, air_ * vec3(.62, .8, 1.), uPaint), ap_ * mix(.45, .28, uPaint)); }
   { float lay_ = uPaint * insideF(vWp) * smoothstep(90., 480., vFogDepth) * .4; vec3 c_ = gl_FragColor.rgb; float l_ = dot(c_, vec3(.3, .6, .1)); c_ = mix(vec3(l_), c_, 1.25); gl_FragColor.rgb = mix(gl_FragColor.rgb, c_ * mix(vec3(.6, .66, .8), vec3(.86, .95, 1.1), fd_) + mix(vec3(.0, .01, .03), vec3(.04, .08, .14), fd_), lay_); } // far land: a little bluer and lighter but more saturated, so regions keep their colour // distance layers: far land turns cooler and bluer without going pale
+  { // watercolour distance: the painted look washes everything toward a pale, cool air with distance, flattening detail into soft
+    // tone (the way The Witness grows more painterly far off); strongest by day, a dark veil at night
+    // the land across the drum stands where a sky would: from some 120 m it begins to melt into a calm pale air, so the far side reads as a quiet
+    // backdrop of big soft shapes (the Witness has its sky there), not a wall of detail competing with what is near
+    float aw_ = uPaint * insideF(vWp) * smoothstep(${AWN}, ${AWF}, vFogDepth); vec3 hz_ = mix(uFogNight * 1.5, mix(vec3(.76, .78, .9), uFogDay * 1.15, .2), fd_); /* a pale, faintly violet air */ float l2_ = dot(gl_FragColor.rgb, vec3(.3, .6, .1));
+    gl_FragColor.rgb = mix(gl_FragColor.rgb, mix(mix(gl_FragColor.rgb, vec3(l2_), .35), hz_, ${AWK}), aw_); }
   gl_FragColor.rgb = mix(gl_FragColor.rgb, mix(uFogNight, fgc_ * .8 + vec3(.5, .3, .12) * sg_ * (1. - smoothstep(.25, .7, sunE(vWp))), fd_), ff_);
 #endif`;
 const NIGHT = `float nk_ = max(.004, 1. - smoothstep(.02, .22, sunE(vWp)));`;
 
 export function patch(m, o = {}) {
+  if (o.noRecv) m.userData.noRecv = 1; // (meshes of this material take no shadow from the shadow map)
   m.onBeforeCompile = s => {
     Object.assign(s.uniforms, U, o.uniforms || {});
-    s.vertexShader = 'varying vec3 vWp; varying float vG_; uniform float uTime; uniform float uPaint; uniform vec3 uSun;\n' + (o.vpars || '') + s.vertexShader.replace('#include <begin_vertex>',
+    s.vertexShader = 'varying vec3 vWp; varying float vG_; uniform float uTime; uniform float uPaint; uniform vec3 uSun;\n' + (o.sky ? 'attribute float skyv; varying float vSky_;\n' : '') + (o.vpars || '') + s.vertexShader.replace('#include <begin_vertex>',
       `#include <begin_vertex>
+      ${o.sky ? 'vSky_ = skyv;' : ''}
       ${o.vert || ''}
       vec4 wp_ = vec4(transformed, 1.);
       #ifdef USE_INSTANCING
         wp_ = instanceMatrix * wp_;
       #endif
       vWp = (modelMatrix * wp_).xyz;`);
-    let f = FPARS + (o.fpars || '') + s.fragmentShader;
+    let f = FPARS + (o.sky ? 'varying float vSky_;\n' : '') + (o.fpars || '') + s.fragmentShader;
     if (o.fdefs) f = f.replace('void main() {', o.fdefs + '\nvoid main() {');
     f = f.replace('#include <lights_fragment_begin>', 'vec3 sunK_ = mix(vec3(1.), mix(vec3(1., .52, .24), vec3(1.), smoothstep(.02, .62, sunE(vWp))) * smoothstep(-.05, .05, sunE(vWp)), insideF(vWp));\n' + T.ShaderChunk.lights_fragment_begin.replace('getDirectionalLightInfo( directionalLight, directLight );', 'getDirectionalLightInfo( directionalLight, directLight ); directLight.color *= sunK_;')).replace('#include <lights_fragment_end>', LIGHT(o)).replace('#include <fog_fragment>', (o.nightAll ? NIGHT + 'gl_FragColor.rgb *= nk_;' : '') + FOG(o));
     if (o.diffuse) f = f.replace('#include <map_fragment>', '#include <map_fragment>\n' + o.diffuse);
-    if (o.macro) f = f.replace('#include <map_fragment>', '#include <map_fragment>\n float mc_ = vn_(vWp * .4) * .6 + vn_(vWp * 1.9) * .4; diffuseColor.rgb *= ' + (o.macro === true ? '.78 + .44 * mc_' : o.macro) + ';').replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n roughnessFactor = clamp(roughnessFactor * (.82 + .36 * mc_), 0., 1.);');
+    if (o.macro) { const mcU = o.macro === true || /mc_/.test(o.macro); f = f.replace('#include <map_fragment>', '#include <map_fragment>\n' + (mcU ? ' float mc_ = vn_(vWp * .4) * .6 + vn_(vWp * 1.9) * .4;' : '') + ' diffuseColor.rgb *= ' + (o.macro === true ? '.78 + .44 * mc_' : o.macro) + ';'); if (mcU) f = f.replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n roughnessFactor = clamp(roughnessFactor * (.82 + .36 * mc_), 0., 1.);'); } // (no noise when the macro tint does not use it)
     if (o.night) f = f.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n' + NIGHT + 'totalEmissiveRadiance *= nk_;\n#ifdef USE_COLOR\n totalEmissiveRadiance *= vColor.rgb;\n#endif\n');
     s.fragmentShader = f;
     if (o.frag) o.frag(s);
@@ -142,6 +158,9 @@ export function patch(m, o = {}) {
   return m;
 }
 
+// leaf cards fade out as they turn edge-on to the eye (as the foliage shader of The Witness does), so a card never shows as a streak
+// or a wedge; the true face normal comes from screen derivatives, since the shading normal is borrowed from the crown
+export const EDGEFADE = '{ vec3 fn_ = cross(dFdx(vViewPosition), dFdy(vViewPosition)); float ed_ = abs(dot(normalize(fn_), normalize(vViewPosition))); diffuseColor.a *= smoothstep(.12, .42, ed_); }';
 export const TRANSLUCENT = `
   { vec3 lDirV_ = normalize((viewMatrix * vec4(uSun, 0.)).xyz);
     float back_ = pow(clamp(dot(-normalize(vViewPosition), lDirV_ + normal * .35), 0., 1.), 3.);
@@ -191,6 +210,9 @@ export function merge(list) {
   return mergeGeometries(out, false);
 }
 
+// trees that the villages plant (a corner fruit tree, the old tree, shrubs at a wall's foot), handed to the woods (veg.js) to be drawn
+// as their own kinds: { form, m }
+export const TREESPOTS = [];
 const WHITE = [1, 1, 1];
 export class Builder {
   constructor() { this.parts = {}; this.stack = [new T.Matrix4()]; this.r = rng(99); }

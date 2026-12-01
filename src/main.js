@@ -6,10 +6,11 @@ import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { Pass, FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { SMAAPass } from 'three/addons/postprocessing/SMAAPass.js';
 import { LOW, R, HW, EYE, PI, TAU, WATER, ALPHA, sin, cos, abs, max, min, hypot, floor, sm, lerp, clamp, wrap, P, AX, AY, AZ, U, patch, frame, SWAY, TRANSLUCENT } from './common.js';
 import { terrainCheck, reportText } from './check.js';
 import { buildWonder } from './wonder.js';
-import { TRAILS, buildTerrain, buildWater, foamTex, REFL, waterLevel, biome, terrain, ground, sites, pathZ, riverZ, riverW, TD, STEPS } from './terrain.js';
+import { TRAILS, buildTerrain, buildWater, foamTex, REFL, waterLevel, biome, terrain, ground, sites, pathZ, riverZ, riverW, TD, STEPS, riverLift, gorgeM } from './terrain.js';
 import { buildWorld } from './build.js';
 import { buildVeg } from './veg.js';
 import { buildSky } from './sky.js';
@@ -26,10 +27,13 @@ const tick = s => new Promise(r => { prog.textContent = s; intro.style.setProper
 
 async function main() {
   const renderer = new T.WebGLRenderer({ antialias: false, reversedDepthBuffer: !Q.has('norev'), powerPreference: 'high-performance' });
-  let dynK = 1; // render scale chosen at run time from the measured frame time
+  let dynK = qn('rs', 1); // render scale chosen at run time from the measured frame time
   // render at the screen's real resolution (up to 2x and 4K worth of pixels); the adaptive scale below lowers it only when frames run long
-  const pixRatio = () => dynK * min(devicePixelRatio, qn('dpr', 2), Math.sqrt(qn('maxpx', LOW ? 0.85e6 : 8.3e6) / (innerWidth * innerHeight)));
-  renderer.setPixelRatio(pixRatio());
+  const basePR = () => min(devicePixelRatio, qn('dpr', 2), Math.sqrt(qn('maxpx', LOW ? 0.85e6 : 8.3e6) / (innerWidth * innerHeight))), pixRatio = () => dynK * basePR();
+  // UPS: when the scale is lowered, the canvas stays at full resolution and the frame is upscaled into it by our own pass (see upPass),
+  // not stretched by the browser
+  const UPS = qn('ups', 1) > 0; let upPass = null;
+  renderer.setPixelRatio(qn('ups', 1) > 0 ? basePR() : pixRatio());
   if (Q.has('stats')) renderer.info.autoReset = false;
   renderer.shadowMap.enabled = true; renderer.shadowMap.autoUpdate = false; renderer.shadowMap.type = T.PCFSoftShadowMap;
   const LOOK = (Q.get('look') || '').includes(',') ? 1 : qn('look', 1); U.uLook.value = LOOK; // ?look=x,y,z is the fly camera's target, not the look switch
@@ -48,7 +52,13 @@ async function main() {
 
   const foam = foamTex();
   const S = (o, p) => patch(new T.MeshStandardMaterial(o), p);
-  const pbr = (n, o = {}, p = { macro: true }) => { const m = { map: tex[n + '_c'], normalMap: tex[n + '_n'], roughness: 1, vertexColors: true, ...o }; if (tex[n + '_r']) m.roughnessMap = tex[n + '_r']; if (tex[n + '_a']) { m.aoMap = tex[n + '_a']; m.aoMapIntensity = o.aoMapIntensity ?? 0.85; } return S(m, p); };
+  // The Witness look (sty 1) uses no surface textures: walls, timber, roofs and paving are plain colour, the life in them from the light.
+  // Each photo texture is replaced by its own average colour, so every surface keeps its tone (the ship's outer metal keeps its maps)
+  const PLAIN = qn('sty', 1) == 1 && !qn('tex', 0), avgC = {}, avgOf = t => { if (!t || !t.image) return new T.Color(1, 1, 1); const k = t.uuid; if (avgC[k]) return avgC[k];
+    const c = document.createElement('canvas'); c.width = c.height = 16; const x = c.getContext('2d'); x.drawImage(t.image, 0, 0, 16, 16); const d = x.getImageData(0, 0, 16, 16).data; let r = 0, g = 0, b = 0; for (let i = 0; i < d.length; i += 4) { r += d[i]; g += d[i + 1]; b += d[i + 2]; }
+    return avgC[k] = new T.Color().setRGB(r / 256 / 255, g / 256 / 255, b / 256 / 255, T.SRGBColorSpace); };
+  const plain = (m, p = {}) => { if (!PLAIN || p.real) return [m, p]; const c = avgOf(m.map); const q = { ...m, color: (m.color ? new T.Color(m.color) : new T.Color(1, 1, 1)).multiply(c) }; for (const k of ['map', 'normalMap', 'roughnessMap', 'aoMap']) delete q[k]; return [q, { ...p, macro: false }]; };
+  const pbr = (n, o = {}, p = { macro: true }) => { const m = { map: tex[n + '_c'], normalMap: tex[n + '_n'], roughness: 1, vertexColors: true, ...o }; if (tex[n + '_r']) m.roughnessMap = tex[n + '_r']; if (tex[n + '_a']) { m.aoMap = tex[n + '_a']; m.aoMapIntensity = o.aoMapIntensity ?? 0.85; } return S(...plain(m, p)); };
   for (const k of ['c', 'n', 'r', 'a']) tex['stone_' + k].repeat.set(1, 2);
   for (const k of ['c', 'n', 'r']) tex['slab_' + k].repeat.set(1, 2);
   const mats = {
@@ -60,13 +70,13 @@ async function main() {
     wood: pbr('plank', { side: T.DoubleSide }),
     beam: pbr('beam', { aoMapIntensity: 0.75 }),
     siding: pbr('siding'),
-    bark: S({ map: tex.bark_c, normalMap: tex.bark_n, roughness: 0.95, vertexColors: true, color: 0x8a7a6a }),
+    bark: S(...plain({ map: tex.bark_c, normalMap: tex.bark_n, roughness: 0.95, vertexColors: true, color: 0x8a7a6a })),
     roof: pbr('roof', { roughness: 1.6 }, { key: 'roof', macro: true, diffuse: `if (uPaint > .5) { float hg_ = 260. - length(vWp.xy), rw_ = fract(hg_ * 2.6 + (vn_(vWp * 1.5) - .5) * .12); diffuseColor.rgb = mix(vec3(.145, .15, .162), vec3(.195, .2, .212), step(.5, vn_(vWp * .6 + 4.))) * (1. - .3 * step(.8, rw_)); }` }),
     roofD: pbr('roof', { roughness: 1.6, side: T.DoubleSide }),
     shingle: pbr('shingle', { roughness: 1.3 }),
-    turf: S({ map: tex.grass_c, normalMap: tex.grass_n, roughness: 1, vertexColors: true }, { macro: true }),
+    turf: S(...plain({ map: tex.grass_c, normalMap: tex.grass_n, roughness: 1, vertexColors: true }, { macro: true })),
     stone: pbr('stone', { aoMapIntensity: 0.9, color: new T.Color(0.8, 0.8, 0.76) }),
-    ashlar: S({ map: tex.pave_c, normalMap: tex.pave_n, roughness: 0.92, vertexColors: true, color: new T.Color(1.25, 1.25, 1.22) }, { macro: true }),
+    ashlar: S(...plain({ map: tex.pave_c, normalMap: tex.pave_n, roughness: 0.92, vertexColors: true, color: new T.Color(1.25, 1.25, 1.22) }, { macro: true })),
     paint: S({ roughness: 0.6, vertexColors: true, side: T.DoubleSide }),
     fall: patch(new T.MeshLambertMaterial({ color: 0xe4f1f4, map: foam, transparent: true, depthWrite: false, side: T.DoubleSide, vertexColors: true }), { key: 'fall', noMist: true,
       diffuse: `{ vec2 u_ = vMapUv; float a_ = texture2D(map, vec2(u_.y * 1.4 + uTime * .55, u_.x * 1.3)).r * .55 + texture2D(map, vec2(u_.y * 3.1 + uTime * .95, u_.x * 2.7 + .3)).r * .45;
@@ -74,7 +84,7 @@ async function main() {
         float ed_ = smoothstep(0., .14, u_.x) * smoothstep(1., .86, u_.x);
         diffuseColor = vec4(vec3(.72, .84, .88) + .28 * a_, clamp((.35 + .75 * a_) * (.55 + .6 * b_), 0., 1.) * ed_ * vColor.r); }`,
       light: 'reflectedLight.indirectDiffuse *= 1.5;' }),
-    cloth: S({ normalMap: tex.plaster_n, roughness: 0.95, vertexColors: true, side: T.DoubleSide }),
+    cloth: S(...plain({ normalMap: tex.plaster_n, roughness: 0.95, vertexColors: true, side: T.DoubleSide })),
     metal: pbr('hull', { metalnessMap: tex.hull_m, metalness: 0.7, aoMapIntensity: 0.75, color: new T.Color(1.15, 0.82, 0.48) }, { macro: true, real: true }),
     hull: pbr('hull', { metalnessMap: tex.hull_m, metalness: 0.65, aoMapIntensity: 0.75, side: T.DoubleSide, color: new T.Color(1.1, 0.78, 0.45) }, { macro: true, real: true }),
     metalDark: pbr('iron', { metalness: 0.7, color: new T.Color(0.5, 0.38, 0.24) }, { macro: true, real: true }),
@@ -110,6 +120,7 @@ async function main() {
   const { sky, sun: sunSprite, starMat } = buildSky(scene);
   for (const o of [sky, sunSprite]) if (o) reflBase.add(o);
   const life = buildLife(scene, world.smokes);
+  const _rx = new T.Matrix4();
   const raftBoat = new T.Mesh(life.raftGeo, life.boatMat); raftBoat.visible = false; raftBoat.castShadow = true; scene.add(raftBoat);
 
   const glowMesh = null;
@@ -124,7 +135,7 @@ async function main() {
     fragmentShader: `uniform float uCamDay; varying float vA; void main(){ float d = length(gl_PointCoord - .5); gl_FragColor = vec4(vec3(1., .82, .55) * smoothstep(.5, 0., d) * vA * (.05 + .3 * uCamDay), 1.); }`,
   }));
   { const a = new Float32Array(900 * 3); for (let i = 0; i < a.length; i++) a[i] = Math.random() * 28; motes.geometry.setAttribute('position', new T.BufferAttribute(a, 3)); }
-  motes.frustumCulled = false; scene.add(motes);
+  motes.frustumCulled = false; if (qn('motes', 0)) scene.add(motes); // (off: specks of dust read as noise, white pinholes in a dark crown)
   // air glow: a thin atmosphere that turns the sky blue by day, amber toward the low sun, and clears to stars at night
   const air = new T.Mesh(new T.SphereGeometry(5200, 32, 16), new T.ShaderMaterial({
     uniforms: { uSun: U.uSun, uCamDay: U.uCamDay, uUp: { value: new T.Vector3(0, 1, 0) }, uE: { value: 0 } }, side: T.BackSide, transparent: true, depthWrite: false,
@@ -145,41 +156,56 @@ async function main() {
   const sun = new T.DirectionalLight(0xfff0dc, 6.2); sun.castShadow = true;
   const SM = qn('sm', LOW ? 1024 : 4096), SH = qn('sh', LOW ? 150 : 85); sun.shadow.mapSize.set(SM, SM);
   Object.assign(sun.shadow.camera, { left: -SH, right: SH, top: SH, bottom: -SH, near: 50, far: 1500 });
-  sun.shadow.bias = -0.0002; sun.shadow.normalBias = SH < 100 ? 0.04 : 0.07; sun.shadow.radius = 1.6;
+  sun.shadow.bias = -0.0002; sun.shadow.normalBias = SH < 100 ? 0.04 : 0.07; sun.shadow.radius = 1.6; sun.shadow.blurSamples = 12; // soft-edged shadows, so a crown's shadow is a soft pool, not a scatter of specks
   scene.add(sun, sun.target);
   const hubLight = new T.PointLight(0xffd29a, 0.3, 0, 0); scene.add(hubLight);
   const boatLight = new T.PointLight(0xffc78a, 0, 45, 1.1); scene.add(boatLight); boatLight.layers.enable(1);
   const pool = [0, 1, 2, 3].map(() => { const l = new T.PointLight(0xffc78a, 0, 22, 1.6); scene.add(l); return l; });
+  let plOn = true, plOff = -1e9;
 
   // colliders -> bins
   const NB = 128, bins = [...Array(NB)].map(() => []);
   for (const c of world.colliders) { const rr = (c.rr || c.r) + 1, b0 = floor((c.t - rr / R) / TAU * NB), b1 = floor((c.t + rr / R) / TAU * NB); for (let b = b0; b <= b1; b++) bins[((b % NB) + NB) % NB].push(c); }
 
   // post
-  const rt = new T.WebGLRenderTarget(1, 1, { type: T.HalfFloatType, samples: LOW ? 0 : 4 });
+  // the scene alone is drawn with MSAA (into sceneRT); the post chain runs on plain targets, so no full-screen pass pays for four
+  // samples a pixel and a resolve (at a Retina screen's 5-6 million pixels that was most of the frame)
   const SSR = qn('ssr', LOW ? 0 : 1); // the water pass reads the scene depth (contact foam); in the painted look it does not trace reflections
-  if (SSR) rt.depthTexture = new T.DepthTexture(1, 1, T.FloatType);
+  const sceneRT = new T.WebGLRenderTarget(1, 1, { type: T.HalfFloatType, samples: LOW ? 0 : qn('msaa', 4) });
+  if (SSR) sceneRT.depthTexture = new T.DepthTexture(1, 1, T.FloatType);
+  const rt = new T.WebGLRenderTarget(1, 1, { type: T.HalfFloatType, samples: 0 });
   const composer = new EffectComposer(renderer, rt);
-  composer.addPass(new RenderPass(scene, cam));
-  if (SSR) { // water is drawn in its own pass, after everything else, so its shader can read the finished frame's colour and depth
-    water.layers.set(1); for (const l of [amb, sun, hubLight, ...pool]) l.layers.enable(1);
-    const copy = new FullScreenQuad(new T.ShaderMaterial({ uniforms: { t: { value: null } }, depthTest: false, depthWrite: false,
-      vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0., 1.); }', fragmentShader: 'uniform sampler2D t; varying vec2 vUv; void main(){ gl_FragColor = texture2D(t, vUv); }' }));
-    const wp = new Pass(); wp.needsSwap = true;
-    wp.render = (rnd, wb, rb) => {
-      REFL.sc.value = rb.texture; REFL.sd.value = rb.depthTexture; REFL.res.value.set(wb.width, wb.height); REFL.ssr.value = qn('ssrdbg', 0) ? 2 : 1;
-      REFL.svp.value.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse); REFL.nf.value.set(cam.near, cam.far, renderer.capabilities.reversedDepthBuffer ? 1 : 0);
-      rnd.setRenderTarget(wb); rnd.clear(); copy.material.uniforms.t.value = rb.texture; copy.render(rnd);
-      const ac = rnd.autoClear; rnd.autoClear = false; cam.layers.set(1); rnd.render(scene, cam); cam.layers.set(0); rnd.autoClear = ac;
-    };
-    composer.addPass(wp);
-  }
+  const copy = new FullScreenQuad(new T.ShaderMaterial({ uniforms: { t: { value: null } }, depthTest: false, depthWrite: false,
+    vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0., 1.); }', fragmentShader: 'uniform sampler2D t; varying vec2 vUv; void main(){ gl_FragColor = texture2D(t, vUv); }' }));
+  if (SSR) { water.layers.set(1); for (const l of [amb, sun, hubLight, ...pool]) l.layers.enable(1); } // water is drawn after everything else, so its shader can read the finished frame's colour and depth
+  { const sp = new Pass(); sp.needsSwap = true; sp.setSize = (w, h) => sceneRT.setSize(w, h);
+    sp.render = (rnd, wb) => {
+      rnd.setRenderTarget(sceneRT); rnd.clear(); rnd.render(scene, cam);
+      if (SSR) { REFL.sc.value = sceneRT.texture; REFL.sd.value = sceneRT.depthTexture; REFL.res.value.set(wb.width, wb.height); REFL.ssr.value = qn('ssrdbg', 0) ? 2 : 1;
+        REFL.svp.value.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse); REFL.nf.value.set(cam.near, cam.far, renderer.capabilities.reversedDepthBuffer ? 1 : 0); }
+      rnd.setRenderTarget(wb); rnd.clear(); copy.material.uniforms.t.value = sceneRT.texture; copy.render(rnd);
+      if (SSR) { const ac = rnd.autoClear; rnd.autoClear = false; cam.layers.set(1); rnd.render(scene, cam); cam.layers.set(0); rnd.autoClear = ac; } };
+    composer.addPass(sp); }
   const noAO = [water, world.meshes.glass, sky, ...scene.children.filter(o => o.material && (o.material.blending == T.AdditiveBlending || o.material.alphaTest > 0)), world.meshes.fall, ...life.noAO].filter(Boolean);
-  class AO extends GTAOPass { render(...a) { for (const o of noAO) { o._v = o.visible; o.visible = false; } super.render(...a); for (const o of noAO) o.visible = o._v; } }
-  if (qn('ao', LOW ? 0 : 1)) { // ambient occlusion grounds houses, rocks and trees and gives the far forest depth
+  // screen-space AO for the contact shade at the foot of walls, rocks and trunks. The foliage cards are hidden from it (their flat quads
+  // are not the shapes they draw), so where a card stands in front of what the AO saw, the AO is not applied: the scene's depth is
+  // copied out (it cannot be read while its target is drawn to) and compared with the AO's own
+  const dRT = new T.WebGLRenderTarget(1, 1, { type: T.FloatType, format: T.RedFormat, depthBuffer: false });
+  const dCopy = new FullScreenQuad(new T.ShaderMaterial({ uniforms: { t: REFL.sd }, depthTest: false, depthWrite: false, vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0., 1.); }', fragmentShader: 'uniform sampler2D t; varying vec2 vUv; void main(){ gl_FragColor = vec4(texture2D(t, vUv).r, 0., 0., 1.); }' }));
+  class AO extends GTAOPass { setSize(w, h) { super.setSize(Math.ceil(w / 2), Math.ceil(h / 2)); } /* (at half size: a soft contact shade needs no more, and the AO costs a quarter) */
+    render(rnd, wb, rb, ...a) { const m = this.blendMaterial.uniforms; m.uM.value = REFL.sd.value ? 1 : 0;
+      if (REFL.sd.value) { if (dRT.width != rb.width || dRT.height != rb.height) dRT.setSize(rb.width, rb.height); rnd.setRenderTarget(dRT); dCopy.render(rnd); m.uNF.value.set(cam.near, cam.far); }
+      const hid = [...new Set([...noAO, ...scene.children.filter(o => o.userData.noAO), ...updateGrass.nearMeshes.filter(n => n.d < 0 && n.m.visible).map(n => n.m)])]; /* (each once: a mesh listed twice would be restored hidden) */ /* (the far versions of the trees too: at half resolution and that range the AO shows nothing) */ /* (and the grass: a second pass over millions of blades for no visible contact shade) */
+      for (const o of hid) { o._v = o.visible; o.visible = false; } super.render(rnd, wb, rb, ...a); for (const o of hid) o.visible = o._v; } }
+  if (qn('ao', LOW ? 0 : 1)) {
     const ao = new AO(scene, cam, 2, 2);
-    ao.updateGtaoMaterial({ radius: 1.1, distanceExponent: 1.4, thickness: 1.2, scale: 1.15, samples: 12, distanceFallOff: 1, screenSpaceRadius: false });
-    ao.updatePdMaterial({ lumaPhi: 10, depthPhi: 2, normalPhi: 3, radius: 6, radiusExponent: 1.5, rings: 2, samples: 12 });
+    ao.updateGtaoMaterial({ radius: 1.1, distanceExponent: 1.4, thickness: 1.2, scale: 1.15, samples: 16, distanceFallOff: 1, screenSpaceRadius: false });
+    ao.updatePdMaterial({ lumaPhi: 10, depthPhi: 2, normalPhi: 3, radius: 8, radiusExponent: 1.5, rings: 3, samples: 16 });
+    Object.assign(ao.blendMaterial.uniforms, { tSD: { value: dRT.texture }, tAD: { value: ao.depthTexture }, uM: { value: 0 }, uNF: { value: new T.Vector2(0.1, 1000) } });
+    ao.blendMaterial.fragmentShader = `uniform float intensity, uM; uniform sampler2D tDiffuse, tSD, tAD; uniform vec2 uNF; varying vec2 vUv;
+      float lz(float d) { return uNF.x * uNF.y / (uNF.y - d * (uNF.y - uNF.x)); }
+      void main() { vec4 texel = texture2D(tDiffuse, vUv); float k = intensity; if (uM > .5) { float a = lz(texture2D(tAD, vUv).r), s = lz(texture2D(tSD, vUv).r); k *= step(a * .97 - .08, s); }
+        gl_FragColor = vec4(mix(vec3(1.), texel.rgb, k), texel.a); }`; ao.blendMaterial.needsUpdate = true;
     ao.blendIntensity = U.uPaint.value ? 0.8 : 0.95; composer.addPass(ao);
   }
   const rays = new ShaderPass({
@@ -203,7 +229,23 @@ async function main() {
         vec2 px = 1. / vec2(textureSize(tDiffuse, 0)); vec3 s = vec3(0.); float n = 0.;
         for (int i = -2; i <= 2; i++) for (int j = -2; j <= 2; j++) { vec3 q = texture2D(tDiffuse, vUv + vec2(i, j) * px * 2.).rgb; if (ok(q)) { s += min(q, vec3(64.)); n += 1.; } }
         gl_FragColor = vec4(n > 0. ? s / n : vec3(0.), 1.); }` })); // a NaN or negative pixel would otherwise be smeared across the screen by the bloom
-  const bloom = new UnrealBloomPass(new T.Vector2(1, 1), 0.16, 0.55, U.uPaint.value ? 3 : 1.2); composer.addPass(bloom); // painted look: only lamps and windows glow, not sparkles
+  if (SSR && U.uPaint.value && qn('brush', 0)) { // (off: the user found the screen-wide smear wrong; the painted strokes are on the surfaces instead) // brushed paint: a Kuwahara filter (each pixel takes the mean of the calmest of four
+    // quarters around it) turns texture noise and speckle into flat strokes of colour with crisp edges; its reach grows with
+    // distance (from the scene depth), so the near ground stays crisp and the far land is laid in broad smears, like a painting
+    composer.addPass(new ShaderPass({ uniforms: { tDiffuse: { value: null }, tDepth: REFL.sd, uNF: REFL.nf, uK: { value: qn('brush', 1) } },
+      vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
+      fragmentShader: `uniform sampler2D tDiffuse, tDepth; uniform vec3 uNF; uniform float uK; varying vec2 vUv;
+        float linZ(float d){ return uNF.z > .5 ? uNF.x * uNF.y / (uNF.x + d * (uNF.y - uNF.x)) : uNF.x * uNF.y / (uNF.y - d * (uNF.y - uNF.x)); }
+        void main(){ vec2 ts = vec2(textureSize(tDiffuse, 0)), px = 1. / ts; float z = linZ(texture2D(tDepth, vUv).r);
+          float rad = mix(1.0, 3.8, smoothstep(12., 240., z)) * uK * ts.y / 900.; // (a generalized Kuwahara: eight round sectors weighted by how calm each is, so strokes are soft-edged, not square)
+          vec3 acc = vec3(0.); float ws = 0.;
+          for (int k = 0; k < 8; k++) { float a0 = float(k) * .785398; vec3 m = vec3(0.); float l = 0., l2 = 0.;
+            for (int i = 0; i < 3; i++) for (int j = 0; j < 2; j++) { float rr = (float(i) + 1.) / 3., a = a0 + (float(j) + .25) * .3927; vec3 c = min(texture2D(tDiffuse, vUv + vec2(cos(a), sin(a)) * rr * rad * px).rgb, vec3(8.)); float y = dot(c, vec3(.3, .59, .11)); m += c; l += y; l2 += y * y; }
+            m /= 6.; l /= 6.; float v = max(0., l2 / 6. - l * l), w = 1. / pow(v * 600. + .03, 2.); /* the calmest sector dominates: edges stay sharp */ acc += m * w; ws += w; }
+          vec3 best = acc / ws;
+          gl_FragColor = vec4(best, 1.); }` }));
+  }
+  const bloom = new UnrealBloomPass(new T.Vector2(1, 1), qn('bls', 0.26), qn('blt', 0.46), U.uPaint.value ? 3 : 1.2); /* (a soft glow off the brightest light: the sunlit crowns and water haze over a little, as in the Witness) */ composer.addPass(bloom); // painted look: only lamps and windows glow, not sparkles
   composer.addPass(new OutputPass());
   const grade = new ShaderPass({
     uniforms: { uE: { value: 0.5 }, tDiffuse: { value: null }, uT: U.uTime, uPx: { value: new T.Vector2(1, 1) }, uInk: { value: qn('ink', 0) }, uLk: { value: qn('grade', 0.35) } },
@@ -256,7 +298,71 @@ async function main() {
       }`,
   });
   composer.addPass(grade);
-  const gradePass = composer.passes[composer.passes.length - 1];
+  // morphological AA after the grade: MSAA does not reach the edges cut by alpha (leaves, grass) nor survive a lowered render scale
+  const smaa = qn('smaa', 1) ? new SMAAPass() : null; if (smaa) composer.addPass(smaa);
+  // spatial upscaling, after FSR 1: a Catmull-Rom (bicubic) resample of the lowered frame up to the screen, then AMD's contrast-adaptive
+  // sharpening to give back the edge the resample softens; no history, so swaying leaves leave no trails. Only on while the scale is lowered
+  if (UPS) { upPass = new ShaderPass({ uniforms: { tDiffuse: { value: null }, uSharp: { value: qn('sharp', 0.35) } },
+      vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
+      fragmentShader: `uniform sampler2D tDiffuse; uniform float uSharp; varying vec2 vUv;
+        vec3 T_(vec2 p) { return texture2D(tDiffuse, p).rgb; }
+        void main() { vec2 sz = vec2(textureSize(tDiffuse, 0)), sp = vUv * sz, tp = floor(sp - .5) + .5, f = sp - tp;
+          vec2 w0 = f * (-.5 + f * (1. - .5 * f)), w1 = 1. + f * f * (-2.5 + 1.5 * f), w2 = f * (.5 + f * (2. - 1.5 * f)), w3 = f * f * (-.5 + .5 * f), w12 = w1 + w2;
+          vec2 t0 = (tp - 1.) / sz, t3 = (tp + 2.) / sz, t12 = (tp + w2 / w12) / sz;
+          vec3 c = T_(vec2(t12.x, t0.y)) * w12.x * w0.y + T_(vec2(t0.x, t12.y)) * w0.x * w12.y + T_(t12) * w12.x * w12.y + T_(vec2(t3.x, t12.y)) * w3.x * w12.y + T_(vec2(t12.x, t3.y)) * w12.x * w3.y;
+          c /= w12.x * w0.y + w0.x * w12.y + w12.x * w12.y + w3.x * w12.y + w12.x * w3.y;
+          vec2 px = 1. / sz; vec3 n = T_(vUv - vec2(0., px.y)), s = T_(vUv + vec2(0., px.y)), e = T_(vUv + vec2(px.x, 0.)), w = T_(vUv - vec2(px.x, 0.));
+          vec3 mn = min(c, min(min(n, s), min(e, w))), mx = max(c, max(max(n, s), max(e, w)));
+          vec3 amp = sqrt(clamp(min(mn, 2. - mx) / max(mx, vec3(1e-4)), 0., 1.)), wt = amp * (-1. / mix(8., 5., uSharp));
+          gl_FragColor = vec4(clamp((c + (n + s + e + w) * wt) / (1. + 4. * wt), 0., 1.), 1.); }` });
+    upPass.enabled = dynK < 0.99; composer.addPass(upPass); }
+  if (U.uPaint.value && qn('paint2', 0)) { // the whole frame hand-painted: an anisotropic Kuwahara filter (Kyprianidis et al.) lays the image
+    // down in brush strokes that follow the local direction of the forms; then a slight hand-drawn wobble, pigment pooling at the edges
+    // of strokes, and paper grain. Stroke size grows with distance (scene depth), so near things stay legible
+    const PK = qn('paint2', 0), half = { type: T.HalfFloatType, depthBuffer: false };
+    const rtT = new T.WebGLRenderTarget(4, 4, half), rtB = new T.WebGLRenderTarget(4, 4, half);
+    const vs = 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0., 1.); }';
+    const qT = new FullScreenQuad(new T.ShaderMaterial({ uniforms: { t: { value: null }, px: { value: new T.Vector2() } }, vertexShader: vs, depthTest: false, depthWrite: false,
+      fragmentShader: `uniform sampler2D t; uniform vec2 px; varying vec2 vUv; vec3 c(float x, float y){ return texture2D(t, vUv + vec2(x, y) * px).rgb; }
+        void main(){ vec3 sx = (-c(-1.,-1.) - 2. * c(-1.,0.) - c(-1.,1.) + c(1.,-1.) + 2. * c(1.,0.) + c(1.,1.)) / 4., sy = (-c(-1.,-1.) - 2. * c(0.,-1.) - c(1.,-1.) + c(-1.,1.) + 2. * c(0.,1.) + c(1.,1.)) / 4.;
+          gl_FragColor = vec4(dot(sx, sx), dot(sx, sy), dot(sy, sy), 1.); }` }));
+    const qB = new FullScreenQuad(new T.ShaderMaterial({ uniforms: { t: { value: null }, px: { value: new T.Vector2() } }, vertexShader: vs, depthTest: false, depthWrite: false,
+      fragmentShader: `uniform sampler2D t; uniform vec2 px; varying vec2 vUv;
+        void main(){ vec4 a = vec4(0.); float ws = 0.; for (int j = -3; j <= 3; j++) for (int i = -3; i <= 3; i++) { float w = exp(-float(i * i + j * j) / 8.); a += texture2D(t, vUv + vec2(float(i), float(j)) * px * 1.5) * w; ws += w; } gl_FragColor = a / ws; }` }));
+    const qK = new FullScreenQuad(new T.ShaderMaterial({ uniforms: { t: { value: null }, tT: { value: null }, tDepth: REFL.sd, uNF: REFL.nf, px: { value: new T.Vector2() }, uK: { value: PK }, uRes: { value: new T.Vector2() } }, vertexShader: vs, depthTest: false, depthWrite: false,
+      fragmentShader: `uniform sampler2D t, tT, tDepth; uniform vec2 px, uRes; uniform vec3 uNF; uniform float uK; varying vec2 vUv;
+        float h2(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+        float vn2(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(h2(i), h2(i + vec2(1, 0)), f.x), mix(h2(i + vec2(0, 1)), h2(i + vec2(1, 1)), f.x), f.y); }
+        float linZ(float d){ return uNF.z > .5 ? uNF.x * uNF.y / (uNF.x + d * (uNF.y - uNF.x)) : uNF.x * uNF.y / (uNF.y - d * (uNF.y - uNF.x)); }
+        void main(){
+          vec2 sp = vUv * uRes, uv = vUv + (vec2(vn2(sp / 23.), vn2(sp / 23. + 17.)) - .5) * px * 3. * uK; // hand-drawn wobble of edges
+          vec3 tn = texture2D(tT, uv).xyz; float E = tn.x, F = tn.y, G = tn.z, D = sqrt(max(0., (E - G) * (E - G) + 4. * F * F)), l1 = .5 * (E + G + D), l2 = .5 * (E + G - D);
+          vec2 v = vec2(l1 - E, -F); vec2 tt = length(v) > 0. ? normalize(v) : vec2(0., 1.); float phi = -atan(tt.y, tt.x), A = l1 + l2 > 0. ? (l1 - l2) / (l1 + l2) : 0.;
+          float z = linZ(texture2D(tDepth, vUv).r), rad = mix(1.6, 6., smoothstep(8., 160., z)) * uK * uRes.y / 900.; /* small strokes near by, so fine leaves and grass keep their texture */
+          float a = rad * clamp((1. + A) / 1., .1, 2.), b = rad * clamp(1. / (1. + A), .1, 2.), cp = cos(phi), sp2 = sin(phi);
+          mat2 SR = mat2(.5 / a, 0., 0., .5 / b) * mat2(cp, -sp2, sp2, cp);
+          float mx = sqrt(a * a * cp * cp + b * b * sp2 * sp2), my = sqrt(a * a * sp2 * sp2 + b * b * cp * cp), st = max(1., max(mx, my) / 5.);
+          vec4 m[8]; vec3 s[8]; for (int k = 0; k < 8; k++) { m[k] = vec4(0.); s[k] = vec3(0.); }
+          float zeta = 2. / rad, zc = .58, sz = sin(zc), eta = (zeta + cos(zc)) / (sz * sz);
+          for (int j = -5; j <= 5; j++) for (int i = -5; i <= 5; i++) { vec2 o = vec2(float(i), float(j)) * st; if (abs(o.x) > mx + .5 || abs(o.y) > my + .5) continue; vec2 q = SR * o; if (dot(q, q) > .25) continue;
+            vec3 c = clamp(texture2D(t, uv + o * px).rgb, 0., 1.); float w[8], sum = 0., vxx = zeta - eta * q.x * q.x, vyy = zeta - eta * q.y * q.y, zz;
+            zz = max(0., q.y + vxx); w[0] = zz * zz; zz = max(0., -q.x + vyy); w[2] = zz * zz; zz = max(0., -q.y + vxx); w[4] = zz * zz; zz = max(0., q.x + vyy); w[6] = zz * zz;
+            vec2 r = .7071068 * vec2(q.x - q.y, q.x + q.y); vxx = zeta - eta * r.x * r.x; vyy = zeta - eta * r.y * r.y;
+            zz = max(0., r.y + vxx); w[1] = zz * zz; zz = max(0., -r.x + vyy); w[3] = zz * zz; zz = max(0., -r.y + vxx); w[5] = zz * zz; zz = max(0., r.x + vyy); w[7] = zz * zz;
+            for (int k = 0; k < 8; k++) sum += w[k]; float g = exp(-3.125 * dot(q, q)) / max(sum, 1e-5);
+            for (int k = 0; k < 8; k++) { float wk = w[k] * g; m[k] += vec4(c * wk, wk); s[k] += c * c * wk; } }
+          vec4 o4 = vec4(0.); for (int k = 0; k < 8; k++) { if (m[k].w <= 0.) continue; vec3 mu = m[k].rgb / m[k].w, sg = abs(s[k] / m[k].w - mu * mu); float sig = sg.r + sg.g + sg.b, w = 1. / (1. + pow(sig * 1000. * 8., 4.)); o4 += vec4(mu * w, w); }
+          vec3 col = o4.w > 0. ? o4.rgb / o4.w : texture2D(t, uv).rgb;
+          float edge = smoothstep(.002, .02, l1) * (1. - smoothstep(.2, .6, A) * 0.); col *= 1. - .13 * edge * uK; // pigment pools at the edges of strokes
+          /* (no paper grain: flat colour, as in The Witness) */
+          gl_FragColor = vec4(col, 1.); }` }));
+    const pp = new Pass(); pp.needsSwap = true;
+    pp.setSize = (w, h) => { rtT.setSize(w, h); rtB.setSize(w, h); for (const q of [qT, qB, qK]) q.material.uniforms.px.value.set(1 / w, 1 / h); qK.material.uniforms.uRes.value.set(w, h); };
+    pp.render = (rnd, wb, rb) => { qT.material.uniforms.t.value = rb.texture; rnd.setRenderTarget(rtT); qT.render(rnd); qB.material.uniforms.t.value = rtT.texture; rnd.setRenderTarget(rtB); qB.render(rnd);
+      qK.material.uniforms.t.value = rb.texture; qK.material.uniforms.tT.value = rtB.texture; rnd.setRenderTarget(pp.renderToScreen ? null : wb); qK.render(rnd); };
+    composer.addPass(pp);
+  }
+  const gradePass = grade;
   const reflOn = qn('refl', 0), reflRT = new T.WebGLRenderTarget(4, 4, { type: T.HalfFloatType, samples: LOW ? 0 : 4 }), rCam = new T.PerspectiveCamera(), rN = new T.Vector3(), rP0 = new T.Vector3(), rT = new T.Vector3(), rPlane = new T.Plane(), rHide = [], rLo = updateGrass.nearMeshes.filter(n => n.d < 0).map(n => n.m); let rInit = false, rSkip = 0; const RN = Q.has('shot') ? 1 : qn('refln', 6);
   REFL.tex.value = reflRT.texture;
   // mirror the camera in the water's local tangent plane and render the scene above it; the water shader projects each fragment into that image
@@ -282,7 +388,7 @@ async function main() {
     if (Q.has('stats') && frames == 12) console.log('REFL calls=' + (renderer.info.render.calls - i0.c) + ' tris=' + (renderer.info.render.triangles - i0.t));
     REFL.vp.value.multiplyMatrices(rCam.projectionMatrix, rCam.matrixWorldInverse); REFL.k.value = 1; REFL.p0.value.copy(rP0); REFL.n.value.copy(rN);
   };
-  const fit = () => { renderer.setPixelRatio(pixRatio()); composer.setPixelRatio(pixRatio()); renderer.setSize(innerWidth, innerHeight); composer.setSize(innerWidth, innerHeight); cam.aspect = innerWidth / innerHeight; cam.updateProjectionMatrix(); starMat.uniforms.uPx.value = motes.material.uniforms.uPx.value = renderer.getPixelRatio(); life.resize(renderer.getPixelRatio(), innerHeight); gradePass.uniforms.uPx.value.set(1 / (innerWidth * renderer.getPixelRatio()), 1 / (innerHeight * renderer.getPixelRatio())); };
+  const fit = () => { const ip = pixRatio(); renderer.setPixelRatio(UPS ? basePR() : ip); composer.setPixelRatio(ip); if (upPass) upPass.enabled = UPS && dynK < 0.99; renderer.setSize(innerWidth, innerHeight); composer.setSize(innerWidth, innerHeight); cam.aspect = innerWidth / innerHeight; cam.updateProjectionMatrix(); starMat.uniforms.uPx.value = motes.material.uniforms.uPx.value = ip; life.resize(ip, innerHeight); gradePass.uniforms.uPx.value.set(1 / (innerWidth * ip), 1 / (innerHeight * ip)); };
   addEventListener('resize', fit); fit();
 
   // state
@@ -455,7 +561,7 @@ async function main() {
   if (Q.has('walk')) keys[Q.get('walk')] = 1;
   { const p0 = cam.position.clone(), q0 = cam.quaternion.clone(); // compile the inside's shaders now, so flying in does not stall on them
     for (const tt of [4.02, 1.0, 5.5]) { P(tt, riverZ(tt), waterLevel(tt, riverZ(tt)) + 3, cam.position); cam.quaternion.setFromAxisAngle(AZ, tt).multiply(qa.setFromAxisAngle(AY, -PI / 2)); cam.updateMatrixWorld(); renderer.compile(scene, cam); composer.render(0.016); }
-    cam.position.copy(p0); cam.quaternion.copy(q0); cam.updateMatrixWorld(); }
+    cam.position.copy(p0); cam.quaternion.copy(q0); cam.updateMatrixWorld(); shadowKey = ''; } // the warm-up drew the shadow map with the plants near other spots shown: draw it again
   frames = 0; expo = 1;
   intro.classList.add('ready'); prog.textContent = '点击 或 按回车 进入';
   if (Q.has('shot')) { intro.style.display = 'none'; hud.style.display = 'none'; }
@@ -480,9 +586,12 @@ async function main() {
       const dd = wrap(th - L.t); if (L.done && abs(dd) > 0.1) { L.done = false; L.idle(); }
       z = lerp(riverZ(th), L.z, sm(-0.045, -0.016, dd) * (1 - sm(0.016, 0.045, dd)));
       const wl = lockS ? L.level : abs(dd) < 0.03 ? (dd < stop ? upL : dnL) : waterLevel(th, z);
-      hf = wl + 0.35 + 0.05 * sin(tm * 1.3);
+      const tb = lockS ? 0 : max(0, min(2.6, 0.25 + 1.5 / riverW(th) + min(3.2, abs(riverLift(th + 0.006) - riverLift(th - 0.006)) * 3.2) + 1.5 * gorgeM(th) - 0.7)) * 0.2; // (the rapids' waves heave the surface by as much: the raft rides their crests)
+      hf = wl + tb + 0.35 + 0.05 * sin(tm * 1.3);
       P(th, z, hf + 1.25, cam.position);
-      raftBoat.matrixAutoUpdate = false; frame(th + 1.5 / R, z, wl - 0.12 + 0.04 * sin(tm * 1.3), PI / 2, 1, raftBoat.matrix); raftBoat.matrixWorldNeedsUpdate = true;
+      { // the raft rides the water: on a rapid it lies along the slope of the surface and sits on its highest point, never ploughed in under the foam
+        const w0 = lockS ? wl : waterLevel(th - 1.7 / R, z), w1 = lockS ? wl : waterLevel(th + 4.7 / R, z), ws = lockS ? wl : max(wl, waterLevel(th + 1.5 / R, z), (w0 + w1) / 2);
+        raftBoat.matrixAutoUpdate = false; frame(th + 1.5 / R, z, ws + tb - 0.12 + 0.04 * sin(tm * 1.3), PI / 2, 1, raftBoat.matrix).multiply(_rx.makeRotationX(-Math.atan2(w1 - w0, 6.4))); raftBoat.matrixWorldNeedsUpdate = true; }
       cam.quaternion.setFromAxisAngle(AZ, th).multiply(qa.setFromAxisAngle(AY, yaw)).multiply(qa.setFromAxisAngle(AX, pitch));
     } else if (fly) {
       const sp = (run ? 280 : 60) * dt;
@@ -539,9 +648,13 @@ async function main() {
       l.position.copy(L.p); l.intensity = (L.big ? 200 : 22) * (L.w || 1) * night * (1 - sm(35, 60, Math.sqrt(bd))); l.distance = L.big ? 60 : 22;
     }
     { const on = raftBoat.visible; boatLight.intensity = on ? 90 * (1 - sm(0.02, 0.22, sin(ALPHA) * sin(phi - th))) : 0; if (on) boatLight.position.set(0, 2.6, 5).applyMatrix4(raftBoat.matrix); }
+    { // the point lights cost every lit pixel a loop over them even at zero strength: by day (all dark) they are taken out of the scene
+      // altogether, and put back as dusk falls (one change of the shaders' light count each way, not every frame)
+      const any = boatLight.intensity > 0.01 || pool.some(l => l.intensity > 0.01); if (any) plOff = tm; const want = any || tm - plOff < 3;
+      if (want != plOn) { plOn = want; for (const l of [boatLight, ...pool]) l.visible = want; } }
     for (const a of world.anim) a(tm);
-    life.update(tm, phi, raftBoat.visible ? { t: th + 1.5 / R, z } : null);
-    updateGrass(cam);
+    life.update(tm, phi, raftBoat.visible ? { t: th + 1.5 / R, z } : null, cam.position);
+    if (updateGrass(cam)) shadowKey = '';
     v.copy(p).addScaledVector(U.uSun.value, 6000).project(cam);
     const front = v.z < 1 && v.z > -1, sr = hypot(v.x, v.y);
     rays.uniforms.uSunUv.value.set(v.x * 0.5 + 0.5, v.y * 0.5 + 0.5);
@@ -556,9 +669,12 @@ async function main() {
     if (!Q.has('shot') && !Q.has('dpr') && entered && !document.hidden) { // adaptive resolution: drop the render scale while frames run long, try to win it back later
       const ad = window.__ad || (window.__ad = { sum: 0, n: 0, t: tm, hold: 0, failAt: -1e9 }); ad.sum += min(dt, 0.1); ad.n++;
       if (tm - ad.t > 2.5) { const ms = ad.sum / ad.n * 1000; ad.sum = ad.n = 0; ad.t = tm;
-        if (ms > 21 && dynK > 0.56) { if (tm - ad.hold < 6) ad.failAt = tm; dynK = max(0.55, dynK - 0.15); ad.hold = tm; refit = true; }
-        else if (ms < 17.8 && dynK < 0.99 && tm - ad.hold > 12 && tm - ad.failAt > 60) { dynK = min(1, dynK + 0.15); ad.hold = tm; refit = true; } } }
+        // (quality first: the scale only gives way below ~30 fps and never under 0.8; a 60 Hz display that misses a frame now and then
+        // averages above 17 ms, which must not drag the image down to a blocky half resolution)
+        if (ms > 30 && dynK > 0.81) { if (tm - ad.hold < 6) ad.failAt = tm; dynK = max(0.8, dynK - 0.1); ad.hold = tm; refit = true; }
+        else if (ms < 24 && dynK < 0.99 && tm - ad.hold > 10 && tm - ad.failAt > 45) { dynK = min(1, dynK + 0.1); ad.hold = tm; refit = true; } } }
     if (++frames == 3) document.title = 'ready';
+    if (Q.has('hide') && frames < 30) { const hs = Q.get('hide').split(','); scene.traverse(o => { if (o.isMesh && o.material && o.material.customProgramCacheKey) { const k = o.material.customProgramCacheKey(); if (hs.some(h => k.startsWith(h))) o.material.visible = false; } }); } // (profiling: hide materials by key)
     if (Q.has('stats') && frames == 12) { const agg = {}; scene.traverse(o => { if (!o.isMesh || !o.visible) return; const g = o.geometry, n = (g.index ? g.index.count : g.attributes.position.count) / 3 * (o.isInstancedMesh ? o.count : 1), k = (o.material.customProgramCacheKey ? o.material.customProgramCacheKey() : o.material.type) + (o.isInstancedMesh ? '*' : ''); agg[k] = (agg[k] || 0) + n; }); window.__top = Object.entries(agg).sort((x, y) => y[1] - x[1]).slice(0, 12).map(([k, n]) => k + '=' + (n / 1e6).toFixed(2) + 'M').join(' '); console.log('TOP ' + Object.entries(agg).sort((x, y) => y[1] - x[1]).slice(0, 9).map(([k, n]) => k + '=' + (n / 1e6).toFixed(2) + 'M').join(' ')); }
     if (Q.has('stats')) { const pf = window.__pf || (window.__pf = { t: [], calls: 0, tris: 0 }); pf.t.push(performance.now()); if (pf.t.length > 240) pf.t.shift(); pf.calls = renderer.info.render.calls; pf.tris = renderer.info.render.triangles; }
     if (Q.has('stats')) { if (frames == 12) console.log('STATS calls=' + renderer.info.render.calls + ' tris=' + renderer.info.render.triangles + ' px=' + Math.round(innerWidth * innerHeight * renderer.getPixelRatio() ** 2)); renderer.info.reset(); }

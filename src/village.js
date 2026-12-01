@@ -3,7 +3,7 @@
 // clutter of daily life by simple rules: jars and pots by the door, firewood along a wall, laundry or drying trays in the yard,
 // corn and chillies under the eaves, a coop or a vegetable bed in a side yard, a fruit tree in a corner.
 import * as T from 'three';
-import { R, HW, PI, TAU, LOW, sin, cos, abs, max, min, hypot, floor, lerp, wrap, rng, frame, Builder } from './common.js';
+import { R, HW, PI, TAU, LOW, sin, cos, abs, max, min, hypot, floor, lerp, wrap, rng, frame, Builder, TREESPOTS } from './common.js';
 import { terrain, waterLevel, riverZ, riverW, pathZ, sites, bridges, TP, TD } from './terrain.js';
 import { lpBamboo } from './trees.js';
 
@@ -27,6 +27,8 @@ const flag = (r, rx, rz, th, n = 6, top = 1) => { // (sides and top face only: t
   const v = [], y0 = -th / 2, y1 = th / 2, c = [0, y1, 0];
   for (let i = 0; i < n; i++) { const [x0, z0] = ring[i], [x1, z1] = ring[(i + 1) % n], p = [x0, y0, z0], q = [x1, y0, z1], s = [x1 * top, y1, z1 * top], e = [x0 * top, y1, z0 * top]; v.push(...p, ...q, ...s, ...p, ...s, ...e, ...c, ...e, ...s); }
   return geo(v); };
+// a flagstone: a slab whose edges are bevelled off, so each stone catches a highlight along its top edge and a joint shades between
+const slabG = (w, h, d, bv = 0.035) => { const g = new T.CylinderGeometry(Math.SQRT1_2 - bv * 2.2, Math.SQRT1_2, h, 4, 1); g.rotateY(PI / 4); g.scale(w, 1, d); const n = g.toNonIndexed(); n.computeVertexNormals(); return n; };
 // a tuft of grass blades
 const tuftG = (r, h) => blob(h * 0.42, 1, 0.6, 1, 0); // a low rounded clump of grass (blades read as a scatter of spikes)
 const tuftG_ = (r, h) => { const a = []; for (let k = 0; k < 5; k++) { const b = k / 5 * TAU + r(), w = 0.05, lx = cos(b) * h * 0.4, lz = sin(b) * h * 0.4, px = -sin(b) * w, pz = cos(b) * w; a.push(-px, 0, -pz, px, 0, pz, lx, h * (0.7 + r() * 0.5), lz); } return geo(a); };
@@ -42,7 +44,7 @@ const K = {
   tim: ['#6e4a30', '#7a5236', '#674530'], timD: '#47301f', door: ['#4b3020', '#55361f', '#3f2a1d', '#5a2f22'],
   stone: ['#77746d', '#87837a', '#6b6862', '#7f776b', '#73746a', '#908b80'], moss: '#6b7158', mortar: '#47433e', cope: '#8f8b82',
   red: '#c23a2a', soil: '#6a4732', leaf: ['#5d8a3a', '#6f9a42', '#4f7a34', '#7da64c'], cab: ['#8fbf5a', '#a6cc6c', '#79ac4c', '#b8d67c'],
-  jar: ['#5e3d2a', '#74492f', '#4d3b30', '#3f3833'], pot: ['#a85a38', '#9b5236', '#b86d45'], bam: '#bfa266', bamG: '#7fa04a',
+  jar: ['#7a4a2c', '#8a5a36', '#6e4a34', '#5e4a3a'], pot: ['#a85a38', '#9b5236', '#b86d45'], bam: '#bfa266', bamG: '#7fa04a',
   corn: '#efbd2e', pep: ['#c0281c', '#a8201a', '#d0402a'], logE: ['#c9a57a', '#b8936a', '#d4b48a'], log: '#6a4c35',
   cloth: ['#34506e', '#ece8de', '#b8392c', '#6e8fb0', '#d9c9a0', '#4f6b4a', '#2f3b52', '#c98f5a'],
   fruit: ['#e8782a', '#f0a020'], flower: ['#e68ba0', '#f2efe6', '#d9475a', '#f0c84a'], straw: '#b8994f', yard: '#9a8a6c', flag: ['#6e6a62', '#7a756c', '#65615a', '#77706a'],
@@ -263,7 +265,7 @@ function rubble(B, r, ex, ez, ry, len, gl, top = null) { // top(a): the wall's t
   // the foot of the wall: grass tufts, and a shrub where it stands tall
   for (let a = -len / 2 + r(); a < len / 2; a += 0.7 + r() * 1.4) { const g0 = gAt(a); if (g0 > -0.15) continue;
     B.add('cloth', tuftG(r, 0.35 + r() * 0.3), a, g0 - 0.03, 0.12 + r() * 0.25, { c: vary(C('cloth', '#5f8f34'), r, 0.15) });
-    if (g0 < -0.6 && r() < 0.35) { B.add('cloth', blob(0.35 + r() * 0.25, 1, 0.75, 1), a, g0 + 0.15, 0.45, { c: vary(C('cloth', pick(r, K.leaf)), r, 0.1) }); if (r() < 0.4) { const fc = C('paint', pick(r, K.flower)); for (let q = 0; q < 4; q++) B.add('paint', blob(0.05, 1, 1, 1, 0), a + (r() - 0.5) * 0.5, g0 + 0.35 + r() * 0.15, 0.45 + (r() - 0.5) * 0.4, { c: fc }); } } }
+    if (g0 < -0.6 && r() < 0.35) { plant(B, 'shrub', a, g0 - 0.05, 0.6, r() * TAU, 0.45 + r() * 0.2); if (r() < 0.4) { const fc = C('paint', pick(r, K.flower)); for (let q = 0; q < 4; q++) B.add('paint', blob(0.05, 1, 1, 1, 0), a + (r() - 0.5) * 0.5, g0 + 0.35 + r() * 0.15, 0.45 + (r() - 0.5) * 0.4, { c: fc }); } } }
   B.pop();
 }
 // a level platform held up by dry-stone walls; returns the ground height under a platform-local point, relative to its top
@@ -322,9 +324,11 @@ function bench(B, x, y, z, ry, len = 1.4) {
 }
 function firewood(B, r, x, y, z, len, h, dep, ry) { // cut ends face +z
   B.push(x, y, z, ry);
-  B.box('beam', len, h, dep, 0, h / 2, 0, { c: C('beam', K.log) });
+  // a stack of real split logs, each its own bark and its pale cut end (a box with circles painted on read as a printed sticker)
+  B.box('beam', len - 0.1, h - 0.12, dep * 0.6, 0, h / 2, -dep * 0.15, { c: [0.12, 0.09, 0.07] }); // the dark gaps between the logs
   const n = max(2, Math.round(len / 0.19)), m = max(2, Math.round(h / 0.17));
-  for (let j = 0; j < m; j++) for (let i = 0; i < n - (j % 2); i++) B.add('paint', new T.CircleGeometry(0.075 + r() * 0.02, 6), -len / 2 + (i + 0.5 + (j % 2) * 0.5) * len / n, (j + 0.5) * h / m, dep / 2 + 0.005, { c: vary(C('paint', pick(r, K.logE)), r, 0.08), rz: r() });
+  for (let j = 0; j < m; j++) for (let i = 0; i < n - (j % 2); i++) { const rr = 0.07 + r() * 0.025, px = -len / 2 + (i + 0.5 + (j % 2) * 0.5) * len / n, py = (j + 0.5) * h / m, pz = (r() - 0.5) * 0.06;
+    B.cyl('beam', rr, rr, dep, px, py, pz, { seg: 7, rx: PI / 2, open: true, c: vary(C('beam', K.log), r, 0.12) }); B.add('paint', new T.CircleGeometry(rr * 0.97, 7), px, py, pz + dep / 2 + 0.002, { c: vary(C('paint', pick(r, K.logE)), r, 0.08), rz: r() }); }
   B.box('wood', len + 0.3, 0.04, dep + 0.3, 0, h + 0.08, 0.05, { c: C('wood', '#6b5440'), rx: 0.12 });
   B.pop();
 }
@@ -373,7 +377,10 @@ function fence(B, r, x0, z0, x1, z1, y = 0) { // bamboo fence: posts, two rails 
   if (!LOW) for (let k = 0; k < n; k++) for (const s of [-1, 1]) B.cyl('paint', 0.012, 0.012, dl, 0, 0.59, (k + 0.5) * bl, { seg: 3, rx: PI / 2 - s * da, c: bc });
   B.pop();
 }
+// a tree the woods draw (see TREESPOTS): the village only says where, which kind, how big
+function plant(B, form, x, y, z, ry, s) { B.push(x, y, z, ry); TREESPOTS.push({ form, m: B.base.clone().multiply(new T.Matrix4().makeScale(s, s, s)) }); B.pop(); }
 function fruitTree(B, r, x, y, z, s, fruit) {
+  plant(B, 'round', x, y, z, r() * TAU, 0.4 * s); return; // (drawn as one of the woods' round trees, in the same painted clumps)
   const bk = C('beam', '#5e4634'), cs = [];
   B.push(x, y, z, r() * TAU);
   B.cyl('beam', 0.08 * s, 0.14 * s, 1.6 * s, 0, 0.75 * s, 0, { seg: 6, c: bk });
@@ -385,11 +392,18 @@ function fruitTree(B, r, x, y, z, s, fruit) {
 }
 const BAMBOO = [];
 function bamboo(B, r, n) { // the same low-poly clumps as the groves, a few variants shared by every village
-  if (!BAMBOO.length) for (let k = 0; k < 3; k++) BAMBOO.push(lpBamboo(70 + k, 6 + k * 2));
+  if (!BAMBOO.length) for (let k = 0; k < 3; k++) BAMBOO.push(lpBamboo(70 + k, 4 + k * 2, false, 0.58)); // a courtyard clump: shorter, leafy lower down
   const k = floor(r() * 3), ry = r() * TAU; B.add('paint', BAMBOO[k].clone(), 0, -0.1, 0, { ry }); B.add('bamleaf', BAMBOO[k].userData.leaves.clone(), 0, -0.1, 0, { ry });
+  // the clump grows from a raised bed of dark earth kept in by a ring of rough stones, not out of the paving
+  { const soil = new T.CylinderGeometry(1.55, 1.7, 0.3, 14); B.add('paint', soil, 0, 0.0, 0, { c: [0.2, 0.15, 0.1] });
+    for (let q = 0; q < 13; q++) { const a = q / 13 * TAU + r() * 0.2; B.push(cos(a) * 1.72, 0.05, sin(a) * 1.72, -a); B.add('slab', slabG(0.32 + r() * 0.1, 0.26 + r() * 0.08, 0.5 + r() * 0.12, 0.05), 0, 0, 0, { c: vary(C('slab', pick(r, K.flag)), r, 0.08) }); B.pop(); } }
 }
 function oldTree(B, r) { // the village tree: a broad camphor with a red ribbon round its trunk and a ring of stone seats
-  const bk = C('beam', '#5b4636'), red = C('paint', K.red), cs = [];
+  const red = C('paint', K.red); plant(B, 'old', 0, -0.1, 0, r() * TAU, 0.8); /* the tree itself is one of the woods' old trees */
+  B.cyl('paint', 0.62, 0.66, 0.16, 0, 1.5, 0, { seg: 9, c: red }); for (const q of [-0.12, 0.12]) B.box('paint', 0.07, 0.6, 0.02, 0.66, 1.2, q, { c: red, rz: 0.1 });
+  for (let k = 0; k < 8; k++) { const a = k / 8 * TAU; B.push(cos(a) * 2.5, 0, sin(a) * 2.5, -a - PI / 2); B.box('slab', 1.6, 0.45, 0.4, 0, 0.2, 0, { c: vary(C('slab', '#87827a'), r, 0.05), tile: 2.6 }); B.pop(); }
+  return;
+  const bk = C('beam', '#5b4636'), cs = [];
   B.cyl('beam', 0.36, 0.62, 3.4, 0, 1.6, 0, { seg: 7, c: bk });
   for (let k = 0; k < 5; k++) { const a = k / 5 * TAU + r(); B.push(cos(a) * 0.5, 0.12, sin(a) * 0.5, -a); B.box('beam', 0.9, 0.35, 0.3, 0.2, 0, 0, { c: bk, rz: -0.45 }); B.pop(); }
   for (let k = 0; k < 3; k++) { const a = k / 3 * TAU + r() * 0.8, L = 2.6 + r(); B.push(0, 3.0, 0, -a); B.cyl('beam', 0.14, 0.26, L, sin(0.8) * L / 2, cos(0.8) * L / 2, 0, { seg: 6, rz: -0.8, c: bk }); B.pop(); cs.push([cos(a) * sin(0.8) * L, 3.0 + cos(0.8) * L, sin(a) * sin(0.8) * L]); }
@@ -603,11 +617,12 @@ export function buildVillages(scene, mats, ctx) {
       reserve(c, 1.6, 1.6); ctx.colliders.push({ t: c.t, z: c.z, r: 1.3 }); n++;
     }
     // the street: irregular flagstones laid edge to edge along the path through the village
-    if (!LOW) for (let u = -L * 0.85; u < L * 0.85; u += 0.7) for (let k = 0; k < 4; k++) {
-      const c = at(u + (k % 2) * 0.35 + (rp() - 0.5) * 0.1, 1, -1.3 + k * 0.86 + (rp() - 0.5) * 0.1), g = terrain(c.t, c.z);
-      if (abs(terrain(c.t + 0.4 / R, c.z) - g) > 0.1 || abs(terrain(c.t, c.z + 0.4) - g) > 0.1 || g < waterLevel(c.t, c.z) + 0.3) continue;
-      B.at(frame(c.t, c.z, g + 0.02 + rp() * 0.015, rp() * TAU)); B.add('slab', flag(r, 0.4 + rp() * 0.08, 0.37 + rp() * 0.08, 0.1, 5 + floor(rp() * 3), 0.92), 0, -0.05, 0, { c: vary(C('slab', pick(r, K.flag)), r, 0.1) });
-    }
+    // (bluestone slabs, 青石板: courses across the street, each of a few slabs of their own widths, laid edge to edge with thin seams)
+    if (!LOW) for (let u = -L * 0.85; u < L * 0.85;) { const cl = 0.5 + rp() * 0.28; for (let x = -1.3; x < 1.25;) { const w = min(1.3 - x, 0.42 + rp() * 0.5), c = at(u + cl / 2, 1, x + w / 2), g = terrain(c.t, c.z); x += w;
+        if (abs(terrain(c.t + 0.4 / R, c.z) - g) > 0.1 || abs(terrain(c.t, c.z + 0.4) - g) > 0.1 || g < waterLevel(c.t, c.z) + 0.3) continue;
+        B.at(frame(c.t, c.z, g + 0.03 + rp() * 0.015, c.yaw + (rp() - 0.5) * 0.03)); B.add('slab', slabG(cl - 0.025, 0.12, w - 0.025, 0.022), 0, -0.06, 0, { c: vary(C('slab', pick(r, K.flag)), r, 0.06) }); }
+      { const c = at(u + cl / 2, 1, 0), g = terrain(c.t, c.z); if (g > waterLevel(c.t, c.z) + 0.3) { B.at(frame(c.t, c.z, g + 0.005, c.yaw)); B.box('slab', cl + 0.02, 0.06, 2.62, 0, -0.02, 0, { c: [0.3, 0.28, 0.25], tile: 2 }); } } // the bed of dark grit the slabs are set in: it shows as thin dark joints
+      u += cl; }
     let tris = 0; const per = {}; for (const k in B.parts) for (const g of B.parts[k]) { const n = (g.index ? g.index.count : g.attributes.position.count) / 3; tris += n; per[k] = (per[k] || 0) + n; }
     stats.push({ t: s.t, houses: lots.length, tris: Math.round(tris), per, lots: lots.map(l => [+l.t.toFixed(4), +l.z.toFixed(1), +l.hp.toFixed(1), l.side, l.row, l.house.type]) });
     B.finish(scene, mats, NOSHADOW);
