@@ -203,7 +203,7 @@ async function main() {
     ao.updatePdMaterial({ lumaPhi: 10, depthPhi: 2, normalPhi: 3, radius: 8, radiusExponent: 1.5, rings: 3, samples: 16 });
     Object.assign(ao.blendMaterial.uniforms, { tSD: { value: dRT.texture }, tAD: { value: ao.depthTexture }, uM: { value: 0 }, uNF: { value: new T.Vector2(0.1, 1000) } });
     ao.blendMaterial.fragmentShader = `uniform float intensity, uM; uniform sampler2D tDiffuse, tSD, tAD; uniform vec2 uNF; varying vec2 vUv;
-      float lz(float d) { return uNF.x * uNF.y / (uNF.y - d * (uNF.y - uNF.x)); }
+      float lz(float d) { return ${renderer.capabilities.reversedDepthBuffer ? 'uNF.x * uNF.y / (uNF.x + d * (uNF.y - uNF.x))' : 'uNF.x * uNF.y / (uNF.y - d * (uNF.y - uNF.x))'}; } /* (the reversed depth buffer stores 1 at the near plane) */
       void main() { vec4 texel = texture2D(tDiffuse, vUv); float k = intensity; if (uM > .5) { float a = lz(texture2D(tAD, vUv).r), s = lz(texture2D(tSD, vUv).r); k *= step(a * .97 - .08, s); }
         gl_FragColor = vec4(mix(vec3(1.), texel.rgb, k), texel.a); }`; ao.blendMaterial.needsUpdate = true;
     ao.blendIntensity = U.uPaint.value ? 0.8 : 0.95; composer.addPass(ao);
