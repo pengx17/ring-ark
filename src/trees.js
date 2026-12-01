@@ -199,11 +199,12 @@ export function styTree(seed, kind, tint) {
   return { leaf, lo, trunk, trunkLo: trunk, rad: 0.4, pine: kind == 'pine', sty: 1, lod: kind == 'leaf' };
 }
 // low-poly pine: drooping star-shaped skirts, each a ring of sharp tips with notches between them, overlapping down the stem
+// lo: the far version, fewer and deeper skirts that overlap, so it stays a solid cone instead of discs on a stick
 function pineSkirts(r, H, lo) {
-  const pos = [], n = lo ? 4 : 8 + floor(r() * 4), base = H * 0.14, top = H * 1.02, lean = (r() - 0.5) * 0.25;
+  const pos = [], n = lo ? 6 : 8 + floor(r() * 4), base = H * 0.14, top = H * 1.02, lean = (r() - 0.5) * 0.25;
   for (let i = 0; i < n; i++) {
-    const u = i / (n - 1), rad = lerp(H * 0.31, H * 0.07, Math.pow(u, 0.85)) * (0.9 + 0.2 * r()), yT = lerp(base, top - H * 0.08, u), droop = rad * (0.55 + 0.25 * r()), k = lo ? 4 : 5 + floor(r() * 3), a0 = r() * TAU;
-    const cx = lean * u * H * 0.06 + (r() - 0.5) * 0.15, cz = (r() - 0.5) * 0.15, apex = [cx, yT + (i == n - 1 ? H * 0.12 : rad * 0.35), cz], under = [cx, yT - droop * 0.55, cz], ring = [];
+    const u = i / (n - 1), rad = lerp(H * 0.31, H * 0.07, Math.pow(u, 0.85)) * (0.9 + 0.2 * r()), yT = lerp(base, top - H * 0.08, u), droop = rad * (lo ? 0.95 : 0.55 + 0.25 * r()), k = lo ? 5 : 5 + floor(r() * 3), a0 = r() * TAU;
+    const cx = lean * u * H * 0.06 + (r() - 0.5) * 0.15, cz = (r() - 0.5) * 0.15, apex = [cx, yT + (i == n - 1 ? H * 0.12 : rad * (lo ? 0.7 : 0.35)), cz], under = [cx, yT - droop * 0.55, cz], ring = [];
     for (let j = 0; j < 2 * k; j++) { const tip = j % 2 == 0, a = a0 + j / (2 * k) * TAU + (r() - 0.5) * 0.25, rr = rad * (tip ? 0.9 + 0.12 * r() : 0.76 + 0.08 * r()); ring.push([cx + cos(a) * rr, yT - (tip ? droop : droop * 0.45) + (r() - 0.5) * 0.15, cz + sin(a) * rr]); }
     for (let j = 0; j < ring.length; j++) { const p0 = ring[j], p1 = ring[(j + 1) % ring.length]; pos.push(...apex, ...p1, ...p0, ...under, ...p0, ...p1); }
   }

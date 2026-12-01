@@ -78,7 +78,9 @@ export function buildLife(scene, smokes) {
     return merge(parts);
   })();
   const NBT = 9, boats = new T.InstancedMesh(boatGeo, patch(new T.MeshLambertMaterial({ vertexColors: true, side: T.DoubleSide })), NBT); boats.frustumCulled = false; boats.castShadow = true; scene.add(boats);
-  const fleet = [...Array(NBT)].map((_, i) => i < 5 ? { lake: 1, t0: 3.2 + i * 0.045, z0: (i % 2 ? -1 : 1) * (6 + i * 3), rad: 7 + i * 2.5, sp: (i % 2 ? 1 : -1) * (0.6 + 0.1 * i), ph: i * 1.7 } : { t0: [4.18, 4.62, 4.9, 5.5][i - 5], sp: i % 2 ? 1 : -1, ph: i * 2.1, off: (i % 2 ? 1 : -1) * 2.2 });
+  // three boats on the reservoir, each keeping to its own stretch of water clear of the islands, so they never bunch up; the rest drift on the river reaches
+  const LAKE = [[3.165, -16, 5], [3.29, 20, 6], [3.405, -10, 5]], RIVT = [4.18, 4.62, 4.9, 5.5, 1.7, 0.45];
+  const fleet = [...Array(NBT)].map((_, i) => i < 3 ? { lake: 1, t0: LAKE[i][0], z0: LAKE[i][1] * 2, rad: LAKE[i][2], sp: (i % 2 ? 1 : -1) * 0.35, ph: i * 1.7 } : { t0: RIVT[i - 3], sp: i % 2 ? 1 : -1, ph: i * 2.1, off: (i % 2 ? 1 : -1) * 2.2 });
   // sea of clouds over the Huangshan reach: a drifting deck half-way up the peaks, seen from below as a soft ceiling and from afar as peaks standing out of cloud
   const cg = (() => { const NT_ = 90, NZ_ = 20, pos = [], idx = [], v = new T.Vector3(); for (let i = 0; i <= NT_; i++) for (let j = 0; j <= NZ_; j++) { P(0.22 + (i / NT_ * 2 - 1) * 0.74, (j / NZ_ * 2 - 1) * (HW - 1), 31, v); pos.push(v.x, v.y, v.z); if (i < NT_ && j < NZ_) { const a = i * (NZ_ + 1) + j, c = a + NZ_ + 1; idx.push(a, a + 1, c, a + 1, c + 1, c); } } const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); g.setIndex(idx); return g; })();
   const cloud = new T.Mesh(cg, new T.ShaderMaterial({ uniforms: { uTime: U.uTime, uSun: U.uSun }, transparent: true, depthWrite: false, side: T.DoubleSide,
