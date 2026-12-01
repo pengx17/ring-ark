@@ -6,7 +6,7 @@ import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { Pass, FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
-import { LOW, R, HW, EYE, PI, TAU, WATER, ALPHA, sin, cos, abs, max, min, hypot, floor, sm, lerp, clamp, wrap, P, AX, AY, AZ, U, patch, frame } from './common.js';
+import { LOW, R, HW, EYE, PI, TAU, WATER, ALPHA, sin, cos, abs, max, min, hypot, floor, sm, lerp, clamp, wrap, P, AX, AY, AZ, U, patch, frame, SWAY, TRANSLUCENT } from './common.js';
 import { terrainCheck, reportText } from './check.js';
 import { buildWonder } from './wonder.js';
 import { TRAILS, buildTerrain, buildWater, foamTex, REFL, waterLevel, biome, terrain, ground, sites, pathZ, riverZ, riverW, TD, STEPS } from './terrain.js';
@@ -17,7 +17,7 @@ import * as TX from './tex.js';
 import { makeAudio } from './audio.js';
 import { buildLife } from './life.js';
 import { loadModels } from './models.js';
-import { leafTex } from './trees.js';
+import { leafTex, bambooLeafTex } from './trees.js';
 
 const Q = new URLSearchParams(location.search), qn = (k, d) => Q.has(k) ? parseFloat(Q.get(k)) : d;
 const hud = document.getElementById('hud'), intro = document.getElementById('intro'), prog = document.getElementById('prog');
@@ -52,6 +52,7 @@ async function main() {
   for (const k of ['c', 'n', 'r', 'a']) tex['stone_' + k].repeat.set(1, 2);
   for (const k of ['c', 'n', 'r']) tex['slab_' + k].repeat.set(1, 2);
   const mats = {
+    bamleaf: patch(new T.MeshStandardMaterial({ map: bambooLeafTex(), alphaTest: 0.5, alphaToCoverage: true, vertexColors: true, side: T.DoubleSide, roughness: 0.85 }), { key: 'bamleaf', vert: SWAY('.0022', '2.'), light: TRANSLUCENT }),
     ivy: S({ map: (tex.leafCluster = leafTex(tex)), alphaTest: 0.42, alphaToCoverage: true, vertexColors: true, roughness: 0.8, side: T.DoubleSide }),
     plaster: pbr('plaster', { aoMapIntensity: 0.7 }),
     lime: pbr('lime', { normalScale: new T.Vector2(0.6, 0.6) }, {}),

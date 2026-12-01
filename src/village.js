@@ -382,7 +382,7 @@ function fruitTree(B, r, x, y, z, s, fruit) {
 const BAMBOO = [];
 function bamboo(B, r, n) { // the same low-poly clumps as the groves, a few variants shared by every village
   if (!BAMBOO.length) for (let k = 0; k < 3; k++) BAMBOO.push(lpBamboo(70 + k, 6 + k * 2));
-  B.add('paint', BAMBOO[floor(r() * 3)].clone(), 0, -0.1, 0, { ry: r() * TAU });
+  const k = floor(r() * 3), ry = r() * TAU; B.add('paint', BAMBOO[k].clone(), 0, -0.1, 0, { ry }); B.add('bamleaf', BAMBOO[k].userData.leaves.clone(), 0, -0.1, 0, { ry });
 }
 function oldTree(B, r) { // the village tree: a broad camphor with a red ribbon round its trunk and a ring of stone seats
   const bk = C('beam', '#5b4636'), red = C('paint', K.red), cs = [];

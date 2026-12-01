@@ -279,32 +279,43 @@ export function hullTree(seed, H, W, n, tint, kind) {
 
 // low-poly bamboo clump: jointed culms leaning out from the clump, a pale ring at every node, and sprays of narrow drooping
 // blades on short twigs up the top half; flat-shaded, vertex-coloured, one geometry
-// bamboo clump, rounded look: tall dark culms with pale node rings that arch outward near the top, and the foliage in drooping,
-// layered plumes of leaves hung off the upper half (a bamboo grove reads as dark arching canopy over bare stems, not as grass)
+// bamboo leaf spray texture: narrow pointed leaves fanning down and out from a twig, dark green with a paler midrib
+let BAMTEX = null;
+export function bambooLeafTex() {
+  if (BAMTEX) return BAMTEX; const n = 256, c = document.createElement('canvas'); c.width = c.height = n; const x = c.getContext('2d'), r = rng(808);
+  for (let s = 0; s < 3; s++) { const ox = n * (0.3 + 0.2 * s), oy = n * (0.08 + 0.05 * s);
+    for (let k = 0; k < 6; k++) { const a = Math.PI / 2 + (k / 5 - 0.5) * 1.9 + (r() - 0.5) * 0.25, L = n * (0.34 + 0.16 * r()), W = L * 0.11;
+      x.save(); x.translate(ox, oy); x.rotate(a - Math.PI / 2); const g = x.createLinearGradient(-W, 0, W, 0), v = floor(150 + 70 * r()); g.addColorStop(0, `rgb(${v * 0.8 | 0},${v * 0.8 | 0},${v * 0.8 | 0})`); g.addColorStop(0.5, `rgb(${v},${v},${v})`); g.addColorStop(1, `rgb(${v * 0.75 | 0},${v * 0.75 | 0},${v * 0.75 | 0})`);
+      x.fillStyle = g; x.beginPath(); x.moveTo(0, 0); x.quadraticCurveTo(W * 1.3, L * 0.35, W * 0.15, L); x.quadraticCurveTo(-W * 1.1, L * 0.4, 0, 0); x.fill(); x.restore(); } }
+  BAMTEX = new T.CanvasTexture(c); BAMTEX.colorSpace = T.SRGBColorSpace; BAMTEX.anisotropy = 4; return BAMTEX; }
+// bamboo clump: a vase of tall jointed culms arching outward, with leaf sprays (alpha cards) along the whole upper two thirds, so the
+// clump reads as a feathery column of foliage; returns the culm geometry, with the leaf cards in userData.leaves
 export function lpBamboo(seed, n = 9, lo = false) {
-  const r = rng(seed * 37 + 11), parts = [], V = new T.Vector3(), up = new T.Vector3(0, 1, 0);
+  const r = rng(seed * 37 + 11), parts = [], cards = [], V = new T.Vector3(), up = new T.Vector3(0, 1, 0);
   const tint = (g, c) => { g = g.index ? g.toNonIndexed() : g; if (g.attributes.uv) g.deleteAttribute('uv'); const a = new Float32Array(g.attributes.position.count * 3); for (let i = 0; i < a.length; i += 3) a.set(c, i); g.setAttribute('color', new T.BufferAttribute(a, 3)); return g; };
-  const nc = lo ? max(4, n - 3) : max(5, n - 2);
+  const nc = lo ? max(5, n - 3) : n + 3;
   for (let k = 0; k < nc; k++) {
-    const a = r() * TAU, d = Math.sqrt(r()) * 1.1, h = 9 + r() * 4.5, lean = 0.1 + 0.12 * r() + 0.08 * d, la = a + (r() - 0.5) * 0.6, rad = 0.07 + 0.04 * r(), g0 = 0.85 + 0.25 * r();
-    const at = y => { const q = (y / h) ** 2.2; return V.set(cos(a) * d + cos(la) * lean * h * q, y, sin(a) * d + sin(la) * lean * h * q).clone(); };
-    const seg = lo ? h / 2 : 1.4 + 0.4 * r(); let y = 0, i = 0;
-    while (y < h - 1e-3) { const y1 = min(h, y + seg), p0 = at(y), p1 = at(y1), c = new T.CylinderGeometry(rad * (1 - 0.45 * y1 / h), rad * (1 - 0.45 * y / h), p1.distanceTo(p0), lo ? 3 : 5, 1, true);
+    const a = r() * TAU, d = Math.sqrt(r()) * 1.0, h = 8 + r() * 5, lean = 0.08 + 0.12 * r() + 0.1 * d, la = a + (r() - 0.5) * 0.5, rad = 0.06 + 0.04 * r(), g0 = 0.85 + 0.25 * r();
+    const at = y => { const q = (y / h) ** 2; return V.set(cos(a) * d + cos(la) * lean * h * q, y, sin(a) * d + sin(la) * lean * h * q).clone(); };
+    const seg = lo ? h / 2 : 1.3 + 0.4 * r(); let y = 0;
+    while (y < h - 1e-3) { const y1 = min(h, y + seg), p0 = at(y), p1 = at(y1), c = new T.CylinderGeometry(rad * (1 - 0.5 * y1 / h), rad * (1 - 0.5 * y / h), p1.distanceTo(p0), lo ? 3 : 5, 1, true);
       c.applyQuaternion(new T.Quaternion().setFromUnitVectors(up, p1.clone().sub(p0).normalize())); c.translate((p0.x + p1.x) / 2, (p0.y + p1.y) / 2, (p0.z + p1.z) / 2);
-      parts.push(tint(c, [0.17 * g0, 0.3 * g0, 0.11 * g0]));
-      if (!lo) { const nd = new T.CylinderGeometry(rad * 1.22 * (1 - 0.45 * y1 / h), rad * 1.22 * (1 - 0.45 * y1 / h), 0.06, 5, 1, true); nd.translate(p1.x, p1.y, p1.z); parts.push(tint(nd, [0.3 * g0, 0.4 * g0, 0.22 * g0])); }
-      y = y1; i++; }
-    // leaf plumes: elongated soft masses hanging outward and down from the upper culm, the top one carrying on the culm's arch
-    const np = lo ? 2 : 4 + floor(r() * 3);
-    for (let p = 0; p < np; p++) { const u = p == np - 1 ? 0.97 : 0.5 + 0.45 * (p / max(1, np - 1)) + 0.04 * (r() - 0.5), pc = at(h * u), ba = la + (p == np - 1 ? 0 : (r() - 0.5) * 2.6 + (p % 2 ? 1.2 : -1.2));
-      const len = (lo ? 2.4 : 1.6 + 1.0 * r()) * (p == np - 1 ? 1.2 : 1), dir = V.set(cos(ba) * 0.85, p == np - 1 ? 0.2 : -0.45 - 0.3 * r(), sin(ba) * 0.85).normalize().clone();
-      // a spray is a chain of small round leaf-clusters along a drooping arc, shrinking toward its tip: feathery, not one big leaf
-      const lv = 0.85 + 0.3 * r(), top = h * 1.02, nb = lo ? 1 : 3;
-      for (let b = 0; b < nb; b++) { const f = (b + 0.5) / nb, rr = (lo ? 0.9 : lerp(0.62, 0.34, f)) * (0.9 + 0.2 * r()), off = len * (0.25 + 0.75 * f);
-        const g = softBlob(rr, 0, 0.22, seed * 13 + k * 7 + p * 3 + b); // 20-face blobs, smoothed by the creased normals: a grove has thousands of them g.scale(1, 0.8, 1); g.translate(pc.x + dir.x * off, pc.y + dir.y * off - 0.25 * len * f * f, pc.z + dir.z * off);
-        parts.push(paintV(g.index ? g.toNonIndexed() : g, v => { const kk = lv * (0.62 + 0.5 * sm(h * 0.45, top, v.y)); return [0.085 * kk, 0.235 * kk, 0.085 * kk]; })); } }
+      parts.push(tint(c, [0.2 * g0, 0.33 * g0, 0.13 * g0]));
+      if (!lo) { const nd = new T.CylinderGeometry(rad * 1.2 * (1 - 0.5 * y1 / h), rad * 1.2 * (1 - 0.5 * y1 / h), 0.05, 5, 1, true); nd.translate(p1.x, p1.y, p1.z); parts.push(tint(nd, [0.3 * g0, 0.38 * g0, 0.2 * g0])); }
+      y = y1; }
+    // leaf sprays from 35% of the height to the tip, alternating sides, larger and drooping lower down, small and upright at the top
+    const ns = lo ? 8 : 14 + floor(r() * 5);
+    for (let q = 0; q < ns; q++) { const u = 0.35 + 0.65 * (q / (ns - 1)) ** 0.8, pc = at(h * u), sz = (lo ? 2.9 : 1.7) * (1.15 - 0.4 * u) * (0.85 + 0.3 * r()), ba = la + (q % 2 ? 1 : -1) * (0.9 + 0.8 * r()) + (r() - 0.5) * 0.6;
+      const out = V.set(cos(ba), 0, sin(ba)).clone(), side = new T.Vector3(-out.z, 0, out.x), dn = lerp(0.85, 0.3, u);
+      const top = pc.clone().addScaledVector(out, 0.15), bot = pc.clone().addScaledVector(out, sz * 0.75).add(new T.Vector3(0, -sz * dn, 0)), hw = side.clone().multiplyScalar(sz * 0.5);
+      const p = [top.clone().sub(hw), top.clone().add(hw), bot.clone().add(hw), bot.clone().sub(hw)], nrm = out.clone().add(new T.Vector3(0, 0.5, 0)).normalize(), lv = 0.85 + 0.3 * r();
+      cards.push({ p, nrm, col: [0.13 * lv, 0.3 * lv, 0.11 * lv] }); }
   }
-  const g = crease(merge(parts.map(q => { q.computeVertexNormals(); return q; })), 60); g.setAttribute('uv', new T.BufferAttribute(new Float32Array(g.attributes.position.count * 2), 2)); return g; // a uv channel so it merges with the textured builder parts
+  const pos = [], nor = [], uv = [], col = [], idx = [];
+  for (const cd of cards) { const b = pos.length / 3; cd.p.forEach((v, i) => { pos.push(v.x, v.y, v.z); nor.push(cd.nrm.x, cd.nrm.y, cd.nrm.z); col.push(...cd.col); }); uv.push(0, 1, 1, 1, 1, 0, 0, 0); idx.push(b, b + 1, b + 2, b, b + 2, b + 3); }
+  const lg = new T.BufferGeometry(); lg.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); lg.setAttribute('normal', new T.Float32BufferAttribute(nor, 3)); lg.setAttribute('uv', new T.Float32BufferAttribute(uv, 2)); lg.setAttribute('color', new T.Float32BufferAttribute(col, 3)); lg.setIndex(idx);
+  const g = crease(merge(parts.map(q => { q.computeVertexNormals(); return q; })), 60); g.setAttribute('uv', new T.BufferAttribute(new Float32Array(g.attributes.position.count * 2), 2)); // a uv channel so it merges with the textured builder parts
+  g.userData.leaves = lg.toNonIndexed(); return g;
 }
 
 // rounded models (the "soft" look): smooth-shaded, subdivided forms with painted vertex gradients instead of facets
