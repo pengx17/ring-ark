@@ -259,7 +259,7 @@ export function buildTerrain(scene, tex) {
       let b1 = null, b2 = null, d1 = 1e9, d2 = 1e9;
       for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) { const c = cell(C, N, cx + a, cz + b); let ds = s - c.sx; if (ds > L / 2) ds -= L; if (ds < -L / 2) ds += L; const d = hypot(ds, z - c.z); if (d < d1) { d2 = d1; b2 = b1; d1 = d; b1 = c; } else if (d < d2) { d2 = d; b2 = c; } }
       // most risers are short cliffs; about a third of the edges between shelves are ramps, which link up into routes to the top
-      const e = (d2 - d1) * 0.5, dh = abs(b1.h - b2.h), ramp = hash(min(b1.id, b2.id), max(b1.id, b2.id), 5) < 0.34 && dh < 3.5 * st, rw = ramp ? clamp(dh * 2.4, 3, 14) : clamp(dh * 0.45, 1.6, 4); return lerp((b1.h + b2.h) / 2, b1.h, sm(0, rw, e)); }; })();
+      const e = (d2 - d1) * 0.5, dh = abs(b1.h - b2.h), ramp = hash(min(b1.id, b2.id), max(b1.id, b2.id), 5) < 0.34 && dh < 3.5 * st, rw = ramp ? clamp(dh * 2.4, 3, 14) : clamp(dh * 0.6, 2.6, 5); return lerp((b1.h + b2.h) / 2, b1.h, sm(0, rw, e)); }; })();
   if (STY == 1) { const S = 6, O = Float32Array.from(HF), g = (ci, cj) => O[((ci * S) % NT) * N1 + min(NZ, cj * S)];
     for (let i = 0; i <= NT; i++) for (let j = 0; j <= NZ; j++) {
       const t = (i % NT) / NT * TAU, z = -HW + j / NZ * W, a = i * N1 + j, h = O[a], [s, sd] = siteDist(t, z);
