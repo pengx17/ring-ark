@@ -116,7 +116,8 @@ function rawH(t, z, noTrib, noGrade) {
   const pzE = pathZ(t), offPath = sm(3, 9, abs(z - pzE)), bB = biome(t, 'bamboo'), bZ = biome(t, 'maple');
   if (bB > 0.001) { // Li River: a flat plain with separate round-topped karst hills, on both banks
     const k3 = fbm(x * 0.021 + 77, y * 0.021, z * 0.021, 3), dome = Math.pow(sm(0.1, 0.3, k3), 0.8) * (30 + 26 * max(0, ridge));
-    h = lerp(h, 0.9 + 0.5 * crag + dome * clear * max(sm(pzE + 9, pzE + 24, z), sm(rz - w - 3, rz - w - 16, z)), bB); // hills stand beyond the far bank and behind the path, never between the walker and the water
+    let bk = 1; if (STY == 1) for (const b of bridges) bk = min(bk, sm(10, 28, hypot(wrap(t - b.t) * R, (z - rz) * 0.6))); // a bridge lands on open ground, never into a cleft between towers
+    h = lerp(h, 0.9 + 0.5 * crag + dome * bk * clear * max(sm(pzE + 9, pzE + 24, z), sm(rz - w - 6, rz - w - 18, z)), bB); // hills stand beyond the far bank and behind the path, never between the walker and the water
   }
   if (bF > 0.001) { // paddy fields: the valley floor levelled into a patchwork of plots, each at its own slightly different height
     const mk = clear * sm(2.5, 6, abs(z - pzE)) * sm(HW - 30, HW - 44, abs(z)), pc = paddy(t, z);
@@ -188,6 +189,7 @@ function carveTrails() {
     const hs = res.map(([t, z]) => sample(HF, t, z)), mx = Math.tan(29 / 57.3) * 0.8;
     for (let pass = 0; pass < 40; pass++) for (let n = 1; n < hs.length; n++) { if (hs[n] - hs[n - 1] > mx) hs[n] = hs[n - 1] + mx; if (hs[n - 1] - hs[n] > mx) hs[n - 1] = hs[n] + mx; }
     for (let n = hs.length - 2; n >= 0; n--) if (hs[n] - hs[n + 1] > mx) hs[n] = hs[n + 1] + mx;
+    { let cut = 0; for (let n = 0; n < res.length; n++) cut = max(cut, sample(HF, res[n][0], res[n][1]) - hs[n]); if (cut > 4) continue; } // a footpath follows the ground; one that would need a slot cut through a ridge is not a path
     const tr = { pts: res.map((p, n) => [p[0], p[1], hs[n]]), summit: [...res[res.length - 1], hs[hs.length - 1]], rests: [], side: st.side };
     for (let n = 75; n < res.length - 40; n += 75) tr.rests.push([...res[n], hs[n]]);
     TRAILS.push(tr);
@@ -199,7 +201,7 @@ function carveTrails() {
     for (const p of [tr.summit, ...tr.rests]) { p.rad = p === tr.summit ? 7 : 3.2; }
   }
   for (let a = 0; a < TRD.length; a++) if (TRD[a] < 4.5) { const t = floor(a / N1) / NT * TAU, z = -HW + (a % N1) / NZ * W; let r_ = 1.3; for (const tr of TRAILS) { if (hypot(wrap(t - tr.summit[0]) * R, z - tr.summit[1]) < 10) r_ = 7; for (const q of tr.rests) if (hypot(wrap(t - q[0]) * R, z - q[1]) < 5.5) r_ = max(r_, 3.2); }
-    HF[a] = lerp(TH[a], HF[a], sm(0, 2.4, TRD[a] - r_)); }
+    HF[a] = max(lerp(TH[a], HF[a], sm(0, 2.4, TRD[a] - r_)), HF[a] - 1.2); } // never a slot deeper than a step: where the grade would cut deeper the path keeps to the ground and climbs by stone steps
 }
 export function siteDist(t, z) { // returns [site, dist]
   let best = null, bd = 1e9;
@@ -292,7 +294,7 @@ export function buildTerrain(scene, tex) {
       const ci = floor(i / S), cj = floor(j / S), u = (i - ci * S) / S, v = (j - cj * S) / S, h00 = g(ci, cj), h10 = g(ci + 1, cj), h01 = g(ci, cj + 1), h11 = g(ci + 1, cj + 1);
       let hc; if ((ci * 7 + cj * 13) % 2) hc = u + v < 1 ? h00 + (h10 - h00) * u + (h01 - h00) * v : h11 + (h01 - h11) * (1 - u) + (h10 - h11) * (1 - v);
       else hc = u > v ? h00 + (h10 - h00) * u + (h11 - h10) * v : h00 + (h01 - h00) * v + (h11 - h01) * u;
-      const wT = sm(2.5, 6, h - waterLevel(t, z)) * sm(7, 14, abs(z - pathZ(t))) * (1 - gorgeM(t) * sm(riverW(t) + 30, riverW(t) + 6, abs(z - riverZ(t))));
+      const wT = sm(2.5, 6, h - waterLevel(t, z)) * sm(7, 14, abs(z - pathZ(t))) * (1 - gorgeM(t) * sm(riverW(t) + 30, riverW(t) + 6, abs(z - riverZ(t)))) * (1 - biome(t, 'bamboo')); // the karst towers of the bamboo reach keep their own rounded, wooded shapes
       HF[a] = lerp(h, TIER(t, z), m * wT); // (the coarse triangle lattice is gone: where it met the smooth ground it left rows of saw-teeth)
     } }
   if (STY == 1) carveTrails();
@@ -400,11 +402,12 @@ export function buildTerrain(scene, tex) {
           #ifdef USE_COLOR
           { vec3 upW_ = vec3(normalize(-vWp.xy), 0.); float up_ = dot(normalize(vWn), upW_) + (vn_(vWp * .35) - .5) * .06; // material follows the smooth slope, so grass/rock/snow edges are curves, not saw-teeth of single triangles
             float hgS_ = ${R.toFixed(1)} - length(vWp.xy), thS_ = atan(vWp.x, -vWp.y), dA_ = abs(mod(thS_ - .22 + 3.14159, 6.28318) - 3.14159), alp_ = smoothstep(.8, .45, dA_);
-            float rockF_ = (1. - smoothstep(.7, .76, up_)) * (gBw.x + gBw.z), snowLine_ = mix(1e3, 19. + 6. * (hs_ - .5) + 6. * vn_(vWp * .03), alp_), snow_ = smoothstep(snowLine_ - .8, snowLine_ + .8, hgS_) * smoothstep(.3, .38, up_ + .25 * step(snowLine_ + 14., hgS_)) * (gBw.x + gBw.z); // snow lies on every face it can hold on above the snow line, and caps the summits
+            float dB_ = abs(mod(thS_ - 4.52 + 3.14159, 6.28318) - 3.14159), bam_ = smoothstep(.66, .3, dB_); // the karst towers by the bamboo are clothed in green, with rock only on the sheerest faces
+            float rockF_ = (1. - smoothstep(.7 - .5 * bam_, .76 - .5 * bam_, up_)) * (gBw.x + gBw.z), snowLine_ = mix(1e3, 19. + 6. * (hs_ - .5) + 6. * vn_(vWp * .03), alp_), snow_ = smoothstep(snowLine_ - .8, snowLine_ + .8, hgS_) * smoothstep(.3, .38, up_ + .25 * step(snowLine_ + 14., hgS_)) * (gBw.x + gBw.z); // snow lies on every face it can hold on above the snow line, and caps the summits
             // slate in the snowy range, warm grey elsewhere; linear values, so they read as mid-dark rock after the light
             // rock faces are banded by height, like the 3.2 m terraces they are the risers of, so steep faces read as strata, not as vertical streaks
             float bdF_ = hgS_ / (3.2 + 2.4 * vn_(vWp * .02 + 3.)) + 1.2 * vn_(vWp * .04), bdH_ = fract(sin(floor(bdF_) * 12.9898) * 43758.5); // beds of uneven thickness that wander, so slopes never read as a striped cone
-            vec3 rkT_ = mix(mix(vec3(.105, .1, .095), vec3(.14, .125, .105), step(.5, bdH_)), mix(vec3(.06, .068, .085), vec3(.085, .092, .11), step(.5, bdH_)), alp_) * (.9 + .2 * bdH_) * (1. - .1 * (1. - smoothstep(.0, .12, fract(bdF_)))) * (.9 + .2 * vn_(vWp * .15));
+            vec3 rkT_ = mix(mix(mix(vec3(.105, .1, .095), vec3(.14, .125, .105), step(.5, bdH_)), vec3(.16, .17, .15) * (.92 + .16 * vn_(vWp * .3)), bam_), mix(vec3(.06, .068, .085), vec3(.085, .092, .11), step(.5, bdH_)), alp_) * (.9 + .2 * bdH_) * (1. - .1 * (1. - smoothstep(.0, .12, fract(bdF_)))) * (.9 + .2 * vn_(vWp * .15));
             out_.rgb = mix(out_.rgb, rkT_ / max(vColor.rgb, vec3(.2)), rockF_);
             out_.rgb = mix(out_.rgb, vec3(.86, .9, .96) * (.94 + .06 * hs_) / max(vColor.rgb, vec3(.2)), snow_); }
           #endif

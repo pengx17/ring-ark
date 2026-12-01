@@ -277,7 +277,7 @@ export function buildVeg(scene, tex, colliders, blocked, MD) {
     const culmMat = patch(new T.MeshStandardMaterial({ color: 0x55703a, roughness: 0.55 }), { key: 'bamboo', vert: SWAY('.0022') });
     const leafB = patch(new T.MeshStandardMaterial({ map: lt, ...fol }), { key: 'bambooleaf', vert: SWAY('.0022'), light: TRANSLUCENT });
     const groves = [];
-    for (let i = 0; i < (LOW ? 9000 : 26000); i++) {
+    for (let i = 0; i < (LOW ? 6000 : STY == 1 ? 8000 : 26000); i++) {
       const t = r() < 0.82 ? 4.52 + (r() * 2 - 1) * 0.6 : r() * TAU, z = (r() * 2 - 1) * (HW - 3), bB = biome(t, 'bamboo');
       if (grassMask(t, z) < 0.5 || blocked(t, z, 2.6) || abs(z - pathZ(t)) < 2.4 || (z > riverZ(t) - riverW(t) - 2 && z < pathZ(t) + 2.5) || r() < biome(t, 'meadow') + biome(t, 'alpine') + biome(t, 'marsh') * 0.7) continue;
       const [s, sd] = siteDist(t, z), x = R * cos(t), y = R * sin(t);
@@ -286,7 +286,7 @@ export function buildVeg(scene, tex, colliders, blocked, MD) {
       groves.push(frame(t, z, terrain(t, z) - 0.1, r() * TAU, 0.8 + r() * 0.5).clone());
     }
     if (STY == 1) { const bm = patch(new T.MeshStandardMaterial({ vertexColors: true, flatShading: !SMOOTH, roughness: 0.9, side: T.DoubleSide }), { key: 'lpbamboo', vert: SWAY('.0022', '2.') });
-      const kinds_ = [[1, 9], [2, 11], [3, 7]], lists = kinds_.map(() => []); groves.forEach((m, i) => lists[i % 3].push(m)); kinds_.forEach(([sd, nn], i) => { inst(lpBamboo(sd, nn), bm, lists[i], !LOW, 45); inst(lpBamboo(sd, nn, true), bm, lists[i], false, -45); }); } // full clumps near, a stalk-and-crown version beyond 80 m
+      const kinds_ = [[1, 9], [2, 11], [3, 7]], lists = kinds_.map(() => []); groves.forEach((m, i) => lists[i % 3].push(m)); kinds_.forEach(([sd, nn], i) => { inst(lpBamboo(sd, nn), bm, lists[i], !LOW, 30); inst(lpBamboo(sd, nn, true), bm, lists[i], false, -30); }); } // full clumps near, a stalk-and-crown version beyond 80 m
     else { inst(cg, culmMat, groves, !LOW, LOW ? 150 : 260); inst(lg, leafB, groves, false, LOW ? 150 : 260); }
   }
   { // fallen logs and stumps

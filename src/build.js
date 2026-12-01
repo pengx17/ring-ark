@@ -323,11 +323,11 @@ export function buildWorld(scene, mats) {
   // ---- five-storey pagoda on the largest island of the lake, a small pavilion on the second
   // mountain trails: stone steps where the track is steep, lanterns along it, a seat and lantern at each rest spot, a pavilion on each summit
   for (const tr of TRAILS) { const P_ = tr.pts;
-    for (let n = 1; n < P_.length - 1; n++) { const [t0, z0, h0] = P_[n - 1], [t1, z1, h1] = P_[n + 1], dS = wrap(t1 - t0) * R, dZ = z1 - z0, L = hypot(dS, dZ), g = abs(h1 - h0) / max(L, 1e-3), yaw = Math.atan2(dS, dZ);
-      if (g > 0.22 && n % 1 == 0) { B.at(frame(P_[n][0], P_[n][1], P_[n][2] - 0.12, yaw)); B.box('slab', 2.0, 0.3, 0.55, 0, 0, 0, { c: [0.74, 0.72, 0.66], tile: 1.5 }); }
+    for (let n = 1; n < P_.length - 1; n++) { const [t0, z0] = P_[n - 1], [t1, z1] = P_[n + 1], h0 = terrain(t0, z0), h1 = terrain(t1, z1), dS = wrap(t1 - t0) * R, dZ = z1 - z0, L = hypot(dS, dZ), g = abs(h1 - h0) / max(L, 1e-3), yaw = Math.atan2(dS, dZ);
+      if (g > 0.22 && n % 1 == 0) { B.at(frame(P_[n][0], P_[n][1], terrain(P_[n][0], P_[n][1]) - 0.12, yaw)); B.box('slab', 2.0, 0.3, 0.55, 0, 0, 0, { c: [0.74, 0.72, 0.66], tile: 1.5 }); }
       if (n % 26 == 13) { const sd = n % 52 == 13 ? 1 : -1, ox = cos(yaw) * 1.9 * sd, oz = -sin(yaw) * 1.9 * sd; lamp(B, lamps, P_[n][0] + ox / R, P_[n][1] + oz, yaw); colliders.push({ t: P_[n][0] + ox / R, z: P_[n][1] + oz, r: 0.2 }); } }
-    for (const q of tr.rests) { B.at(frame(q[0], q[1], q[2], 0)); B.box('slab', 1.8, 0.45, 0.5, 0, 0.22, 1.6, { c: [0.7, 0.68, 0.62] }).box('slab', 0.4, 0.4, 0.4, -0.6, 0.0, 1.6, { c: [0.6, 0.58, 0.54] }).box('slab', 0.4, 0.4, 0.4, 0.6, 0.0, 1.6, { c: [0.6, 0.58, 0.54] }); lamp(B, lamps, q[0] + 2 / R, q[1] - 1, 0); }
-    const sm_ = tr.summit; B.at(frame(sm_[0], sm_[1], sm_[2] - 0.1, Math.atan2(wrap(sm_[0] - P_[max(0, P_.length - 12)][0]) * R, sm_[1] - P_[max(0, P_.length - 12)][1])));
+    for (const q of tr.rests) { B.at(frame(q[0], q[1], terrain(q[0], q[1]), 0)); B.box('slab', 1.8, 0.45, 0.5, 0, 0.22, 1.6, { c: [0.7, 0.68, 0.62] }).box('slab', 0.4, 0.4, 0.4, -0.6, 0.0, 1.6, { c: [0.6, 0.58, 0.54] }).box('slab', 0.4, 0.4, 0.4, 0.6, 0.0, 1.6, { c: [0.6, 0.58, 0.54] }); lamp(B, lamps, q[0] + 2 / R, q[1] - 1, 0); }
+    const sm_ = tr.summit; B.at(frame(sm_[0], sm_[1], terrain(sm_[0], sm_[1]) - 0.1, Math.atan2(wrap(sm_[0] - P_[max(0, P_.length - 12)][0]) * R, sm_[1] - P_[max(0, P_.length - 12)][1])));
     B.box('slab', 9, 0.6, 9, 0, -0.2, 0, { c: [0.72, 0.7, 0.64], tile: 2.5 }); pavilion(B, r, 4, 4, 1, lamps); colliders.push({ t: sm_[0], z: sm_[1], r: 3.2 });
     B.at(new T.Matrix4()); fixed.push({ t: sm_[0], z: sm_[1], r: 8 }); }
   // landmarks seen from far off, one per reach, so there is always something on the skyline to walk toward
