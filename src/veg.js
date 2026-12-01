@@ -97,7 +97,8 @@ export function buildVeg(scene, tex, colliders, blocked, MD) {
     if (!ok(t, z, pine ? (STY == 1 ? 4.2 : 2.6) : STY == 1 ? 4.2 : 5.2)) continue;
     if (slopeDeg(t, z) > 40 || h < waterLevel(t, z) + 0.4 || inFall(t, z)) continue;
     if (STY == 1 && h - waterLevel(t, z) > 10 && slopeDeg(t, z) < 16 && r() < 0.8) continue; // high flats stay open: places to stand and look out
-    if (STY == 1 && h - waterLevel(t, z) > 6 && r() < 0.6) continue; // the mountains are for climbing: trees only in scattered stands // soil does not hold a big tree on a cliff, and trees do not stand in water
+    if (STY == 1 && h - waterLevel(t, z) > 6 && r() < 0.6) continue; // the mountains are for climbing: trees only in scattered stands
+    if (STY == 1 && bA > 0.4 && h > 17) continue; // tree line: the snowy tops stay bare // soil does not hold a big tree on a cliff, and trees do not stand in water
     if (STY == 1 && pine && r() < 0.35) continue;
     placed.push([t, z]);
     const k = kinds[pine ? floor(r() * nP) : r() < (STY >= 1 ? 0.7 * sm(0.3, 0.7, bMp) : 0.05 + 0.2 * bMp) ? nP + nG + floor(r() * 3) : nP + floor(r() * nG)], sc = STY == 1 ? (pine ? 0.85 : 0.95) + r() * 0.35 : (pine ? 0.7 : 0.8) + r() * 0.6;
@@ -230,7 +231,7 @@ export function buildVeg(scene, tex, colliders, blocked, MD) {
       const t = r() * TAU, z = (r() * 2 - 1) * (HW - 2), h = terrain(t, z), wl = waterLevel(t, z);
       if (h < wl + 7 || blocked(t, z, 3)) continue;
       const s = stp(t, z, 1.5); if (s < 1.6 || s > 9) continue;
-      if (inFall(t, z)) continue;
+      if (inFall(t, z) || (STY == 1 && biome(t, 'alpine') > 0.4 && h > 17)) continue;
       kinds[floor(r() * nP)].list.push(frame(t, z, h - 0.5, r() * TAU, 0.3 + r() * 0.25).clone()); n++;
     }
   }

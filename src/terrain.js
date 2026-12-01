@@ -247,6 +247,12 @@ export function buildTerrain(scene, tex) {
   // flat shelves; neighbouring shelves meet in a rock riser whose width grows with the height difference, so small steps are
   // short ledges and big ones are steep ramps rather than sheer walls
   const TIER = (() => { if (STY != 1) return null; const O = Float32Array.from(HF), L = TAU * R, cells = {};
+    { // slope limit for the shelves: no ground may stand more than tan(36°) per metre above any neighbour, so the stepped hills keep
+      // a climbable overall grade (one or two shelves per cell) instead of stacking into a wall; peaks are lowered, never raised
+      const dI = TAU * R / NT, dJ = W / NZ, mI = Math.tan(36 / 57.3) * dI, mJ = Math.tan(36 / 57.3) * dJ, mD = Math.tan(36 / 57.3) * hypot(dI, dJ), at = (i, j) => (((i % NT) + NT) % NT) * N1 + j;
+      for (let pass = 0; pass < 6; pass++) for (const dir of [1, -1]) for (let ii = 0; ii < NT; ii++) { const i = dir > 0 ? ii : NT - 1 - ii; for (let jj = 0; jj <= NZ; jj++) { const j = dir > 0 ? jj : NZ - jj, a = at(i, j); let h = O[a];
+        h = min(h, O[at(i - dir, j)] + mI); if (j - dir >= 0 && j - dir <= NZ) { h = min(h, O[at(i, j - dir)] + mJ, O[at(i - dir, j - dir)] + mD); } if (j + dir >= 0 && j + dir <= NZ) h = min(h, O[at(i - dir, j + dir)] + mD); O[a] = h; } }
+      for (let j = 0; j <= NZ; j++) O[NT * N1 + j] = O[j]; }
     const sampleO = (t, z) => { let u = ((t / TAU) % 1 + 1) % 1 * NT, v = clamp((z + HW) / W * NZ, 0, NZ - 1e-4); const i = floor(u), j = floor(v); u -= i; v -= j; const a0 = i * N1 + j, a1 = ((i + 1) % (NT + 1)) * N1 + j; return lerp(lerp(O[a0], O[a0 + 1], v), lerp(O[a1], O[a1 + 1], v), u); };
     const hash = (x, y, k) => Math.abs(sin(x * 127.1 + y * 311.7 + k * 74.7) * 43758.5453) % 1, st = 3.2;
     const cell = (C, N, cx, cz) => { cx = ((cx % N) + N) % N; const key = C + ':' + cx + ':' + cz; let c = cells[key]; if (c) return c;
@@ -255,11 +261,14 @@ export function buildTerrain(scene, tex) {
       const rz_ = riverZ(tc), mz = biome(tc, 'maple') * sm(riverW(tc) + 10, riverW(tc) + 22, abs(zc - rz_)) * sm(10, 18, abs(zc - pathZ(tc))) * sm(HW - 6, HW - 16, abs(zc));
       const mesa = mz > 0.3 && hash(cx, cz, 21) < 0.42 ? (2 + floor(hash(cx, cz, 22) * 5)) * st : 0;
       c = cells[key] = { sx, z: zc, h: Math.round(oc / st) * st + mesa + 0.25 * (hash(cx, cz, 9) - 0.5), id: cx * 7919 + cz }; return c; };
-    return (t, z) => { const C = lerp(12, 8, biome(t, 'maple')), N = Math.round(L / C), Cs = L / N, s = ((t / TAU) % 1 + 1) % 1 * L, cx = floor(s / Cs), cz = floor((z + HW) / C);
-      let b1 = null, b2 = null, d1 = 1e9, d2 = 1e9;
-      for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) { const c = cell(C, N, cx + a, cz + b); let ds = s - c.sx; if (ds > L / 2) ds -= L; if (ds < -L / 2) ds += L; const d = hypot(ds, z - c.z); if (d < d1) { d2 = d1; b2 = b1; d1 = d; b1 = c; } else if (d < d2) { d2 = d; b2 = c; } }
-      // most risers are short cliffs; about a third of the edges between shelves are ramps, which link up into routes to the top
-      const e = (d2 - d1) * 0.5, dh = abs(b1.h - b2.h), ramp = hash(min(b1.id, b2.id), max(b1.id, b2.id), 5) < 0.34 && dh < 3.5 * st, rw = ramp ? clamp(dh * 2.4, 3, 14) : clamp(dh * 0.6, 2.6, 5); return lerp((b1.h + b2.h) / 2, b1.h, sm(0, rw, e)); }; })();
+    return (t, z) => { const C = lerp(8, 6.5, biome(t, 'maple')), N = Math.round(L / C), Cs = L / N, s = ((t / TAU) % 1 + 1) % 1 * L, cx = floor(s / Cs), cz = floor((z + HW) / C);
+      // every nearby shelf contributes with a weight that falls off with how much farther it is than the nearest one; the weights are
+      // continuous everywhere (unlike picking the two nearest, which jumps where the second-nearest changes), so there are no seams.
+      // Shelves flagged as ramps have a soft fall-off and slope gently into their neighbours; the rest meet them in short cliffs
+      const cs = [], ds_ = []; let d1 = 1e9;
+      for (let a = -2; a <= 2; a++) for (let b = -2; b <= 2; b++) { const c = cell(C, N, cx + a, cz + b); let ds = s - c.sx; if (ds > L / 2) ds -= L; if (ds < -L / 2) ds += L; const d = hypot(ds, z - c.z); cs.push(c); ds_.push(d); if (d < d1) d1 = d; }
+      let sw = 0, sh = 0; for (let k = 0; k < cs.length; k++) { const c = cs[k], kk = hash(c.id, 3, 5) < 0.3 ? 5.5 : 1.5, w = Math.exp(-(ds_[k] - d1) / kk); sw += w; sh += w * c.h; }
+      return sh / sw; }; })();
   if (STY == 1) { const S = 6, O = Float32Array.from(HF), g = (ci, cj) => O[((ci * S) % NT) * N1 + min(NZ, cj * S)];
     for (let i = 0; i <= NT; i++) for (let j = 0; j <= NZ; j++) {
       const t = (i % NT) / NT * TAU, z = -HW + j / NZ * W, a = i * N1 + j, h = O[a], [s, sd] = siteDist(t, z);
@@ -324,7 +333,7 @@ export function buildTerrain(scene, tex) {
     diffuse: `{ float hg_ = ${R.toFixed(1)} - length(vWp.xy); float uw_ = smoothstep(${(WATER + 0.05).toFixed(2)}, ${(WATER - 0.5).toFixed(2)}, hg_); float ca_ = pow(.5 + .5 * sin(vn_(vWp * 1.3 + uTime * .22) * 12.566), 6.) + .5 * pow(.5 + .5 * sin(vn_(vWp * 2.1 - uTime * .17) * 12.566), 6.); diffuseColor.rgb *= 1. + uw_ * ca_ * 1.3 * dayF(vWp) * insideF(vWp); }`,
     uniforms: { tC1: { value: tex.dirt_c }, tC2: { value: tex.rock_c }, tC3: { value: tex.slab_c }, tN1: { value: tex.dirt_n }, tN2: { value: tex.rock_n }, tN3: { value: tex.slab_n } },
     vpars: 'attribute vec3 splat; varying vec3 vSplat, vWn;\n', vert: 'vSplat = splat; vWn = normal;',
-    fpars: 'uniform sampler2D tC1, tC2, tC3, tN1, tN2, tN3; varying vec3 vSplat, vWn;\n',
+    fpars: 'uniform sampler2D tC1, tC2, tC3, tN1, tN2, tN3; varying vec3 vSplat, vWn;\n#define FLATT ' + (typeof location != 'undefined' && location.search.includes('flatt') ? '1.' : '0.') + '\n',
     fdefs: `
       vec4 gBw;
       // cliff rock is projected sideways (two vertical planes blended by the wall's facing) so it never stretches,
@@ -373,14 +382,15 @@ export function buildTerrain(scene, tex) {
         vec4 out_ = c0 * gBw.x + c1 * gBw.y + c2 * gBw.z + c3 * gBw.w;
         if (uPaint > .5) { float u_ = mod(atan(vWp.x, -vWp.y) / ${TAU.toFixed(6)}, 1.) * ${(1920/6).toFixed(1)}, v_ = (vWp.z + ${HW.toFixed(1)}) / ${W.toFixed(1)} * ${(208/6).toFixed(1)};
           vec2 ce_ = floor(vec2(u_, v_)), f_ = fract(vec2(u_, v_)); float par_ = mod(ce_.x * 7. + ce_.y * 13., 2.), tri_ = par_ > .5 ? step(1., f_.x + f_.y) : step(f_.y, f_.x);
-          float hs_ = fract(sin(dot(ce_ + tri_ * vec2(.37, .71), vec2(12.9898, 78.233))) * 43758.5453); float fl_ = 1. - smoothstep(.93, .99, dot(normalize(vWn), vec3(normalize(-vWp.xy), 0.))); out_.rgb *= 1. + (hs_ - .5) * .4 * fl_;
+          float hs_ = fract(sin(dot(ce_ + tri_ * vec2(.37, .71), vec2(12.9898, 78.233))) * 43758.5453); float fl_ = 1. - smoothstep(.93, .99, dot(normalize(vWn), vec3(normalize(-vWp.xy), 0.))); out_.rgb *= 1. + (hs_ - .5) * .4 * fl_ * smoothstep(.55, .8, dot(normalize(vWn), vec3(normalize(-vWp.xy), 0.))); // facet tint only on gentle ground
           #ifdef USE_COLOR
-          { vec3 upW_ = vec3(normalize(-vWp.xy), 0.), fn_ = cross(dFdx(vWp), dFdy(vWp)); float up_ = dot(normalize(vWn), upW_);
-            if (dot(fn_, fn_) > 1e-12) { fn_ = normalize(fn_); up_ = abs(dot(fn_, upW_)); }
+          { vec3 upW_ = vec3(normalize(-vWp.xy), 0.); float up_ = dot(normalize(vWn), upW_) + (vn_(vWp * .35) - .5) * .06; // material follows the smooth slope, so grass/rock/snow edges are curves, not saw-teeth of single triangles
             float hgS_ = ${R.toFixed(1)} - length(vWp.xy), thS_ = atan(vWp.x, -vWp.y), dA_ = abs(mod(thS_ - .22 + 3.14159, 6.28318) - 3.14159), alp_ = smoothstep(.8, .45, dA_);
             float rockF_ = (1. - smoothstep(.7, .76, up_)) * (gBw.x + gBw.z), snowLine_ = mix(1e3, 19. + 6. * (hs_ - .5) + 6. * vn_(vWp * .03), alp_), snow_ = max(step(1.5, vColor.g), step(snowLine_, hgS_)) * smoothstep(.3, .38, up_ + .25 * step(snowLine_ + 14., hgS_)) * (gBw.x + gBw.z); // snow lies on every face it can hold on above the snow line, and caps the summits
             // slate in the snowy range, warm grey elsewhere; linear values, so they read as mid-dark rock after the light
-            vec3 rkT_ = mix(mix(vec3(.105, .1, .095), vec3(.14, .125, .105), step(.5, hs_)), mix(vec3(.06, .068, .085), vec3(.085, .092, .11), step(.5, hs_)), alp_) * (.85 + .3 * hs_);
+            // rock faces are banded by height, like the 3.2 m terraces they are the risers of, so steep faces read as strata, not as vertical streaks
+            float bdF_ = hgS_ / 3.2 + .35 * vn_(vWp * .05), bdH_ = fract(sin(floor(bdF_) * 12.9898) * 43758.5);
+            vec3 rkT_ = mix(mix(vec3(.105, .1, .095), vec3(.14, .125, .105), step(.5, bdH_)), mix(vec3(.06, .068, .085), vec3(.085, .092, .11), step(.5, bdH_)), alp_) * (.85 + .3 * bdH_) * (1. - .22 * (1. - smoothstep(.0, .12, fract(bdF_))));
             out_.rgb = mix(out_.rgb, rkT_ / max(vColor.rgb, vec3(.2)), rockF_);
             out_.rgb = mix(out_.rgb, vec3(.86, .9, .96) * (.94 + .06 * hs_) / max(vColor.rgb, vec3(.2)), snow_); }
           #endif
@@ -394,7 +404,7 @@ export function buildTerrain(scene, tex) {
     frag: s => {
       s.fragmentShader = s.fragmentShader
         .replace('#include <map_fragment>', T.ShaderChunk.map_fragment.replace('texture2D( map, vMapUv )', 'splatC( vMapUv )'))
-        .replace('#include <normal_fragment_maps>', T.ShaderChunk.normal_fragment_maps.replaceAll('texture2D( normalMap, vNormalMapUv )', 'splatN( vNormalMapUv )') + '\n if (uPaint > .5) { vec3 fn_ = cross(dFdx(vViewPosition), dFdy(vViewPosition)); if (dot(fn_, fn_) > 1e-14) normal = normalize(fn_); }\n');
+        .replace('#include <normal_fragment_maps>', T.ShaderChunk.normal_fragment_maps.replaceAll('texture2D( normalMap, vNormalMapUv )', 'splatN( vNormalMapUv )') + '\n if (uPaint > .5 && FLATT > .5) { vec3 fn_ = cross(dFdx(vViewPosition), dFdy(vViewPosition)); if (dot(fn_, fn_) > 1e-14) normal = normalize(fn_); }\n');
     },
   });
   // split into sectors that share the vertex buffers, so only the part of the ring in view is drawn
