@@ -20,7 +20,7 @@ function tuftGeo(seed, flower) {
     const px = -sin(b) * w, pz = cos(b) * w;
     const bl = [ox - px, 0, oz - pz], br = [ox + px, 0, oz + pz], ml = [ox - px * 0.7 + lx * 0.35, hh * 0.55, oz - pz * 0.7 + lz * 0.35], mr = [ox + px * 0.7 + lx * 0.35, hh * 0.55, oz + pz * 0.7 + lz * 0.35], tp = [ox + lx, hh, oz + lz];
     const tris = [bl, br, mr, bl, mr, ml, ml, mr, tp], cs = [0, 0, 0.55, 0, 0.55, 0.55, 0.55, 0.55, 1];
-    tris.forEach((p, i) => { pos.push(...p); nor.push(lx * 0.6, 1, lz * 0.6); const q = cs[i]; if (STY >= 1) col.push(lerp(0.1, 0.2, q), lerp(0.24, 0.4, q), lerp(0.045, 0.07, q)); else col.push(lerp(0.035, 0.12, q), lerp(0.075, 0.21, q), lerp(0.03, 0.075, q)); });
+    tris.forEach((p, i) => { pos.push(...p); nor.push(lx * 0.6, 1, lz * 0.6); const q = cs[i]; if (STY >= 1) col.push(lerp(0.1, 0.14, q), lerp(0.24, 0.31, q), lerp(0.045, 0.06, q)); else col.push(lerp(0.035, 0.12, q), lerp(0.075, 0.21, q), lerp(0.03, 0.075, q)); });
     if (flower) {
       const s = 0.038, c = [tp[0], tp[1], tp[2]];
       for (let m = 0; m < 5; m++) {
@@ -82,7 +82,7 @@ export function buildVeg(scene, tex, colliders, blocked, MD) {
   const ok = (t, z, minD) => { for (const p of placed) if (abs(wrap(t - p[0])) * R < minD && abs(z - p[1]) < minD && hypot(wrap(t - p[0]) * R, z - p[1]) < minD) return false; return true; };
   let tries = 0;
   // the gate mountain: one great peak behind the path in the stone forest, pierced right through by an arched cave; nothing else grows on its footprint
-  const Q_ = new URLSearchParams(typeof location != 'undefined' ? location.search : '');
+  const Q_ = new URLSearchParams(typeof location != 'undefined' ? location.search : ''), qn_ = (k, d) => Q_.has(k) ? parseFloat(Q_.get(k)) : d;
   const WM = { t: 5.5, z: min(HW - 36, pathZ(5.5) + 50) }; WM.dist = (t, z) => hypot(wrap(t - WM.t) * R * 0.85, (z - WM.z) * 1.15);
   while (placed.length < (LOW ? 3000 : 9000) && tries++ < 600000) {
     const t = r() * TAU, z = (r() * 2 - 1) * (HW - 1.5);
@@ -286,7 +286,7 @@ export function buildVeg(scene, tex, colliders, blocked, MD) {
       if (!(sd < s.r * 1.5 && r() < 0.5) && fbm(x * 0.03 + 40, y * 0.03, z * 0.03, 2) < 0.16 - 0.3 * bB) continue;
       groves.push(frame(t, z, terrain(t, z) - 0.1, r() * TAU, 0.8 + r() * 0.5).clone());
     }
-    const bLeaf = patch(new T.MeshStandardMaterial({ map: STY == 1 ? bambooLeafTex() : null, alphaTest: 0.5, alphaToCoverage: true, vertexColors: true, side: T.DoubleSide, roughness: 0.85 }), { key: 'bamleaf', vert: SWAY('.0022', '2.'), light: TRANSLUCENT });
+    const bLeaf = patch(new T.MeshStandardMaterial({ map: STY == 1 ? bambooLeafTex() : null, alphaTest: 0.5, alphaToCoverage: true, vertexColors: true, side: T.DoubleSide, roughness: 0.85 }), { key: 'bamleaf', vert: SWAY('.0022', '2.'), diffuse: 'if (!gl_FrontFacing) diffuseColor.rgb *= .5;' }); // the underside of a frond is in shade: without this the canopy reads as one flat, washed-out green
     if (STY == 1) { const bm = patch(new T.MeshStandardMaterial({ vertexColors: true, flatShading: !SMOOTH, roughness: 0.9, side: T.DoubleSide }), { key: 'lpbamboo', vert: SWAY('.0022', '2.') });
       const kinds_ = [[1, 9], [2, 11], [3, 7]], lists = kinds_.map(() => []); groves.forEach((m, i) => lists[i % 3].push(m)); kinds_.forEach(([sd, nn], i) => { const near = lpBamboo(sd, nn), far = lpBamboo(sd, nn, true); inst(near, bm, lists[i], !LOW, 40); inst(near.userData.leaves, bLeaf, lists[i], !LOW, 40); inst(far, bm, lists[i], false, -40); inst(far.userData.leaves, bLeaf, lists[i], false, -40); }); } // full clumps near, a stalk-and-crown version beyond 80 m
     else { inst(cg, culmMat, groves, !LOW, LOW ? 150 : 260); inst(lg, leafB, groves, false, LOW ? 150 : 260); }
@@ -312,7 +312,7 @@ export function buildVeg(scene, tex, colliders, blocked, MD) {
   // grass in sectors
   const NS = 150, grassMat = patch(new T.MeshLambertMaterial({ vertexColors: true, side: T.DoubleSide }), {
     key: 'grass', light: TRANSLUCENT, vpars: 'varying float vH_;\n', fpars: 'varying float vH_;\n',
-    diffuse: 'if (uPaint > .5) { diffuseColor.rgb *= mix(.66, 1.06, vH_) * (1. + .3 * vG_ * vH_); diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.1, 1.05, .85), .25 * vH_ * vH_); }',
+    diffuse: 'if (uPaint > .5) { diffuseColor.rgb *= mix(.8, 1.02, vH_) * (1. + .2 * vG_ * vH_); }',
     vert: 'vH_ = clamp(position.y / .5, 0., 1.);\n' + SWAY('.32', '5.') + `transformed *= 1. - smoothstep(34., 50., distance(cameraPosition, (modelMatrix * vec4(ip_, 1.)).xyz));`,
     frag: s => { s.fragmentShader = s.fragmentShader.replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n normal = normalize(vNormal);'); },
   });
@@ -320,7 +320,8 @@ export function buildVeg(scene, tex, colliders, blocked, MD) {
   const fcols = [[1, 1, 1], [1, 0.85, 0.2], [0.75, 0.45, 1], [1, 0.4, 0.45], [0.5, 0.7, 1]];
   for (let s = 0; s < NS; s++) {
     const lists = tufts.map(() => []), fl = flowers.map(() => []), sec = { t: (s + 0.5) / NS * TAU, meshes: [] };
-    for (let i = 0; i < (LOW ? 4500 : 17000); i++) {
+    const GK = qn_('grassk', STY == 1 ? 0.45 : 1); // fewer tufts in the painted look: the ground colour carries the grass, tufts only add a little texture
+    for (let i = 0; i < (LOW ? 4500 : 17000) * GK; i++) {
       const t = (s + r()) / NS * TAU, z = (r() * 2 - 1) * (HW - 0.5), gm = grassMask(t, z);
       if (gm < 0.25 || r() > gm * 1.2) continue;
       const x = R * cos(t), y = R * sin(t), n = fbm(x * 0.05, y * 0.05, z * 0.05, 2), sc = 0.7 + r() * 0.8 + n * 0.6, b = 0.8 + 0.5 * r() + n * 0.5;

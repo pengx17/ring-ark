@@ -52,7 +52,7 @@ async function main() {
   for (const k of ['c', 'n', 'r', 'a']) tex['stone_' + k].repeat.set(1, 2);
   for (const k of ['c', 'n', 'r']) tex['slab_' + k].repeat.set(1, 2);
   const mats = {
-    bamleaf: patch(new T.MeshStandardMaterial({ map: bambooLeafTex(), alphaTest: 0.5, alphaToCoverage: true, vertexColors: true, side: T.DoubleSide, roughness: 0.85 }), { key: 'bamleaf', vert: SWAY('.0022', '2.'), light: TRANSLUCENT }),
+    bamleaf: patch(new T.MeshStandardMaterial({ map: bambooLeafTex(), alphaTest: 0.5, alphaToCoverage: true, vertexColors: true, side: T.DoubleSide, roughness: 0.85 }), { key: 'bamleaf', vert: SWAY('.0022', '2.'), diffuse: 'if (!gl_FrontFacing) diffuseColor.rgb *= .5;' }),
     ivy: S({ map: (tex.leafCluster = leafTex(tex)), alphaTest: 0.42, alphaToCoverage: true, vertexColors: true, roughness: 0.8, side: T.DoubleSide }),
     plaster: pbr('plaster', { aoMapIntensity: 0.7 }),
     lime: pbr('lime', { normalScale: new T.Vector2(0.6, 0.6) }, {}),

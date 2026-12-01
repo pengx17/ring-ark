@@ -301,8 +301,8 @@ export function lpBamboo(seed, n = 9, lo = false) {
     const seg = lo ? h / 2 : 1.15 + 0.25 * r(); let y = 0;
     while (y < h - 1e-3) { const y1 = min(h, y + seg), p0 = at(y), p1 = at(y1), c = new T.CylinderGeometry(rad * (1 - 0.35 * y1 / h), rad * (1 - 0.35 * y / h), p1.distanceTo(p0), lo ? 4 : 6, 1, true);
       c.applyQuaternion(new T.Quaternion().setFromUnitVectors(up, p1.clone().sub(p0).normalize())); c.translate((p0.x + p1.x) / 2, (p0.y + p1.y) / 2, (p0.z + p1.z) / 2);
-      parts.push(tint(c, [0.27 * g0, 0.47 * g0, 0.16 * g0]));
-      if (!lo && y1 < h - 0.5) { const nr = rad * 1.18 * (1 - 0.35 * y1 / h), nd = new T.CylinderGeometry(nr, nr, 0.09, 6, 1, true); nd.translate(p1.x, p1.y, p1.z); parts.push(tint(nd, [0.45 * g0, 0.55 * g0, 0.34 * g0])); }
+      { const k0 = (0.45 + 0.55 * sm(0, h * 0.85, y)) * (0.75 + 0.25 * min(1, d / 1.2)); parts.push(tint(c, [0.27 * g0 * k0, 0.47 * g0 * k0, 0.16 * g0 * k0])); }
+      if (!lo && y1 < h - 0.5) { const nr = rad * 1.18 * (1 - 0.35 * y1 / h), nd = new T.CylinderGeometry(nr, nr, 0.09, 6, 1, true); nd.translate(p1.x, p1.y, p1.z); { const k0 = 0.5 + 0.5 * sm(0, h * 0.85, y1); parts.push(tint(nd, [0.45 * g0 * k0, 0.55 * g0 * k0, 0.34 * g0 * k0])); } }
       y = y1; }
     // fronds: arched, drooping saw-edged feathers at the top of the culm, layered and fanning outward
     const nf = lo ? 2 : 3 + floor(r() * 2);
