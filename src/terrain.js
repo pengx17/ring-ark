@@ -296,7 +296,7 @@ export function buildTerrain(scene, tex) {
     frag: s => {
       s.fragmentShader = s.fragmentShader
         .replace('#include <map_fragment>', T.ShaderChunk.map_fragment.replace('texture2D( map, vMapUv )', 'splatC( vMapUv )'))
-        .replace('#include <normal_fragment_maps>', T.ShaderChunk.normal_fragment_maps.replaceAll('texture2D( normalMap, vNormalMapUv )', 'splatN( vNormalMapUv )') + '\n if (uPaint > .5) normal = normalize(cross(dFdx(vViewPosition), dFdy(vViewPosition)));\n');
+        .replace('#include <normal_fragment_maps>', T.ShaderChunk.normal_fragment_maps.replaceAll('texture2D( normalMap, vNormalMapUv )', 'splatN( vNormalMapUv )') + '\n if (uPaint > .5) { vec3 fn_ = cross(dFdx(vViewPosition), dFdy(vViewPosition)); if (dot(fn_, fn_) > 1e-14) normal = normalize(fn_); }\n');
     },
   });
   // split into sectors that share the vertex buffers, so only the part of the ring in view is drawn

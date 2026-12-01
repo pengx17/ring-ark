@@ -190,6 +190,13 @@ async function main() {
       }`,
   });
   if (!LOW) composer.addPass(rays);
+  composer.addPass(new ShaderPass({ uniforms: { tDiffuse: { value: null } }, vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
+    fragmentShader: `uniform sampler2D tDiffuse; varying vec2 vUv;
+      bool ok(vec3 c){ return !(c.r != c.r || c.g != c.g || c.b != c.b || min(c.r, min(c.g, c.b)) < 0. || max(c.r, max(c.g, c.b)) > 6.5e4); }
+      void main(){ vec3 c = texture2D(tDiffuse, vUv).rgb; if (ok(c)) { gl_FragColor = vec4(min(c, vec3(64.)), 1.); return; }
+        vec2 px = 1. / vec2(textureSize(tDiffuse, 0)); vec3 s = vec3(0.); float n = 0.;
+        for (int i = -2; i <= 2; i++) for (int j = -2; j <= 2; j++) { vec3 q = texture2D(tDiffuse, vUv + vec2(i, j) * px * 2.).rgb; if (ok(q)) { s += min(q, vec3(64.)); n += 1.; } }
+        gl_FragColor = vec4(n > 0. ? s / n : vec3(0.), 1.); }` })); // a NaN or negative pixel would otherwise be smeared across the screen by the bloom
   const bloom = new UnrealBloomPass(new T.Vector2(1, 1), 0.16, 0.55, 1.2); composer.addPass(bloom);
   composer.addPass(new OutputPass());
   const grade = new ShaderPass({
@@ -473,7 +480,7 @@ async function main() {
       cam.position.add(v.set(s, K('Space', 'KeyC'), -f).multiplyScalar(sp).applyQuaternion(fq));
       { // the flying camera never enters the ground, the water or a rock pillar
         const p = cam.position, rr = hypot(p.x, p.y); if (rr < R + 2 && abs(p.z) < HW) { const t = Math.atan2(p.x, -p.y); let hg = R - rr; const g = max(ground(t, p.z), waterLevel(t, p.z)) + 1.2; if (hg < g) hg = g;
-          const b = ((floor(t / TAU * NB) % NB) + NB) % NB; let tt = t, zz = p.z; for (const c of bins[b]) if (c.top && hg < c.top + 1.5) { const ds = wrap(tt - c.t) * R, dz = zz - c.z, d = hypot(ds, dz), m = c.r + 1; if (d < m && d > 1e-4) { tt += ds / d * (m - d) / R; zz += dz / d * (m - d); } }
+          const b = ((floor(t / TAU * NB) % NB) + NB) % NB; let tt = t, zz = p.z; for (const c of bins[b]) if (c.r && (c.top ? hg < c.top + 1.5 : hg < g + 14)) { const ds = wrap(tt - c.t) * R, dz = zz - c.z, d = hypot(ds, dz), m = c.r + (c.top ? 1 : 3.5); if (d < m && d > 1e-4) { tt += ds / d * (m - d) / R; zz += dz / d * (m - d); } }
           P(tt, zz, hg, p); } }
       cam.quaternion.copy(fq);
     } else {
