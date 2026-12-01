@@ -40,7 +40,7 @@ export const chute = t => min(1, abs(riverLift(t + 0.008) - riverLift(t - 0.008)
 export function lift(t, z) {
   const tt = norm(t), rv = riverLift(tt); let sr = 0; for (let k = -4; k <= 4; k++) sr += riverLift(tt + k * 0.03); sr /= 9;
   const plateau = tt > TP - 0.34 && tt < TD + 0.82 ? LIFT * sm(TP - 0.32, TP - 0.02, tt) * (1 - sm(TD + 0.03, TD + 0.8, tt)) : 0;
-  const fjord = STY == 1 ? (LIFT + 10) * sm(TD - 0.1, TD + 0.04, tt) * (1 - sm(TD + 0.3, TD + 0.6, tt)) : 0, land = max(sr, plateau, fjord); // the gorge runs through a high tableland
+  const fjord = STY == 1 ? LIFT * sm(TD - 0.1, TD + 0.04, tt) * (1 - sm(TD + 0.3, TD + 0.6, tt)) : 0, land = max(sr, plateau, fjord); // below the dam the tableland stays at the reservoir's level while the river cuts down through it: never higher than the dam it lies behind
   if (abs(land - rv) < 0.01) return land;
   const w = riverW(t), d = abs(z - riverZ(t)) + 1.6 * noise(R * cos(t) * 0.16, R * sin(t) * 0.16, z * 0.16);
   return lerp(rv, land, sm(w + 1.2, w + 5.8, d));
