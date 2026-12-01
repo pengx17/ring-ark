@@ -88,6 +88,7 @@ export function buildVeg(scene, tex, colliders, blocked, MD) {
     const t = r() * TAU, z = (r() * 2 - 1) * (HW - 1.5);
     if (grassMask(t, z) < 0.3 || blocked(t, z, 4.2)) continue; if (trailDist(t, z) < 3.5) continue;
     if (STY == 1 && Q_.has('gate') && WM.dist(t, z) < 46) continue;
+    if (STY == 1 && biome(t, 'bamboo') > 0.2 && fbm(R * cos(t) * 0.03 + 40, R * sin(t) * 0.03, z * 0.03, 2) > 0.1 - 0.3 * biome(t, 'bamboo')) continue; // bamboo groves are pure stands: no broadleaf trees inside them
     const [s, sd] = siteDist(t, z); if (sd < s.r * (s.k == 'v' ? 1.0 : 1.05)) continue;
     if (abs(z - pathZ(t)) < 6.5) continue; // keep a clear corridor so branches never hang in the walker's face
     if (STY == 1 && abs(z) > HW - 7 && r() < 0.85) continue; // not a row of trees along the glass end wall

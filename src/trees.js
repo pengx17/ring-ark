@@ -279,41 +279,43 @@ export function hullTree(seed, H, W, n, tint, kind) {
 
 // low-poly bamboo clump: jointed culms leaning out from the clump, a pale ring at every node, and sprays of narrow drooping
 // blades on short twigs up the top half; flat-shaded, vertex-coloured, one geometry
-// bamboo leaf spray texture: narrow pointed leaves fanning down and out from a twig, dark green with a paler midrib
+// bamboo, after the concept art: tall straight culms with pale node rings, and the foliage as a few big layered fronds per culm, each a
+// long feather with a saw-toothed edge that arches out and droops at the tip, so the canopy reads as soft layered sheets, not leaf litter
 let BAMTEX = null;
 export function bambooLeafTex() {
-  if (BAMTEX) return BAMTEX; const n = 256, c = document.createElement('canvas'); c.width = c.height = n; const x = c.getContext('2d'), r = rng(808);
-  for (let s = 0; s < 3; s++) { const ox = n * (0.3 + 0.2 * s), oy = n * (0.08 + 0.05 * s);
-    for (let k = 0; k < 6; k++) { const a = Math.PI / 2 + (k / 5 - 0.5) * 1.9 + (r() - 0.5) * 0.25, L = n * (0.34 + 0.16 * r()), W = L * 0.11;
-      x.save(); x.translate(ox, oy); x.rotate(a - Math.PI / 2); const g = x.createLinearGradient(-W, 0, W, 0), v = floor(150 + 70 * r()); g.addColorStop(0, `rgb(${v * 0.8 | 0},${v * 0.8 | 0},${v * 0.8 | 0})`); g.addColorStop(0.5, `rgb(${v},${v},${v})`); g.addColorStop(1, `rgb(${v * 0.75 | 0},${v * 0.75 | 0},${v * 0.75 | 0})`);
-      x.fillStyle = g; x.beginPath(); x.moveTo(0, 0); x.quadraticCurveTo(W * 1.3, L * 0.35, W * 0.15, L); x.quadraticCurveTo(-W * 1.1, L * 0.4, 0, 0); x.fill(); x.restore(); } }
+  if (BAMTEX) return BAMTEX; const w = 512, hh = 128, c = document.createElement('canvas'); c.width = w; c.height = hh; const x = c.getContext('2d'), r = rng(808);
+  const prof = u => Math.pow(Math.sin(Math.PI * Math.min(1, u * 1.05)), 0.7) * (1 - 0.25 * u); // width along the frond, base to tip
+  const top = [], bot = [], N = 46;
+  for (let i = 0; i <= N; i++) { const u = i / N, tooth = (i % 2 ? 1 : 0.62) + 0.08 * (r() - 0.5), ww = prof(u) * hh * 0.47 * tooth; top.push([u * w * 0.98, hh / 2 - ww]); bot.push([u * w * 0.98, hh / 2 + ww * 0.85]); }
+  const g = x.createLinearGradient(0, 0, 0, hh); g.addColorStop(0, '#ffffff'); g.addColorStop(0.5, '#e6e6e6'); g.addColorStop(1, '#a8a8a8');
+  x.fillStyle = g; x.beginPath(); x.moveTo(0, hh / 2); for (const [px, py] of top) x.lineTo(px, py); for (let i = bot.length - 1; i >= 0; i--) x.lineTo(bot[i][0], bot[i][1]); x.closePath(); x.fill();
+  x.strokeStyle = 'rgba(120,120,120,.55)'; x.lineWidth = 2; x.beginPath(); x.moveTo(0, hh / 2); x.lineTo(w * 0.95, hh / 2 + 2); x.stroke();
   BAMTEX = new T.CanvasTexture(c); BAMTEX.colorSpace = T.SRGBColorSpace; BAMTEX.anisotropy = 4; return BAMTEX; }
-// bamboo clump: a vase of tall jointed culms arching outward, with leaf sprays (alpha cards) along the whole upper two thirds, so the
-// clump reads as a feathery column of foliage; returns the culm geometry, with the leaf cards in userData.leaves
 export function lpBamboo(seed, n = 9, lo = false) {
-  const r = rng(seed * 37 + 11), parts = [], cards = [], V = new T.Vector3(), up = new T.Vector3(0, 1, 0);
+  const r = rng(seed * 37 + 11), parts = [], V = new T.Vector3(), up = new T.Vector3(0, 1, 0), fr = { pos: [], nor: [], uv: [], col: [], idx: [] };
   const tint = (g, c) => { g = g.index ? g.toNonIndexed() : g; if (g.attributes.uv) g.deleteAttribute('uv'); const a = new Float32Array(g.attributes.position.count * 3); for (let i = 0; i < a.length; i += 3) a.set(c, i); g.setAttribute('color', new T.BufferAttribute(a, 3)); return g; };
-  const nc = lo ? max(5, n - 3) : n + 3;
+  const nc = lo ? max(5, n - 2) : n + 2;
   for (let k = 0; k < nc; k++) {
-    const a = r() * TAU, d = Math.sqrt(r()) * 1.0, h = 8 + r() * 5, lean = 0.08 + 0.12 * r() + 0.1 * d, la = a + (r() - 0.5) * 0.5, rad = 0.06 + 0.04 * r(), g0 = 0.85 + 0.25 * r();
-    const at = y => { const q = (y / h) ** 2; return V.set(cos(a) * d + cos(la) * lean * h * q, y, sin(a) * d + sin(la) * lean * h * q).clone(); };
-    const seg = lo ? h / 2 : 1.3 + 0.4 * r(); let y = 0;
-    while (y < h - 1e-3) { const y1 = min(h, y + seg), p0 = at(y), p1 = at(y1), c = new T.CylinderGeometry(rad * (1 - 0.5 * y1 / h), rad * (1 - 0.5 * y / h), p1.distanceTo(p0), lo ? 3 : 5, 1, true);
+    const a = r() * TAU, d = Math.sqrt(r()) * 1.6, h = 10 + r() * 4, lean = 0.03 + 0.06 * r(), la = a + (r() - 0.5) * 0.8, rad = 0.09 + 0.04 * r(), g0 = 0.9 + 0.2 * r();
+    const at = y => { const q = (y / h) ** 3; return V.set(cos(a) * d + cos(la) * lean * h * q, y, sin(a) * d + sin(la) * lean * h * q).clone(); };
+    const seg = lo ? h / 2 : 1.15 + 0.25 * r(); let y = 0;
+    while (y < h - 1e-3) { const y1 = min(h, y + seg), p0 = at(y), p1 = at(y1), c = new T.CylinderGeometry(rad * (1 - 0.35 * y1 / h), rad * (1 - 0.35 * y / h), p1.distanceTo(p0), lo ? 4 : 6, 1, true);
       c.applyQuaternion(new T.Quaternion().setFromUnitVectors(up, p1.clone().sub(p0).normalize())); c.translate((p0.x + p1.x) / 2, (p0.y + p1.y) / 2, (p0.z + p1.z) / 2);
-      parts.push(tint(c, [0.2 * g0, 0.33 * g0, 0.13 * g0]));
-      if (!lo) { const nd = new T.CylinderGeometry(rad * 1.2 * (1 - 0.5 * y1 / h), rad * 1.2 * (1 - 0.5 * y1 / h), 0.05, 5, 1, true); nd.translate(p1.x, p1.y, p1.z); parts.push(tint(nd, [0.3 * g0, 0.38 * g0, 0.2 * g0])); }
+      parts.push(tint(c, [0.27 * g0, 0.47 * g0, 0.16 * g0]));
+      if (!lo && y1 < h - 0.5) { const nr = rad * 1.18 * (1 - 0.35 * y1 / h), nd = new T.CylinderGeometry(nr, nr, 0.09, 6, 1, true); nd.translate(p1.x, p1.y, p1.z); parts.push(tint(nd, [0.45 * g0, 0.55 * g0, 0.34 * g0])); }
       y = y1; }
-    // leaf sprays from 35% of the height to the tip, alternating sides, larger and drooping lower down, small and upright at the top
-    const ns = lo ? 8 : 14 + floor(r() * 5);
-    for (let q = 0; q < ns; q++) { const u = 0.35 + 0.65 * (q / (ns - 1)) ** 0.8, pc = at(h * u), sz = (lo ? 2.9 : 1.7) * (1.15 - 0.4 * u) * (0.85 + 0.3 * r()), ba = la + (q % 2 ? 1 : -1) * (0.9 + 0.8 * r()) + (r() - 0.5) * 0.6;
-      const out = V.set(cos(ba), 0, sin(ba)).clone(), side = new T.Vector3(-out.z, 0, out.x), dn = lerp(0.85, 0.3, u);
-      const top = pc.clone().addScaledVector(out, 0.15), bot = pc.clone().addScaledVector(out, sz * 0.75).add(new T.Vector3(0, -sz * dn, 0)), hw = side.clone().multiplyScalar(sz * 0.5);
-      const p = [top.clone().sub(hw), top.clone().add(hw), bot.clone().add(hw), bot.clone().sub(hw)], nrm = out.clone().add(new T.Vector3(0, 0.5, 0)).normalize(), lv = 0.85 + 0.3 * r();
-      cards.push({ p, nrm, col: [0.13 * lv, 0.3 * lv, 0.11 * lv] }); }
+    // fronds: arched, drooping saw-edged feathers at the top of the culm, layered and fanning outward
+    const nf = lo ? 2 : 3 + floor(r() * 2);
+    for (let q = 0; q < nf; q++) { const u = lerp(0.74, 0.98, q / max(1, nf - 1)), base = at(h * u), ba = la + (q / max(1, nf - 1) - 0.5) * 2.2 + (r() - 0.5) * 0.5;
+      const L = (lo ? 4.6 : 3.4 + 1.4 * r()) * (1.1 - 0.25 * (u - 0.74) / 0.24), W = L * 0.42, arch = 0.35 + 0.25 * r(), droop = 0.55 + 0.35 * r(), out = new T.Vector3(cos(ba), 0, sin(ba)), side = new T.Vector3(-out.z, 0, out.x);
+      const tw = (r() - 0.5) * 0.5, NS = lo ? 3 : 6, b0 = fr.pos.length / 3, lv = 0.88 + 0.24 * r();
+      for (let s2 = 0; s2 <= NS; s2++) { const t = s2 / NS, ly = L * (arch * t * (1 - t) * 1.2 - droop * t * t * 0.55), lx = L * t * (1 - 0.15 * t * t);
+        for (const e of [-1, 1]) { const ww = e * W * 0.5, p = base.clone().addScaledVector(out, lx).addScaledVector(side, ww * cos(tw)).add(new T.Vector3(0, ly + ww * sin(tw), 0));
+          fr.pos.push(p.x, p.y, p.z); fr.nor.push(out.x * 0.25, 1, out.z * 0.25); fr.uv.push(t, e < 0 ? 1 : 0); const kk = lv * (0.72 + 0.33 * t); fr.col.push(0.15 * kk, 0.34 * kk, 0.1 * kk); }
+        if (s2 < NS) { const a0 = b0 + s2 * 2; fr.idx.push(a0, a0 + 2, a0 + 1, a0 + 1, a0 + 2, a0 + 3); } } }
   }
-  const pos = [], nor = [], uv = [], col = [], idx = [];
-  for (const cd of cards) { const b = pos.length / 3; cd.p.forEach((v, i) => { pos.push(v.x, v.y, v.z); nor.push(cd.nrm.x, cd.nrm.y, cd.nrm.z); col.push(...cd.col); }); uv.push(0, 1, 1, 1, 1, 0, 0, 0); idx.push(b, b + 1, b + 2, b, b + 2, b + 3); }
-  const lg = new T.BufferGeometry(); lg.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); lg.setAttribute('normal', new T.Float32BufferAttribute(nor, 3)); lg.setAttribute('uv', new T.Float32BufferAttribute(uv, 2)); lg.setAttribute('color', new T.Float32BufferAttribute(col, 3)); lg.setIndex(idx);
+  const lg = new T.BufferGeometry(); lg.setAttribute('position', new T.Float32BufferAttribute(fr.pos, 3)); lg.setAttribute('normal', new T.Float32BufferAttribute(fr.nor, 3)); lg.setAttribute('uv', new T.Float32BufferAttribute(fr.uv, 2)); lg.setAttribute('color', new T.Float32BufferAttribute(fr.col, 3)); lg.setIndex(fr.idx);
+  { const nn = lg.attributes.normal; for (let i = 0; i < nn.count; i++) { V.set(nn.getX(i), nn.getY(i), nn.getZ(i)).normalize(); nn.setXYZ(i, V.x, V.y, V.z); } }
   const g = crease(merge(parts.map(q => { q.computeVertexNormals(); return q; })), 60); g.setAttribute('uv', new T.BufferAttribute(new Float32Array(g.attributes.position.count * 2), 2)); // a uv channel so it merges with the textured builder parts
   g.userData.leaves = lg.toNonIndexed(); return g;
 }
