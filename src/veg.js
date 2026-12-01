@@ -97,7 +97,9 @@ export function buildVeg(scene, tex, colliders, blocked, MD) {
     if (!ok(t, z, pine ? (STY == 1 ? 4.2 : 2.6) : STY == 1 ? 4.2 : 5.2)) continue;
     if (slopeDeg(t, z) > 40 || h < waterLevel(t, z) + 0.4 || inFall(t, z)) continue;
     if (STY == 1 && h - waterLevel(t, z) > 10 && slopeDeg(t, z) < 16 && r() < 0.8) continue; // high flats stay open: places to stand and look out
-    if (STY == 1 && h - waterLevel(t, z) > 6 && r() < 0.6) continue; // the mountains are for climbing: trees only in scattered stands
+    if (STY == 1 && h - waterLevel(t, z) > 6) { // on the hills trees grow only in a few compact groves on the lower slopes, never on tops or shelves' edges
+      if (fbm(x * 0.03 + 123, y * 0.03, z * 0.03, 2) < 0.12 || h - waterLevel(t, z) > 16 || slopeDeg(t, z) > 30) continue;
+      { let top = true; for (let q = 0; q < 6; q++) { const a = q / 6 * TAU; if (terrain(t + cos(a) * 6 / R, z + sin(a) * 6) > h + 0.8) { top = false; break; } } if (top) continue; } }
     if (STY == 1 && bA > 0.4 && h > 17) continue; // tree line: the snowy tops stay bare // soil does not hold a big tree on a cliff, and trees do not stand in water
     if (STY == 1 && pine && r() < 0.35) continue;
     placed.push([t, z]);
@@ -227,7 +229,7 @@ export function buildVeg(scene, tex, colliders, blocked, MD) {
   }
   { // pines clinging to ledges and tops of the cliffs and pillars
     let n = 0;
-    for (let i = 0; i < 60000 && n < (LOW ? 200 : STY == 1 ? 450 : 1500); i++) {
+    for (let i = 0; i < 60000 && n < (LOW ? 200 : STY == 1 ? 0 : 1500); i++) { // the low-poly hills are terraced: no lone pines stuck on ledges and tops
       const t = r() * TAU, z = (r() * 2 - 1) * (HW - 2), h = terrain(t, z), wl = waterLevel(t, z);
       if (h < wl + 7 || blocked(t, z, 3)) continue;
       const s = stp(t, z, 1.5); if (s < 1.6 || s > 9) continue;
