@@ -1,5 +1,6 @@
 import * as T from 'three';
 import { mergeGeometries, toCreasedNormals } from 'three/addons/utils/BufferGeometryUtils.js';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 
 // soft shadows without noise: three's PCF turns a few taps by a per-pixel noise (meant for a TAA we do not run), which leaves a fine
 // sieve over every shadowed surface and streaks on culms. A fixed 3x3 grid of hardware-filtered taps with Gaussian weights instead,
@@ -99,7 +100,7 @@ const LIGHT = o => `#include <lights_fragment_end>
     vec3 nf_ = mix(.65, 1., dk_) * mix(vec3(.42, .6, 1.), vec3(1.), dk_);
     { vec3 hemi_ = mix(vec3(.62, .58, .38) * .62, vec3(.5, .6, .92) * 1.04, hm_); /* (the shade is the sky's: cool, a little violet, never grey) */ float sv_ = ${o.sky ? 'vSky_' : '1.'}; // sky light from above, a warm bounce from the land below, dimmed where little sky is seen (baked)
       reflectedLight.indirectDiffuse = mix(reflectedLight.indirectDiffuse, diffuseColor.rgb * hemi_ * nf_ * (.28 + .72 * sv_), uPaint); }
-    { float rim_ = pow(1. - max(dot(normal, geometryViewDir), 0.), 3.) * smoothstep(-.35, .25, nl_); reflectedLight.indirectDiffuse += diffuseColor.rgb * vec3(1., .88, .66) * rim_ * .3 * dk_ * uPaint; }
+    { float rim_ = pow(1. - max(dot(normal, geometryViewDir), 0.), 3.) * smoothstep(-.35, .25, nl_); reflectedLight.indirectDiffuse += diffuseColor.rgb * vec3(1., .88, .66) * rim_ * ${o.noRim ? '0.' : '.3'} * dk_ * uPaint; } /* (noRim: grass and ground stay matte from every side) */
     reflectedLight.directSpecular *= 1. - .85 * uPaint; reflectedLight.indirectSpecular *= 1. - .8 * uPaint; }
   ${o.light || ''}
 }`;
@@ -231,6 +232,14 @@ export class Builder {
     return this;
   }
   box(mat, w, h, d, x, y, z, o = {}) {
+    // (sty 1: the larger pieces, walls, plinths, steps, posts, get a small rounded bevel that catches a line of light along each edge;
+    // no box in The Witness has a knife-sharp corner)
+    const mn = min(w, h, d), BEV = STY == 1 && !o.sharp && (o.bevel || /^(slab|stone|ashlar)$/.test(mat)) && mn > 0.12 && max(w, h, d) > 0.45; // (only the stonework: plinths, steps, kerbs, posts; walls built of pieces and timbers keep their sharp joins)
+    if (BEV) { const g = new RoundedBoxGeometry(w, h, d, 1, min(0.045, mn * 0.18)); g.deleteAttribute('uv'); g.setAttribute('uv', new T.BufferAttribute(new Float32Array(g.attributes.position.count * 2), 2)); return this.add(mat, g, x, y, z, o); }
+    if (STY == 1 && mat == 'lime' && h > 1.2 && !o.grime) { // a lime-washed wall: damp and splashed a little darker along its foot, a touch shaded under the eaves, never a dead-flat white
+      const g = new T.BoxGeometry(w, h, d, 1, 12, 1), p = g.attributes.position, a = new Float32Array(p.count * 3), cc = o.c || WHITE;
+      for (let i = 0; i < p.count; i++) { const yn = p.getY(i) / h + 0.5, wm = 1 - sm(0, 0.5, yn), k = (1 - 0.17 * wm * wm) * (1 - 0.07 * sm(0.75, 1, yn)); a[i * 3] = cc[0] * k; a[i * 3 + 1] = cc[1] * k * (1 - 0.02 * wm); a[i * 3 + 2] = cc[2] * k * (1 - 0.06 * wm); } // (a long soft ramp, no line where it stops)
+      g.setAttribute('color', new T.BufferAttribute(a, 3)); return this.add(mat, g, x, y, z, o); }
     const g = new T.BoxGeometry(w, h, d), uv = g.attributes.uv, tl = o.tile || 2, ou = this.r(), ov = this.r();
     const dims = [[d, h], [d, h], [w, d], [w, d], [w, h], [w, h]];
     for (let f = 0; f < 6; f++) for (let k = 0; k < 4; k++) { const i = f * 4 + k, U_ = uv.getX(i) * dims[f][0] / tl + ou, V_ = uv.getY(i) * dims[f][1] / tl + ov; if (o.grain && dims[f][1] > dims[f][0]) uv.setXY(i, V_, U_); else uv.setXY(i, U_, V_); }

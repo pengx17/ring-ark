@@ -18,7 +18,7 @@ import * as TX from './tex.js';
 import { makeAudio } from './audio.js';
 import { buildLife } from './life.js';
 import { loadModels } from './models.js';
-import { leafTex, bambooLeafMat } from './trees.js';
+import { leafTex, bambooLeafMat, clumpCardMat } from './trees.js';
 
 const Q = new URLSearchParams(location.search), qn = (k, d) => Q.has(k) ? parseFloat(Q.get(k)) : d;
 const hud = document.getElementById('hud'), intro = document.getElementById('intro'), prog = document.getElementById('prog');
@@ -57,12 +57,13 @@ async function main() {
   const PLAIN = qn('sty', 1) == 1 && !qn('tex', 0), avgC = {}, avgOf = t => { if (!t || !t.image) return new T.Color(1, 1, 1); const k = t.uuid; if (avgC[k]) return avgC[k];
     const c = document.createElement('canvas'); c.width = c.height = 16; const x = c.getContext('2d'); x.drawImage(t.image, 0, 0, 16, 16); const d = x.getImageData(0, 0, 16, 16).data; let r = 0, g = 0, b = 0; for (let i = 0; i < d.length; i += 4) { r += d[i]; g += d[i + 1]; b += d[i + 2]; }
     return avgC[k] = new T.Color().setRGB(r / 256 / 255, g / 256 / 255, b / 256 / 255, T.SRGBColorSpace); };
-  const plain = (m, p = {}) => { if (!PLAIN || p.real) return [m, p]; const c = avgOf(m.map); const q = { ...m, color: (m.color ? new T.Color(m.color) : new T.Color(1, 1, 1)).multiply(c) }; for (const k of ['map', 'normalMap', 'roughnessMap', 'aoMap']) delete q[k]; return [q, { ...p, macro: false }]; };
+  const plain = (m, p = {}) => { if (!PLAIN || p.real) return [m, p]; const c = avgOf(m.map); const q = { ...m, color: (m.color ? new T.Color(m.color) : new T.Color(1, 1, 1)).multiply(c) }; for (const k of ['map', 'normalMap', 'roughnessMap', 'aoMap']) delete q[k]; return [q, { ...p, macro: 'mix(vec3(.95, .97, 1.03), vec3(1.05, 1.01, .94), smoothstep(.25, .75, vn_(vWp * .12 + 3.))) * (.93 + .07 * smoothstep(.2, .8, vn_(vWp * .45 + 9.)))' }]; }; // (plain colour, but never dead flat: a slow drift of warm and cool over a wall, a faint unevenness across it)
   const pbr = (n, o = {}, p = { macro: true }) => { const m = { map: tex[n + '_c'], normalMap: tex[n + '_n'], roughness: 1, vertexColors: true, ...o }; if (tex[n + '_r']) m.roughnessMap = tex[n + '_r']; if (tex[n + '_a']) { m.aoMap = tex[n + '_a']; m.aoMapIntensity = o.aoMapIntensity ?? 0.85; } return S(...plain(m, p)); };
   for (const k of ['c', 'n', 'r', 'a']) tex['stone_' + k].repeat.set(1, 2);
   for (const k of ['c', 'n', 'r']) tex['slab_' + k].repeat.set(1, 2);
   const mats = {
     bamleaf: bambooLeafMat(true),
+    bamcard: clumpCardMat(7), // (the village clumps' soft canopy: merged world-space, so the unswayed kind)
     ivy: S({ map: (tex.leafCluster = leafTex(tex)), alphaTest: 0.42, alphaToCoverage: true, vertexColors: true, roughness: 0.8, side: T.DoubleSide }),
     plaster: pbr('plaster', { aoMapIntensity: 0.7 }),
     lime: pbr('lime', { normalScale: new T.Vector2(0.6, 0.6) }, {}),
@@ -71,13 +72,14 @@ async function main() {
     beam: pbr('beam', { aoMapIntensity: 0.75 }),
     siding: pbr('siding'),
     bark: S(...plain({ map: tex.bark_c, normalMap: tex.bark_n, roughness: 0.95, vertexColors: true, color: 0x8a7a6a })),
-    roof: pbr('roof', { roughness: 1.6 }, { key: 'roof', macro: true, diffuse: `if (uPaint > .5) { float hg_ = 260. - length(vWp.xy), rw_ = fract(hg_ * 2.6 + (vn_(vWp * 1.5) - .5) * .12); diffuseColor.rgb = mix(vec3(.145, .15, .162), vec3(.195, .2, .212), step(.5, vn_(vWp * .6 + 4.))) * (1. - .3 * step(.8, rw_)); }` }),
+    roof: pbr('roof', { roughness: 1.6 }, { key: 'roof', macro: true, diffuse: `if (uPaint > .5) { float hg_ = 260. - length(vWp.xy), rw_ = fract(hg_ * 2.6 + (vn_(vWp * 1.5) - .5) * .12); diffuseColor.rgb = mix(vec3(.15, .155, .168), vec3(.18, .185, .198), smoothstep(.3, .7, vn_(vWp * .08 + 4.))) * (1. - .22 * smoothstep(.62, .95, rw_)); }` /* (soft courses of tiles and a slow drift of tone: no hard two-tone patches) */ }),
     roofD: pbr('roof', { roughness: 1.6, side: T.DoubleSide }),
     shingle: pbr('shingle', { roughness: 1.3 }),
     turf: S(...plain({ map: tex.grass_c, normalMap: tex.grass_n, roughness: 1, vertexColors: true }, { macro: true })),
     stone: pbr('stone', { aoMapIntensity: 0.9, color: new T.Color(0.8, 0.8, 0.76) }),
     ashlar: S(...plain({ map: tex.pave_c, normalMap: tex.pave_n, roughness: 0.92, vertexColors: true, color: new T.Color(1.25, 1.25, 1.22) }, { macro: true })),
     paint: S({ roughness: 0.6, vertexColors: true, side: T.DoubleSide }),
+    tower: S({ roughness: 0.75, vertexColors: true }), // (the spoke towers, single-sided: the double-sided paint lit their outside as if from within, a black chimney)
     fall: patch(new T.MeshLambertMaterial({ color: 0xe4f1f4, map: foam, transparent: true, depthWrite: false, side: T.DoubleSide, vertexColors: true }), { key: 'fall', noMist: true,
       diffuse: `{ vec2 u_ = vMapUv; float a_ = texture2D(map, vec2(u_.y * 1.4 + uTime * .55, u_.x * 1.3)).r * .55 + texture2D(map, vec2(u_.y * 3.1 + uTime * .95, u_.x * 2.7 + .3)).r * .45;
         float b_ = texture2D(map, vec2(u_.y * .7 + uTime * .32, u_.x * .6 + .7)).r;
@@ -87,14 +89,14 @@ async function main() {
     cloth: S(...plain({ normalMap: tex.plaster_n, roughness: 0.95, vertexColors: true, side: T.DoubleSide })),
     metal: pbr('hull', { metalnessMap: tex.hull_m, metalness: 0.7, aoMapIntensity: 0.75, color: new T.Color(1.15, 0.82, 0.48) }, { macro: true, real: true }),
     hull: pbr('hull', { metalnessMap: tex.hull_m, metalness: 0.65, aoMapIntensity: 0.75, side: T.DoubleSide, color: new T.Color(1.1, 0.78, 0.45) }, { macro: true, real: true }),
-    metalDark: pbr('iron', { metalness: 0.7, color: new T.Color(0.5, 0.38, 0.24) }, { macro: true, real: true }),
+    metalDark: PLAIN ? S({ vertexColors: true, roughness: 0.95, color: new T.Color(0.2, 0.17, 0.14) }) : pbr('iron', { metalness: 0.7, roughness: 1, color: new T.Color(0.5, 0.38, 0.24) }, { macro: true, real: true }),
     frameNS: null,
-    strut: pbr('iron', { metalness: 0.1, roughness: 0.9, normalScale: new T.Vector2(0.3, 0.3), color: new T.Color(0.62, 0.58, 0.52) }, { macro: true, real: true }),
-    frame: pbr('iron', { metalness: 0.85, roughness: 0.75, color: new T.Color(1.5, 1.05, 0.55) }, { macro: true, real: true }),
+    strut: pbr('iron', { metalness: 0.1, roughness: 0.9, normalScale: new T.Vector2(0.3, 0.3), color: new T.Color(0.62, 0.58, 0.52) }, { macro: true, real: true }), // (sty 1: matte, in the painted light: the sun glinting off it at a grazing angle bloomed into a white glare)
+    frame: PLAIN ? S({ vertexColors: true, roughness: 0.95, color: new T.Color(0.16, 0.15, 0.14) }) : pbr('iron', { metalness: 0.85, roughness: 0.75, color: new T.Color(1.5, 1.05, 0.55) }, { macro: true, real: true }), // (sty 1: the glazing bars in the painted light and the air: a soft bronze, no glinting sun on polished metal, and far bars melt into the haze)
     winLit: S({ color: 0x2a3a48, metalness: 0.3, emissive: new T.Color(1, 0.62, 0.28), emissiveIntensity: 2.8, roughness: 0.1, vertexColors: true }, { night: true }),
     winDark: S({ color: qn('sty', 1) >= 1 ? 0x2b2622 : 0x2a3a48, roughness: qn('sty', 1) >= 1 ? 0.7 : 0.08, metalness: qn('sty', 1) >= 1 ? 0 : 0.2, vertexColors: true }),
     lampGlow: S({ color: 0xcbb890, emissive: new T.Color(1, 0.7, 0.35), emissiveIntensity: 3.2, vertexColors: true }, { night: true }),
-    strip: S({ color: 0x111111, emissive: new T.Color(0.7, 0.88, 1), emissiveIntensity: 1.3, vertexColors: true }),
+    strip: S({ color: 0x111111, emissive: new T.Color(0.7, 0.88, 1), emissiveIntensity: qn('sty', 1) == 1 ? 0.45 : 1.3, vertexColors: true }), // (sty 1: a faint line of light, not a glare across the sky)
     beacon: S({ color: 0x111111, emissive: new T.Color(1, 0.9, 0.6), emissiveIntensity: 30, vertexColors: true }, { night: true }),
     nav: S({ color: 0x111111, emissive: new T.Color(1, 0.15, 0.1), emissiveIntensity: 20, vertexColors: true }),
     glass: patch(new T.MeshPhysicalMaterial({ color: 0xbfe0ff, roughness: 0.18, metalness: 0, transparent: true, opacity: 0.1, side: T.DoubleSide, depthWrite: false, envMapIntensity: 0.45, vertexColors: true }), { key: 'glass', noMist: 0, light: 'reflectedLight.directSpecular *= smoothstep(-.05, .25, e_); reflectedLight.directDiffuse *= smoothstep(-.05, .25, e_);' }),
@@ -113,7 +115,7 @@ async function main() {
   for (const [name, list] of Object.entries(world.props)) { if (!list.length) continue; const im = new T.InstancedMesh(MD[name].geo, MD[name].mat, list.length); list.forEach((mm, i) => im.setMatrixAt(i, mm)); im.castShadow = im.receiveShadow = true; scene.add(im); }
   if (world.meshes.glass) world.meshes.glass.renderOrder = 3;
   await tick('种植植被');
-  const updateGrass = buildVeg(scene, tex, world.colliders, world.blocked, MD);
+  const updateGrass = buildVeg(scene, tex, world.colliders, world.blocked, MD, renderer);
   if (Q.has('prof')) { const tp = qn('prof', 0); const hs = []; const pz0 = pathZ(tp); for (let z = pz0 - 4; z < pz0 + 16; z += 0.5) hs.push(terrain(tp, z).toFixed(2)); hs.unshift('pz=' + pz0.toFixed(1)); console.log('PROF ' + hs.join(' ')); }
   if (Q.has('tcheck')) { let bt = 0, bz = 0, bh = -1; for (let t = 4.3; t < 4.8; t += 0.004) for (let z = -80; z < 80; z += 2) { const h = terrain(t, z); if (h > bh) { bh = h; bt = t; bz = z; } } const hs = []; for (let q = -30; q < 30; q += 0.85) hs.push(terrain(bt + q / 260, bz).toFixed(1)); console.log('PROFILE ' + bt.toFixed(3) + ',' + bz + ' ' + hs.join(' ')); const rs = terrainCheck(world, updateGrass); console.log('TCHECK\n' + reportText(rs)); console.log('LANDMARKS ' + JSON.stringify(world.LANDMARKS)); console.log('TRAILS ' + TRAILS.map(tr => tr.pts[0].map(v => v.toFixed(2)).join(',') + '->' + tr.summit.map(v => v.toFixed(2)).join(',') + ' n=' + tr.pts.length).join(' / ')); window.__tcheck = rs; }
   await tick('点亮星空');
@@ -199,12 +201,12 @@ async function main() {
       for (const o of hid) { o._v = o.visible; o.visible = false; } super.render(rnd, wb, rb, ...a); for (const o of hid) o.visible = o._v; } }
   if (qn('ao', LOW ? 0 : 1)) {
     const ao = new AO(scene, cam, 2, 2);
-    ao.updateGtaoMaterial({ radius: 1.1, distanceExponent: 1.4, thickness: 1.2, scale: 1.15, samples: 16, distanceFallOff: 1, screenSpaceRadius: false });
+    ao.updateGtaoMaterial({ radius: 1.1, distanceExponent: 1.4, thickness: qn('aot', 0.5), /* (only what lies within half a metre in depth shades a surface: a thin culm a metre in front of another casts no dark seam down it) */ scale: 1.15, samples: 16, distanceFallOff: 1, screenSpaceRadius: false });
     ao.updatePdMaterial({ lumaPhi: 10, depthPhi: 2, normalPhi: 3, radius: 8, radiusExponent: 1.5, rings: 3, samples: 16 });
     Object.assign(ao.blendMaterial.uniforms, { tSD: { value: dRT.texture }, tAD: { value: ao.depthTexture }, uM: { value: 0 }, uNF: { value: new T.Vector2(0.1, 1000) } });
     ao.blendMaterial.fragmentShader = `uniform float intensity, uM; uniform sampler2D tDiffuse, tSD, tAD; uniform vec2 uNF; varying vec2 vUv;
       float lz(float d) { return ${renderer.capabilities.reversedDepthBuffer ? 'uNF.x * uNF.y / (uNF.x + d * (uNF.y - uNF.x))' : 'uNF.x * uNF.y / (uNF.y - d * (uNF.y - uNF.x))'}; } /* (the reversed depth buffer stores 1 at the near plane) */
-      void main() { vec4 texel = texture2D(tDiffuse, vUv); float k = intensity; if (uM > .5) { float a = lz(texture2D(tAD, vUv).r), s = lz(texture2D(tSD, vUv).r); k *= step(a * .97 - .08, s); }
+      void main() { vec4 texel = texture2D(tDiffuse, vUv); float k = intensity; if (uM > .5) { float a = lz(texture2D(tAD, vUv).r), s = lz(texture2D(tSD, vUv).r); k *= step(a * .97 - .08, s) * step(s, a * 1.03 + .08); } /* (only where the half-size AO saw this same surface: no dark seam on the far side of an edge, where it saw the thing in front) */
         gl_FragColor = vec4(mix(vec3(1.), texel.rgb, k), texel.a); }`; ao.blendMaterial.needsUpdate = true;
     ao.blendIntensity = U.uPaint.value ? 0.8 : 0.95; composer.addPass(ao);
   }
@@ -245,7 +247,7 @@ async function main() {
           vec3 best = acc / ws;
           gl_FragColor = vec4(best, 1.); }` }));
   }
-  const bloom = new UnrealBloomPass(new T.Vector2(1, 1), qn('bls', 0.26), qn('blt', 0.46), U.uPaint.value ? 3 : 1.2); /* (a soft glow off the brightest light: the sunlit crowns and water haze over a little, as in the Witness) */ composer.addPass(bloom); // painted look: only lamps and windows glow, not sparkles
+  const bloom = new UnrealBloomPass(new T.Vector2(1, 1), qn('bls', 0.2), qn('blt', 0.62), U.uPaint.value ? 3 : 1.2); /* (a soft glow off the brightest light: the sunlit crowns and water haze over a little, as in the Witness) */ composer.addPass(bloom); // painted look: only lamps and windows glow, not sparkles
   composer.addPass(new OutputPass());
   const grade = new ShaderPass({
     uniforms: { uE: { value: 0.5 }, tDiffuse: { value: null }, uT: U.uTime, uPx: { value: new T.Vector2(1, 1) }, uInk: { value: qn('ink', 0) }, uLk: { value: qn('grade', 0.35) } },
@@ -402,7 +404,7 @@ async function main() {
   if (Q.has('fly')) { fly = true; const a = Q.get('fly').split(',').map(Number), b = (Q.get('at') || (Q.get('look') || '').includes(',') && Q.get('look') || '0,0,0').split(',').map(Number); cam.position.set(...a); cam.up.set(-a[0], -a[1], 0).normalize(); cam.lookAt(...b); fq.copy(cam.quaternion); }
 
   const sAx = new T.Vector3(), sAy = new T.Vector3(), sC = new T.Vector3();
-  let shadowTick = 0, shadowKey = '', shadowPhi = -1, shadowAge = 0;
+  let shadowTick = 0, shadowKey = '', shadowPhi = -1, shadowAge = 0, shadowAt = -1e9, shadowDirty = false;
   const setSun = () => {
     const phiQ = Math.round(phi / 0.006) * 0.006; // the sun moves in tiny steps rather than every frame, so shadow edges do not crawl and shimmer
     U.uSun.value.set(sin(ALPHA) * cos(phiQ), sin(ALPHA) * sin(phiQ), cos(ALPHA));
@@ -412,7 +414,7 @@ async function main() {
     if (sc.right != half) { sc.left = sc.bottom = -half; sc.right = sc.top = half; sc.updateProjectionMatrix(); }
     const sd = U.uSun.value, ux = sAx.set(-sd.y, sd.x, 0).normalize(), uy = sAy.crossVectors(sd, ux).normalize(), tx = 2 * half / SM;
     const c0 = far_ ? sC.set(0, 0, 0) : cp, gs = tx * 144, a1 = Math.round(c0.dot(ux) / gs) * gs, a2 = Math.round(c0.dot(uy) / gs) * gs, a3 = Math.round(c0.dot(sd) / gs) * gs; // re-centred in whole-texel steps of ~6 m: the map is redrawn only then or when the sun steps, never every frame
-    { const k = a1.toFixed(2) + ':' + a2.toFixed(2) + ':' + a3.toFixed(1) + ':' + half; if (phiQ == shadowPhi && k == shadowKey) return; shadowKey = k; shadowPhi = phiQ; renderer.shadowMap.needsUpdate = true; } // redrawn only when the sun steps or the shadowed area shifts by a texel
+    { const k = a1.toFixed(2) + ':' + a2.toFixed(2) + ':' + a3.toFixed(1) + ':' + half; const now_ = performance.now(); if (phiQ == shadowPhi && k == shadowKey && !(shadowDirty && now_ - shadowAt > 1500)) return; if (shadowKey && now_ - shadowAt < 1500 && k.endsWith(':' + half) && abs(phiQ - shadowPhi) < 0.03) return; shadowAt = now_; shadowDirty = false; shadowKey = k; shadowPhi = phiQ; renderer.shadowMap.needsUpdate = true; } // (redrawn at most every 1.5 s for small changes: each redraw is a heavy frame, and a run of them shows as a stutter) // redrawn only when the sun steps or the shadowed area shifts by a texel
     sun.target.position.set(0, 0, 0).addScaledVector(ux, a1).addScaledVector(uy, a2).addScaledVector(sd, a3);
     sun.position.copy(sun.target.position).addScaledVector(sd, 750);
     sky.rotation.z = phi;
@@ -591,7 +593,7 @@ async function main() {
       P(th, z, hf + 1.25, cam.position);
       { // the raft rides the water: on a rapid it lies along the slope of the surface and sits on its highest point, never ploughed in under the foam
         const w0 = lockS ? wl : waterLevel(th - 1.7 / R, z), w1 = lockS ? wl : waterLevel(th + 4.7 / R, z), ws = lockS ? wl : max(wl, waterLevel(th + 1.5 / R, z), (w0 + w1) / 2);
-        raftBoat.matrixAutoUpdate = false; frame(th + 1.5 / R, z, ws + tb - 0.12 + 0.04 * sin(tm * 1.3), PI / 2, 1, raftBoat.matrix).multiply(_rx.makeRotationX(-Math.atan2(w1 - w0, 6.4))); raftBoat.matrixWorldNeedsUpdate = true; }
+        const ta = max(-0.12, min(0.12, Math.atan2(w1 - w0, 6.4))), lift = 3.2 * abs(Math.sin(ta)), hs_ = max(ws, w0 + lift, w1 + lift, waterLevel(th + 0.4 / R, z) + lift * 0.6, waterLevel(th + 2.9 / R, z) + lift * 0.6); /* (both ends and the quarters above their own water, whichever way the raft lies: never a deck awash) */ raftBoat.matrixAutoUpdate = false; frame(th + 1.5 / R, z, hs_ + tb + 0.06 + 0.03 * sin(tm * 1.3), PI / 2, 1, raftBoat.matrix).multiply(_rx.makeRotationX(-ta)); raftBoat.matrixWorldNeedsUpdate = true; if (hs_ + tb + 0.53 > hf) { hf = hs_ + tb + 0.53 + 0.03 * sin(tm * 1.3); /* (the eye stands on the deck, which floats with the tops of its poles some 25 cm above the crests) */ P(th, z, hf + 1.25, cam.position); } }
       cam.quaternion.setFromAxisAngle(AZ, th).multiply(qa.setFromAxisAngle(AY, yaw)).multiply(qa.setFromAxisAngle(AX, pitch));
     } else if (fly) {
       const sp = (run ? 280 : 60) * dt;
@@ -647,14 +649,14 @@ async function main() {
       used.push(bi); const L = world.lamps[bi], night = 1 - sm(0.02, 0.22, sin(ALPHA) * sin(phi - L.t));
       l.position.copy(L.p); l.intensity = (L.big ? 200 : 22) * (L.w || 1) * night * (1 - sm(35, 60, Math.sqrt(bd))); l.distance = L.big ? 60 : 22;
     }
-    { const on = raftBoat.visible; boatLight.intensity = on ? 90 * (1 - sm(0.02, 0.22, sin(ALPHA) * sin(phi - th))) : 0; if (on) boatLight.position.set(0, 2.6, 5).applyMatrix4(raftBoat.matrix); }
+    { const on = raftBoat.visible; boatLight.intensity = on ? 40 * (1 - sm(-0.04, 0.1, sin(ALPHA) * sin(phi - th))) : 0; /* (lit as the light goes, and soft: at dusk it no longer bleaches the bank) */ if (on) boatLight.position.set(0, 2.6, 5).applyMatrix4(raftBoat.matrix); }
     { // the point lights cost every lit pixel a loop over them even at zero strength: by day (all dark) they are taken out of the scene
       // altogether, and put back as dusk falls (one change of the shaders' light count each way, not every frame)
       const any = boatLight.intensity > 0.01 || pool.some(l => l.intensity > 0.01); if (any) plOff = tm; const want = any || tm - plOff < 3;
       if (want != plOn) { plOn = want; for (const l of [boatLight, ...pool]) l.visible = want; } }
     for (const a of world.anim) a(tm);
     life.update(tm, phi, raftBoat.visible ? { t: th + 1.5 / R, z } : null, cam.position);
-    if (updateGrass(cam)) shadowKey = '';
+    if (updateGrass(cam)) shadowDirty = true; // (a detail switch changes what casts: redrawn with the next rate-limited redraw, not at once)
     v.copy(p).addScaledVector(U.uSun.value, 6000).project(cam);
     const front = v.z < 1 && v.z > -1, sr = hypot(v.x, v.y);
     rays.uniforms.uSunUv.value.set(v.x * 0.5 + 0.5, v.y * 0.5 + 0.5);

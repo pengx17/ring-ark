@@ -360,25 +360,26 @@ export function buildWorld(scene, mats) {
   // ---- spray where the rapids step down through the gorge
   { const rr = rng(77); for (const [st, d] of STEPS) { const rz = riverZ(st), w = riverW(st); // rock sills: a broken line of boulders across each step, mist where the water spills over
       for (let k = 0; k < 9; k++) { if (rr() < 0.3) continue; const z = rz + (k / 8 * 2 - 1) * (w + 0.5), sc = 0.6 + rr() * 0.9, g = facetRock(k * 7 + 3).clone(); g.setAttribute("uv", new T.BufferAttribute(new Float32Array(g.attributes.position.count * 2), 2)); g.scale(sc * 1.3, sc * 1.1, sc); B.at(frame(st + (rr() - 0.5) * 1.2 / R, z, WATER + riverLift(st - 0.012) - 0.05, rr() * TAU)); B.add('paint', g, 0, 0, 0); } /* (vertex-coloured: a normal-mapped stone material needs real uvs) */
-      B.at(new T.Matrix4()); for (let k = -1; k <= 1; k++) smokes.push({ p: P(st + 0.01, rz + k * w * 0.5, WATER + riverLift(st + 0.02) + 0.4), t: st, mist: 0.3 * d }); } }
+      B.at(new T.Matrix4()); if (STY != 1) for (let k = -1; k <= 1; k++) smokes.push({ p: P(st + 0.01, rz + k * w * 0.5, WATER + riverLift(st + 0.02) + 0.4), t: st, mist: 0.3 * d }); } } // (sty 1: no puffs of steam over the little weirs: they stood up as white posts)
   for (let i = 0; i < 5; i++) { const t = TD + 0.07 + i * 0.09, rz = riverZ(t); for (let k = -1; k <= 1; k++) smokes.push({ p: P(t + 0.008, rz + k * 2.2, WATER + riverLift(t + 0.02) + 0.5), t, mist: 0.45 }); }
 
   // ---- spoke stations
   for (const s of sites.filter(s => s.k == 's')) {
     const fm = frame(s.t, s.z, s.h - 0.2, 0, 1.6); B.at(fm);
     const L = (R - s.h - (abs(s.z) < 26 ? 26.1 : 2.6)) / 1.6; // near the sun the top stops 25 m from the axis, on the hoop
-    B.cyl('slab', 7.2, 7.4, 0.9, 0, 0.25, 0, { seg: 8, tile: 5, c: [0.8, 0.8, 0.78] }).cyl('slab', 6.4, 6.5, 0.3, 0, 0.8, 0, { seg: 8, tile: 5 });
-    B.cyl('metal', 2.3, 2.3, L, 0, L / 2 + 0.8, 0, { seg: 20, tile: 4, c: [0.85, 0.87, 0.9] });
-    B.cyl('metal', 3.1, 3.4, 4.2, 0, 2.9, 0, { seg: 8, tile: 4, c: [0.7, 0.72, 0.76] });
-    B.cyl('metalDark', 5.6, 5.6, 0.3, 0, 5.1, 0, { seg: 8 });
-    for (let i = 0; i < 8; i++) { const a = i / 8 * TAU; B.box('strip', 1.6, 0.05, 0.18, cos(a) * 4.6, 4.93, sin(a) * 4.6, { ry: PI / 2 - a }); }
-    for (let i = 0; i < 8; i++) {
+    B.cyl('slab', STY == 1 ? 3.3 : 7.2, STY == 1 ? 3.6 : 7.4, STY == 1 ? 0.5 : 0.9, 0, STY == 1 ? -0.05 : 0.25, 0, { seg: 8, tile: 5, c: STY == 1 ? [0.5, 0.47, 0.41] : [0.8, 0.8, 0.78] }).cyl('slab', STY == 1 ? 2.7 : 6.4, STY == 1 ? 2.8 : 6.5, 0.3, 0, STY == 1 ? 0.3 : 0.8, 0, { seg: 8, tile: 5, ...(STY == 1 ? { c: [0.6, 0.56, 0.49] } : {}) }); // (sty 1: a plinth of warm grey stone, not a white concrete disc glaring through the trees)
+    B.cyl(STY == 1 ? 'tower' : 'metal', STY == 1 ? 0.8 : 2.3, STY == 1 ? 0.8 : 2.3, L, 0, L / 2 + 0.8, 0, { seg: 20, tile: 4, c: STY == 1 ? [0.5, 0.42, 0.31] : [0.85, 0.87, 0.9] }); // (sty 1: a slender bronze shaft in the painted light, so the air softens it with distance like the land behind it)
+    B.cyl(STY == 1 ? 'tower' : 'metal', STY == 1 ? 1.6 : 3.1, STY == 1 ? 2.1 : 3.4, STY == 1 ? 2.6 : 4.2, 0, STY == 1 ? 1.6 : 2.9, 0, { seg: STY == 1 ? 16 : 8, tile: 4, c: STY == 1 ? [0.46, 0.39, 0.29] : [0.7, 0.72, 0.76] }); // (sty 1: a plain bronze foot flaring into the plinth, no industrial drum with lit windows, rails and strips)
+    if (STY != 1) { B.cyl('metalDark', 5.6, 5.6, 0.3, 0, 5.1, 0, { seg: 8 });
+    for (let i = 0; i < 8; i++) { const a = i / 8 * TAU; B.box('strip', 1.6, 0.05, 0.18, cos(a) * 4.6, 4.93, sin(a) * 4.6, { ry: PI / 2 - a }); } }
+    if (STY != 1) for (let i = 0; i < 8; i++) {
       const a = i / 8 * TAU + PI / 8;
       B.cyl('metalDark', 0.14, 0.14, 4.2, cos(a) * 5.2, 2.9, sin(a) * 5.2, { seg: 6 });
       if (i % 2 == 0) { B.push(cos(a) * 3.28, 0, sin(a) * 3.28, PI / 2 - a); B.box('winLit', 1.5, 2.3, 0.08, 0, 2.2, 0).box('metalDark', 1.8, 0.15, 0.2, 0, 3.42, 0); B.pop(); }
     }
-    for (let i = 0; i < 4; i++) { const a = i / 4 * TAU + PI / 4; B.box('metalDark', 0.22, L - 4, 0.22, cos(a) * 3.3, L / 2 + 3, sin(a) * 3.3); }
-    for (let y = 9; y < L; y += 8) {
+    if (STY != 1) for (let i = 0; i < 4; i++) { const a = i / 4 * TAU + PI / 4; B.box('metalDark', 0.22, L - 4, 0.22, cos(a) * 3.3, L / 2 + 3, sin(a) * 3.3); }
+    if (STY == 1) for (let y = 24; y < L; y += 24) B.add('tower', new T.TorusGeometry(0.95, 0.1, 6, 24).rotateX(PI / 2), 0, y, 0, { c: [0.7, 0.58, 0.4] }); // (a few plain bands, no cage of rails and stripes)
+    else for (let y = 9; y < L; y += 8) {
       B.add('metalDark', new T.TorusGeometry(3.35, 0.1, 5, 20).rotateX(PI / 2), 0, y, 0);
       for (let i = 0; i < 4; i++) { const a = i / 4 * TAU; B.box('strip', 0.12, 0.7, 0.05, cos(a) * 2.34, y + 1.5, sin(a) * 2.34, { ry: PI / 2 - a }); }
       for (let i = 0; i < 4; i++) { const a = i / 4 * TAU + PI / 2, b = PI / 4; B.box('metalDark', 0.07, 9.2, 0.07, cos(a + b) * 2.36 + 0, y - 4, sin(a + b) * 2.36, { ry: -a - b, rz: ((y / 8) | 0) % 2 ? 0.52 : -0.52 }); }

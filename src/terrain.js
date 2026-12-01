@@ -2,6 +2,8 @@ import * as T from 'three';
 import { R, HW, W, PI, TAU, WATER, sin, cos, abs, max, min, exp, hypot, floor, sm, lerp, clamp, wrap, noise, fbm, P, patch, STY, SMOOTH, rng } from './common.js';
 
 export const NT = 1920, NZ = 208, UN = 542;
+const SSRMISS_ = typeof location != 'undefined' && /[?&]ssrmiss=1/.test(location.search) ? 1 : 0; // (a reflected ray that leaves the frame takes what it was heading for, as the photographic water does: no blank hole in the mirror under an arch)
+const KARST2 = typeof location != 'undefined' && /[?&]karst=1/.test(location.search); const KTIER = typeof location != 'undefined' && /[?&]ktier=1/.test(location.search); // (the bamboo reach's karst carved into tiers of rock and ledge)
 // biomes around the ring: weight 0..1 for each, blending over ~25 m at the borders
 // order along the ring: lake -> dam and gorge -> village -> bamboo -> maple -> snowy peaks -> high meadow -> marsh -> back into the lake
 const BIO = { bamboo: [4.52, 0.46], maple: [5.5, 0.5], alpine: [0.22, 0.6], meadow: [1.42, 0.56], marsh: [2.5, 0.52] };
@@ -59,7 +61,7 @@ export function terrace(t, z) {
   const s = t * R, pz = pathZ(t), a = max(0, abs(z - pz) - 5), wob = 2.6 * sin(s * 0.035 + (z > pz ? 1 : 4)) + 1.2 * sin(s * 0.09 + 2), r = a + wob * min(1, a / 6), st = 4.6, k = floor(r / st), f = r / st - k;
   const u = s / (22 + 8 * Math.abs(sin(k * 7.1))) + k * 0.37, iu = floor(u), hsh = Math.abs(sin(iu * 127.1 + k * 311.7 + (z > pz ? 5 : 0)) * 43758.5453) % 1;
   const bund = f > 0.66 || f < 0.04 || min(u - iu, 1 - u + iu) * 22 < 0.4 ? 1 : 0;
-  return [hsh, bund, k, (k + sm(0.68, 1, f)) * 0.6]; // the riser is a grassy bank over the last third of each step
+  return [hsh, bund, k, (k + sm(0.42, 1, f)) * 0.4]; // the riser is a broad grassy bank over half of each step (a narrow one, a row of ridges a vertex or two wide, read as print lines)
 }
 function paddy(t, z) {
   const s = t * R, u = s / 11 + 0.35 * sin(z * 0.11) + 0.2 * sin(z * 0.31), v = z / 7.5 + 0.3 * sin(s * 0.09) + 0.2 * sin(s * 0.23), iu = floor(u), iv = floor(v), fu = u - iu, fv = v - iv;
@@ -118,7 +120,11 @@ function rawH(t, z, noTrib, noGrade) {
   h = lerp(h, min(h, 0.55 + 0.25 * crag), bM * (1 - back) * sm(w + 26, w + 4, d));
   const pzE = pathZ(t), offPath = sm(3, 9, abs(z - pzE)), bB = biome(t, 'bamboo'), bZ = biome(t, 'maple');
   if (bB > 0.001) { // Li River: a flat plain with separate round-topped karst hills, on both banks
-    const k3 = fbm(x * 0.021 + 77, y * 0.021, z * 0.021, 3), dome = Math.pow(sm(0.1, 0.3, k3), 0.8) * (30 + 26 * max(0, ridge));
+    const k3 = fbm(x * 0.021 + 77, y * 0.021, z * 0.021, 3), dome0 = Math.pow(sm(0.1, 0.3, k3), 0.8) * (30 + 26 * max(0, ridge));
+    // (sty 1) the towers carved into tiers: a sheer riser of bare rock, then a ledge where grass and bamboo hold on, tier over tier, each
+    // ledge wandering in height and width, so the hill is one carved mass of rock and green (The Witness' mountain), not a smooth bun
+    let dome = dome0; if (STY == 1 && KARST2 && KTIER) { const st = 5.5 + 2.5 * fbm(x * 0.03 + 11, y * 0.03, z * 0.03, 2), q = dome0 / st + 0.45 * fbm(x * 0.045 - 5, y * 0.045, z * 0.045, 2), fq = q - Math.floor(q);
+      dome = lerp(dome0, max(0, (Math.floor(q) + sm(0.7, 0.96, fq) - 0.45 * fbm(x * 0.045 - 5, y * 0.045, z * 0.045, 2)) * st), sm(2, 7, dome0)); }
     let bk = 1; if (STY == 1) for (const b of bridges) bk = min(bk, sm(10, 28, hypot(wrap(t - b.t) * R, (z - rz) * 0.6))); // a bridge lands on open ground, never into a cleft between towers
     h = lerp(h, 0.9 + 0.5 * crag + dome * bk * clear * max(sm(pzE + 9, pzE + 24, z), sm(rz - w - 6, rz - w - 18, z)), bB); // hills stand beyond the far bank and behind the path, never between the walker and the water
   }
@@ -152,7 +158,7 @@ function rawH(t, z, noTrib, noGrade) {
   // the ranges stand free of the end walls: they fall away to low ground before the glass instead of being sliced by it
   { const wf = sm(HW - 1.5, HW - 30, abs(z)), base = 1.4 + 1.6 * crag; if (h > base) h = lerp(base, h, wf * wf * (3 - 2 * wf)); }
   { const ds = wrap(t - TP) * R + 6.5, dz = z - riverZ(TP); if (abs(ds) < 7.8 && abs(dz) < 3.4) return min(h + lift(t, z), WATER - 3); } // the pump station's lock chamber is dug down to the low river's bed
-  if (STY == 1 && !noGrade) { const dp = abs(z - pathZ(t)); if (dp < 13) return lerp(pathGrade(t), h + lift(t, z), sm(3, 13, dp)); } // a wide, gentle bank either side of the path, never a narrow step
+  if (STY == 1 && !noGrade) { const dp = abs(z - pathZ(t)); if (dp < 13) return lerp(pathGrade(t), h + lift(t, z), sm(3, 13, dp)) - 0.13 * (1 - sm(0.7, 1.9, dp)); } /* (the path is worn a hand's depth into the ground) */ // a wide, gentle bank either side of the path, never a narrow step
   return h + lift(t, z);
 }
 for (const s of sites) { s.z = s.k == 'v' ? min(max(pathZ(s.t), riverZ(s.t) + riverW(s.t) + 16), HW - 17) : 0; s.h = max(rawH(s.t, s.z), waterLevel(s.t, s.z) + 1.4); }
@@ -230,6 +236,7 @@ function sample(a, t, z) {
   return lerp(lerp(a[a0], a[a0 + 1], v), lerp(a[a1], a[a1 + 1], v), u);
 }
 export const terrain = (t, z) => sample(HF, t, z);
+let FACETN = null;
 export const grassMask = (t, z) => sample(GM, t, z);
 export function ground(t, z) {
   let g = terrain(t, z);
@@ -243,6 +250,13 @@ export function ground(t, z) {
 }
 
 let COL = null;
+// the ground's painted tint at a point (its vertex colour), so the grass growing there takes exactly the ground's colour
+export function groundCol(t, z) { if (!COL) return [1, 1, 1]; let u = ((t / TAU) % 1 + 1) % 1 * NT, v = clamp((z + HW) / W * NZ, 0, NZ - 1e-4); const i = floor(u), j = floor(v); u -= i; v -= j;
+  const a0 = (i * N1 + j) * 3, a1 = ((i + 1) * N1 + j) * 3, o = [0, 0, 0]; for (let c = 0; c < 3; c++) o[c] = lerp(lerp(COL[a0 + c], COL[a0 + 3 + c], v), lerp(COL[a1 + c], COL[a1 + 3 + c], v), u); return o; }
+// each reach its own turf: a golden meadow, the cool grey-green of the alpine pastures, the blue-green of the marsh, a warmer green
+// under the maples, deep green by the lake (the bamboo reach and the autumn wood are tinted in the shader and by the leaf litter)
+export const turfTone = t => { const bF = biome(t, 'meadow'), bA = biome(t, 'alpine'), bM = biome(t, 'marsh'), bZ = biome(t, 'maple'), o = [1, 1, 1];
+  for (const [w, k] of [[bF, [1.08, 1.04, 0.78]], [bA, [0.86, 0.95, 1.7]], [bM, [0.8, 0.94, 1.55]], [bZ, [1.08, 0.97, 0.8]]]) for (let c = 0; c < 3; c++) o[c] *= lerp(1, k[c], w); return o; };
 // ground under a tree or rock: bare litter instead of lawn, darkened toward the trunk, and no grass tufts growing through it
 export function stamp(t, z, rad, dirt = 0.7, dark = 0.45) {
   const ci = ((t / TAU) % 1 + 1) % 1 * NT, cj = (z + HW) / W * NZ, ri = Math.ceil(rad / (TAU * R / NT)), rj = Math.ceil(rad / (W / NZ));
@@ -311,6 +325,22 @@ export function buildTerrain(scene, tex) {
       HF[a] = lerp(h, TIER(t, z), m * wT); // (the coarse triangle lattice is gone: where it met the smooth ground it left rows of saw-teeth)
     } }
   if (STY == 1) carveTrails();
+  // rock faces in big planes, as The Witness cuts its cliffs: steep ground away from paths, trails, water and works is laid on a coarse
+  // lattice (8 cells, ~7 m) split along the same diagonal as the fine mesh, so each facet is exactly flat; a vertex is moved only when
+  // every coarse cell round it is faceted, so the faceted ground meets the smooth ground along whole cell edges (no saw-teeth), and the
+  // facets keep their own flat normals (set after the mesh is built: FACETN)
+  FACETN = null; if (STY == 1 && !(typeof location != 'undefined' && /[?&]facet=0/.test(location.search))) { const S = 8, NCI = NT / S, NCJ = NZ / S, O = Float32Array.from(HF), cm = new Uint8Array(NCI * NCJ), at = (i, j) => O[((i % NT + NT) % NT) * N1 + j];
+    for (let ci = 0; ci < NCI; ci++) for (let cj = 0; cj < NCJ; cj++) { const i0 = ci * S, j0 = cj * S, h00 = at(i0, j0), h10 = at(i0 + S, j0), h01 = at(i0, j0 + S), h11 = at(i0 + S, j0 + S), L = S * W / NZ;
+      const sl = max(abs(h10 - h00), abs(h01 - h00), abs(h11 - h10), abs(h11 - h01), abs(h11 - h00) / 1.41) / L, t = (i0 + S / 2) / NT * TAU, z = -HW + (j0 + S / 2) / NZ * W, hm = (h00 + h10 + h01 + h11) / 4, [s_, sd_] = siteDist(t, z);
+      if (sl < 0.5 || (KTIER && biome(t, 'bamboo') > 0.2) || hm < waterLevel(t, z) + 2.5 || abs(z - pathZ(t)) < 10 || trailDist(t, z) < 6 || sd_ < s_.r * 1.4 || abs(wrap(t - TP)) * R < 30 || abs(wrap(t - TD)) * R < 30 || abs(z) > HW - 6) continue;
+      if (bridges.some(b => abs(wrap(t - b.t)) * R < 20) || (z < riverZ(t) && falls.some(f => abs(wrap(t - f.t)) * R < 16))) continue;
+      cm[ci * NCJ + cj] = 1; }
+    const isF = (ci, cj) => cj >= 0 && cj < NCJ && cm[(((ci % NCI) + NCI) % NCI) * NCJ + cj] == 1;
+    FACETN = new Int32Array((NT + 1) * N1).fill(-1);
+    for (let i = 0; i <= NT; i++) for (let j = 0; j <= NZ; j++) { const ci = floor(min(i, NT - 1) / S), cj = floor(min(j, NZ - 1) / S), cis = i % S == 0 ? [ci, ci - 1] : [ci], cjs = j % S == 0 && j > 0 ? [cj, cj - 1] : [cj];
+      let all = true; for (const a_ of cis) for (const b_ of cjs) if (!isF(a_, b_)) all = false; if (!all) continue;
+      const i0 = ci * S, j0 = cj * S, u = (i - i0) / S, v = (j - j0) / S, h00 = at(i0, j0), h10 = at(i0 + S, j0), h01 = at(i0, j0 + S), h11 = at(i0 + S, j0 + S), A = u + v <= 1;
+      HF[i * N1 + j] = A ? h00 + (h10 - h00) * u + (h01 - h00) * v : h11 + (h01 - h11) * (1 - u) + (h10 - h11) * (1 - v); FACETN[i * N1 + j] = (ci * NCJ + cj) * 2 + (A ? 0 : 1); } FACETN.S = S; FACETN.NCJ = NCJ; }
   { // baked sky visibility: from each vertex look out along 8 directions for the highest horizon (the floor of the drum rises away
     // from any point by d^2/2R, which counts too); valleys, the feet of slopes and gullies see less sky and take less sky light
     const dI = TAU * R / NT, dJ = W / NZ, steps = [1, 2, 4, 7, 12, 20, 32], dirs = [[1, 0], [1, 1], [0, 1], [-1, 1], [-1, 0], [-1, -1], [0, -1], [1, -1]];
@@ -327,7 +357,7 @@ export function buildTerrain(scene, tex) {
     const slope = hypot(hx / (2 * dt), hz / (2 * dz));
     const x = R * cos(t), y = R * sin(t), n1 = noise(x * 0.3, y * 0.3, z * 0.3), n2 = fbm(x * 0.04 + 3, y * 0.04, z * 0.04, 3);
     const [s, sd] = siteDist(t, z);
-    let pave = 1 - sm(s.r * (s.k == 'v' ? 0.42 : 0.8), s.r * (s.k == 'v' ? 0.5 : 0.9), sd + n1);
+    let pave = STY == 1 && s.k == 's' ? 1 - sm(3.4, 4.0, sd + 0.3 * n1) : 1 - sm(s.r * (s.k == 'v' ? 0.42 : 0.8), s.r * (s.k == 'v' ? 0.5 : 0.9), sd + n1); // (sty 1: the spoke towers stand in the grass on their own small plinth, no paved square round them)
     let dirt = 1 - sm(1.0, 2.3, abs(z - pathZ(t)) + 0.6 * n1);
     if (TRD) dirt = max(dirt, 1 - sm(1.0, 1.9, TRD[a] + 0.4 * n1));
     for (const b of bridges) { const ds = abs(wrap(t - b.t)) * R; if (ds < 3 && z > riverZ(t) - riverW(t) - 9 && z < pathZ(t)) dirt = max(dirt, 1 - sm(0.8, 1.8, ds + 0.4 * n1)); }
@@ -339,7 +369,7 @@ export function buildTerrain(scene, tex) {
     const lkR = STY == 1 ? lake(t) : 0; // the reservoir's drawdown band: bare pale rock a couple of metres up from the waterline, as round any working reservoir
     if (lkR > 0.3) { const band = (1 - sm(wl + 1.1, wl + 1.6, h + 0.25 * n1)) * sm(wl - 0.6, wl - 0.1, h) * sm(0.12, 0.3, slope); dirt *= 1 - band; rock = max(rock, band); }
     const sum = pave + dirt + rock; if (sum > 1) { pave /= sum; dirt /= sum; rock /= sum; }
-    SP[a * 3] = dirt; SP[a * 3 + 1] = rock; SP[a * 3 + 2] = pave; AUT[a] = autumn(t, z) * sm(wl + 0.02, wl + 0.35, h) * sm(15, 9, h - wl) * sm(1.0, 0.62, slope); /* only the valley floor and the lower slopes, where the maples stand */ /* the wood's floor, not the mountain tops (steep faces turn to rock in the shader anyway) */
+    SP[a * 3] = dirt; SP[a * 3 + 1] = rock; SP[a * 3 + 2] = pave; AUT[a] = autumn(t, z) * sm(wl + 0.02, wl + 0.35, h) * sm(18, 11, h - wl) * sm(1.5, 1.0, slope); /* only the valley floor and the lower slopes, where the maples stand */ /* the wood's floor, not the mountain tops (steep faces turn to rock in the shader anyway) */
     GM[a] = h < wl + (STY == 1 ? 0.3 : 0.3) ? 0 : max(0, 1 - 1.6 * (pave + dirt + rock)) * (STY == 1 ? sm(wl + 0.3, wl + 1.0, h) * 0.6 + 0.4 : 1); /* grass thins towards the water, not cut off a step short of it */
     const b = 0.86 + 0.5 * n2 + 0.06 * n1, wet = 1 - 0.45 * (1 - sm(wl - 0.2, wl + 0.5, h));
     const hh = h - lift(t, z), sn = sm(25, 31, hh + 5 * n2 + 2 * n1) * (1 - sm(0.9, 1.5, slope));
@@ -357,10 +387,16 @@ export function buildTerrain(scene, tex) {
   const g = new T.BufferGeometry();
   g.setAttribute('position', new T.Float32BufferAttribute(pos, 3));
   g.setAttribute('uv', new T.Float32BufferAttribute(uv, 2));
-  COL = new Float32Array(col); g.setAttribute('color', new T.BufferAttribute(COL, 3));
+  COL = new Float32Array(col); if (STY == 1) for (let i = 0; i <= NT; i++) { const tn = turfTone((i % NT) / NT * TAU); for (let j = 0; j <= NZ; j++) { const a = (i * N1 + j) * 3; COL[a] *= tn[0]; COL[a + 1] *= tn[1]; COL[a + 2] *= tn[2]; } }
+  g.setAttribute('color', new T.BufferAttribute(COL, 3));
   g.setAttribute('splat', new T.BufferAttribute(SP, 3)); g.setAttribute('aut', new T.BufferAttribute(AUT, 1)); g.setAttribute('skyv', new T.BufferAttribute(SKY, 1));
   g.setIndex(idx); g.computeVertexNormals();
   const nr = g.attributes.normal;
+  if (FACETN) { const ps = g.attributes.position, S = FACETN.S, NCJ = FACETN.NCJ, pA = new T.Vector3(), pB = new T.Vector3(), pC = new T.Vector3(), n = new T.Vector3(), cache = new Map(), vi = (i, j) => min(i, NT) * N1 + j;
+    for (let a = 0; a < FACETN.length; a++) { const f = FACETN[a]; if (f < 0) continue; let q = cache.get(f);
+      if (!q) { const c = f >> 1, ci = floor(c / NCJ), cj = c % NCJ, i0 = ci * S, j0 = cj * S, k = f & 1 ? [vi(i0 + S, j0 + S), vi(i0, j0 + S), vi(i0 + S, j0)] : [vi(i0, j0), vi(i0 + S, j0), vi(i0, j0 + S)];
+        pA.fromBufferAttribute(ps, k[0]); pB.fromBufferAttribute(ps, k[1]); pC.fromBufferAttribute(ps, k[2]); q = n.crossVectors(pB.sub(pA), pC.sub(pA)).normalize().clone(); cache.set(f, q); }
+      const sg = q.x * nr.getX(a) + q.y * nr.getY(a) + q.z * nr.getZ(a) < 0 ? -1 : 1; nr.setXYZ(a, q.x * sg, q.y * sg, q.z * sg); } } // each facet one flat plane of light
   for (let j = 0; j <= NZ; j++) {
     const a = j, b = NT * N1 + j, x = nr.getX(a) + nr.getX(b), y = nr.getY(a) + nr.getY(b), z = nr.getZ(a) + nr.getZ(b), l = hypot(x, y, z);
     nr.setXYZ(a, x / l, y / l, z / l); nr.setXYZ(b, x / l, y / l, z / l);
@@ -378,7 +414,7 @@ export function buildTerrain(scene, tex) {
       else { if (u > v) triN(Pp(i0, j0), Pp(i1, j0), Pp(i1, j1)); else triN(Pp(i0, j0), Pp(i1, j1), Pp(i0, j1)); }
       if (fn[0] !== fn[0]) continue; const x = lerp(nr.getX(a), fn[0], w), y = lerp(nr.getY(a), fn[1], w), zz = lerp(nr.getZ(a), fn[2], w), l = hypot(x, y, zz); if (l > 1e-4) nr.setXYZ(a, x / l, y / l, zz / l); } } /* (a degenerate cell at the edge of the land keeps its smooth normal) */
   const mat = patch(new T.MeshStandardMaterial({ map: tex.grass_c, normalMap: tex.grass_n, roughness: 0.92, vertexColors: true, shadowSide: T.DoubleSide }), {
-    key: 'terrain', sky: true, macro: '1.; { float sn_ = smoothstep(1.5, 1.85, vColor.g); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.42, .44, .47), sn_); }',
+    key: 'terrain', noRim: 1, sky: true, macro: '1.; { float sn_ = smoothstep(1.5, 1.85, vColor.g); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.42, .44, .47), sn_); }',
     diffuse: `{ float hg_ = ${R.toFixed(1)} - length(vWp.xy); float uw_ = smoothstep(${(WATER + 0.05).toFixed(2)}, ${(WATER - 0.5).toFixed(2)}, hg_); float ca_ = pow(.5 + .5 * sin(vn_(vWp * 1.3 + uTime * .22) * 12.566), 6.) + .5 * pow(.5 + .5 * sin(vn_(vWp * 2.1 - uTime * .17) * 12.566), 6.); diffuseColor.rgb *= 1. + uw_ * ca_ * 1.3 * dayF(vWp) * insideF(vWp); }`,
     uniforms: { tGS: { value: grassStrokeTex() }, tC1: { value: tex.dirt_c }, tC2: { value: tex.rock_c }, tC3: { value: tex.slab_c }, tN1: { value: tex.dirt_n }, tN2: { value: tex.rock_n }, tN3: { value: tex.slab_n } },
     vpars: 'attribute vec3 splat; attribute float aut; varying vec3 vSplat, vWn; varying float vAut;\n', vert: 'vSplat = splat; vWn = normal; vAut = aut;',
@@ -421,7 +457,7 @@ export function buildTerrain(scene, tex) {
         if (uPaint > .5) {
           float b1 = vn_(vWp * .22), b2 = vn_(vWp * .9 + 5.), b3 = vn_(vWp * 2.6 + 9.);
           float rr = length(vWp.xy), hg = ${R.toFixed(1)} - rr, sA = atan(vWp.x, -vWp.y) * ${R.toFixed(1)};
-          vec3 gA = vec3(.125, .19, .035), gB = vec3(.145, .21, .04), gC = vec3(.11, .175, .045); /* olive, as the Witness' turf: not a lime green */
+          vec3 gA = vec3(.068, .09, .008), gB = vec3(.084, .104, .01), gC = vec3(.058, .084, .012); /* the warm olive of The Witness' turf, in soft lighter and darker swaths (the grass repeats these: veg.js TURFPATCH) */ /* olive, as the Witness' turf: not a lime green */
           vec3 g = mix(gA, gB, smoothstep(.4, .6, b1 * .85 + b2 * .15)); g = mix(g, gC, smoothstep(.6, .7, vn_(vWp * .07 + 21.)));
           // painted grass: short strokes of a lighter and a darker green laid in patches, so the ground reads as grass, not a flat sheet
           // fine strokes of grass a hand's width across, warped so they never line up with anything, gentle, and gone beyond ~30 m
@@ -438,9 +474,9 @@ export function buildTerrain(scene, tex) {
           // the autumn wood's floor: fallen leaves in a few oranges, with darker bracken strokes
           float lf_ = vn_(vWp * .3 + 50.); /* broad patches, then the same painted strokes in oranges and gold */
           vec3 lit_ = mix(vec3(.33, .07, .007), vec3(.41, .12, .01), smoothstep(.3, .7, lf_)); lit_ = mix(lit_, vec3(.48, .2, .012), lgt_ * 0.); lit_ = mix(lit_, vec3(.24, .05, .008), drk_ * .7); lit_ = mix(lit_, vec3(.5, .28, .02), wm_ * .5 * (1. - lgt_));
-          g = mix(g, lit_, smoothstep(.15, .6, vAut + (b2 - .5) * .35));
+          g = mix(g, lit_, smoothstep(.12, .4, vAut)); /* (no noise at the edge of the leaf litter: green patches inside the autumn wood broke its one colour) */
           c0 = vec4(g * 2.1, 1.);
-          c1 = vec4(mix(mix(vec3(.38, .27, .13), vec3(.45, .33, .17), smoothstep(.2, .8, vn_(vWp * .06 + 9.))), lit_ * 1.7, smoothstep(.15, .6, vAut)), 1.); /* (only a slow drift of tone over tens of metres: no patches) */ /* under the autumn wood, bare ground is leaf litter too */
+          c1 = vec4(mix(mix(vec3(.245, .222, .182), vec3(.285, .258, .208), smoothstep(.2, .8, vn_(vWp * .06 + 9.))) * (.8 + .28 * smoothstep(.3, .7, vn_(vWp * .35 + 4.)) + .08 * smoothstep(.35, .65, vn_(vWp * 1.1 + 8.))), /* a trodden grey-buff earth, not a yellow band: soft hollows and worn patches a metre or two across, the only texture the light needs */ lit_ * 1.7, smoothstep(.15, .6, vAut)), 1.); /* (only a slow drift of tone over tens of metres: no patches) */ /* under the autumn wood, bare ground is leaf litter too */
           float st = hg * .14 + (vn_(vec3(sA * .03, 0., vWp.z * .03)) - .5) * 1.2, bd = floor(st), hb = fract(sin(bd * 12.9898) * 43758.5);
           // rock strata: horizontal beds of a few metres, each its own shade of grey, ochre or buff, a dark seam under each bed
           vec3 rk = mix(mix(vec3(.25, .25, .25), vec3(.36, .29, .2), smoothstep(.3, .7, hb)), vec3(.42, .39, .33), step(.78, hb));
@@ -454,6 +490,9 @@ export function buildTerrain(scene, tex) {
         float lk_ = .35 * (1. - .5 * uLook) * (1. - .6 * uPaint); vec4 m = vec4(w0 + dot(c0.rgb, L) * lk_, vSplat.x + dot(c1.rgb, L) * lk_, vSplat.y + dot(c2.rgb, L) * lk_, vSplat.z + dot(c3.rgb, L) * lk_); if (uPaint > .5) m = vec4(w0, vSplat) + pn_; m *= step(.004, vec4(w0, vSplat));
         float mx = max(max(m.x, m.y), max(m.z, m.w)) - mix(.14, .025, uPaint);
         gBw = max(m - mx, 0.); gBw /= max(gBw.x + gBw.y + gBw.z + gBw.w, 1e-4);
+        #ifdef USE_COLOR
+        if (uPaint > .5) { vec3 vn3_ = max(vColor.rgb, vec3(.2)); float vl_ = dot(vColor.rgb, vec3(.3333)); c1.rgb *= vl_ / vn3_; c3.rgb *= vl_ / vn3_; } // (the earth of the paths and the paving keep their own colour: the meadow's yellow tint in the vertex colour is the grass's, not theirs)
+        #endif
         vec4 out_ = c0 * gBw.x + c1 * gBw.y + c2 * gBw.z + c3 * gBw.w;
         if (uPaint > .5) { float u_ = mod(atan(vWp.x, -vWp.y) / ${TAU.toFixed(6)}, 1.) * ${(1920/6).toFixed(1)}, v_ = (vWp.z + ${HW.toFixed(1)}) / ${W.toFixed(1)} * ${(208/6).toFixed(1)};
           vec2 ce_ = floor(vec2(u_, v_)), f_ = fract(vec2(u_, v_)); float par_ = mod(ce_.x * 7. + ce_.y * 13., 2.), tri_ = par_ > .5 ? step(1., f_.x + f_.y) : step(f_.y, f_.x);
@@ -462,16 +501,17 @@ export function buildTerrain(scene, tex) {
           { vec3 upW_ = vec3(normalize(-vWp.xy), 0.); float up_ = dot(normalize(vWn), upW_) + (vn_(vWp * .35) - .5) * .06; // material follows the smooth slope, so grass/rock/snow edges are curves, not saw-teeth of single triangles
             float hgS_ = ${R.toFixed(1)} - length(vWp.xy), thS_ = atan(vWp.x, -vWp.y), dA_ = abs(mod(thS_ - .22 + 3.14159, 6.28318) - 3.14159), alp_ = smoothstep(.8, .45, dA_);
             float dB_ = abs(mod(thS_ - 4.52 + 3.14159, 6.28318) - 3.14159), bam_ = smoothstep(.66, .3, dB_); // the karst towers by the bamboo are clothed in green, with rock only on the sheerest faces
-            float rockF_ = (1. - smoothstep(.7 - .5 * bam_, .76 - .5 * bam_, up_)) * (gBw.x + gBw.z), snowLine_ = mix(1e3, 19. + 6. * (hs_ - .5) + 6. * vn_(vWp * .03), alp_), snow_ = smoothstep(snowLine_ - .8, snowLine_ + .8, hgS_) * smoothstep(.3, .38, up_ + .25 * step(snowLine_ + 14., hgS_)) * (gBw.x + gBw.z); // snow lies on every face it can hold on above the snow line, and caps the summits
+            float rockF_ = (1. - smoothstep(.7 - .5 * bam_, .76 - .5 * bam_, up_)) * (gBw.x + gBw.z), snowLine_ = mix(1e3, 21. + 6. * (hs_ - .5) + 6. * vn_(vWp * .03) + 5. * (vn_(vWp * .21 + 13.) - .5), alp_), /* (a ragged edge: no smooth cream contour) */ snow_ = smoothstep(snowLine_ - .8, snowLine_ + .8, hgS_) * smoothstep(.3, .38, up_ + .25 * step(snowLine_ + 14., hgS_)) * (gBw.x + gBw.z); // snow lies on every face it can hold on above the snow line, and caps the summits
             // slate in the snowy range, warm grey elsewhere; linear values, so they read as mid-dark rock after the light
             // rock faces are banded by height, like the 3.2 m terraces they are the risers of, so steep faces read as strata, not as vertical streaks
             float bdF_ = hgS_ / (3.2 + 2.4 * vn_(vWp * .02 + 3.)) + 1.2 * vn_(vWp * .04), bdH_ = fract(sin(floor(bdF_) * 12.9898) * 43758.5); // beds of uneven thickness that wander, so slopes never read as a striped cone
             float fh_ = .5; // (a tone per plane taken from the interpolated normal striped the seams: plain stone)
-            vec3 rkT_ = mix(mix(vec3(.2, .188, .17), vec3(.17, .18, .16), bam_), vec3(.11, .12, .14), alp_) * (.84 + .3 * fh_);
+            vec3 rkT_ = mix(mix(vec3(.2, .188, .17), vec3(.075, .068, .054), bam_), vec3(.11, .12, .14), alp_) * (.84 + .3 * fh_); /* (the karst: a warm mid grey, each facet a shade of its own) */ /* (the karst face behind its blocks a dark warm stone: the gaps between them read as clefts, not a smooth blue-grey wall) */
             out_.rgb = mix(out_.rgb, rkT_ / max(vColor.rgb, vec3(.2)), rockF_);
-            out_.rgb = mix(out_.rgb, vec3(.86, .9, .96) * (.94 + .06 * hs_) / max(vColor.rgb, vec3(.2)), snow_); }
+            out_.rgb = mix(out_.rgb, vec3(.7, .74, .8) * (.94 + .06 * hs_) / max(vColor.rgb, vec3(.2)), snow_); /* (snow a soft blue-white, below paper white: it no longer glares as a flat sheet from across the drum) */ }
           #endif
           }
+        if (uPaint > .5) { float pe_ = smoothstep(.18, .45, vSplat.x) * (1. - smoothstep(.62, .92, vSplat.x)); out_.rgb *= 1. - .3 * pe_; } // the path's edge: a band of darker, damp, trodden earth where it meets the grass
         return out_;
       }
       vec4 splatN(vec2 uv){
@@ -565,21 +605,31 @@ export function buildWater(scene, tex, foam) {
       // screen-space reflection: march the mirrored view ray through the frame that is already drawn; rgb = colour, a = confidence
       float gDbg = 0., gHz_ = 0., gT_ = 0.; vec2 gUv_ = vec2(0.);
       // screen-space reflection: walk the mirrored view ray across the finished frame in even screen steps; rgb = colour, a = confidence
+#define SSRMISS ${SSRMISS_}.
       vec4 ssr(vec3 ro, vec3 rd, float jit){
         vec4 h0 = uSVP * vec4(ro, 1.); float tm = 420.; vec4 h1 = uSVP * vec4(ro + rd * tm, 1.);
         if (h1.w < .2) { tm *= (h0.w - .2) / max(h0.w - h1.w, 1e-3); h1 = uSVP * vec4(ro + rd * tm, 1.); }
         float k0 = 1. / h0.w, k1 = 1. / h1.w; vec2 p0 = h0.xy * k0, p1 = h1.xy * k1, dp = p1 - p0;
         // stop where the ray leaves the screen
         float se = 1.; if (abs(dp.x) > 1e-5) se = min(se, ((dp.x > 0. ? 1. : -1.) - p0.x) / dp.x); if (abs(dp.y) > 1e-5) se = min(se, ((dp.y > 0. ? 1. : -1.) - p0.y) / dp.y);
-        const int N = 34; float ds = se / float(N), sPrev = 0., zPrev = h0.w, sHit = -1., s = ds * (.3 + .7 * jit);
+        const int N = 64; float ds = se / float(N), sPrev = 0., zPrev = h0.w, sHit = -1., s = ds * (.3 + .7 * jit);
+        bool bh = false; // (the ray is already behind something it passed)
         for (int i = 0; i < N; i++) {
           float zr = 1. / mix(k0, k1, s), zs = linZ(texture2D(tDepth, (p0 + dp * s) * .5 + .5).r);
-          if (zs < zr - .04 - .002 * zr) { if (zr - zs < abs(zr - zPrev) + mix(1.2, .6, uPaint) + mix(.04, .02, uPaint) * zr) sHit = s; else { sPrev = s; zPrev = zr; s += ds; continue; } break; }
+          if (zs < zr - .04 - .002 * zr) { if (!bh) {
+              // where the ray first went behind the drawn surface, found by halving the step, and the hit judged there: whether a ray
+              // counts as hitting no longer depends on where its coarse steps happened to land, so neighbouring pixels agree and the
+              // edges of the mirrored banks and arches come out clean instead of in stairs and combs
+              float a = sPrev, b = s; for (int j = 0; j < 7; j++) { float m = .5 * (a + b), zm = 1. / mix(k0, k1, m); if (linZ(texture2D(tDepth, (p0 + dp * m) * .5 + .5).r) < zm - .04 - .002 * zm) b = m; else a = m; }
+              float zb = 1. / mix(k0, k1, b), za = 1. / mix(k0, k1, a), zsb = linZ(texture2D(tDepth, (p0 + dp * b) * .5 + .5).r);
+              if (zb - zsb < abs(zr - zPrev) + mix(1.2, .25, uPaint) + mix(.04, .006, uPaint) * zb) { sHit = b; sPrev = a; break; } } /* (the thickness allowed is the depth one coarse step covers, as before the search: the halved interval's own is near nothing, and rays grazing a thin edge flickered between hit and miss) */
+            bh = true; }
+          else bh = false;
           sPrev = s; zPrev = zr; s += ds;
         }
         vec2 uv;
-        if (sHit > 0.) { float a = sPrev, b = sHit; for (int i = 0; i < 7; i++) { float m = .5 * (a + b); if (linZ(texture2D(tDepth, (p0 + dp * m) * .5 + .5).r) < 1. / mix(k0, k1, m)) b = m; else a = m; } uv = (p0 + dp * b) * .5 + .5; gT_ = tm * k1 * b / mix(k0, k1, b); }
-        else { if (uPaint > .5) return vec4(0.); float sx = se * .96; uv = (p0 + dp * sx) * .5 + .5; if (linZ(texture2D(tDepth, uv).r) < 1. / mix(k0, k1, sx) - 5.) return vec4(0.); return vec4(min(texture2D(tScene, uv).rgb, vec3(24.)), se < .999 ? .75 : 1.); } // ran out of screen or distance: take the background it was heading for
+        if (sHit > 0.) { float a = sPrev, b = sHit; for (int i = 0; i < 9; i++) { float m = .5 * (a + b); if (linZ(texture2D(tDepth, (p0 + dp * m) * .5 + .5).r) < 1. / mix(k0, k1, m)) b = m; else a = m; } uv = (p0 + dp * b) * .5 + .5; gT_ = tm * k1 * b / mix(k0, k1, b); }
+        else { if (uPaint > .5 && SSRMISS < .5) return vec4(0.); float sx = se * .96; uv = (p0 + dp * sx) * .5 + .5; if (linZ(texture2D(tDepth, uv).r) < 1. / mix(k0, k1, sx) - 5.) return vec4(0.); gUv_ = uv; gHz_ = linZ(texture2D(tDepth, uv).r); gT_ = tm * k1 * sx / mix(k0, k1, sx); return vec4(min(texture2D(tScene, uv).rgb, vec3(24.)), (se < .999 ? .75 : 1.) * mix(1., .8, uPaint)); } // ran out of screen or distance: take the background it was heading for
         gDbg = sHit > 0. ? 1. : 2.; gUv_ = uv; gHz_ = linZ(texture2D(tDepth, uv).r);
         float ef = smoothstep(0., .06, uv.x) * smoothstep(1., .94, uv.x) * smoothstep(0., .04, uv.y) * smoothstep(1., .9, uv.y);
         return vec4(min(texture2D(tScene, uv).rgb, vec3(24.)), ef);
@@ -642,11 +692,11 @@ export function buildWater(scene, tex, foam) {
         float sx_ = ((vn_(a0_) - .5) * (1. - fl_) + (vn_(a1_) - .5) * fl_) * 2. * wn_ * near_, sy_ = ((vn_(a0_ + 41.7) - .5) * (1. - fl_) + (vn_(a1_ + 41.7) - .5) * fl_) * 2. * wn_ * near_;
         gBand_ = ((vn_(a0_ + 83.1) - .5) * (1. - fl_) + (vn_(a1_ + 83.1) - .5) * fl_) * 2. * wn_ * near_; /* the tilt of the ripple: its eye-facing faces a little lighter, the far ones darker */
         if (dot(vW_, upW_) < -.01) { vec3 rd_ = reflect(vW_, upW_); vec4 s_ = ssr(vWp + upW_ * .03, rd_, .5);
-          vec3 hw_ = vWp + rd_ * gT_; s_.a *= smoothstep(.62, .38, dot(rd_, upW_)) * smoothstep(260., 170., gHz_) * smoothstep(55., 40., dot(hw_ - vWp, upW_)) * smoothstep(${HW.toFixed(1)}, ${(HW - 3).toFixed(1)}, abs(hw_.z)); /* steep rays, far hits, anything high above the water or on the glass end walls would bring in the land overhead and the dome */
-          if (s_.a > .001) { vec2 px_ = 1. / uRes, u0_ = gUv_ + px_ * vec2(2.5 * sx_, 1.8 * sy_); /* a nearly still mirror with a faint shiver, as the water of The Witness */ vec3 c_ = vec3(0.); float wt_ = 0.;
+          vec3 hw_ = vWp + rd_ * gT_; s_.a *= smoothstep(.62, .38, dot(rd_, upW_)) * smoothstep(210., 130., gHz_) * smoothstep(45., 28., dot(hw_ - vWp, upW_)) * smoothstep(${HW.toFixed(1)}, ${(HW - 3).toFixed(1)}, abs(hw_.z)); /* steep rays, far hits, anything high above the water or on the glass end walls would bring in the land overhead and the dome */
+          if (s_.a > .001) { vec2 px_ = 1. / uRes, u0_ = gUv_ + px_ * vec2(.7 * sx_, .5 * sy_); /* (only the faintest shiver: a wider one tore the edges of the mirrored banks into combs) */ /* a nearly still mirror with a faint shiver, as the water of The Witness */ vec3 c_ = vec3(0.); float wt_ = 0.;
             // a short vertical soften (2.4 px) that only takes texels at about the depth of the hit, so nothing nearer is dragged into it
             for (int i = 0; i < 5; i++) { vec2 u_ = clamp(u0_ + vec2(0., px_.y) * (float(i) - 2.) * .6, .001, .999); float w_ = exp(-abs(linZ(texture2D(tDepth, u_).r) - gHz_) / (1. + .08 * gHz_)) * (i == 2 ? 1.5 : 1.); c_ += texture2D(tScene, u_).rgb * w_; wt_ += w_; }
-            pRc_ = min(c_ / wt_, vec3(3.)); pRefl_ = s_.a * smoothstep(0., 2., dd_); }
+            pRc_ = mix(vec3(.12, .19, .19) * mix(.1, 1., dk_), min(c_ / wt_, vec3(3.)), s_.a); pRefl_ = mix(.45 * near_, smoothstep(0., 2., dd_), s_.a); } /* (where a hit fades out it fades into the haze below, never through bare water: no hard ring round a far reflection) */
           else { pRc_ = vec3(.12, .19, .19) * mix(.1, 1., dk_); pRefl_ = .45 * near_; } /* nothing in the frame: the haze of the far land */
           pRc_ *= 1. + .16 * gBand_; } }
       if (uSsr > .5) { fr_ = clamp(fr_ * 1.7 + .1, 0., 1.); float bd_ = 1. - .5 * fr_ * (1. - uPaint); reflectedLight.directDiffuse *= bd_; reflectedLight.indirectDiffuse *= bd_; }

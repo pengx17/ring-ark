@@ -85,7 +85,7 @@ export function buildLife(scene, smokes) {
     fragmentShader: `uniform float uCamDay; varying float vA; void main(){ float d = length(gl_PointCoord - .5); gl_FragColor = vec4(vec3(1., .95, .8) * .9 * smoothstep(.5, .1, d) * vA * smoothstep(.3, .7, uCamDay), 1.); }`,
   }));
   { const a = new Float32Array(350 * 3); for (let i = 0; i < a.length; i++) a[i] = Math.random() * 36; pol.geometry.setAttribute('position', new T.BufferAttribute(a, 3)); }
-  pol.frustumCulled = false; scene.add(pol);
+  pol.frustumCulled = false; if (STY != 1) scene.add(pol); // (sty 1: no specks of light drifting about: noise, read as white pinholes)
   // ---- chimney smoke
   const NP = 14, n = smokes.length * NP, pos = new Float32Array(n * 3), up = new Float32Array(n * 3), ph = new Float32Array(n), kd = new Float32Array(n);
   smokes.forEach((s, i) => { const u = s.p.clone().set(-sin(s.t), cos(s.t), 0); for (let k = 0; k < NP; k++) { const j = i * NP + k; pos.set([s.p.x, s.p.y, s.p.z], j * 3); up.set([u.x, u.y, u.z], j * 3); ph[j] = k / NP + r() * 0.05 + i * 0.37; kd[j] = s.mist || 0; } });

@@ -3,7 +3,7 @@
 // four sides; ?cols= sets the grid.
 import * as T from 'three';
 import { U, patch, SWAY, frame, R, ALPHA, SMOOTH, merge } from './common.js';
-import { branchTree, crownPaintMat, clumpCardMat, lpBamboo, leafCardMat, needleCardMat, bambooLeafMat, facetRock, scaleCards, BIRCH_MARKS } from './trees.js';
+import { branchTree, crownPaintMat, clumpCardMat, lpBamboo, bambooSprig, leafCardMat, needleCardMat, bambooLeafMat, facetRock, scaleCards, BIRCH_MARKS } from './trees.js';
 import { makeBoatGeo, makeRaftGeo } from './life.js';
 
 const Q = new URLSearchParams(location.search);
@@ -29,16 +29,16 @@ const bamM = patch(new T.MeshStandardMaterial({ vertexColors: true, flatShading:
 const paintM = patch(new T.MeshStandardMaterial({ roughness: 0.6, vertexColors: true, side: T.DoubleSide }));
 const boatM = patch(new T.MeshLambertMaterial({ vertexColors: true, side: T.DoubleSide }));
 
-const G = [.09, .28, .06], G2 = [.07, .25, .07], G3 = [.12, .3, .05], G4 = [.06, .23, .09]; // olive greens, darker than the grass
+const G = [.15, .26, .07], G2 = [.12, .23, .08], G3 = [.18, .28, .07], G4 = [.11, .21, .09]; // olive greens, darker than the grass
 const tree = (sd, f, tn, geo = false) => { const t = branchTree(sd, f, tn, false, [1, 1, 1], geo), o = []; if (t.leaf) o.push([t.leaf, t.painted ? crownPaintMat() : styM]); o.push([t.trunk, styM]); if (t.cards) o.push([t.cards, t.needle ? needleCardMat() : t.anime ? clumpCardMat(t.ntex || 0) : leafCardMat()]); return o; };
 const SETS = {
-  trees: [['香樟 camphor', () => tree(11, 'camphor', G)], ['圆冠 round', () => tree(14, 'round', G2)], ['丛生 multi', () => tree(17, 'multi', G3)], ['高瘦 column', () => tree(20, 'column', G4)],
+  trees: [['香樟 camphor', () => tree(11, 'camphor', G)], ['圆冠 round', () => tree(14, 'round', G2)], ['丛生 multi', () => tree(17, 'multi', G3)], 
     ['小树 young', () => tree(23, 'young', G)], ['斜干 lean', () => tree(26, 'lean', G2)], ['老树 old', () => tree(19, 'old', [.06, .25, .07])], ['修剪树 topiary', () => tree(31, 'topiary', [.06, .2, .05])], ['秋枫 autumn', () => tree(15, 'autumn', [.86, .2, .015])],
     ['红枫 maple', () => tree(16, 'maple', [.68, .07, .02])], ['金枫 autumn', () => tree(17, 'autumn', [.88, .34, .015])]],
   pines: [['松 pine 1', () => tree(61, 'pine', [.05, .16, .095])], ['松 pine 2', () => tree(62, 'pine', [.045, .15, .1])], ['云片松 cloud 1', () => tree(5, 'cloud', [.07, .2, .12])], ['云片松 cloud 2', () => tree(6, 'cloud', [.06, .18, .13])]],
-  bamboo: [['竹林竹丛', () => { const g = lpBamboo(1, 9); return [[g, bamM], [g.userData.leaves, bambooLeafMat()]]; }], ['竹林竹丛 远景版', () => { const g = lpBamboo(1, 9, true); return [[g, bamM], [g.userData.leaves, bambooLeafMat()]]; }],
-    ['村子竹丛', () => { const g = lpBamboo(70, 4, false, 0.58); return [[g, paintM], [g.userData.leaves, bambooLeafMat(true)]]; }]],
-  small: [['灌木', () => { const b = branchTree(21, 'shrub', [.06, .22, .05]); b.trunk.scale(0.75, 0.75, 0.75); scaleCards(b.cards, 0.75); return [[b.trunk, styM], [b.cards, clumpCardMat()]]; }], ['秋林矮丛', () => { const b = branchTree(26, 'shrub', [.74, .18, .012]); b.trunk.scale(1, 0.45, 1); scaleCards(b.cards, 1, 0.45, 1); return [[b.trunk, styM], [b.cards, clumpCardMat()]]; }],
+  bamboo: [['竹林竹丛', () => { const g = lpBamboo(1, 9); return [[g, bamM], [g.userData.leaves, bambooLeafMat()], ...(g.userData.body ? [[g.userData.body, clumpCardMat(6)]] : [])]; }], ['竹林竹丛 远景版', () => { const g = lpBamboo(1, 9, true); return [[g, bamM], [g.userData.leaves, bambooLeafMat()], ...(g.userData.body ? [[g.userData.body, clumpCardMat(6)]] : [])]; }],
+    ['村子竹丛', () => { const g = lpBamboo(70, 4, false, 0.58); return [[g, paintM], [g.userData.leaves, bambooLeafMat(true)]]; }], ['嫩竹', () => { const g = bambooSprig(5); return [[g, bamM], [g.userData.leaves, bambooLeafMat()]]; }]],
+  small: [['灌木', () => { const b = branchTree(21, 'shrub', [.035, .12, .06]); b.trunk.scale(0.75, 0.75, 0.75); scaleCards(b.cards, 0.75); return [[b.trunk, styM], [b.cards, clumpCardMat(5)]]; }], ['秋林矮丛', () => { const b = branchTree(26, 'shrub', [.74, .18, .012]); b.trunk.scale(1, 0.45, 1); scaleCards(b.cards, 1, 0.45, 1); return [[b.trunk, styM], [b.cards, clumpCardMat()]]; }],
     ...[1, 2, 3, 4, 5].map(j => ['石头 ' + j, () => [[facetRock(j + 1).scale(1.4, 1.4, 1.4), styF]]])],
   geo: [['圆冠 插片', () => tree(14, 'round', G2)], ['圆冠 几何叶', () => tree(14, 'round', G2, true)], ['秋枫 插片', () => tree(15, 'autumn', [.86, .2, .015])], ['秋枫 几何叶', () => tree(15, 'autumn', [.86, .2, .015], true)]],
   boats: [['竹筏', () => [[makeRaftGeo(), boatM]]], ['乌篷船', () => [[makeBoatGeo(), boatM]]]],

@@ -3,7 +3,8 @@
 // clutter of daily life by simple rules: jars and pots by the door, firewood along a wall, laundry or drying trays in the yard,
 // corn and chillies under the eaves, a coop or a vegetable bed in a side yard, a fruit tree in a corner.
 import * as T from 'three';
-import { R, HW, PI, TAU, LOW, sin, cos, abs, max, min, hypot, floor, lerp, wrap, rng, frame, Builder, TREESPOTS } from './common.js';
+import { R, HW, PI, TAU, LOW, sin, cos, abs, max, min, hypot, floor, lerp, wrap, rng, frame, Builder, TREESPOTS, STY } from './common.js';
+const STY1 = STY == 1;
 import { terrain, waterLevel, riverZ, riverW, pathZ, sites, bridges, TP, TD } from './terrain.js';
 import { lpBamboo } from './trees.js';
 
@@ -43,7 +44,7 @@ const K = {
   wall: ['#ddd5c6', '#d6cebd', '#e0d9cc', '#d2c9b7'], skirt: '#b5ad9e', base: '#86827a', band: '#6f7378',
   tim: ['#6e4a30', '#7a5236', '#674530'], timD: '#47301f', door: ['#4b3020', '#55361f', '#3f2a1d', '#5a2f22'],
   stone: ['#77746d', '#87837a', '#6b6862', '#7f776b', '#73746a', '#908b80'], moss: '#6b7158', mortar: '#47433e', cope: '#8f8b82',
-  red: '#c23a2a', soil: '#6a4732', leaf: ['#5d8a3a', '#6f9a42', '#4f7a34', '#7da64c'], cab: ['#8fbf5a', '#a6cc6c', '#79ac4c', '#b8d67c'],
+  red: '#7a2f27', soil: '#6a4732', leaf: ['#5d8a3a', '#6f9a42', '#4f7a34', '#7da64c'], cab: ['#8fbf5a', '#a6cc6c', '#79ac4c', '#b8d67c'],
   jar: ['#7a4a2c', '#8a5a36', '#6e4a34', '#5e4a3a'], pot: ['#a85a38', '#9b5236', '#b86d45'], bam: '#bfa266', bamG: '#7fa04a',
   corn: '#efbd2e', pep: ['#c0281c', '#a8201a', '#d0402a'], logE: ['#c9a57a', '#b8936a', '#d4b48a'], log: '#6a4c35',
   cloth: ['#34506e', '#ece8de', '#b8392c', '#6e8fb0', '#d9c9a0', '#4f6b4a', '#2f3b52', '#c98f5a'],
@@ -188,7 +189,7 @@ export function house(B, r, o) {
   if (tall) B.box('cloth', w + 0.02, 0.3, 0.02, 0, H - Y0 - 0.34, 0.005, { c: C('cloth', K.band) }); // the painted band under the eaves
   B.pop();
   // a weathered grey skirting round the foot of the lime walls; timber corner posts and wall plates on the framed houses
-  { const sk = C('lime', K.skirt), y = Y0 + 0.42;
+  if (!STY1) { const sk = C('lime', K.skirt), y = Y0 + 0.42; // (sty 1: no hard grey band: the lime walls darken softly towards their foot instead, see Builder.box)
     for (const s of [-1, 1]) B.box('lime', 0.02, 0.84, d + 0.02, s * (w / 2 + 0.01), y, 0, { c: sk });
     B.box('lime', w + 0.02, 0.84, 0.02, 0, y, -d / 2 - 0.01, { c: sk });
     if (fm == 'lime' && !shop) for (const s of [-1, 1]) { const x0 = out.dx + s * (out.dw / 2 + 0.2), x1 = s * (w / 2 + 0.01), l = abs(x1 - x0); if (l > 0.1) B.box('lime', l, 0.84, 0.02, (x0 + x1) / 2, y, fz + 0.01, { c: sk }); } }
@@ -264,8 +265,8 @@ function rubble(B, r, ex, ez, ry, len, gl, top = null) { // top(a): the wall's t
   }
   // the foot of the wall: grass tufts, and a shrub where it stands tall
   for (let a = -len / 2 + r(); a < len / 2; a += 0.7 + r() * 1.4) { const g0 = gAt(a); if (g0 > -0.15) continue;
-    B.add('cloth', tuftG(r, 0.35 + r() * 0.3), a, g0 - 0.03, 0.12 + r() * 0.25, { c: vary(C('cloth', '#5f8f34'), r, 0.15) });
-    if (g0 < -0.6 && r() < 0.35) { plant(B, 'shrub', a, g0 - 0.05, 0.6, r() * TAU, 0.45 + r() * 0.2); if (r() < 0.4) { const fc = C('paint', pick(r, K.flower)); for (let q = 0; q < 4; q++) B.add('paint', blob(0.05, 1, 1, 1, 0), a + (r() - 0.5) * 0.5, g0 + 0.35 + r() * 0.15, 0.45 + (r() - 0.5) * 0.4, { c: fc }); } } }
+    if (!STY1) B.add('cloth', tuftG(r, 0.35 + r() * 0.3), a, g0 - 0.03, 0.12 + r() * 0.25, { c: vary(C('cloth', '#5f8f34'), r, 0.15) }); // (sty 1: the woods' grass grows there)
+    if (g0 < -0.6 && r() < 0.35) { plant(B, r() < 0.45 ? 'bloom' : 'shrub', a, g0 - 0.05, 0.6, r() * TAU, 0.45 + r() * 0.2); /* some in flower by the houses */ if (r() < 0.4) { const fc = C('paint', pick(r, K.flower)); for (let q = 0; q < 4; q++) B.add('paint', blob(0.05, 1, 1, 1, 0), a + (r() - 0.5) * 0.5, g0 + 0.35 + r() * 0.15, 0.45 + (r() - 0.5) * 0.4, { c: fc }); } } }
   B.pop();
 }
 // a level platform held up by dry-stone walls; returns the ground height under a platform-local point, relative to its top
@@ -276,7 +277,7 @@ function terrace(B, r, t, z, hp, yaw, W, D, o = {}) {
   const yb = gmin - 0.35, yt = -0.06;
   B.box('slab', W - 0.1, yt - yb, D - 0.1, 0, (yt + yb) / 2, 0, { c: C('slab', K.mortar) });
   B.box(o.soil ? 'cloth' : 'slab', W - 0.08, 0.1, D - 0.08, 0, o.soil ? -0.09 : -0.05, 0, { c: o.soil ? C('cloth', K.soil) : vary(C('slab', K.yard), r, 0.05), tile: 3 });
-  if (!o.soil) for (const [ex, ez, ax, az, len] of [[0, -D / 2 + 0.3, 1, 0, W], [-W / 2 + 0.3, 0, 0, 1, D], [W / 2 - 0.3, 0, 0, 1, D]]) for (let a = -len / 2 + 0.4; a < len / 2 - 0.4; a += 0.5 + r() * 1.2) B.add('cloth', tuftG(r, 0.25 + r() * 0.25), ex + ax * a, 0, ez + az * a, { c: vary(C('cloth', '#6a9a3c'), r, 0.15) });
+  if (!o.soil) for (const [ex, ez, ax, az, len] of [[0, -D / 2 + 0.3, 1, 0, W], [-W / 2 + 0.3, 0, 0, 1, D], [W / 2 - 0.3, 0, 0, 1, D]]) for (let a = -len / 2 + 0.4; a < len / 2 - 0.4; a += 0.5 + r() * 1.2) if (!STY1) B.add('cloth', tuftG(r, 0.25 + r() * 0.25), ex + ax * a, 0, ez + az * a, { c: vary(C('cloth', '#6a9a3c'), r, 0.15) });
   for (const [ex, ez, ry, len] of [[0, D / 2, 0, W], [0, -D / 2, PI, W], [W / 2, 0, PI / 2, D], [-W / 2, 0, -PI / 2, D]]) rubble(B, r, ex, ez, ry, len, gl);
   return gl;
 }
@@ -309,6 +310,7 @@ function jar(B, r, x, y, z, s) {
 function pot(B, r, x, y, z, s) {
   B.add('paint', lathe(POT.map(p => [p[0] * s, p[1] * s]), 7), x, y, z, { c: vary(C('paint', pick(r, K.pot)), r, 0.08) });
   const k = r(), lc = vary(C('cloth', pick(r, K.leaf)), r, 0.1);
+  if (STY1) { plant(B, k < 0.5 ? 'shrub' : 'bloom', x, y + 0.32 * s, z, r() * TAU, 0.2 * s); return; } // (a little shrub of the woods' kind in each pot: no balls of green)
   if (k < 0.4) B.add('cloth', blob(0.24 * s, 1, 0.8, 1), x, y + 0.42 * s, z, { c: lc });
   else if (k < 0.75) { B.add('cloth', blob(0.2 * s, 1, 0.8, 1), x, y + 0.38 * s, z, { c: lc }); const fc = C('paint', pick(r, K.flower)); for (let q = 0; q < 5; q++) { const a = r() * TAU; B.add('paint', blob(0.055 * s, 1, 1, 1, 0), x + cos(a) * 0.15 * s, y + (0.45 + r() * 0.1) * s, z + sin(a) * 0.15 * s, { c: fc }); } }
   else for (let q = 0; q < 3; q++) { const a = q / 3 * TAU; B.add('cloth', blob(0.15 * s, 1, 1.1, 1), x + cos(a) * 0.09 * s, y + (0.42 + 0.06 * q) * s, z + sin(a) * 0.09 * s, { c: vary(lc, r, 0.08) }); }
@@ -358,23 +360,23 @@ function coop(B, r, x, y, z, ry) {
 function bed(B, r, x, y, z, bw, bd, ry, kind0) { // a vegetable bed: ridged rows of cabbage, greens or beans on a trellis
   B.push(x, y, z, ry);
   B.box('cloth', bw, 0.2, bd, 0, 0.02, 0, { c: vary(C('cloth', K.soil), r, 0.05) });
-  const nr = max(1, floor(bd / 0.62)), kind = kind0 ?? floor(r() * 3), bc = C('paint', K.bam);
+  const nr = max(1, floor(bd / 0.62)), kind = kind0 ?? floor(r() * 3), bc = C('paint', STY1 ? '#8a7a58' : K.bam);
   for (let j = 0; j < nr; j++) { const zz = -bd / 2 + (j + 0.5) * bd / nr, k = (kind + (j > nr / 2 ? 1 : 0)) % 3;
     B.box('cloth', bw - 0.1, 0.07, 0.3, 0, 0.14, zz, { c: C('cloth', '#57392a') });
     for (let xx = -bw / 2 + 0.25, i = 0; xx < bw / 2 - 0.15; xx += 0.42, i++) {
       if (k == 0) { B.add('cloth', blob(0.21, 1, 0.62, 1), xx, 0.22, zz, { c: vary(C('cloth', pick(r, K.cab)), r, 0.1), ry: r() * 3 }); B.add('cloth', blob(0.11, 1, 0.9, 1, 0), xx, 0.29, zz, { c: C('cloth', '#c9dc8e') }); }
       else if (k == 1) { for (let q = 0; q < 3; q++) B.add('cloth', new T.ConeGeometry(0.05, 0.34, 4), xx + (q - 1) * 0.08, 0.32, zz + (r() - 0.5) * 0.1, { c: C('cloth', pick(r, K.leaf)), rx: (r() - 0.5) * 0.5, rz: (r() - 0.5) * 0.5 }); }
-      else if (i % 2 == 0) { for (const s of [-1, 1]) B.box('paint', 0.025, 1.7, 0.025, xx, 0.95, zz + s * 0.2, { rx: -s * 0.22, c: bc }); for (let q = 0; q < 7; q++) B.add('ivy', new T.PlaneGeometry(0.45, 0.4), xx + (r() - 0.5) * 0.25, 0.35 + q * 0.19, zz + (r() - 0.5) * 0.3, { c: vary([0.55, 0.8, 0.4], r, 0.1), ry: r() * 3, rx: (r() - 0.5) * 0.6 }); }
+      else if (i % 2 == 0) { for (const s of [-1, 1]) B.box('paint', 0.025, 1.7, 0.025, xx, 0.95, zz + s * 0.2, { rx: -s * 0.22, c: bc }); if (STY1) plant(B, 'shrub', xx, 0.18, zz, r() * TAU, 0.17 + 0.06 * r()); /* (sty 1: a low matte clump of bean leaves at the foot of the canes, the canes themselves bare above: no green discs or balls strung on them) */ for (let q = 0; q < 7; q++) { if (STY1) continue; /* (sty 1: soft clumps of bean leaves, not cut-out leaf cards that speckle the wall behind) */ else B.add('ivy', new T.PlaneGeometry(0.45, 0.4), xx + (r() - 0.5) * 0.25, 0.35 + q * 0.19, zz + (r() - 0.5) * 0.3, { c: vary([0.55, 0.8, 0.4], r, 0.1), ry: r() * 3, rx: (r() - 0.5) * 0.6 }); } }
     } }
   B.pop();
 }
 function fence(B, r, x0, z0, x1, z1, y = 0) { // bamboo fence: posts, two rails and crossed braces
   const L = hypot(x1 - x0, z1 - z0); if (L < 0.5) return;
-  const n = max(1, Math.round(L / 0.9)), bl = L / n, bc = C('paint', K.bam), da = Math.atan2(0.6, bl), dl = hypot(bl, 0.6);
+  const n = max(1, Math.round(L / (STY1 ? 1.4 : 0.9))), bl = L / n, bc = C('paint', STY1 ? '#7d6c50' : K.bam), /* (sty 1: weathered grey-brown bamboo, posts and rails only: no bright yellow tubes crossed in X) */ da = Math.atan2(0.6, bl), dl = hypot(bl, 0.6);
   B.push(x0, y, z0, Math.atan2(x1 - x0, z1 - z0));
-  for (let k = 0; k <= n; k++) B.cyl('paint', 0.03, 0.035, 1.05, 0, 0.5, k * bl, { seg: 4, c: vary(bc, r, 0.1) });
-  for (const yy of [0.3, 0.88]) B.cyl('paint', 0.02, 0.02, L, 0, yy, L / 2, { seg: 4, rx: PI / 2, c: bc });
-  if (!LOW) for (let k = 0; k < n; k++) for (const s of [-1, 1]) B.cyl('paint', 0.012, 0.012, dl, 0, 0.59, (k + 0.5) * bl, { seg: 3, rx: PI / 2 - s * da, c: bc });
+  for (let k = 0; k <= n; k++) B.cyl('paint', STY1 ? 0.045 : 0.03, STY1 ? 0.05 : 0.035, 1.05, 0, 0.5, k * bl, { seg: STY1 ? 6 : 4, c: vary(bc, r, 0.1) });
+  for (const yy of [0.3, 0.88]) B.cyl('paint', STY1 ? 0.03 : 0.02, STY1 ? 0.03 : 0.02, L, 0, yy, L / 2, { seg: STY1 ? 5 : 4, rx: PI / 2, c: bc });
+  if (!LOW && !STY1) for (let k = 0; k < n; k++) for (const s of [-1, 1]) B.cyl('paint', 0.012, 0.012, dl, 0, 0.59, (k + 0.5) * bl, { seg: 3, rx: PI / 2 - s * da, c: bc });
   B.pop();
 }
 // a tree the woods draw (see TREESPOTS): the village only says where, which kind, how big
@@ -393,7 +395,7 @@ function fruitTree(B, r, x, y, z, s, fruit) {
 const BAMBOO = [];
 function bamboo(B, r, n) { // the same low-poly clumps as the groves, a few variants shared by every village
   if (!BAMBOO.length) for (let k = 0; k < 3; k++) BAMBOO.push(lpBamboo(70 + k, 4 + k * 2, false, 0.58)); // a courtyard clump: shorter, leafy lower down
-  const k = floor(r() * 3), ry = r() * TAU; B.add('paint', BAMBOO[k].clone(), 0, -0.1, 0, { ry }); B.add('bamleaf', BAMBOO[k].userData.leaves.clone(), 0, -0.1, 0, { ry });
+  const k = floor(r() * 3), ry = r() * TAU; B.add('paint', BAMBOO[k].clone(), 0, -0.1, 0, { ry }); if (BAMBOO[k].userData.leaves) B.add('bamleaf', BAMBOO[k].userData.leaves.clone(), 0, -0.1, 0, { ry }); if (BAMBOO[k].userData.body) { const bg = BAMBOO[k].userData.body.clone(), M_ = new T.Matrix4().compose(new T.Vector3(0, -0.1, 0), new T.Quaternion().setFromEuler(new T.Euler(0, ry, 0, 'YXZ')), new T.Vector3(1, 1, 1)).premultiply(B.base), ce = bg.attributes.cen, v_ = new T.Vector3(); for (let i = 0; i < ce.count; i++) { v_.set(ce.getX(i), ce.getY(i), ce.getZ(i)).applyMatrix4(M_); ce.setXYZ(i, v_.x, v_.y, v_.z); } B.add('bamcard', bg, 0, -0.1, 0, { ry }); } /* (the tufts' centres moved with them: the soft canopy's shading reads them) */
   // the clump grows from a raised bed of dark earth kept in by a ring of rough stones, not out of the paving
   { const soil = new T.CylinderGeometry(1.55, 1.7, 0.3, 14); B.add('paint', soil, 0, 0.0, 0, { c: [0.2, 0.15, 0.1] });
     for (let q = 0; q < 13; q++) { const a = q / 13 * TAU + r() * 0.2; B.push(cos(a) * 1.72, 0.05, sin(a) * 1.72, -a); B.add('slab', slabG(0.32 + r() * 0.1, 0.26 + r() * 0.08, 0.5 + r() * 0.12, 0.05), 0, 0, 0, { c: vary(C('slab', pick(r, K.flag)), r, 0.08) }); B.pop(); } }
@@ -436,8 +438,14 @@ function shrine(B, r) { // a roadside shrine to the earth god: a whitewashed nic
 }
 function strawStack(B, r, s) {
   B.cyl('beam', 0.04, 0.05, 3.3 * s, 0, 1.65 * s, 0, { seg: 5, c: C('beam', '#6a5038') });
-  B.add('cloth', lathe(STACK.map(p => [p[0] * s * (0.9 + 0.2 * r()), p[1] * s]), 9), 0, 0, 0, { c: vary(C('cloth', K.straw), r, 0.08) });
-  B.add('cloth', lathe([[0, 0], [0.34 * s, 0], [0, 0.5 * s]], 7), 0, 2.38 * s, 0, { c: C('cloth', '#8a7a52') });
+  if (!STY1) { B.add('cloth', lathe(STACK.map(p => [p[0] * s * (0.9 + 0.2 * r()), p[1] * s]), 9), 0, 0, 0, { c: vary(C('cloth', K.straw), r, 0.08) }); B.add('cloth', lathe([[0, 0], [0.34 * s, 0], [0, 0.5 * s]], 7), 0, 2.38 * s, 0, { c: C('cloth', '#8a7a52') }); return; }
+  // (sty 1) a rice-straw stack as it is built: tiers of sheaves round the pole, each tier's skirt hanging out over the one below and
+  // ending in ragged straw, the lower tiers older and greyer; not a smooth beehive
+  for (const [rb, y0, h, tn] of [[1, 0, 0.8, 0.86], [0.94, 0.55, 0.75, 0.9], [0.84, 1.08, 0.7, 0.95], [0.66, 1.56, 0.6, 1], [0.42, 1.98, 0.5, 1.04]]) {
+    const g = new T.CylinderGeometry(rb * 0.7 * s, rb * (1.05 + 0.06 * r()) * s, h * s, 16, 1, true).toNonIndexed(), p = g.attributes.position;
+    for (let i = 0; i < p.count; i++) if (p.getY(i) < 0) { const a = Math.atan2(p.getZ(i), p.getX(i)), k = 1 + 0.07 * Math.sin(a * 7 + y0 * 9) + 0.04 * Math.sin(a * 13 + y0 * 3); p.setXYZ(i, p.getX(i) * k, p.getY(i) - (0.04 + 0.05 * (0.5 + 0.5 * Math.sin(a * 11 + y0 * 5))) * s, p.getZ(i) * k); } // the straw ends, ragged
+    g.computeVertexNormals(); B.add('cloth', g, 0, (y0 + h / 2) * s, 0, { c: vary(C('cloth', '#a48b55', tn), r, 0.05) }); }
+  B.add('cloth', lathe([[0, 0], [0.3 * s, 0], [0, 0.42 * s]], 9), 0, 2.4 * s, 0, { c: C('cloth', '#7d6a42') });
 }
 function cart(B, r) { // a two-wheeled handcart
   const wc = C('beam', '#8a6a4a'), dk = C('beam', '#4a3424');
@@ -462,7 +470,7 @@ function yardWall(B, r, x0, x1, z, gx, gw, wallC) { // a whitewashed yard wall w
 function compound(B, r, L, ctx) {
   const { W, D } = L, hw = L.house.w / 2, hd = L.house.d / 2, xh = -W / 2 + L.sl + hw, zh = -D / 2 + L.bm + hd, fzw = zh + hd, zF = D / 2;
   const gl = terrace(B, r, L.t, L.z, L.hp, L.yaw, W, D);
-  B.push(xh, 0, zh); const h = house(B, r, { ...L.house, chim: L.chim }); B.pop();
+  B.push(xh, 0, zh); const h = house(B, r, { ...L.house, chim: L.chim }); if (STY1) B.box('slab', L.house.w + 0.3, 3, L.house.d + 0.3, 0, -1.56, 0, { c: C('slab', K.mortar) }); /* (a footing of stone under the whole house, down into the ground: where the yard's edge falls short of a wing, the wall stands on stone, never on air) */ B.pop();
   for (const p of h.lamps.slice(0, 1)) ctx.lamps.push({ p, t: Math.atan2(p.x, -p.y), w: 0.6 });
   if (h.chim && L.smoke) ctx.smokes.push({ p: h.chim, t: L.t });
   const dX = xh + h.dx, used = [];
@@ -510,6 +518,7 @@ function compound(B, r, L, ctx) {
   return h;
 }
 function hangPepper(B, r, x, y, z) {
+  if (STY1) return; // (strings of chillies read as flying red darts)
   B.box('paint', 0.012, 0.95, 0.012, x, y - 0.47, z, { c: C('paint', '#7a6a50') });
   for (let k = 0; k < 11; k++) { const a = k * 2.4; B.add('paint', new T.ConeGeometry(0.032, 0.15, 4), x + cos(a) * 0.045, y - 0.18 - k * 0.07, z + sin(a) * 0.045, { c: C('paint', pick(r, K.pep)), rx: PI + sin(a) * 0.5, rz: -cos(a) * 0.5 }); }
 }
