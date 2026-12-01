@@ -1,7 +1,7 @@
 import * as T from 'three';
 import { R, HW, PI, TAU, ALPHA, sin, cos, abs, max, min, sm, rng, frame, patch, U, AX } from './common.js';
 import { waterLevel, riverZ, riverW, biome } from './terrain.js';
-import { merge, setColor, P, wrap } from './common.js';
+import { merge, setColor, P, wrap, STY } from './common.js';
 
 // birds, fireflies and chimney smoke
 export function buildLife(scene, smokes) {
@@ -55,7 +55,8 @@ export function buildLife(scene, smokes) {
   }));
   smoke.frustumCulled = false; smoke.renderOrder = 4; scene.add(smoke);
   // koi circling under the surface of the lake
-  const NK = 46, kg = new T.SphereGeometry(1, 8, 6); kg.scale(0.07, 0.06, 0.28);
+  const NK = STY == 1 ? 0 : 46, // koi belong in ponds; from the reservoir's banks they read as specks of litter on the water
+   _nk = 0, kg = new T.SphereGeometry(1, 8, 6); kg.scale(0.07, 0.06, 0.28);
   { const p = kg.attributes.position; for (let i = 0; i < p.count; i++) if (p.getZ(i) < -0.2) { p.setX(i, p.getX(i) * 0.2); p.setY(i, p.getY(i) * 2.2); p.setZ(i, p.getZ(i) - 0.1); } kg.computeVertexNormals(); }
   const koi = new T.InstancedMesh(kg, patch(new T.MeshLambertMaterial()), NK), kc = new T.Color(); koi.frustumCulled = false; scene.add(koi);
   const fish = [...Array(NK)].map((_, i) => { const t0 = 3.14 + r() * 0.3, w = riverW(t0); koi.setColorAt(i, kc.set([0xff7a2a, 0xf4f0e6, 0xd8361e, 0xffb04a, 0x33302c][i % 5])); return { t0, z0: riverZ(t0) + (r() * 2 - 1) * (w - 9), rad: 1.5 + r() * 4, sp: (0.25 + r() * 0.4) * (r() < 0.5 ? 1 : -1), ph: r() * 9, d: 0.22 + r() * 0.4, s: 0.8 + r() * 0.9 }; });
