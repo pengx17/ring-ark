@@ -103,7 +103,7 @@ function rawH(t, z, noTrib, noGrade) {
       h += (st + mound) * wT * sm(w + 1, w + 3, d); } }
   // fjord walls: rock rising straight from the far bank, and a lower wall beyond the path on the near side
   const ridge = 1 - abs(fbm(x * 0.022 + 7, y * 0.022, z * 0.022, 5)) * 2.0, crag = fbm(x * 0.09 + 3, y * 0.09, z * 0.09, 3);
-  const m = sm(rz - w - 5, max(-HW, rz - w - 34), z);
+  const m = STY == 1 ? sm(rz - w - 4, max(-HW + 4, rz - w - 62), z) : sm(rz - w - 5, max(-HW, rz - w - 34), z); // the low-poly ranges rise over the whole far bank, so their slopes can be climbed
   // karst: steep-sided towers with rounded, wooded tops, crowding the far bank
   const tw = fbm(x * 0.026 + 20, y * 0.026, z * 0.026, 3), tw2 = fbm(x * 0.05 - 9, y * 0.05, z * 0.05, 3);
   const bA = biome(t, 'alpine'), bM = biome(t, 'marsh'), bF = biome(t, 'meadow'), open = 1 - 0.8 * max(bM, bF), back = sm(-HW + 16, -HW + 2, z);
@@ -131,7 +131,7 @@ function rawH(t, z, noTrib, noGrade) {
   h += bA * sm(pz + 8, pz + 40, z) * (4 + 26 * rg2);
   h -= (3.5 + 4.5 * lake(t) - 1.2 * biome(t, 'marsh')) * (1 - sm(w * 0.3, w + 2.2, d));
   // playable heights: summits are cut off into broad, gently rolling tops (higher on the snowy range), so high ground is somewhere to stand
-  if (STY == 1) { const cap = 22 + 14 * fbm(x * 0.008 + 91, y * 0.008, z * 0.008, 2) + 26 * bA; if (h > cap) h = cap + (h - cap) * 0.22; }
+  if (STY == 1) { const cap = 22 + 14 * fbm(x * 0.008 + 91, y * 0.008, z * 0.008, 2) + 70 * bA; if (h > cap) h = cap + (h - cap) * 0.22; } // the snowy range keeps its peaks
   if (z < rz && !noTrib) for (const f of falls) { const ds = abs(wrap(t - f.t) * R - fallC(f, z)); if (ds > (f === falls[0] ? 24 : 17)) continue;
     const lv = tribAt(f, z); if (lv == null) continue; const la = lift(t, z), wd = (1.7 + 1.3 * sm(rz - w - 12, rz - w, z)) * (f === falls[0] ? 2.6 : 1), bed = lv - 1.0 - la, bank = max(h, lv + 0.45 + 0.18 * max(0, ds - wd) - la);
     const cv = lerp(bed, lerp(bank, h, sm(wd + 6, wd + 14, ds)), sm(wd - 0.4, wd + 1.2, ds)); h = z > rz - w - 1.5 ? min(h, cv) : cv; } // at the mouth the stream may only deepen the river, never fill it
@@ -193,6 +193,24 @@ export function stamp(t, z, rad, dirt = 0.7, dark = 0.45) {
 export function buildTerrain(scene, tex) {
   for (let i = 0; i <= NT; i++) for (let j = 0; j <= NZ; j++) HF[i * N1 + j] = terrainH((i % NT) / NT * TAU, -HW + j / NZ * W);
   // low-poly hills: away from water, paths, villages and bridges the surface is laid onto a coarse triangulated lattice, so slopes read as big flat facets
+  // climbable massing, after the way Minecraft builds hills out of blocks: high ground is broken into irregular cells (a jittered
+  // Voronoi pattern ~9 m across, smaller in the stone forest), each levelled to a whole step of 2.6 m, so every hill is a stack of
+  // flat shelves; neighbouring shelves meet in a rock riser whose width grows with the height difference, so small steps are
+  // short ledges and big ones are steep ramps rather than sheer walls
+  const TIER = (() => { if (STY != 1) return null; const O = Float32Array.from(HF), L = TAU * R, cells = {};
+    const sampleO = (t, z) => { let u = ((t / TAU) % 1 + 1) % 1 * NT, v = clamp((z + HW) / W * NZ, 0, NZ - 1e-4); const i = floor(u), j = floor(v); u -= i; v -= j; const a0 = i * N1 + j, a1 = ((i + 1) % (NT + 1)) * N1 + j; return lerp(lerp(O[a0], O[a0 + 1], v), lerp(O[a1], O[a1 + 1], v), u); };
+    const hash = (x, y, k) => Math.abs(sin(x * 127.1 + y * 311.7 + k * 74.7) * 43758.5453) % 1, st = 3.2;
+    const cell = (C, N, cx, cz) => { cx = ((cx % N) + N) % N; const key = C + ':' + cx + ':' + cz; let c = cells[key]; if (c) return c;
+      const sx = (cx + 0.5 + 0.75 * (hash(cx, cz, C) - 0.5)) * (L / N), zc = (cz + 0.5 + 0.75 * (hash(cz, cx, C + 3) - 0.5)) * C - HW, tc = sx / R, oc = sampleO(tc, clamp(zc, -HW + 1, HW - 1));
+      // in the stone forest some cells are lifted into flat-topped mesas, stepped like the rest so they can be climbed
+      const rz_ = riverZ(tc), mz = biome(tc, 'maple') * sm(riverW(tc) + 10, riverW(tc) + 22, abs(zc - rz_)) * sm(10, 18, abs(zc - pathZ(tc))) * sm(HW - 6, HW - 16, abs(zc));
+      const mesa = mz > 0.3 && hash(cx, cz, 21) < 0.42 ? (2 + floor(hash(cx, cz, 22) * 5)) * st : 0;
+      c = cells[key] = { sx, z: zc, h: Math.round(oc / st) * st + mesa + 0.25 * (hash(cx, cz, 9) - 0.5), id: cx * 7919 + cz }; return c; };
+    return (t, z) => { const C = lerp(12, 8, biome(t, 'maple')), N = Math.round(L / C), Cs = L / N, s = ((t / TAU) % 1 + 1) % 1 * L, cx = floor(s / Cs), cz = floor((z + HW) / C);
+      let b1 = null, b2 = null, d1 = 1e9, d2 = 1e9;
+      for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) { const c = cell(C, N, cx + a, cz + b); let ds = s - c.sx; if (ds > L / 2) ds -= L; if (ds < -L / 2) ds += L; const d = hypot(ds, z - c.z); if (d < d1) { d2 = d1; b2 = b1; d1 = d; b1 = c; } else if (d < d2) { d2 = d; b2 = c; } }
+      // most risers are short cliffs; about a third of the edges between shelves are ramps, which link up into routes to the top
+      const e = (d2 - d1) * 0.5, dh = abs(b1.h - b2.h), ramp = hash(min(b1.id, b2.id), max(b1.id, b2.id), 5) < 0.34 && dh < 3.5 * st, rw = ramp ? clamp(dh * 2.4, 3, 14) : clamp(dh * 0.45, 1.6, 4); return lerp((b1.h + b2.h) / 2, b1.h, sm(0, rw, e)); }; })();
   if (STY == 1) { const S = 6, O = Float32Array.from(HF), g = (ci, cj) => O[((ci * S) % NT) * N1 + min(NZ, cj * S)];
     for (let i = 0; i <= NT; i++) for (let j = 0; j <= NZ; j++) {
       const t = (i % NT) / NT * TAU, z = -HW + j / NZ * W, a = i * N1 + j, h = O[a], [s, sd] = siteDist(t, z);
@@ -204,7 +222,8 @@ export function buildTerrain(scene, tex) {
       const ci = floor(i / S), cj = floor(j / S), u = (i - ci * S) / S, v = (j - cj * S) / S, h00 = g(ci, cj), h10 = g(ci + 1, cj), h01 = g(ci, cj + 1), h11 = g(ci + 1, cj + 1);
       let hc; if ((ci * 7 + cj * 13) % 2) hc = u + v < 1 ? h00 + (h10 - h00) * u + (h01 - h00) * v : h11 + (h01 - h11) * (1 - u) + (h10 - h11) * (1 - v);
       else hc = u > v ? h00 + (h10 - h00) * u + (h11 - h10) * v : h00 + (h01 - h00) * v + (h11 - h01) * u;
-      HF[a] = lerp(h, hc, m);
+      const wT = sm(2.5, 6, h - waterLevel(t, z)) * sm(7, 14, abs(z - pathZ(t))) * (1 - gorgeM(t) * sm(riverW(t) + 30, riverW(t) + 6, abs(z - riverZ(t))));
+      HF[a] = lerp(lerp(h, hc, m * (1 - wT)), TIER(t, z), m * wT);
     } }
   const pos = [], uv = [], col = [], idx = [], v = new T.Vector3(), dt = TAU / NT * R, dz = W / NZ;
   for (let i = 0; i <= NT; i++) for (let j = 0; j <= NZ; j++) {
@@ -307,10 +326,12 @@ export function buildTerrain(scene, tex) {
           #ifdef USE_COLOR
           { vec3 upW_ = vec3(normalize(-vWp.xy), 0.), fn_ = cross(dFdx(vWp), dFdy(vWp)); float up_ = dot(normalize(vWn), upW_);
             if (dot(fn_, fn_) > 1e-12) { fn_ = normalize(fn_); up_ = abs(dot(fn_, upW_)); }
-            float rockF_ = (1. - smoothstep(.7, .76, up_)) * (gBw.x + gBw.z), snow_ = step(1.5, vColor.g) * smoothstep(.55, .62, up_);
-            vec3 rkT_ = mix(vec3(.25, .25, .26), vec3(.31, .28, .24), step(.5, hs_)) * (.8 + .4 * hs_);
+            float hgS_ = ${R.toFixed(1)} - length(vWp.xy), thS_ = atan(vWp.x, -vWp.y), dA_ = abs(mod(thS_ - .22 + 3.14159, 6.28318) - 3.14159), alp_ = smoothstep(.8, .45, dA_);
+            float rockF_ = (1. - smoothstep(.7, .76, up_)) * (gBw.x + gBw.z), snowLine_ = mix(1e3, 19. + 6. * (hs_ - .5) + 6. * vn_(vWp * .03), alp_), snow_ = max(step(1.5, vColor.g), step(snowLine_, hgS_)) * smoothstep(.3, .38, up_ + .25 * step(snowLine_ + 14., hgS_)) * (gBw.x + gBw.z); // snow lies on every face it can hold on above the snow line, and caps the summits
+            // slate in the snowy range, warm grey elsewhere; linear values, so they read as mid-dark rock after the light
+            vec3 rkT_ = mix(mix(vec3(.105, .1, .095), vec3(.14, .125, .105), step(.5, hs_)), mix(vec3(.06, .068, .085), vec3(.085, .092, .11), step(.5, hs_)), alp_) * (.85 + .3 * hs_);
             out_.rgb = mix(out_.rgb, rkT_ / max(vColor.rgb, vec3(.2)), rockF_);
-            out_.rgb = mix(out_.rgb, vec3(.92, .95, 1.) / max(vColor.rgb, vec3(.2)), snow_); }
+            out_.rgb = mix(out_.rgb, vec3(.86, .9, .96) * (.94 + .06 * hs_) / max(vColor.rgb, vec3(.2)), snow_); }
           #endif
           }
         return out_;

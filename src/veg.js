@@ -95,7 +95,8 @@ export function buildVeg(scene, tex, colliders, blocked, MD) {
     const pine = max(bA * 2.4 - 1.2, (h - 17) / 6) + 0.5 * (fbm(x * 0.012 + 40, y * 0.012, z * 0.012, 2)) + 0.1 * (r() - 0.5) > 0;
     if (!ok(t, z, pine ? (STY == 1 ? 4.2 : 2.6) : STY == 1 ? 4.2 : 5.2)) continue;
     if (slopeDeg(t, z) > 40 || h < waterLevel(t, z) + 0.4 || inFall(t, z)) continue;
-    if (STY == 1 && h - waterLevel(t, z) > 10 && slopeDeg(t, z) < 16 && r() < 0.8) continue; // high flats stay open: places to stand and look out // soil does not hold a big tree on a cliff, and trees do not stand in water
+    if (STY == 1 && h - waterLevel(t, z) > 10 && slopeDeg(t, z) < 16 && r() < 0.8) continue; // high flats stay open: places to stand and look out
+    if (STY == 1 && h - waterLevel(t, z) > 6 && r() < 0.6) continue; // the mountains are for climbing: trees only in scattered stands // soil does not hold a big tree on a cliff, and trees do not stand in water
     if (STY == 1 && pine && r() < 0.35) continue;
     placed.push([t, z]);
     const k = kinds[pine ? floor(r() * nP) : r() < (STY >= 1 ? 0.7 * sm(0.3, 0.7, bMp) : 0.05 + 0.2 * bMp) ? nP + nG + floor(r() * 3) : nP + floor(r() * nG)], sc = STY == 1 ? (pine ? 0.85 : 0.95) + r() * 0.35 : (pine ? 0.7 : 0.8) + r() * 0.6;
@@ -171,7 +172,7 @@ export function buildVeg(scene, tex, colliders, blocked, MD) {
         float bed_ = abs(fract(hg_ * .22 + vn_(vWp * .15) * 1.5) - .5);
         diffuseColor.rgb *= (1. - .45 * smoothstep(.035, .0, ck_)) * (1. - .25 * smoothstep(.025, .0, ck2_)) * (1. - .12 * smoothstep(.06, .0, bed_)) * (.9 + .2 * step(.5, vn_(vec3(sA_ * .2, hg_ * .02, vWp.z * .2)))); }`, frag: () => {}  });
     let n = 0;
-    for (let i = 0; i < 6000 && n < (STY == 1 ? 130 : 420); i++) {
+    for (let i = 0; i < 6000 && n < (STY == 1 ? 0 : 420); i++) { // the low-poly look builds the stone forest into the ground as stepped mesas instead
       const tc = 5.5 + (r() * 2 - 1) * 0.62, zc = (r() * 2 - 1) * (HW - 14), bz = biome(tc, 'maple'); if (r() > bz) continue;
       for (let k = 0, kk = 2 + floor(r() * 5); k < kk; k++) {
         const t = tc + (r() - 0.5) * 13 / R, z = zc + (r() - 0.5) * 13, d = abs(z - riverZ(t)) - riverW(t);

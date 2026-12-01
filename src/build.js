@@ -1,6 +1,7 @@
 import * as T from 'three';
 import { R, HW, W, PI, TAU, WATER, sin, cos, abs, max, min, hypot, floor, tan, sm, lerp, wrap, noise, rng, P, frame, patch, Builder, setColor, merge, U } from './common.js';
-import { pavilion, pagoda, eastRoof, jiangnan } from './east.js';
+import { pavilion, pagoda, eastRoof } from './east.js';
+import { buildVillages, waterTown } from './village.js';
 import { terrain, sites, bridges, decks, falls, fallC, LIFT, MID, TP, TD, STEPS, waterLevel, riverLift, riverZ, riverW, pathZ } from './terrain.js';
 
 const DARK = [0.32, 0.25, 0.2], pick = (r, a) => a[floor(r() * a.length)];
@@ -66,76 +67,7 @@ function ivy(B, r, len, hgt) {
   }
 }
 
-function house(B, r, w, d, fl) {
-  const y0 = 0.7, tint = pick(r, WALLS), roofC = pick(r, ROOFS), sh = r() < 0.8 ? pick(r, SHUT) : null, RM = r() < 0.5 ? 'turf' : r() < 0.3 ? 'shingle' : 'roof', WM = r() < 0.88 ? 'wood' : 'plaster', nord = pick(r, NORD), stoneG = fl > 1 && r() < 0.45, jet = fl > 1 ? 0.22 : 0;
-  B.box('stone', w + 0.34, 1.5, d + 0.34, 0, -0.05, 0, { c: [0.82, 0.82, 0.8], tile: 2.6 });
-  const n = max(2, floor(w / 2.3)), di = floor(r() * n);
-  let ww = w, dd = d;
-  for (let f = 0; f < fl; f++) {
-    const j = f > 0 ? jet : 0, yb = y0 + f * FH, mat = f == 0 && stoneG ? 'stone' : WM, c = mat == 'stone' ? [0.95, 0.94, 0.92] : mat == 'wood' ? nord : tint;
-    ww = w + 2 * j; dd = d + 2 * j;
-    const sides = [[0, dd / 2, 0, ww, 'f'], [0, -dd / 2, PI, ww, 'b'], [ww / 2, 0, PI / 2, dd, 's'], [-ww / 2, 0, -PI / 2, dd, 's']];
-    for (const [px, pz, ry, len, kind] of sides) {
-      const ops = [], xs = i => -len / 2 + (i + 0.5) * len / n;
-      if (kind == 'f') for (let i = 0; i < n; i++) ops.push(f == 0 && i == di ? { x: xs(i), y: 0, w: 1.05, h: 2.05, door: 1 } : { x: xs(i), y: 0.95, w: 0.9, h: 1.2 });
-      else if (kind == 'b') { for (let i = 0; i < n; i++) if (r() < 0.8) ops.push({ x: xs(i), y: 0.95, w: 0.9, h: 1.2 }); }
-      else if (r() < 0.75) ops.push({ x: (r() - 0.5) * len * 0.25, y: 0.95, w: 0.9, h: 1.2 });
-      B.push(px, yb, pz, ry);
-      wall(B, r, len, ops, mat, c, kind == 's' && r() < 0.5 ? null : sh, f == 0 ? 1 : 0);
-      B.box('wood', len + 0.3, 0.22, 0.1, 0, 0.11, 0.03, { c: DARK }).box('wood', len + 0.3, 0.2, 0.1, 0, FH - 0.1, 0.03, { c: DARK });
-      if (mat == 'plaster') {
-        const nb = kind == 's' ? 2 : n;
-        for (let k = 1; k < nb; k++) if (kind != 's' || !ops.length) B.box('wood', 0.15, FH - 0.4, 0.08, -len / 2 + k * len / nb, FH / 2, 0.03, { c: DARK });
-        if (f > 0 || r() < 0.5) for (const s of [-1, 1]) B.box('wood', 0.12, 1.5, 0.07, s * (len / 2 - 0.5), FH - 0.75, 0.03, { c: DARK, rz: s * 0.62 });
-      }
-      if (f == 0 && r() < 0.4) ivy(B, r, len, FH * fl);
-      B.pop();
-    }
-    for (const sx of [-1, 1]) for (const sz of [-1, 1]) B.box('wood', 0.28, FH, 0.28, sx * ww / 2, yb + FH / 2, sz * dd / 2, { c: DARK });
-    if (j) for (const s of [-1, 1]) for (let x = -ww / 2 + 0.3; x < ww / 2; x += 0.62) B.box('wood', 0.13, 0.17, 0.5, x, yb - 0.03, s * (d / 2 + 0.06), { c: DARK });
-  }
-  const top = y0 + fl * FH, pitch = 0.74 + r() * 0.12, ov = 0.6, rise = dd / 2 * tan(pitch), sl = (dd / 2 + ov) / cos(pitch), ey = top - ov * tan(pitch);
-  for (const s of [-1, 1]) {
-    const ry = top + (rise - ov * tan(pitch)) / 2, rz = s * (dd / 2 + ov) / 2, k = 0.85 + r() * 0.3;
-    if (RM == 'turf') B.box('turf', ww + 2 * ov - 0.1, 0.26, sl, 0, ry + 0.27, rz, { rx: s * pitch, c: [0.62 * k, 0.7 * k, 0.5 * k], tile: 3 }).box('wood', ww + 2 * ov, 0.3, 0.12, 0, ey + 0.2, s * (dd / 2 + ov + 0.02), { c: DARK });
-    else B.box(RM, ww + 2 * ov, 0.1, sl + 0.12, 0, ry + 0.2, rz, { rx: s * pitch, c: [roofC[0] * k, roofC[1] * k, roofC[2] * k], tile: 1.6 });
-    B.box('wood', ww + 2 * ov - 0.06, 0.07, sl + 0.04, 0, ry + 0.11, rz, { rx: s * pitch, c: DARK });
-    for (let x = -ww / 2 - ov + 0.25; x < ww / 2 + ov; x += 0.7) B.box('wood', 0.09, 0.13, sl * 0.98, x, ry + 0.01, rz, { rx: s * pitch, c: DARK });
-    B.box('wood', ww + 2 * ov, 0.2, 0.05, 0, ey + 0.06, s * (dd / 2 + ov + 0.04), { c: DARK });
-    B.cyl('metalDark', 0.07, 0.07, ww + 2 * ov + 0.1, 0, ey - 0.02, s * (dd / 2 + ov + 0.11), { seg: 6, rz: PI / 2 });
-    for (const q of [-1, 1]) B.box('wood', 0.07, 0.24, sl + 0.1, q * (ww / 2 + ov + 0.02), ry + 0.12, rz, { rx: s * pitch, c: DARK });
-    const x = s * ww / 2;
-    B.tri(WM, [x, top, -dd / 2], [x, top, dd / 2], [x, top + rise, 0], { c: WM == 'wood' ? nord : tint, tile: WM == 'wood' ? 2.4 : 3.5 });
-    B.box('wood', 0.1, rise, 0.16, x + s * 0.03, top + rise / 2, 0, { c: DARK }).box('wood', 0.1, 0.16, dd * 0.5, x + s * 0.03, top + rise * 0.5, 0, { c: DARK });
-    for (const q of [-1, 1]) B.box('wood', 0.09, 0.14, rise * 0.75, x + s * 0.03, top + rise * 0.28, q * dd * 0.2, { c: DARK, rx: q * 0.75 });
-    if (rise > 2.3) { B.box('winDark', 0.06, 0.6, 0.5, x + s * 0.02, top + rise * 0.72, 0); B.box('wood', 0.1, 0.07, 0.64, x + s * 0.04, top + rise * 0.72 - 0.33, 0, { c: DARK }); }
-  }
-  B.box(RM, ww + 2 * ov + 0.04, 0.2, 0.2, 0, top + rise + 0.2, 0, { rx: PI / 4, c: [roofC[0] * 0.7, roofC[1] * 0.7, roofC[2] * 0.7], tile: 0.8 });
-  B.cyl('metalDark', 0.045, 0.045, ey - 0.25, ww / 2 + 0.12, (ey + 0.2) / 2, dd / 2 + ov + 0.11 - 0.45, { seg: 6 }).box('metalDark', 0.07, 0.07, 0.5, ww / 2 + 0.12, ey - 0.06, dd / 2 + ov - 0.12);
-  const cx = (r() - 0.5) * ww * 0.5, cz = dd * 0.18, ch = rise + 1.4;
-  B.box('stone', 0.8, ch, 0.8, cx, top + ch / 2 - 0.1, cz).box('stone', 1.0, 0.16, 1.0, cx, top + ch - 0.12, cz, { c: [0.7, 0.7, 0.7] }).box('stone', 0.92, 0.1, 0.92, cx, top + ch - 0.45, cz, { c: [0.75, 0.75, 0.75] });
-  for (const q of [-1, 1]) B.cyl('roof', 0.11, 0.14, 0.4, cx + q * 0.2, top + ch + 0.15, cz, { seg: 8, c: [0.7, 0.42, 0.32] });
-  const dx = -w / 2 + (di + 0.5) * w / n;
-  B.box('stone', 1.9, 0.36, 0.7, dx, y0 - 0.2, d / 2 + 0.45).box('stone', 2.3, 0.2, 1.3, dx, y0 - 0.5, d / 2 + 0.7);
-  if (!jet && r() < 0.6) { // porch roof
-    B.box(RM, 2.4, 0.1, 1.5, dx, y0 + 2.75, d / 2 + 0.65, { rx: 0.35, c: roofC, tile: 1.6 }).box('wood', 2.3, 0.06, 1.45, dx, y0 + 2.69, d / 2 + 0.65, { rx: 0.35, c: DARK });
-    for (const s of [-1, 1]) B.box('wood', 0.12, 2.5, 0.12, dx + s * 1.05, y0 + 1.2, d / 2 + 1.25, { c: DARK }).box('wood', 0.08, 0.9, 0.08, dx + s * 1.05, y0 + 2.2, d / 2 + 0.95, { c: DARK, rx: -0.8 });
-  }
-  let annex = 0;
-  if (r() < 0.45) { // lean-to shed
-    annex = r() < 0.5 ? 1 : -1; const aw = 2.4, ad = d * 0.7, ah = 2.1, ax = annex * (w / 2 + aw / 2);
-    B.box('stone', aw + 0.1, 0.9, ad + 0.2, ax, 0.25, 0, { c: [0.8, 0.8, 0.8] }).box('wood', aw, ah, ad, ax, y0 + ah / 2, 0, { c: [0.62, 0.56, 0.5], tile: 1.2 });
-    for (let z = -ad / 2 + 0.2; z < ad / 2; z += 0.42) B.box('wood', 0.03, ah, 0.03, ax + annex * (aw / 2 + 0.012), y0 + ah / 2, z, { c: DARK });
-    B.box(RM, aw + 0.5, 0.1, ad + 0.6, ax + annex * 0.1, y0 + ah + 0.42, 0, { rz: -annex * 0.33, c: roofC, tile: 1.6 }).box('wood', aw + 0.4, 0.07, ad + 0.5, ax + annex * 0.1, y0 + ah + 0.34, 0, { rz: -annex * 0.33, c: DARK });
-    B.box('paint', 0.9, 1.8, 0.06, ax, y0 + 0.9, ad / 2 + 0.03, { c: pick(r, SHUT) }).box('stone', 1.2, 0.3, 0.5, ax, y0 - 0.2, ad / 2 + 0.3);
-  }
-  // clutter
-  const side = annex ? -annex : (r() < 0.5 ? 1 : -1), bx = side * (w / 2 + 0.55);
-  if (r() < 0.7) for (let i = 0; i < 3; i++) { B.cyl('wood', 0.3, 0.3, 0.8, bx, y0 - 0.25 + 0.2, -d * 0.2 + i * 0.7, { seg: 10, c: [0.6, 0.5, 0.4], tile: 1 }); for (const yy of [0.1, 0.5]) B.cyl('metalDark', 0.31, 0.31, 0.05, bx, y0 - 0.25 - 0.1 + yy, -d * 0.2 + i * 0.7, { seg: 10, open: true }); }
-  if (r() < 0.7) for (let i = 0; i < 5; i++) for (let j = 0; j < 4 - (i > 3); j++) B.cyl('bark', 0.12, 0.12, 0.9, bx - side * 0.05, 0.42 + j * 0.23, d * 0.12 + i * 0.25 + (j % 2) * 0.12, { seg: 6, rz: PI / 2 });
-  if (r() < 0.5) { B.push(-side * (w / 2 + 0.25), 0.3, -d * 0.1, 0, 0, -side * 0.22); for (const s of [-1, 1]) B.box('wood', 0.06, 3.4, 0.05, 0, 1.7, s * 0.22, { c: [0.6, 0.52, 0.42] }); for (let k = 0; k < 9; k++) B.box('wood', 0.04, 0.04, 0.44, 0, 0.3 + k * 0.36, 0, { c: [0.6, 0.52, 0.42] }); B.pop(); }
-  return { annex, chim: [cx, top + ch + 0.45, cz] };
-}
+// (village houses are built in src/village.js)
 
 // garden lantern post: stone plinth, chamfered timber post, lattice lantern under a small hipped tile roof
 const lampRoof = eastRoof(0.36, 0.36, 0, 0.2, 0.07, 3);
@@ -199,55 +131,9 @@ export function buildWorld(scene, mats) {
     return false;
   };
 
-  // ---- villages
-  sites.filter(s => s.k == 'v').forEach((s, vi) => {
-    let n = 0, tries = 0; const hs = [];
-    while (n < 9 && tries++ < 400) {
-      const a = r() * TAU, d = s.r * (0.72 + 0.34 * r()), t = s.t + cos(a) * d / R, z = s.z + sin(a) * d;
-      const w = 6.5 + r() * 4, dd = 5 + r() * 1.8;
-      if (abs(z) > HW - 6 || abs(z - pathZ(t)) < dd / 2 + 3 || z - riverZ(t) < riverW(t) + 5.5 || terrain(t, z) < 0.2) continue;
-      if (hs.some(h => hypot((h[0] - t) * R, h[1] - z) < 13)) continue;
-      hs.push([t, z]); n++;
-      const yaw = Math.atan2((s.t - t) * R, s.z - z) + (r() - 0.5) * 0.3;
-      B.at(frame(t, z, terrain(t, z) - 0.15, yaw));
-      pavilion(B, r, w, dd, r() < 0.4 ? 2 : 1, lamps);
-      { const side = r() < 0.5 ? 1 : -1, pm = (x, zz, s, ry) => B.base.clone().multiply(new T.Matrix4().compose(new T.Vector3(x, 0.9, zz), new T.Quaternion().setFromAxisAngle(new T.Vector3(0, 1, 0), ry), new T.Vector3(s, s, s)));
-        if (r() < 0.7) { const tx = side * w / 4, tz = dd / 2 + 0.5; props.chinese_tea_table.push(pm(tx, tz, 0.5, r() * 6)); props.chinese_stool.push(pm(tx - 0.62, tz, 0.42, r() * 6)); props.chinese_stool.push(pm(tx + 0.62, tz + 0.1, 0.42, r() * 6)); if (r() < 0.6) props.brass_pot_01.push(B.base.clone().multiply(new T.Matrix4().compose(new T.Vector3(tx, 1.4, tz), new T.Quaternion(), new T.Vector3(0.22, 0.22, 0.22)))); }
-        if (r() < 0.8) props.ceramic_vase_03.push(pm(-side * (w / 2 - 0.9), dd / 2 + 0.6, 0.75 + r() * 0.3, r() * 6)); if (r() < 0.5) props.ceramic_vase_03.push(pm(-side * (w / 2 - 1.5), dd / 2 + 0.7, 0.5 + r() * 0.2, r() * 6)); }
-      addRect(t, z, w / 2 + 1.8, dd / 2 + 1.8, yaw);
-    }
-    // well
-    const wt = s.t + 2.5 / R, wz = s.z + (pathZ(s.t) > s.z ? -3.5 : 3.5);
-    B.at(frame(wt, wz, terrain(wt, wz)));
-    { const lg = new T.LatheGeometry([[1.0, -0.3], [1.0, 0.66], [1.08, 0.66], [1.08, 0.84], [0.7, 0.84], [0.7, 0.66], [0.74, 0.66], [0.74, -0.3]].map(q => new T.Vector2(q[0], q[1])), 18); const uv = lg.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * 1.3, uv.getY(i) * 0.9); lg.computeVertexNormals(); B.add('slab', lg, 0, 0, 0, { c: [0.9, 0.9, 0.87] }); }
-    B.cyl('winDark', 0.74, 0.74, 0.04, 0, 0.2, 0, { seg: 18 }).box('slab', 2.9, 0.1, 2.9, 0, 0.0, 0, { tile: 5, c: [0.8, 0.8, 0.78] });
-    for (const sx of [-1, 1]) B.box('beam', 0.14, 2.5, 0.14, sx * 1.2, 1.25, 0, { c: [0.5, 0.42, 0.36], grain: 1 });
-    B.cyl('beam', 0.09, 0.09, 2.6, 0, 1.75, 0, { seg: 8, rz: PI / 2, c: [0.55, 0.46, 0.38] }).box('beam', 0.05, 0.4, 0.05, 1.36, 1.6, 0, { c: [0.3, 0.28, 0.26] }).box('beam', 0.25, 0.05, 0.05, 1.46, 1.42, 0, { c: [0.3, 0.28, 0.26] });
-    B.cyl('beam', 0.012, 0.012, 0.7, 0.1, 1.4, 0, { seg: 4, c: [0.75, 0.68, 0.5] }).cyl('wood', 0.17, 0.14, 0.3, 0.1, 0.98, 0, { seg: 10, c: [0.9, 0.75, 0.58], tile: 1 });
-    for (const sz of [-1, 1]) B.box('roof', 3.0, 0.08, 1.05, 0, 2.72, sz * 0.4, { rx: sz * 0.6, c: [0.7, 0.72, 0.76], tile: 1.6 }); B.box('roof', 3.05, 0.12, 0.16, 0, 3.02, 0, { c: [0.5, 0.52, 0.56], tile: 0.8 });
-    colliders.push({ t: wt, z: wz, r: 1.2 });
-    // lamps + benches + stalls around plaza
-    for (let i = 0; i < 5; i++) {
-      const a = i / 5 * TAU + 0.4, d = s.r * 0.46, t = s.t + cos(a) * d / R, z = s.z + sin(a) * d;
-      if (abs(z - pathZ(t)) < 1.6 || blocked(t, z, 0.5)) continue;
-      lamp(B, lamps, t, z, Math.atan2((s.t - t) * R, s.z - z)); colliders.push({ t, z, r: 0.2 });
-    }
-    for (let i = 0; i < 3; i++) {
-      const a = i / 3 * TAU + 1.3 + vi, d = s.r * 0.36, t = s.t + cos(a) * d / R, z = s.z + sin(a) * d, yaw = Math.atan2((s.t - t) * R, s.z - z);
-      if (abs(z - pathZ(t)) < 2.2 || blocked(t, z, 1.5)) continue;
-      B.at(frame(t, z, terrain(t, z), yaw));
-      if (i == 0) { // market stall
-        for (const sx of [-1, 1]) for (const sz of [-1, 1]) B.box('wood', 0.1, 2.3, 0.1, sx * 1.2, 1.15, sz * 0.7, { c: DARK });
-        B.box('wood', 2.6, 0.08, 1.5, 0, 0.9, 0).box('shingle', 3.0, 0.07, 2.0, 0, 2.4, 0.05, { rx: 0.22, tile: 2 }).box('wood', 2.9, 0.05, 1.9, 0, 2.33, 0.05, { rx: 0.22, c: DARK });
-        for (let k = 0; k < 4; k++) B.box('wood', 0.5, 0.3, 0.4, -0.9 + k * 0.6, 1.1, 0, { c: pick(r, [[0.8, 0.74, 0.66], [0.7, 0.66, 0.6], [0.6, 0.56, 0.5]]), tile: 1 });
-        addRect(t, z, 1.4, 0.9, yaw);
-      } else { // bench
-        B.box('wood', 1.7, 0.07, 0.45, 0, 0.48, 0).box('wood', 1.7, 0.4, 0.06, 0, 0.85, -0.22, { rx: -0.15 });
-        for (const sx of [-1, 1]) B.box('metalDark', 0.06, 0.48, 0.4, sx * 0.75, 0.24, 0);
-        addRect(t, z, 0.9, 0.3, yaw);
-      }
-    }
-  });
+  // ---- villages (src/village.js): yards on dry-stone terraces stepping with the slope, Hui-style houses, timber galleries and cottages,
+  // dressed for daily life; each village is its own set of meshes so it can be culled when out of view
+  buildVillages(scene, mats, { addRect, colliders, lamps, smokes, lamp: (VB, t, z, yaw) => lamp(VB, lamps, t, z, yaw) });
 
   // ---- path lamps and fences
   for (let i = 0; i < 130; i++) {
@@ -346,21 +232,7 @@ export function buildWorld(scene, mats) {
     deck(t + 3.6 / R, sh - 11, sh - 8.6, 2.6, LKW + 0.55, LKW + 0.55, 0, false);
   }
 
-  // ---- hay, carts and a few stacked crates on the village edges
-  sites.filter(s => s.k == 'v').forEach((s, vi) => {
-    for (let i = 0; i < 5; i++) {
-      const a = r() * TAU, d = s.r * (1.12 + 0.25 * r()), t = s.t + cos(a) * d / R, z = s.z + sin(a) * d;
-      if (abs(z) > HW - 6 || abs(z - pathZ(t)) < 3 || z - riverZ(t) < riverW(t) + 4 || terrain(t, z) < 0.3 || blocked(t, z, 2)) continue;
-      B.at(frame(t, z, terrain(t, z) - 0.1, r() * TAU));
-      if (i < 3) { B.add('shingle', new T.ConeGeometry(1.5, 2.6, 12, 3), 0, 1.3, 0, { c: [1.15, 1.05, 0.75] }); B.cyl('shingle', 1.5, 1.6, 0.4, 0, 0.2, 0, { seg: 12, c: [1.1, 1, 0.7] }); colliders.push({ t, z, r: 1.7 }); }
-      else { // cart
-        B.box('wood', 2.4, 0.1, 1.3, 0, 0.75, 0).box('wood', 2.4, 0.5, 0.06, 0, 1.0, 0.65).box('wood', 2.4, 0.5, 0.06, 0, 1.0, -0.65).box('wood', 0.06, 0.5, 1.3, -1.2, 1.0, 0);
-        for (const sz of [-1, 1]) { B.add('beam', new T.TorusGeometry(0.55, 0.06, 6, 16), 0.2, 0.55, sz * 0.78, { c: [0.6, 0.55, 0.5] }); for (let k = 0; k < 4; k++) B.box('wood', 1.05, 0.05, 0.04, 0.2, 0.55, sz * 0.78, { rz: k * PI / 4, c: DARK }); }
-        B.box('wood', 1.8, 0.07, 0.07, 2.0, 0.6, 0.45, { rz: -0.16, c: DARK }).box('wood', 1.8, 0.07, 0.07, 2.0, 0.6, -0.45, { rz: -0.16, c: DARK });
-        colliders.push({ t, z, r: 1.5 });
-      }
-    }
-  });
+  // ---- hay, carts and a few stacked crates on the village edges: now built with each village (straw stacks, handcarts, woodpiles in src/village.js)
 
   // ---- water wheel mill on the river
   {
@@ -468,12 +340,8 @@ export function buildWorld(scene, mats) {
   { const t = 3.24, z = riverZ(3.24) - 14; B.at(frame(t, z, terrain(t, z) - 0.6, 0.4)); pagoda(B, r, 5); colliders.push({ t, z, r: 11 });
     const t2 = 3.34, z2 = riverZ(3.34) + 8; B.at(frame(t2, z2, terrain(t2, z2) - 0.5, 1.1)); pavilion(B, r, 4.4, 4.4, 1, lamps); colliders.push({ t: t2, z: z2, r: 6.5 }); }
 
-  // ---- Jiangnan water town along the near shore of the lake: a row of whitewashed houses behind the path, facing the water
-  for (let i = 0; i < 15; i++) {
-    const t = 3.095 + i * 0.0245, w = 5.5 + r() * 3.5, d = 4.6 + r() * 1.2, z = pathZ(t) + 4.2 + d / 2 + r() * 1.5; if (z > HW - 8 || blocked(t, z, 1) || sites.some(q => hypot(wrap(t - q.t) * R, z - q.z) < q.r + w / 2 + 3)) continue;
-    const yaw = PI + (r() - 0.5) * 0.12;
-    B.at(frame(t, z, terrain(t, z) - 0.2, yaw)); jiangnan(B, r, w, d, lamps); addRect(t, z, w / 2 + 0.6, d / 2 + 0.8, yaw);
-  }
+  // ---- Jiangnan water town along the near shore of the lake: a row of whitewashed shop-houses on stone plinths behind the path, facing the water
+  waterTown(scene, mats, { blocked, addRect, lamps, smokes });
 
   // ---- spray where the rapids step down through the gorge
   { const rr = rng(77); for (const [st, d] of STEPS) { const rz = riverZ(st), w = riverW(st); // rock sills: a broken line of boulders across each step, mist where the water spills over

@@ -1,7 +1,7 @@
 import * as T from 'three';
-import { PI, TAU, sin, cos, abs, max, min, hypot, floor, tan, sm, lerp } from './common.js';
+import { PI, TAU, sin, cos, abs, max, min, hypot, floor, lerp } from './common.js';
 
-const RED = [0.95, 0.36, 0.26], DARKW = [0.42, 0.36, 0.32], TILE = [0.82, 0.86, 0.9], pick = (r, a) => a[floor(r() * a.length)];
+const RED = [0.95, 0.36, 0.26], DARKW = [0.42, 0.36, 0.32], TILE = [0.82, 0.86, 0.9];
 
 // hipped roof with a concave fall and corners that sweep upward; returns the tiled top and a timber soffit
 export function eastRoof(A, Bz, ridge, rise, lift, seg = 12) {
@@ -99,41 +99,4 @@ export function pagoda(B, r, tiers = 5) {
   B.cyl('frame', 0.12, 0.5, 3.2, 0, y + 1.6, 0, { seg: 8 }); for (let k = 0; k < 4; k++) B.add('frame', new T.SphereGeometry(0.5 - k * 0.09, 10, 8), 0, y + 0.9 + k * 0.75, 0);
 }
 
-// Jiangnan waterside house: whitewashed walls, timber shopfront, deep tiled eaves on rafters, stepped horse-head gables
-export function jiangnan(B, r, w, d, lamps) {
-  const y0 = 0.6, H = 5.0, pitch = 0.5, rise = d / 2 * tan(pitch), ov = 0.75, sl = (d / 2 + ov) / cos(pitch), WHT = [1.12, 1.11, 1.07], BLK = [0.34, 0.35, 0.38], TIM = [0.85, 0.66, 0.52];
-  const yr = z => y0 + H + rise * (1 - abs(z) / (d / 2));
-  B.box('slab', w + 0.5, 1.6, d + 0.5, 0, -0.1, 0, { tile: 5, c: [0.8, 0.8, 0.8] }).box('slab', w + 0.7, 0.1, d + 1.5, 0, y0 + 0.05, 0.4, { tile: 5 });
-  B.box('lime', w, H, d, 0, y0 + H / 2, 0, { c: WHT, tile: 3.5, grime: 0.84 });
-  for (const s of [-1, 1]) {
-    B.push(0, y0 + H + rise, 0, 0, s * pitch);
-    B.box('roof', w + 0.1, 0.12, sl, 0, 0.05, s * sl / 2, { c: BLK, tile: 1.6 }).box('roof', w + 0.1, 0.1, 0.16, 0, 0.08, s * (sl - 0.06), { c: [0.26, 0.27, 0.3], tile: 0.8 });
-    for (let x = -w / 2 + 0.35; x < w / 2 - 0.2; x += 0.55) B.box('beam', 0.08, 0.1, ov + 0.5, x, -0.07, s * (sl - (ov + 0.5) / 2 - 0.03), { c: TIM, grain: 1 });
-    B.pop();
-    B.box('beam', w, 0.16, 0.14, 0, y0 + H - 0.1, s * (d / 2 + 0.07), { c: TIM, grain: 1 });
-    // horse-head wall: steps climbing to the ridge, each capped with black tile and an upturned tip
-    for (const sx of [-1, 1]) { const gx = sx * (w / 2 + 0.02);
-      for (let k = 0; k < 3; k++) { const z0 = [0, 0.2, 0.37][k] * d, z1 = k < 2 ? [0.2, 0.37][k] * d : d / 2 + ov + 0.1, top = yr(z0) + 0.5, zm = s * (z0 + z1) / 2, len = z1 - z0, bot = y0 - 0.3;
-        B.box('lime', 0.36, top - bot, len, gx, (top + bot) / 2, zm, { c: WHT, tile: 3.5, grime: 0.84 });
-        B.box('roof', 0.62, 0.1, len + 0.34, gx, top + 0.05, zm + s * 0.12, { c: BLK, tile: 0.8 }).box('roof', 0.2, 0.12, len + 0.4, gx, top + 0.14, zm + s * 0.14, { c: [0.26, 0.27, 0.3], tile: 0.8 });
-        B.box('roof', 0.2, 0.1, 0.42, gx, top + 0.24, s * (z1 + 0.28), { rx: -s * 0.55, c: [0.26, 0.27, 0.3], tile: 0.8 });
-      }
-    }
-  }
-  B.box('roof', w + 0.1, 0.26, 0.24, 0, y0 + H + rise + 0.16, 0, { c: [0.26, 0.27, 0.3], tile: 0.8 });
-  const n = max(2, Math.round(w / 2.3)), bw = (w - 0.8) / n, door = floor(n / 2), fz = d / 2;
-  // front: timber shopfront below, lattice band above
-  B.box('beam', w - 0.5, 0.2, 0.2, 0, y0 + 2.62, fz + 0.06, { c: TIM, grain: 1 }).box('beam', w - 0.5, 0.14, 0.2, 0, y0 + 0.07, fz + 0.06, { c: TIM, grain: 1 });
-  for (let i = 0; i <= n; i++) B.box('beam', 0.16, 2.6, 0.2, -w / 2 + 0.4 + i * bw, y0 + 1.3, fz + 0.06, { c: TIM, grain: 1 });
-  for (let i = 0; i < n; i++) {
-    const x = -w / 2 + 0.4 + (i + 0.5) * bw, pw = bw - 0.16;
-    if (i == door) { for (const s of [-1, 1]) { B.box('wood', pw / 2 - 0.02, 2.3, 0.06, x + s * pw / 4, y0 + 1.29, fz + 0.03, { c: [1.25, 0.8, 0.58], grain: 1, tile: 1.6 }); B.box('beam', pw / 2 - 0.2, 0.9, 0.03, x + s * pw / 4, y0 + 1.75, fz + 0.07, { c: [0.7, 0.54, 0.44] }); } B.box('slab', pw + 0.5, 0.2, 0.7, x, y0 - 0.1, fz + 0.6, { tile: 5 }); }
-    else { B.box('wood', pw, 0.95, 0.06, x, y0 + 0.6, fz + 0.03, { c: [1.25, 0.84, 0.62], grain: 1, tile: 1.6 }); lattice(B, r, x, y0 + 1.8, fz + 0.02, 0, pw, 1.4); }
-    lattice(B, r, x, y0 + 3.75, fz + 0.03, 0, pw - 0.3, 1.2); B.box('beam', pw - 0.1, 0.1, 0.16, x, y0 + 3.1, fz + 0.06, { c: TIM }).box('beam', pw - 0.1, 0.1, 0.16, x, y0 + 4.4, fz + 0.06, { c: TIM });
-    // back: small high windows under tile hoods
-    for (const f of [0, 1]) if (r() < 0.7) { const y = y0 + 1.9 + f * 2.2; if (r() < 0.5) { const k = 0.4 + r() * 0.7; B.box('winLit', 0.6, 0.8, 0.06, x, y, -fz - 0.02, { c: [k, k * 0.68, k * 0.34] }); } else B.box('winDark', 0.6, 0.8, 0.06, x, y, -fz - 0.02);
-      B.box('beam', 0.05, 0.8, 0.08, x, y, -fz - 0.04, { c: DARKW }).box('beam', 0.6, 0.05, 0.08, x, y, -fz - 0.04, { c: DARKW }).box('roof', 1.0, 0.07, 0.42, x, y + 0.62, -fz - 0.16, { rx: -0.5, c: BLK, tile: 0.8 }); }
-  }
-  const lx = -w / 2 + 0.4 + (door + 0.5) * bw + bw / 2, lz = fz + 0.5; B.box('beam', 0.04, 0.5, 0.04, lx, y0 + H - 0.75, lz, { c: DARKW }); B.cyl('lampGlow', 0.16, 0.16, 0.4, lx, y0 + H - 1.2, lz, { seg: 8, c: [1, 0.4, 0.25] }); B.cyl('beam', 0.18, 0.18, 0.05, lx, y0 + H - 0.98, lz, { seg: 8, c: DARKW }); B.cyl('beam', 0.18, 0.18, 0.05, lx, y0 + H - 1.42, lz, { seg: 8, c: DARKW });
-  if (lamps) lamps.push({ p: new T.Vector3(lx, y0 + H - 1.2, lz + 0.3).applyMatrix4(B.base), t: Math.atan2(B.base.elements[12], -B.base.elements[13]) });
-}
+// (the Jiangnan water-town shop-houses are built by waterTown() in src/village.js)
