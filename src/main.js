@@ -257,7 +257,7 @@ async function main() {
   });
   composer.addPass(grade);
   const gradePass = composer.passes[composer.passes.length - 1];
-  const reflOn = qn('refl', 0), reflRT = new T.WebGLRenderTarget(4, 4, { type: T.HalfFloatType }), rCam = new T.PerspectiveCamera(), rN = new T.Vector3(), rP0 = new T.Vector3(), rT = new T.Vector3(), rPlane = new T.Plane(), rHide = [], rLo = updateGrass.nearMeshes.filter(n => n.d < 0).map(n => n.m); let rInit = false, rSkip = 0; const RN = Q.has('shot') ? 1 : qn('refln', 6);
+  const reflOn = qn('refl', LOW ? 0 : 1), reflRT = new T.WebGLRenderTarget(4, 4, { type: T.HalfFloatType, samples: LOW ? 0 : 4 }), rCam = new T.PerspectiveCamera(), rN = new T.Vector3(), rP0 = new T.Vector3(), rT = new T.Vector3(), rPlane = new T.Plane(), rHide = [], rLo = updateGrass.nearMeshes.filter(n => n.d < 0).map(n => n.m); let rInit = false, rSkip = 0; const RN = Q.has('shot') ? 1 : qn('refln', 6);
   REFL.tex.value = reflRT.texture;
   // mirror the camera in the water's local tangent plane and render the scene above it; the water shader projects each fragment into that image
   const renderRefl = (on, ct, p) => {
@@ -268,12 +268,12 @@ async function main() {
     rN.set(-sin(ct), cos(ct), 0); P(ct, riverZ(ct), waterLevel(ct, 0), rP0);
     const d = rT.copy(p).sub(rP0).dot(rN); if (d < 0.08) { REFL.k.value = 0; return; }
     if (rSkip++ % RN && REFL.k.value) return; // the image is anchored by its own view-projection matrix, so it stays put between refreshes
-    rCam.fov = min(120, cam.fov * 1.35); rCam.aspect = cam.aspect; rCam.near = cam.near; rCam.far = cam.far; rCam.updateProjectionMatrix();
+    rCam.fov = min(120, cam.fov * 1.12); rCam.aspect = cam.aspect; rCam.near = cam.near; rCam.far = cam.far; rCam.updateProjectionMatrix();
     rCam.position.copy(p).addScaledVector(rN, -2 * d);
     rT.set(0, 0, -1).applyQuaternion(cam.quaternion).add(p); rT.addScaledVector(rN, -2 * (rT.clone().sub(rP0).dot(rN)));
     rCam.up.set(0, 1, 0).applyQuaternion(cam.quaternion).reflect(rN); rCam.lookAt(rT); rCam.updateMatrixWorld();
     rPlane.setFromNormalAndCoplanarPoint(rN, rP0); rPlane.constant += 0.12;
-    const sz = renderer.getDrawingBufferSize(new T.Vector2()); const w = max(4, sz.x >> 2), h = max(4, sz.y >> 2); if (reflRT.width != w || reflRT.height != h) reflRT.setSize(w, h);
+    const sz = renderer.getDrawingBufferSize(new T.Vector2()); const w = max(4, Math.round(sz.x * 0.75)), h = max(4, Math.round(sz.y * 0.75)); if (reflRT.width != w || reflRT.height != h) reflRT.setSize(w, h);
     for (const o of rHide) { o._rv = o.visible; o.visible = false; } for (const o of rLo) { o._rv = o.visible; o.visible = true; }
     const i0 = { c: renderer.info.render.calls, t: renderer.info.render.triangles };
     const au = renderer.shadowMap.autoUpdate; renderer.shadowMap.autoUpdate = false; renderer.clippingPlanes = [rPlane];

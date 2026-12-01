@@ -371,3 +371,70 @@ export function softPine(seed, tint, lo = false) {
 export function softRock(seed) { const r = rng(seed * 53 + 1), g = softBlob(1, 2, 0.28, seed * 3.1); g.scale(1.1 + 0.4 * r(), 0.62 + 0.2 * r(), 0.9 + 0.3 * r());
   const p = g.attributes.position; for (let k = 0; k < p.count; k++) if (p.getY(k) < -0.25) p.setY(k, -0.25 + (p.getY(k) + 0.25) * 0.2);
   return done(paintV(g, v => { const up = sm(0.1, 0.55, v.y), k = 0.85 + 0.25 * noise(v.x * 2 + seed, v.y * 2, v.z * 2); return [lerp(0.46, 0.22, up) * k, lerp(0.44, 0.38, up) * k, lerp(0.4, 0.14, up) * k]; })); }
+
+// branching trees: a bent, leaning trunk forks into limbs, the limbs fork again, and the foliage hangs at the ends of the limbs in
+// separate soft masses with sky and branches showing between them. One generator, many forms; every random draw is made the same
+// way for the near and the far version, so both grow the same tree
+const FORMS = {
+  //          trunk len, lean, bend | forks per level, spread (rad from the parent's line), length ratio | clump radius, flatness, levels
+  camphor: { tl: [2.6, 3.4], lean: 0.12, bend: 0.12, forks: [3, 2], ang: [0.75, 0.55], lk: [1.05, 0.6], up: 0.12, cr: [2.0, 2.6], fl: 0.64, lv: 2, tr: 0.55, sub: 3 },
+  round:   { tl: [2.2, 3.0], lean: 0.1, bend: 0.14, forks: [3, 2], ang: [0.5, 0.5], lk: [0.95, 0.6], up: 0.25, cr: [1.7, 2.2], fl: 0.78, lv: 2, tr: 0.45, sub: 2 },
+  multi:   { tl: [0.3, 0.5], lean: 0.05, bend: 0.14, forks: [3, 2, 2], ang: [0.32, 0.55, 0.5], lk: [9, 0.38, 0.55], up: 0.2, cr: [1.5, 1.9], fl: 0.72, lv: 3, tr: 0.36, sub: 2, stem: 0.85 },
+  column:  { tl: [9, 12], lean: 0.05, bend: 0.08, side: 7, ang: [1.0], lk: [0.15], up: 0.45, cr: [1.2, 1.5], fl: 0.9, lv: 1, tr: 0.36, sub: 2 },
+  young:   { tl: [2.0, 2.6], lean: 0.12, bend: 0.16, forks: [2, 2], ang: [0.45, 0.5], lk: [0.85, 0.65], up: 0.3, cr: [1.1, 1.4], fl: 0.8, lv: 2, tr: 0.2, sub: 2 },
+  lean:    { tl: [3.4, 4.4], lean: 0.55, bend: 0.24, forks: [2, 3], ang: [0.6, 0.6], lk: [0.75, 0.55], up: 0.3, cr: [1.5, 2.0], fl: 0.62, lv: 2, tr: 0.45, sub: 3 },
+  old:     { tl: [3.0, 3.6], lean: 0.1, bend: 0.28, forks: [4, 2], ang: [0.85, 0.6], lk: [1.2, 0.65], up: 0.1, cr: [2.2, 2.9], fl: 0.62, lv: 2, tr: 0.8, sub: 3, roots: 1 },
+  maple:   { tl: [1.6, 2.4], lean: 0.42, bend: 0.22, forks: [3, 2], ang: [0.8, 0.7], lk: [1.4, 0.55], up: 0.05, cr: [1.35, 1.8], fl: 0.52, lv: 2, tr: 0.38, sub: 3, pads: 1 },
+  cloud:   { tl: [7, 9.5], lean: 0.2, bend: 0.55, side: 5, ang: [1.3], lk: [0.36], up: 0.06, cr: [1.6, 2.2], fl: 0.42, lv: 1, tr: 0.42, sub: 3, pads: 1, top: 1 },
+};
+function btube(pts, r0, r1, sides, flare = 0) {
+  const n = pts.length, pos = [], idx = [], N = new T.Vector3(), B = new T.Vector3(), tg = new T.Vector3(), q = new T.Vector3();
+  let nrm = null;
+  for (let i = 0; i < n; i++) {
+    tg.copy(pts[Math.min(n - 1, i + 1)]).sub(pts[Math.max(0, i - 1)]).normalize();
+    if (!nrm) { nrm = Math.abs(tg.y) < 0.9 ? new T.Vector3(0, 1, 0) : new T.Vector3(1, 0, 0); nrm.sub(q.copy(tg).multiplyScalar(nrm.dot(tg))).normalize(); }
+    else { nrm.sub(q.copy(tg).multiplyScalar(nrm.dot(tg))).normalize(); } // carried along the curve, so the tube does not twist
+    B.crossVectors(tg, nrm); const u = i / (n - 1), rr = lerp(r0, r1, u) * (1 + flare * Math.pow(1 - u, 6));
+    for (let s = 0; s < sides; s++) { const a = s / sides * TAU; N.copy(nrm).multiplyScalar(cos(a)).addScaledVector(B, sin(a)); pos.push(pts[i].x + N.x * rr, pts[i].y + N.y * rr, pts[i].z + N.z * rr); }
+    if (i < n - 1) for (let s = 0; s < sides; s++) { const a = i * sides + s, b = i * sides + (s + 1) % sides; idx.push(a, b, a + sides, b, b + sides, a + sides); }
+  }
+  const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); g.setIndex(idx); return g;
+}
+export function branchTree(seed, form, tint, lo = false, hue = [1, 1, 1]) {
+  const F = FORMS[form], r = rng(seed * 61 + 17), up = new T.Vector3(0, 1, 0), bark = [], clumps = [];
+  const side = lo ? 5 : 8, rnd = (a, b) => a + (b - a) * r();
+  const perp = d => { const a = Math.abs(d.y) < 0.9 ? up : new T.Vector3(1, 0, 0); return new T.Vector3().crossVectors(d, a).normalize(); };
+  // a limb: a polyline that bends a little at every step and tends up (or, for the cloud pine's limbs, out level)
+  const limb = (p, dir, len, r0, r1, flare = 0) => { const n = Math.max(3, Math.ceil(len / (lo ? 1.4 : 0.7))), pts = [p.clone()], d = dir.clone(), ax = perp(d).applyAxisAngle(d, r() * TAU), bendK = F.bend * (0.6 + 0.8 * r());
+    for (let i = 1; i <= n; i++) { d.applyAxisAngle(ax, bendK / n * 2.2 * (r() < 0.5 ? 1 : 0.6)); d.y += F.up / n; d.normalize(); pts.push(pts[i - 1].clone().addScaledVector(d, len / n)); }
+    bark.push([btube(pts, r0, r1, side, flare), r0]); return { end: pts[n], dir: d, pts }; };
+  const clump = (c, rad) => { clumps.push([c.clone(), rad, r(), r(), r(), r(), r()]); };
+  // the trunk
+  const tl = rnd(...F.tl), la = r() * TAU, lean = F.lean * (0.6 + 0.6 * r()), d0 = new T.Vector3(sin(lean) * cos(la), cos(lean), sin(lean) * sin(la)).normalize(), R0 = F.tr * (0.85 + 0.3 * r());
+  const trunk = limb(new T.Vector3(0, -0.4, 0), d0, tl + 0.4, R0, R0 * (F.side ? 0.25 : 0.68), F.roots ? 0.9 : 0.35);
+  if (F.roots) for (let k = 0; k < 5; k++) { const a = k / 5 * TAU + r() * 0.6, dd = new T.Vector3(cos(a), -0.35, sin(a)).normalize(); const L = R0 * (2.2 + r()); bark.push([btube([new T.Vector3(0, 0.6, 0), new T.Vector3(cos(a) * L * 0.45, 0.15, sin(a) * L * 0.45), new T.Vector3(cos(a) * L, -0.25, sin(a) * L)], R0 * 0.45, R0 * 0.12, side), 0]); }
+  if (F.side) { // a leader with side limbs along it (tall narrow trees, cloud pines)
+    const n = F.side; for (let k = 0; k < n; k++) { const u = lerp(0.35, 0.92, k / (n - 1)), pi = Math.min(trunk.pts.length - 1, Math.round(u * (trunk.pts.length - 1))), p = trunk.pts[pi], a = k * 2.4 + r() * 0.8;
+      const dir = d0.clone().applyAxisAngle(perp(d0).applyAxisAngle(d0, a), F.ang[0] * (0.8 + 0.3 * r())), L = tl * F.lk[0] * (1.15 - 0.6 * u) * (0.8 + 0.4 * r());
+      const b = limb(p, dir, L, R0 * (1 - u) * 0.55 + 0.04, 0.04); clump(b.end, rnd(...F.cr) * (1.1 - 0.35 * u)); }
+    clump(trunk.end, rnd(...F.cr) * (F.top ? 0.9 : 0.8)); }
+  else { // repeated forking
+    const grow = (p, dir, len, rr, lv) => { if (lv >= F.lv) { clump(p, rnd(...F.cr)); return; }
+      const nf = F.forks[lv] + (r() < 0.3 ? 1 : 0) - (r() < 0.2 ? 1 : 0), a0 = r() * TAU, ax0 = perp(dir);
+      for (let k = 0; k < max(1, nf); k++) { const az = a0 + k / max(1, nf) * TAU + (r() - 0.5) * 0.8, ax = ax0.clone().applyAxisAngle(dir, az), nd = dir.clone().applyAxisAngle(ax, F.ang[lv] * (0.75 + 0.5 * r()));
+        if (form == 'multi' && lv == 0) nd.y = Math.max(nd.y, 0.8); nd.normalize();
+        const L = len * F.lk[lv] * (0.75 + 0.5 * r()), b = limb(p, nd, L, rr, rr * 0.62);
+        if (F.pads && lv == F.lv - 1) { const mid = b.pts[Math.floor(b.pts.length / 2)]; clump(mid.clone().add(new T.Vector3(0, 0.25, 0)), rnd(...F.cr) * 0.75); } // layered pads along the outer limbs
+        grow(b.end, b.dir, L, rr * 0.64, lv + 1); } };
+    grow(trunk.end, trunk.dir, form == 'multi' ? 0.55 : tl, R0 * (F.stem || 0.66), 0); }
+  // foliage masses: a main soft blob and a few smaller ones bulging from it; flattened into pads for maples and cloud pines;
+  // lit on top, shaded underneath, each mass a slightly different green so the crown reads as separate clumps
+  let top = 0; for (const [c, rad] of clumps) top = Math.max(top, c.y + rad);
+  const leafP = clumps.map(([c, rad, a, b, e, f, g2], i) => { const parts = [], fl = F.fl * (0.85 + 0.3 * a), hv = 0.9 + 0.2 * b;
+    const blobs = [[0, 0, 0, 1], [(e - 0.5) * 0.4, 0.55, (f - 0.5) * 0.4, 0.62]]; for (let k = 0; k < F.sub; k++) { const az = e * TAU + k / F.sub * TAU, dr = 0.6 + 0.2 * f; blobs.push([cos(az) * dr, (g2 - 0.2) * 0.45, sin(az) * dr, 0.58 + 0.2 * ((k * 0.37 + f) % 1)]); } // a lumpy mass: a crown bulge on top and lobes round the rim
+    blobs.forEach(([ox, oy, oz, s], j) => { if (lo && j > 1) return; if (j == 1 && F.pads && !lo) s *= 0.8; const g = softBlob(rad * s * (lo && j == 0 ? 1.12 : 1), lo ? 1 : j ? 2 : rad > 1.6 ? 3 : 2, 0.12, seed * 7 + i * 3 + j); g.scale(1, fl, 1); g.translate(c.x + ox * rad, c.y + oy * rad * fl + rad * fl * 0.25, c.z + oz * rad);
+      parts.push(done(paintV(g, v => { const ly = (v.y - c.y) / (rad * fl), k = (0.5 + 0.55 * sm(-0.9, 0.9, ly)) * (0.82 + 0.22 * sm(0, top, v.y)) * hv * (0.96 + 0.08 * noise(v.x * 0.7 + seed, v.y * 0.7, v.z * 0.7)); return [tint[0] * k * hue[0], tint[1] * k * hue[1], tint[2] * k * hue[2]]; }))); });
+    return merge(parts); });
+  const trunkG = merge(bark.map(([g]) => done(paintV(g, v => { const k = 0.7 + 0.35 * sm(-0.4, 4, v.y); return [0.22 * k, 0.16 * k, 0.11 * k]; }))));
+  return { leaf: merge(leafP), trunk: trunkG, trunkLo: trunkG, rad: Math.max(0.25, R0 * 1.1), pine: form == 'cloud', sty: 1 };
+}

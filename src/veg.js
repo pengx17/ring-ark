@@ -2,7 +2,7 @@ import { ConvexGeometry } from 'three/examples/jsm/geometries/ConvexGeometry.js'
 import { MarchingCubes } from 'three/examples/jsm/objects/MarchingCubes.js';
 import * as T from 'three';
 import { LOW, STY, BAND, R, HW, PI, TAU, WATER, sin, cos, abs, max, min, hypot, floor, sm, lerp, wrap, noise, fbm, rng, P, frame, patch, SWAY, TRANSLUCENT, colorize, merge, SMOOTH } from './common.js';
-import { pineGeo, leafGeo, ezGeo, styTree, styRock, lpPine, lpRock, lpBamboo, bambooLeafMat, softTree, softPine, softRock, hullTree, clumpTex, leafTex, needleTex } from './trees.js';
+import { pineGeo, leafGeo, ezGeo, styTree, styRock, lpPine, lpRock, lpBamboo, bambooLeafMat, softTree, softPine, softRock, branchTree, hullTree, clumpTex, leafTex, needleTex } from './trees.js';
 import { stamp, terrain, grassMask, siteDist, waterLevel, TD, biome, riverZ, riverW, pathZ, falls, fallC, trailDist } from './terrain.js';
 
 const V = new T.Vector3();
@@ -58,7 +58,9 @@ export function buildVeg(scene, tex, colliders, blocked, MD) {
       ...[[9, 6.5, 6], [11, 7.5, 6], [8, 6, 6], [10, 7, 6], [13, 5.2, 5], [7.5, 8.5, 8], [12, 9, 9], [6.5, 5, 4]].map(([H, W, n], i) => hullTree(11 + i * 7, H, W, n, Gs[i % 4].map((v, j) => v * (i > 3 ? [0.9, 1.06, 1.2][j] : 1)))), hullTree(15, 9, 6.5, 6, [0.7, 0.2, 0.06]), hullTree(16, 8, 6, 6, [0.58, 0.1, 0.06]), hullTree(17, 10, 7, 6, [0.8, 0.5, 0.06])].map(g => ({ ...g, sty: 1, mat: pLeaf, bmat: pCore, list: [] })); }
   else if (STY) { const Gs = [[0.16, 0.36, 0.08], [0.12, 0.3, 0.07], [0.22, 0.4, 0.08], [0.1, 0.28, 0.12]];
     const ROUND = typeof location == 'undefined' || !location.search.includes('round=0'), lodK = (f, ...a) => { const g = f(...a, false), l = f(...a, true); return { ...g, lo: l.leaf, lod: 1 }; };
-    nP = 6; nG = 8; kinds = (ROUND ? [...[1, 2, 3, 4, 5, 6].map(sd => lodK(softPine, sd, [0.06 + 0.008 * (sd % 2), 0.2 - 0.01 * (sd % 3), 0.13])), ...[11, 12, 13, 14, 15, 16, 17, 18].map((sd, i) => lodK(softTree, sd + 30 * (i > 3), Gs[i % 4])), lodK(softTree, 15, [0.62, 0.16, 0.05]), lodK(softTree, 16, [0.5, 0.08, 0.05]), lodK(softTree, 17, [0.7, 0.42, 0.05])]
+    // broadleaf woods of many forms (see branchTree): each stand's species picks one of these, and no two trees of a form are alike
+    const BF = ['camphor', 'round', 'multi', 'column', 'young', 'lean', 'camphor', 'round'], bt = (sd, f, tn) => ({ ...lodK(branchTree, sd, f, tn), form: f });
+    nP = 6; nG = 8; kinds = (ROUND ? [...[1, 2, 3, 4].map(sd => lodK(softPine, sd, [0.06 + 0.008 * (sd % 2), 0.2 - 0.01 * (sd % 3), 0.13])), bt(5, 'cloud', [0.07, 0.2, 0.12]), bt(6, 'cloud', [0.06, 0.18, 0.13]), ...BF.map((f, i) => bt(11 + i * 3, f, Gs[i % 4].map((v, j) => v * (i > 3 ? [0.92, 1.04, 1.12][j] : 1)))), bt(15, 'maple', [0.62, 0.16, 0.05]), bt(16, 'maple', [0.5, 0.08, 0.05]), bt(17, 'lean', [0.7, 0.42, 0.05]), bt(19, 'old', [0.13, 0.32, 0.09])]
     : [...[1, 2, 3, 4, 5, 6].map(sd => lpPine(sd, [0.06 + 0.008 * (sd % 2), 0.2 - 0.01 * (sd % 3), 0.13])), ...[11, 12, 13, 14, 15, 16, 17, 18].map((sd, i) => styTree(sd + 30 * (i > 3), 'leaf', Gs[i % 4])), styTree(15, 'leaf', [0.62, 0.16, 0.05]), styTree(16, 'leaf', [0.5, 0.08, 0.05]), styTree(17, 'leaf', [0.7, 0.42, 0.05])]).map(g => ({ ...g, mat: styM, bmat: styM, list: [] })); }
   else {
   const ezMat = {}; for (const n of ['oak', 'ash', 'aspen', 'pine']) ezMat[n] = patch(new T.MeshStandardMaterial({ map: tex['ez' + n + '_c'], ...fol, alphaTest: n == 'pine' ? 0.3 : 0.45 }), { key: 'leaf', vert: SWAY('.0011'), light: TRANSLUCENT });
@@ -78,8 +80,9 @@ export function buildVeg(scene, tex, colliders, blocked, MD) {
   const stp = (t, z, d = 1.2) => abs(terrain(t + d / R, z) - terrain(t - d / R, z)) + abs(terrain(t, z + d) - terrain(t, z - d));
   // seat a rock: lowest ground under its footprint, then bury a little, so no edge ever hangs in the air
   const seat = (t, z, sc) => { let g = terrain(t, z); for (let k = 0; k < 6; k++) { const a = k / 6 * TAU; g = min(g, terrain(t + cos(a) * sc * 0.8 / R, z + sin(a) * sc * 0.8)); } return g - 0.1 * sc; };
-  const TILT = new T.Matrix4(), EUL = new T.Euler();
+  const TILT = new T.Matrix4(), EUL = new T.Euler(), STR = new T.Matrix4();
   const placed = [];
+  if (typeof location != 'undefined' && location.search.includes('lineup')) { const t0 = +new URLSearchParams(location.search).get('th') || 1.45; [...kinds.filter(k => !k.pine), ...kinds.filter(k => k.pine)].forEach((k, i) => { const t = t0 + ((i % 5) - 2) * 9 / R, z = pathZ(t0) + 14 + floor(i / 5) * 11; k.list.push(frame(t, z, terrain(t, z) - 0.1, 0, 1).clone()); }); } // (a row of every tree form, to look them over)
   const ok = (t, z, minD) => { for (const p of placed) if (abs(wrap(t - p[0])) * R < minD && abs(z - p[1]) < minD && hypot(wrap(t - p[0]) * R, z - p[1]) < minD) return false; return true; };
   let tries = 0;
   // the gate mountain: one great peak behind the path in the stone forest, pierced right through by an arched cave; nothing else grows on its footprint
@@ -116,15 +119,15 @@ export function buildVeg(scene, tex, colliders, blocked, MD) {
     if (STY == 1 && pine && r() < 0.35) continue;
     placed.push([t, z]);
     const spN = STY == 1 ? Math.min(0.999, Math.max(0, 0.5 + 0.9 * fbm(x * 0.025 + 500, y * 0.025, z * 0.025, 2) + 0.12 * (r() - 0.5))) : r();
-    const k = kinds[pine ? floor((STY == 1 ? spN : r()) * nP) : r() < (STY >= 1 ? 0.7 * sm(0.3, 0.7, bMp) : 0.05 + 0.2 * bMp) ? nP + nG + floor(r() * 3) : nP + floor(spN * nG)], sc = STY == 1 ? scS : (pine ? 0.7 : 0.8) + r() * 0.6;
+    const k = kinds[pine ? floor((STY == 1 ? spN : r()) * nP) : r() < (STY >= 1 ? 0.7 * sm(0.3, 0.7, bMp) : 0.05 + 0.2 * bMp) ? nP + nG + floor(r() * 3) : nP + (STY == 1 ? (edge < 0.45 && r() < 0.5 ? 4 : r() < 0.55 ? floor(spN * nG) : floor(r() * nG)) : floor(spN * nG))], sc = STY == 1 ? scS : (pine ? 0.7 : 0.8) + r() * 0.6;
     // trees lean a little, each its own way, more on slopes; the ground beneath is shaded litter
-    { const lean = 0.03 + 0.07 * r() + 0.02 * min(3, stp(t, z)), la = r() * TAU; k.list.push(frame(t, z, h - 0.1, r() * TAU, sc).multiply(TILT.makeRotationFromEuler(EUL.set(lean * cos(la), 0, lean * sin(la)))).clone()); }
+    { const lean = 0.03 + 0.07 * r() + 0.02 * min(3, stp(t, z)), la = r() * TAU; k.list.push(frame(t, z, h - 0.1, r() * TAU, sc).multiply(TILT.makeRotationFromEuler(EUL.set(lean * cos(la), 0, lean * sin(la)))).multiply(STR.makeScale(0.86 + 0.28 * r(), 0.86 + 0.3 * r(), 0.86 + 0.28 * r())).clone()); } // and each is stretched its own way
     stamp(t, z, (pine ? 2.2 : 3.4) * sc, 0.75, pine ? 0.4 : 0.5);
     colliders.push({ t, z, r: k.rad * sc + 0.1 });
   }
   { // a lone old tree on a rise in the meadow, seen from far off
     let b = null; for (let t = 1.2; t < 1.66; t += 0.005) for (let z = pathZ(t) + 16; z < HW - 24; z += 2.5) { const h = terrain(t, z); if (slopeDeg(t, z) > 14 || blocked(t, z, 12) || placed.some(p => hypot(wrap(t - p[0]) * R, z - p[1]) < 9)) continue; if (!b || h > b.h) b = { t, z, h }; }
-    if (b && STY) { const k = kinds[nP + 1]; k.list.push(frame(b.t, b.z, b.h - 0.2, 0.7, 3.4).clone()); colliders.push({ t: b.t, z: b.z, r: k.rad * 3.4 + 0.2 }); stamp(b.t, b.z, 9, 0.5, 0.35); } }
+    if (b && STY) { const k = kinds.find(q => q.form == 'old') || kinds[nP + 1], S = k.form == 'old' ? 2.1 : 3.4; k.list.push(frame(b.t, b.z, b.h - 0.2, 0.7, S).clone()); colliders.push({ t: b.t, z: b.z, r: k.rad * S + 0.2 }); stamp(b.t, b.z, 9, 0.5, 0.35); } }
   for (let i = 0; i < 3200; i++) {
     const t = r() * TAU, z = (r() * 2 - 1) * (HW - 1);
     if (grassMask(t, z) < 0.5 || abs(z - pathZ(t)) < 2.2 || blocked(t, z, 1.2)) continue;

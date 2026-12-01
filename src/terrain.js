@@ -524,7 +524,7 @@ export function buildWater(scene, tex, foam) {
         float ef = smoothstep(0., .06, uv.x) * smoothstep(1., .94, uv.x) * smoothstep(0., .04, uv.y) * smoothstep(1., .9, uv.y);
         return vec4(min(texture2D(tScene, uv).rgb, vec3(24.)), ef);
       }
-      vec4 gWp_ = vec4(0.);
+      vec4 gWp_ = vec4(0.); float gFoam_ = 0., pRefl_ = 0.; vec3 pRc_ = vec3(0.);
       vec4 waterN(vec2 uv){ return mix(flowS(normalMap, uv, .55, 1.) * .5 + flowS(tN2, uv, 1.7, 1.35) * .5, vec4(.5, .5, 1., 1.), .65 * uPaint); }`,
     diffuse: `if (uSsr > .5) { float sd_ = texture2D(tDepth, gl_FragCoord.xy / uRes).r; if (uNF.z > .5 ? gl_FragCoord.z < sd_ : gl_FragCoord.z > sd_) discard; }
     { float edge_ = 1. - smoothstep(.0, .32, vDp);
@@ -545,21 +545,35 @@ export function buildWater(scene, tex, foam) {
           float gap_ = linZ(texture2D(tDepth, gl_FragCoord.xy / uRes).r) - linZ(gl_FragCoord.z), wob_ = vn_(vWp * 1.7 + vec3(uTime * .6, 0., uTime * .4));
           ring_ += (step(gap_ + rg_ * .3, .32 + .18 * wob_) + .7 * step(abs(gap_ - (.75 + .35 * fract(uTime * .35 + wob_))), .07) * step(.5, vn_(vWp * 3. + uTime))) * step(.1, vDp) * step(gap_ * 2. + .15, vDp); } // only round things standing in the water: the sloping bed itself is never nearer than its own depth
         float str_ = smoothstep(.74, .77, st_) * mix(.15, .55, smoothstep(.3, 1., vFl)) * (1. - calm_) + smoothstep(.7, 2.2, vFl) * smoothstep(.5, .56, st_) + smoothstep(1.3, 2.6, vFl) * smoothstep(.3, .42, st_ + .1 * sin(vMapUvW.x * 9. + uTime * 6.));
-        foam_ = clamp(ring_ + str_, 0., 1.) * step(-.02, vDp); gWp_ = vec4(mix(wc_, vec3(.86, .92, .9), foam_ * .92), max(diffuseColor.a, foam_ * .95)); }
+        foam_ = clamp(ring_ + str_, 0., 1.) * step(-.02, vDp); gFoam_ = foam_; gWp_ = vec4(mix(wc_, vec3(.86, .92, .9), foam_ * .92), max(diffuseColor.a, foam_ * .95)); }
       diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.8, .86, .86), foam_ * .9); diffuseColor.a = max(diffuseColor.a, foam_ * .92); }`,
     light: `{ float fr_ = .025 + .975 * pow(1. - max(dot(normal, geometryViewDir), 0.), 5.);
       vec3 rw_ = normalize((vec4(reflect(-geometryViewDir, normal), 0.) * viewMatrix).xyz); float hh_ = max(dot(rw_, vec3(normalize(-vWp.xy), 0.)), 0.);
       vec3 skyR_ = mix(vec3(.012, .018, .035), mix(vec3(.5, .64, .84), vec3(.14, .28, .6), smoothstep(0., .55, hh_)), dk_);
       skyR_ += vec3(1., .8, .55) * (pow(max(dot(rw_, uSun), 0.), 260.) * 9. * (1. - .92 * uPaint) + pow(max(dot(rw_, uSun), 0.), 24.) * .35 * (1. - .7 * uPaint)) * smoothstep(0., .1, e_); // painted look: no pinpoint sun glints to sparkle
-      { vec4 rq_ = uRefVP * vec4(vWp, 1.); vec2 ruv_ = rq_.xy / max(rq_.w, 1e-3) * .5 + .5 + normal.xy * vec2(.02, .05);
-        float rk_ = uReflK * smoothstep(3.5, .4, abs(dot(vWp - uRefP0, uRefN))) * smoothstep(140., 45., length(vWp - cameraPosition)) * (1. - smoothstep(.6, 1.5, vFl)) * step(.01, rq_.w) * smoothstep(0., .03, ruv_.x) * smoothstep(1., .97, ruv_.x) * smoothstep(0., .03, ruv_.y) * smoothstep(1., .97, ruv_.y);
-        skyR_ = mix(skyR_, min(texture2D(uRefl, clamp(ruv_, .002, .998)).rgb, vec3(24.)) * 1.15, rk_); }
+      { vec4 rq_ = uRefVP * vec4(vWp, 1.); float la_ = atan(vWp.x, -vWp.y) * 260.;
+        // painted look: the mirrored bank is torn into horizontal bands by small ripples, as on a garden pond
+        // the ripples run across the line of sight (their crests sit at a set distance from the eye), so on screen they are horizontal bands,
+        // drawn closer together with distance; each crest stretches the image up or down and wobbles a little along its length
+        // the shift is set in screen pixels and kept to a fraction of a band's height on screen, so the image wavers instead of tearing into steps
+        float dd_ = length(vWp - cameraPosition), ph_ = dd_ * 2.4 + 3. * vn_(vWp * .06 + vec3(0., 0., uTime * .04)) - uTime * 1.5, bw_ = 6.2832 / max(fwidth(ph_), 1e-3);
+        vec2 uv0_ = rq_.xy / max(rq_.w, 1e-3) * .5 + .5, px_ = vec2(length(vec2(dFdx(uv0_.x), dFdy(uv0_.x))), length(vec2(dFdx(uv0_.y), dFdy(uv0_.y))));
+        float amp_ = min(5., .22 * bw_) * smoothstep(5., 12., bw_) * smoothstep(1.5, 6., dd_);
+        vec2 rip_ = vec2(.35 * sin(la_ * .3 + vWp.z * .25 + uTime * .7), sin(ph_) * .75 + sin(ph_ * 2.1 + 1.7) * .25) * amp_ * px_;
+        vec2 ruv_ = uv0_ + normal.xy * vec2(.02, .05) * (1. - uPaint) + rip_ * uPaint;
+        float rk_ = uReflK * smoothstep(4.5, .4, abs(dot(vWp - uRefP0, uRefN))) * smoothstep(mix(140., 240., uPaint), mix(45., 90., uPaint), length(vWp - cameraPosition)) * (1. - smoothstep(.6, 1.5, vFl)) * step(.01, rq_.w) * smoothstep(0., .03, ruv_.x) * smoothstep(1., .97, ruv_.x) * smoothstep(0., .03, ruv_.y) * smoothstep(1., .97, ruv_.y);
+        pRc_ = min(texture2D(uRefl, clamp(ruv_, .002, .998)).rgb, vec3(24.)); pRefl_ = rk_ * uPaint;
+        skyR_ = mix(skyR_, pRc_ * 1.15, rk_ * (1. - uPaint)); }
       if (uSsr > .5 && uPaint < .5) { vec3 vW_ = normalize(vWp - cameraPosition), upW_ = vec3(normalize(-vWp.xy), 0.), nW_ = normalize((vec4(normal, 0.) * viewMatrix).xyz);
         vec3 nS_ = normalize(mix(upW_, nW_, .22)); if (dot(vW_, upW_) < -.01) { vec4 s_ = ssr(vWp + upW_ * .03, reflect(vW_, nS_), fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715)))));
           skyR_ = mix(skyR_, s_.rgb * 1.1, s_.a * (1. - smoothstep(.9, 2., vFl))); if (uSsr > 1.5) { gl_FragColor = vec4(s_.rgb * s_.a, 1.); return; } } }
       if (uSsr > .5) { fr_ = clamp(fr_ * 1.7 + .1, 0., 1.); float bd_ = 1. - .5 * fr_ * (1. - uPaint); reflectedLight.directDiffuse *= bd_; reflectedLight.indirectDiffuse *= bd_; }
       fr_ *= 1. - .6 * uPaint;
-      if (uPaint > .5) { diffuseColor = gWp_; float sh_ = clamp(dot(reflectedLight.directDiffuse, vec3(4.)) / max(dot(diffuseColor.rgb, vec3(1.)), .05), 0., 1.); reflectedLight.directDiffuse = vec3(0.); reflectedLight.indirectDiffuse = diffuseColor.rgb * mix(.1, 1., dk_) * mix(.62, 1., sh_); }
+      if (uPaint > .5) { diffuseColor = gWp_; float sh_ = clamp(dot(reflectedLight.directDiffuse, vec3(4.)) / max(dot(diffuseColor.rgb, vec3(1.)), .05), 0., 1.); reflectedLight.directDiffuse = vec3(0.); reflectedLight.indirectDiffuse = diffuseColor.rgb * mix(.1, 1., dk_) * mix(.62, 1., sh_);
+        // the mirrored scene covers most of a calm surface (more at a glancing view), a little darker and greener than the bank itself;
+        // the shallow rim, where the bed shows through, and the foam keep their own colour
+        float rA_ = pRefl_ * (.45 + .4 * pow(1. - max(dot(normal, geometryViewDir), 0.), 3.)) * (1. - gFoam_) * smoothstep(.04, .45, vDp);
+        reflectedLight.indirectDiffuse = mix(reflectedLight.indirectDiffuse, pRc_ * vec3(.8, .86, .84), rA_); diffuseColor.a = max(diffuseColor.a, rA_ * .95); fr_ *= 1. - rA_; }
       reflectedLight.indirectSpecular += skyR_ * fr_ * .8; diffuseColor.a = mix(diffuseColor.a, 1., fr_ * .95) * step(.004, diffuseColor.a); }`,
     frag: s => {
       s.vertexShader = s.vertexShader.replace('void main() {', 'varying vec2 vMapUvW;\nvoid main() {\n vMapUvW = uv;');
