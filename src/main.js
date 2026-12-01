@@ -471,6 +471,10 @@ async function main() {
       const sp = (run ? 280 : 60) * dt;
       fq.multiply(qa.setFromAxisAngle(AZ, K('KeyQ', 'KeyE') * dt)).normalize();
       cam.position.add(v.set(s, K('Space', 'KeyC'), -f).multiplyScalar(sp).applyQuaternion(fq));
+      { // the flying camera never enters the ground, the water or a rock pillar
+        const p = cam.position, rr = hypot(p.x, p.y); if (rr < R + 2 && abs(p.z) < HW) { const t = Math.atan2(p.x, -p.y); let hg = R - rr; const g = max(ground(t, p.z), waterLevel(t, p.z)) + 1.2; if (hg < g) hg = g;
+          const b = ((floor(t / TAU * NB) % NB) + NB) % NB; let tt = t, zz = p.z; for (const c of bins[b]) if (c.top && hg < c.top + 1.5) { const ds = wrap(tt - c.t) * R, dz = zz - c.z, d = hypot(ds, dz), m = c.r + 1; if (d < m && d > 1e-4) { tt += ds / d * (m - d) / R; zz += dz / d * (m - d); } }
+          P(tt, zz, hg, p); } }
       cam.quaternion.copy(fq);
     } else {
       const g0 = ground(th, z), wade = g0 < waterLevel(th, z) - 0.4, sp = (run ? 11 : 5) * (wade ? 0.5 : 1);
@@ -525,6 +529,7 @@ async function main() {
     { const ctn = ((ct % TAU) + TAU) % TAU, wn = sm(30, 2, abs((inside ? p.z : 99) - riverZ(ct)) - riverW(ct)); let fd = abs(wrap(ct - 3.5)) * R + 6, bd = 1e9;
       for (const ft of [0.78, 1.5, 2.55, 3.95, 5.05]) if (p.z < riverZ(ct)) bd = min(bd, abs(wrap(ct - ft)) * R);
       let sd = 1e9; for (const [st] of STEPS) sd = min(sd, hypot(wrap(ct - st) * R, p.z - riverZ(st)));
+      fd = min(fd, hypot(wrap(ct - world.TIANHE.t) * R, p.z - world.TIANHE.z) * 0.6);
       audio.update(inside, camDay, wn, sm(60, 8, fd), sm(3.04, 3.12, ctn) * (1 - sm(3.44, 3.5, ctn)) * wn, max(sm(3.5, 3.56, ctn) * (1 - sm(3.98, 4.06, ctn)) * sm(45, 6, abs(p.z - riverZ(ct))), 0.7 * sm(28, 5, sd)), sm(22, 3, bd),
         { boat: raftBoat.visible ? 1 : 0, alt: R - rr - ground(ct, p.z), alpine: biome(ct, 'alpine'), bamboo: biome(ct, 'bamboo'), marsh: biome(ct, 'marsh'), under }); }
     renderRefl(inside && !under, ct, p);

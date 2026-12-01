@@ -174,17 +174,18 @@ export function buildVeg(scene, tex, colliders, blocked, MD) {
         const rad = 2.2 + r() * 3.6, hgt = (18 + r() * 26 + 16 * sm(8, 45, d)) * (0.8 + 0.3 * rad / 5), g0 = terrain(t, z), cv = cols[floor(r() * cols.length)], cyaw = r() * TAU;
         for (const [ly, lm, lox, loz] of cv.g.userData.ledges) if (r() < 0.6) { const a = r() * TAU, lr = lm * 0.92, lx = (cos(a) * lr + lox) * rad, lz = (sin(a) * lr + loz) * rad, cy = cos(cyaw), sy = sin(cyaw); const wx = lx * cy + lz * sy, wz = -lx * sy + lz * cy; (r() < 0.5 ? kinds[floor(r() * nP)] : bushes[0]).list.push(frame(t + wx / R, z + wz, g0 - 1.5 + ly * hgt - 0.2, r() * TAU, 0.16 + r() * 0.2).clone()); }
         cv.list.push(M4.copy(frame(t, z, g0 - 1.5, cyaw, 1)).multiply(S4.makeScale(rad, hgt / (STY == 1 ? 7 : 1), rad)).clone());
-        colliders.push({ t, z, r: rad * 1.1 }); n++;
+        colliders.push({ t, z, r: rad * 1.1, top: g0 - 1.5 + hgt }); n++;
         for (let q = 0, qq = 1 + floor(rad * 0.9); q < qq; q++) { const a = r() * TAU, rr = r() * rad * 0.45; kinds[floor(r() * nP)].list.push(frame(t + cos(a) * rr / R, z + sin(a) * rr, g0 - 1.5 + hgt * 0.985 - 0.3, r() * TAU, 0.3 + r() * 0.3).clone()); }
       }
     }
     if (STY == 1) { // a natural arch: a band of rock chunks springing from two pillars across the valley side, the stone forest's mark on the skyline
       let b = null; for (let t = 5.3; t < 5.75; t += 0.005) { const rz = riverZ(t), w = riverW(t), z = max(rz - w - 26, -HW + 30); if (z > rz - w - 14) continue; const h = terrain(t, z); if (!b || h < b.h) b = { t, z, h }; }
-      if (b) { const rr = rng(909), span = 46, rise = 38, parts = [], c0 = new T.Vector3(), q = new T.Vector3();
-        for (let i = 0; i <= 26; i++) { const u = i / 26, x = (u - 0.5) * span, y = rise * (1 - Math.pow(2 * u - 1, 2)) * (1 - 0.15 * Math.pow(2 * u - 1, 8)), th = lerp(6.5, 3.4, 1 - Math.pow(abs(2 * u - 1), 1.5)), pts = [];
-          for (let j = 0; j < 9; j++) { pts.push(new T.Vector3(x + (rr() - 0.5) * 4.2, y + (rr() - 0.5) * th, (rr() - 0.5) * th * 1.1)); }
-          parts.push(new ConvexGeometry(pts)); if (i == 0 || i == 26) for (let k = 0; k < 4; k++) { const p2 = []; for (let j = 0; j < 9; j++) p2.push(new T.Vector3(x + (rr() - 0.5) * 7, -k * 8 - rr() * 8, (rr() - 0.5) * 7)); parts.push(new ConvexGeometry(p2)); } }
+      if (b) { const rr = rng(909), span = 64, rise = 54, parts = [], c0 = new T.Vector3(), q = new T.Vector3();
+        for (let i = 0; i <= 34; i++) { const u = i / 34, x = (u - 0.5) * span, y = rise * (1 - Math.pow(2 * u - 1, 2)) * (1 - 0.15 * Math.pow(2 * u - 1, 8)), th = lerp(8, 4.6, 1 - Math.pow(abs(2 * u - 1), 1.5)), pts = [];
+          for (let j = 0; j < 12; j++) { pts.push(new T.Vector3(x + (rr() - 0.5) * 5.5, y + (rr() - 0.5) * th, (rr() - 0.5) * th * 1.1)); } pts.push(new T.Vector3(x - 2.8, y, 0), new T.Vector3(x + 2.8, y, 0));
+          parts.push(new ConvexGeometry(pts)); if (i == 0 || i == 34) for (let k = 0; k < 4; k++) { const p2 = []; for (let j = 0; j < 9; j++) p2.push(new T.Vector3(x + (rr() - 0.5) * 7, -k * 8 - rr() * 8, (rr() - 0.5) * 7)); parts.push(new ConvexGeometry(p2)); } }
         const g = facetCol(merge(parts.map(p => { p.deleteAttribute("uv"); return p.index ? p.toNonIndexed() : p; })), rr), im = new T.InstancedMesh(g, colMat, 1);
+        { const cc = g.attributes.color; for (let i = 0; i < cc.count; i++) if (cc.getY(i) < 0.2 || cc.getX(i) > 0.2) cc.setXYZ(i, cc.getX(i) * 1.3, cc.getY(i) * 0.86, cc.getZ(i) * 0.7); } // redder sandstone than the pillars, so it reads against them
         im.setMatrixAt(0, frame(b.t, b.z, b.h - 2, 0.2)); im.castShadow = im.receiveShadow = true; scene.add(im);
         for (const s of [-1, 1]) colliders.push({ t: b.t + s * span / 2 / R * Math.cos(0.2), z: b.z - s * span / 2 * Math.sin(0.2), r: 5 });
         for (let k = 0; k < 7; k++) kinds[floor(r() * nP)].list.push(frame(b.t + (r() - 0.5) * 10 / R, b.z + (r() - 0.5) * 4, b.h - 2 + rise + 2.2, r() * TAU, 0.35 + r() * 0.3).clone()); } }
