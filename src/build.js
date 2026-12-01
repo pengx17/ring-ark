@@ -290,11 +290,20 @@ export function buildWorld(scene, mats) {
     locks.push(lockAt(B, scene, mats, TD, zc - G - 4.6, LO, RES, top)); B.at(frame(TD, zc + mid, 0, PI / 2));
     if (STY == 1) { // reservoir works: a line of floats across the water before the dam, and an intake tower standing in the lake with a footbridge to the crest
       for (let k = 0, tb = TD - 0.07; k < 40; k++) { const z = riverZ(tb) - 40 + k * 2.2; if (terrain(tb, z) > RES - 0.6) continue; B.at(frame(tb + 0.5 * sin(k * 1.7) / R, z, RES - 0.15, 0)); B.add('paint', new T.SphereGeometry(0.42, 8, 6), 0, 0, 0, { c: [0.95, 0.45, 0.12] }); }
-      const ti = TD - 0.03, zi = zc + mid + span / 2 - 10; B.at(frame(ti, zi, 0, 0)); const hb = RES - 6, ht = top + 2.5;
-      B.cyl('ashlar', 3.2, 3.6, ht - hb, 0, (hb + ht) / 2, 0, { seg: 10, tile: 3, c: [0.78, 0.77, 0.74] }).cyl('slab', 3.8, 3.8, 0.5, 0, ht + 0.25, 0, { seg: 10, c: [0.62, 0.6, 0.58] });
-      for (let k = 0; k < 6; k++) { const a = k / 6 * TAU; B.box('winDark', 0.7, 1.4, 0.1, cos(a) * 3.25, ht - 2.2, sin(a) * 3.25, { ry: PI / 2 - a }); }
-      B.box('beam', 2.2, 0.25, 0.25, 0, ht + 2.6, 0).cyl('roof', 0.2, 4.3, 2.0, 0, ht + 1.5, 0, { seg: 10, c: [0.82, 0.86, 0.9] });
-      const dz = (zc + mid + span / 2) - zi + 2; B.box('wood', 1.6, 0.25, dz + 2, 0, top + 0.2, dz / 2 + 1.5, { tile: 1.6 });
+      // intake tower: a tall square shaft of dressed stone standing out in the lake, corner pilasters and a band at each storey, a white
+      // gatehouse with a tiled hip roof on top, and a light bridge on two slender piers back to the dam crest
+      const ti = TD - 0.06, zi = zc + mid * 0.4, L = (TD - ti) * R; B.at(frame(ti, zi, 0, 0)); const hb = RES - 9, ht = top + 4.5, sw = 4.4, stone = [0.92, 0.9, 0.85], dark = [0.66, 0.64, 0.6]; // local +z points downstream, toward the dam
+      B.box('slab', sw, ht - hb, sw, 0, (hb + ht) / 2, 0, { tile: 3, c: stone });
+      for (const sx of [-1, 1]) for (const sz of [-1, 1]) B.box('slab', 0.7, ht - hb + 0.2, 0.7, sx * sw / 2, (hb + ht) / 2, sz * sw / 2, { tile: 3, c: dark });
+      for (const y of [RES + 0.4, (RES + ht) / 2 + 0.5, ht]) B.box('slab', sw + 0.6, 0.35, sw + 0.6, 0, y, 0, { c: dark });
+      for (let f = 0; f < 4; f++) { B.push(0, 0, 0, f * PI / 2); for (const y of [RES + 2.4, (RES + ht) / 2 + 2]) B.box('winDark', 0.5, 1.3, 0.1, 0, y, sw / 2 + 0.02); B.pop(); }
+      const gy = ht + 0.2; B.box('lime', 5.4, 3, 5.4, 0, gy + 1.5, 0, { c: [0.93, 0.92, 0.88], tile: 3 }).box('beam', 5.7, 0.3, 5.7, 0, gy + 3, 0, { c: [0.32, 0.22, 0.17] });
+      for (let f = 0; f < 4; f++) { B.push(0, 0, 0, f * PI / 2); B.box('winDark', 1.1, 1.4, 0.1, -1.2, gy + 1.7, 2.72).box('winDark', 1.1, 1.4, 0.1, 1.2, gy + 1.7, 2.72); B.pop(); }
+      { const rf = eastRoof(3.35, 3.35, 0.3, 1.9, 0.45); B.add('roof', rf.top, 0, gy + 3.1, 0, { c: [0.82, 0.86, 0.9] }); B.add('beam', rf.under, 0, gy + 3.0, 0, { c: [0.3, 0.22, 0.18] }); }
+      B.box('wood', 1.8, 0.3, L - 2.6, 0, gy - 0.15, (L + 2.6) / 2, { tile: 1.6 });
+      for (const sx of [-1, 1]) { B.box('beam', 0.1, 0.1, L - 2.6, sx * 0.85, gy + 0.9, (L + 2.6) / 2, { c: [0.45, 0.16, 0.12] }); for (let q = 3; q < L; q += 2) B.box('beam', 0.1, 0.9, 0.1, sx * 0.85, gy + 0.45, q, { c: [0.45, 0.16, 0.12] }); }
+      for (const q of [L * 0.38, L * 0.72]) B.box('slab', 0.9, gy - hb, 0.9, 0, (gy + hb) / 2 - 0.2, q, { tile: 3, c: stone });
+      fixed.push({ t: ti, z: zi, r: 4 }); colliders.push({ t: ti, z: zi, r: 3 });
       B.at(frame(TD, zc + mid, 0, PI / 2)); }
 
     // pump station: intakes on the low side, three riser pipes over the crest that discharge under the reservoir surface

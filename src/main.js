@@ -155,7 +155,7 @@ async function main() {
 
   // post
   const rt = new T.WebGLRenderTarget(1, 1, { type: T.HalfFloatType, samples: LOW ? 0 : 4 });
-  const SSR = qn('ssr', LOW || U.uPaint.value ? 0 : 1) && !qn('refl', 0); // painted look: no screen-space reflections, they smeared the end-wall lattice into streaks across the lake
+  const SSR = qn('ssr', LOW ? 0 : 1) && !qn('refl', 0); // the water pass reads the scene depth (contact foam); in the painted look it does not trace reflections
   if (SSR) rt.depthTexture = new T.DepthTexture(1, 1, T.FloatType);
   const composer = new EffectComposer(renderer, rt);
   composer.addPass(new RenderPass(scene, cam));

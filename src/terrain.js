@@ -526,7 +526,9 @@ export function buildWater(scene, tex, foam) {
         wc_ = mix(wc_, vec3(.035, .15, .32), smoothstep(3.4, 3.6, d_ + rg_ * 2.)); wc_ = mix(wc_, vec3(.018, .075, .19), smoothstep(6.8, 7.1, d_ + rg_ * 3.)); wc_ = mix(wc_, vec3(.5, .74, .8), smoothstep(1.1, 2.4, vFl) * .35);
         float a0_ = diffuseColor.a; diffuseColor.rgb = wc_; diffuseColor.a = mix(.42, .97, smoothstep(.15, 3.2, d_)) * step(.004, a0_);
         float ring_ = step(vDp + rg_ * .22, .12) + step(abs(fract(vDp * 2.4 - uTime * .1 + rg_ * .8) - .5), .07) * step(vDp, .75) * step(.52, vn_(vWp * .5 + vec3(0., uTime * .2, 0.)));
-        if (uSsr > .5) { float gap_ = linZ(texture2D(tDepth, gl_FragCoord.xy / uRes).r) - linZ(gl_FragCoord.z); ring_ += step(gap_ + rg_ * .25, .22) * step(.12, vDp); }
+        if (uSsr > .5) { // where anything stands in the water (piers, hulls, rocks, walls) the water piles up white against it, with a ripple ring pulsing out
+          float gap_ = linZ(texture2D(tDepth, gl_FragCoord.xy / uRes).r) - linZ(gl_FragCoord.z), wob_ = vn_(vWp * 1.7 + vec3(uTime * .6, 0., uTime * .4));
+          ring_ += (step(gap_ + rg_ * .3, .32 + .18 * wob_) + .7 * step(abs(gap_ - (.75 + .35 * fract(uTime * .35 + wob_))), .07) * step(.5, vn_(vWp * 3. + uTime))) * step(.1, vDp); }
         float str_ = smoothstep(.74, .77, st_) * mix(.15, .55, smoothstep(.3, 1., vFl)) + smoothstep(.7, 2.2, vFl) * smoothstep(.5, .56, st_) + smoothstep(1.3, 2.6, vFl) * smoothstep(.3, .42, st_ + .1 * sin(vMapUvW.x * 9. + uTime * 6.));
         foam_ = clamp(ring_ + str_, 0., 1.) * step(-.02, vDp); gWp_ = vec4(mix(wc_, vec3(.86, .92, .9), foam_ * .92), max(diffuseColor.a, foam_ * .95)); }
       diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.8, .86, .86), foam_ * .9); diffuseColor.a = max(diffuseColor.a, foam_ * .92); }`,
@@ -537,7 +539,7 @@ export function buildWater(scene, tex, foam) {
       { vec4 rq_ = uRefVP * vec4(vWp, 1.); vec2 ruv_ = rq_.xy / max(rq_.w, 1e-3) * .5 + .5 + normal.xy * vec2(.02, .05);
         float rk_ = uReflK * smoothstep(3.5, .4, abs(dot(vWp - uRefP0, uRefN))) * smoothstep(140., 45., length(vWp - cameraPosition)) * (1. - smoothstep(.6, 1.5, vFl)) * step(.01, rq_.w) * smoothstep(0., .03, ruv_.x) * smoothstep(1., .97, ruv_.x) * smoothstep(0., .03, ruv_.y) * smoothstep(1., .97, ruv_.y);
         skyR_ = mix(skyR_, min(texture2D(uRefl, clamp(ruv_, .002, .998)).rgb, vec3(24.)) * 1.15, rk_); }
-      if (uSsr > .5) { vec3 vW_ = normalize(vWp - cameraPosition), upW_ = vec3(normalize(-vWp.xy), 0.), nW_ = normalize((vec4(normal, 0.) * viewMatrix).xyz);
+      if (uSsr > .5 && uPaint < .5) { vec3 vW_ = normalize(vWp - cameraPosition), upW_ = vec3(normalize(-vWp.xy), 0.), nW_ = normalize((vec4(normal, 0.) * viewMatrix).xyz);
         vec3 nS_ = normalize(mix(upW_, nW_, .22)); if (dot(vW_, upW_) < -.01) { vec4 s_ = ssr(vWp + upW_ * .03, reflect(vW_, nS_), fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715)))));
           skyR_ = mix(skyR_, s_.rgb * 1.1, s_.a * (1. - smoothstep(.9, 2., vFl))); if (uSsr > 1.5) { gl_FragColor = vec4(s_.rgb * s_.a, 1.); return; } } }
       if (uSsr > .5) { fr_ = clamp(fr_ * 1.7 + .1, 0., 1.); float bd_ = 1. - .5 * fr_ * (1. - uPaint); reflectedLight.directDiffuse *= bd_; reflectedLight.indirectDiffuse *= bd_; }

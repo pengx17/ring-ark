@@ -245,7 +245,7 @@ export function buildVeg(scene, tex, colliders, blocked, MD) {
     for (const b of bk) { if (!b.length) continue; const x = new T.InstancedMesh(g, m, b.length); b.forEach((mm, i) => x.setMatrixAt(i, mm)); x.castShadow = shadow; x.receiveShadow = true; scene.add(x); if (near) nearMeshes.push({ m: x, t: (bk.indexOf(b) + 0.5) / NK * TAU, d: near }); }
   };
   // two levels of detail per sector: full crowns near the walker, a few large cards beyond
-  for (const k of kinds) { const D = LOW ? 34 : 55; if (k.sty && k.lod) { inst(k.trunk, k.bmat, k.list, true, 0); inst(k.leaf, k.mat, k.list, true, 70); inst(k.lo, k.mat, k.list, false, -70); continue; } if (k.sty) { inst(k.trunk, k.bmat, k.list, true, 0); inst(k.leaf, k.mat, k.list, true, 0); if (k.core) inst(k.core, k.bmat, k.list, true, 0); continue; } inst(k.leaf, k.mat, k.list, !LOW, D); inst(k.lo, k.mat, k.list, false, -D); inst(k.trunk, barkMat, k.list, true, D); inst(k.trunkLo, barkMat, k.list, false, -D); }
+  for (const k of kinds) { const D = LOW ? 34 : 55; if (k.sty && k.lod) { const D_ = k.pine ? 400 : 70; inst(k.trunk, k.bmat, k.list, true, 0); inst(k.leaf, k.mat, k.list, true, D_); inst(k.lo, k.mat, k.list, false, -D_); continue; } if (k.sty) { inst(k.trunk, k.bmat, k.list, true, 0); inst(k.leaf, k.mat, k.list, true, 0); if (k.core) inst(k.core, k.bmat, k.list, true, 0); continue; } inst(k.leaf, k.mat, k.list, !LOW, D); inst(k.lo, k.mat, k.list, false, -D); inst(k.trunk, barkMat, k.list, true, D); inst(k.trunkLo, barkMat, k.list, false, -D); }
   for (const k of bushes) inst(k.leaf, k.mat || bushMat, k.list, false, 120);
   for (const k of rocks) inst(k.leaf, k.mat, k.list, true, 230);
   { // bamboo groves along the path and around the villages
