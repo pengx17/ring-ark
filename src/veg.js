@@ -275,7 +275,7 @@ export function buildVeg(scene, tex, colliders, blocked, MD) {
       groves.push(frame(t, z, terrain(t, z) - 0.1, r() * TAU, 0.8 + r() * 0.5).clone());
     }
     if (STY == 1) { const bm = patch(new T.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.9, side: T.DoubleSide }), { key: 'lpbamboo', vert: SWAY('.0022', '2.') });
-      const kinds_ = [lpBamboo(1), lpBamboo(2, 11), lpBamboo(3, 7)], lists = kinds_.map(() => []); groves.forEach((m, i) => lists[i % 3].push(m)); kinds_.forEach((g, i) => inst(g, bm, lists[i], !LOW, LOW ? 150 : 260)); }
+      const kinds_ = [[1, 9], [2, 11], [3, 7]], lists = kinds_.map(() => []); groves.forEach((m, i) => lists[i % 3].push(m)); kinds_.forEach(([sd, nn], i) => { inst(lpBamboo(sd, nn), bm, lists[i], !LOW, 45); inst(lpBamboo(sd, nn, true), bm, lists[i], false, -45); }); } // full clumps near, a stalk-and-crown version beyond 80 m
     else { inst(cg, culmMat, groves, !LOW, LOW ? 150 : 260); inst(lg, leafB, groves, false, LOW ? 150 : 260); }
   }
   { // fallen logs and stumps

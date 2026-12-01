@@ -278,19 +278,20 @@ export function hullTree(seed, H, W, n, tint, kind) {
 
 // low-poly bamboo clump: jointed culms leaning out from the clump, a pale ring at every node, and sprays of narrow drooping
 // blades on short twigs up the top half; flat-shaded, vertex-coloured, one geometry
-export function lpBamboo(seed, n = 9) {
+export function lpBamboo(seed, n = 9, lo = false) {
   const r = rng(seed * 37 + 11), parts = [], V = new T.Vector3();
   const tint = (g, c) => { g = g.index ? g.toNonIndexed() : g; g.deleteAttribute('uv'); const a = new Float32Array(g.attributes.position.count * 3); for (let i = 0; i < a.length; i += 3) a.set(c, i); g.setAttribute('color', new T.BufferAttribute(a, 3)); return g; };
   for (let k = 0; k < n; k++) {
     const a = r() * TAU, d = Math.sqrt(r()) * 0.9, h = 6 + r() * 4, lean = 0.06 + 0.1 * r() + 0.06 * d, la = a + (r() - 0.5) * 0.8, rad = 0.05 + 0.035 * r(), g0 = 0.85 + 0.25 * r();
     const at = y => { const q = (y / h) ** 2; return V.set(cos(a) * d + cos(la) * lean * h * q, y, sin(a) * d + sin(la) * lean * h * q).clone(); };
-    const seg = 0.75 + 0.25 * r(); let y = 0, i = 0;
-    while (y < h) { const y1 = min(h, y + seg * (i < 2 ? 0.7 : 1)), p0 = at(y), p1 = at(y1), c = new T.CylinderGeometry(rad * (1 - 0.4 * y1 / h), rad * (1 - 0.4 * y / h), p1.distanceTo(p0), 5, 1);
+    const seg = lo ? h / 2 : 1.3 + 0.4 * r(); let y = 0, i = 0;
+    while (y < h) { const y1 = min(h, y + seg * (i < 2 ? 0.7 : 1)), p0 = at(y), p1 = at(y1), c = new T.CylinderGeometry(rad * (1 - 0.4 * y1 / h), rad * (1 - 0.4 * y / h), p1.distanceTo(p0), lo ? 3 : 4, 1, true);
       c.applyQuaternion(new T.Quaternion().setFromUnitVectors(new T.Vector3(0, 1, 0), p1.clone().sub(p0).normalize())); c.translate((p0.x + p1.x) / 2, (p0.y + p1.y) / 2, (p0.z + p1.z) / 2);
       const yel = 0.15 * y / h; parts.push(tint(c, [(0.24 + yel) * g0, (0.42 + 0.5 * yel) * g0, 0.13 * g0]));
-      const nd = new T.CylinderGeometry(rad * 1.25 * (1 - 0.4 * y1 / h), rad * 1.25 * (1 - 0.4 * y1 / h), 0.05, 5, 1); nd.translate(p1.x, p1.y, p1.z); parts.push(tint(nd, [0.5 * g0, 0.58 * g0, 0.32 * g0]));
-      if (y1 > h * 0.42 && r() < 0.85) { // a twig with a spray of blades
-        const ba = r() * TAU, tl = 0.35 + 0.3 * r(), tw = p1.clone().add(V.set(cos(ba) * tl, 0.12, sin(ba) * tl)), nb = 4 + floor(r() * 4);
+      if (!lo && i % 2) { const nd = new T.CylinderGeometry(rad * 1.25 * (1 - 0.4 * y1 / h), rad * 1.25 * (1 - 0.4 * y1 / h), 0.05, 4, 1, true); nd.translate(p1.x, p1.y, p1.z); parts.push(tint(nd, [0.5 * g0, 0.58 * g0, 0.32 * g0])); }
+      if (lo && y1 >= h) { const b = new T.OctahedronGeometry(1.1 + 0.4 * r(), 0); b.scale(1, 1.5, 1); const pc = at(h * 0.72); b.translate(pc.x, pc.y, pc.z); const lv = 0.85 + 0.3 * r(); parts.push(tint(b, [0.2 * lv, 0.42 * lv, 0.12 * lv])); }
+      if (!lo && y1 > h * 0.42 && r() < 0.85) { // a twig with a spray of blades
+        const ba = r() * TAU, tl = 0.35 + 0.3 * r(), tw = p1.clone().add(V.set(cos(ba) * tl, 0.12, sin(ba) * tl)), nb = 3 + floor(r() * 2);
         for (let b = 0; b < nb; b++) { const ang = ba + (b / nb - 0.5) * 2.2 + (r() - 0.5) * 0.3, L = 0.55 + 0.4 * r(), w = 0.07 + 0.03 * r(), droop = 0.5 + 0.5 * r();
           const tip = tw.clone().add(V.set(cos(ang) * L * 0.85, -L * droop * 0.55, sin(ang) * L * 0.85)), side = V.set(-sin(ang) * w, 0, cos(ang) * w).clone(), mid = tw.clone().lerp(tip, 0.35);
           const g = new T.BufferGeometry(), P_ = [tw, mid.clone().add(side), tip, tw, tip, mid.clone().sub(side)].flatMap(p => [p.x, p.y, p.z]); g.setAttribute('position', new T.Float32BufferAttribute(P_, 3)); g.computeVertexNormals();
