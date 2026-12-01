@@ -9,13 +9,14 @@ export const biome = (t, k) => { const [c, hw] = BIO[k]; return sm(hw + 0.17, hw
 export const riverZ = t => 30 * sin(2 * t - 0.317) + 12 * sin(5 * t - 0.79) + 9 * sin(9 * t - 1.43) + 5 * sin(16 * t - 1.6); // wide meanders; phases chosen so the lake sits mid-valley
 const lake = t => sm(3.08, 3.2, t) * (1 - sm(3.36, 3.485, t));
 export const jz = t => { const tt = ((t % TAU) + TAU) % TAU; return sm(3.53, 3.6, tt) * (1 - sm(3.97, 4.03, tt)); }; // the stepped colour pools below the dam
-export const riverW = t => max(4.8, 8 + 1.5 * sin(7 * t) + 0.8 * sin(17 * t) - 1.5 * chute(t)) + 31 * lake(t) + 6 * biome(t, 'marsh') + 6 * biome(t, 'bamboo') + 9 * Math.exp(-Math.pow((((t - TD) % TAU + TAU + PI) % TAU - PI) / 0.06, 2)) + 7 * jz(t);
+export const riverW = t => max(4.8, 8 + 1.5 * sin(7 * t) + 0.8 * sin(17 * t) - 1.5 * chute(t)) + 31 * lake(t) + 6 * biome(t, 'marsh') + 6 * biome(t, 'bamboo') + 9 * Math.exp(-Math.pow((((t - TD) % TAU + TAU + PI) % TAU - PI) / 0.06, 2)) + (STY == 1 ? -1.8 * gorgeM(t) : 7 * jz(t));
+export const gorgeM = t => { const tt = ((t % TAU) + TAU) % TAU; return sm(TD + 0.03, TD + 0.06, tt) * (1 - sm(TD + 0.44, TD + 0.5, tt)); };
 export const pathZ = t => min(HW - 12, riverZ(t) + riverW(t) + 14 + 3.5 * sin(3 * t + 1) + 1.5 * sin(9 * t) + 1 * sin(23 * t));
 
 // flattened sites: villages (v) and spoke stations (s)
 export const sites = [
   { t: 0.42, r: 15, k: 'v' }, { t: 1.72, r: 14, k: 'v' }, { t: 2.86, r: 15, k: 'v' }, { t: 4.2, r: 14, k: 'v' }, { t: 5.42, r: 15, k: 'v' }, { t: 2.27, r: 13, k: 'v' }, { t: 4.84, r: 14, k: 'v' }, { t: 3.69, r: 13, k: 'v' }, { t: 6.0, r: 13, k: 'v' },
-  { t: 1.05, r: 13, k: 's' }, { t: 1.05 + TAU / 3, r: 13, k: 's' }, { t: 1.05 + 2 * TAU / 3, r: 13, k: 's' },
+  { t: 0.35, r: 13, k: 's' }, { t: 0.35 + TAU / 3, r: 13, k: 's' }, { t: 0.35 + 2 * TAU / 3, r: 13, k: 's' }, // the three spoke towers stand in the plane of the sun, 120° apart, and meet at its hoop
 ];
 export const bridges = [0.05, 1.38, 2.3, 3.75, 4.8, 5.8].map(t => ({ t }));
 export const falls = [0.78, 1.5, 2.55, 3.95, 5.05].map(t => ({ t }));
@@ -38,7 +39,8 @@ export const chute = t => min(1, abs(riverLift(t + 0.008) - riverLift(t - 0.008)
 // the land rises and falls gently; where it stands above the river, the banks become cliffs
 export function lift(t, z) {
   const tt = norm(t), rv = riverLift(tt); let sr = 0; for (let k = -4; k <= 4; k++) sr += riverLift(tt + k * 0.03); sr /= 9;
-  const plateau = tt > TP - 0.34 && tt < TD + 0.82 ? LIFT * sm(TP - 0.32, TP - 0.02, tt) * (1 - sm(TD + 0.03, TD + 0.8, tt)) : 0, land = max(sr, plateau);
+  const plateau = tt > TP - 0.34 && tt < TD + 0.82 ? LIFT * sm(TP - 0.32, TP - 0.02, tt) * (1 - sm(TD + 0.03, TD + 0.8, tt)) : 0;
+  const fjord = STY == 1 ? (LIFT + 10) * sm(TD - 0.1, TD + 0.04, tt) * (1 - sm(TD + 0.3, TD + 0.6, tt)) : 0, land = max(sr, plateau, fjord); // the gorge runs through a high tableland
   if (abs(land - rv) < 0.01) return land;
   const w = riverW(t), d = abs(z - riverZ(t)) + 1.6 * noise(R * cos(t) * 0.16, R * sin(t) * 0.16, z * 0.16);
   return lerp(rv, land, sm(w + 1.2, w + 5.8, d));
@@ -48,6 +50,14 @@ export const waterLevel = (t, z) => WATER + riverLift(t);
 export const decks = []; // {t, hw, z0, z1, h0, h1, arch}
 
 // paddy plots: irregular quadrilateral cells; returns [per-plot random value, 1 on the bund between plots]
+// rice terraces: the slope away from the path is cut into level steps that follow the contour; each step is one paddy,
+// split along its length into plots by low bunds; returns [plot random value, 1 on a bund, terrace index, terrace height]
+export function terrace(t, z) {
+  const s = t * R, pz = pathZ(t), a = max(0, abs(z - pz) - 5), wob = 2.6 * sin(s * 0.035 + (z > pz ? 1 : 4)) + 1.2 * sin(s * 0.09 + 2), r = a + wob * min(1, a / 6), st = 4.6, k = floor(r / st), f = r / st - k;
+  const u = s / (22 + 8 * Math.abs(sin(k * 7.1))) + k * 0.37, iu = floor(u), hsh = Math.abs(sin(iu * 127.1 + k * 311.7 + (z > pz ? 5 : 0)) * 43758.5453) % 1;
+  const bund = f > 0.66 || f < 0.04 || min(u - iu, 1 - u + iu) * 22 < 0.4 ? 1 : 0;
+  return [hsh, bund, k, (k + sm(0.68, 1, f)) * 0.6]; // the riser is a grassy bank over the last third of each step
+}
 function paddy(t, z) {
   const s = t * R, u = s / 11 + 0.35 * sin(z * 0.11) + 0.2 * sin(z * 0.31), v = z / 7.5 + 0.3 * sin(s * 0.09) + 0.2 * sin(s * 0.23), iu = floor(u), iv = floor(v), fu = u - iu, fv = v - iv;
   const hsh = Math.abs(sin(iu * 127.1 + iv * 311.7) * 43758.5453) % 1, bund = min(fu, 1 - fu) * 11 < 0.55 || min(fv, 1 - fv) * 7.5 < 0.55 ? 1 : 0;
@@ -67,7 +77,18 @@ function tribs() {
 }
 export function tribAt(f, z) { const T_ = tribs()[falls.indexOf(f)]; if (z > T_.z0) return T_.wl; const i = floor((T_.z0 - z) / 0.5); return i >= T_.q.length ? null : T_.q[i]; }
 export const tribSpan = f => { const T_ = tribs()[falls.indexOf(f)]; return [T_.zEnd, T_.z0]; };
-function rawH(t, z, noTrib) {
+// the walking path is graded: its height along the ring is the natural ground smoothed and held to a walkable gradient,
+// and the land within a few metres of it is blended onto that grade
+let PATHH = null; const NPH = 2400;
+function pathGrade(t) {
+  if (!PATHH) { PATHH = new Float32Array(NPH); PATHH.fill(NaN); const raw = new Float32Array(NPH), ds = TAU * R / NPH, mx = Math.tan(24 / 57.3) * ds;
+    for (let i = 0; i < NPH; i++) { const tt = i / NPH * TAU; raw[i] = rawH(tt, pathZ(tt), false, true); }
+    const sm_ = raw.map((_, i) => { let a = 0; for (let k = -8; k <= 8; k++) a += raw[(i + k + NPH) % NPH]; return a / 17; });
+    for (let pass = 0; pass < 60; pass++) for (let i = 0; i < NPH; i++) { const j = (i + 1) % NPH; if (sm_[j] - sm_[i] > mx) sm_[j] = sm_[i] + mx; if (sm_[i] - sm_[j] > mx) sm_[i] = sm_[j] + mx; }
+    for (let i = 0; i < NPH; i++) { const tt = i / NPH * TAU, z = pathZ(tt); PATHH[i] = max(sm_[i], waterLevel(tt, z) + 0.6); } }
+  const u = (((t / TAU) % 1) + 1) % 1 * NPH, i = floor(u), f = u - i; return lerp(PATHH[i % NPH], PATHH[(i + 1) % NPH], f);
+}
+function rawH(t, z, noTrib, noGrade) {
   const x = R * cos(t), y = R * sin(t);
   let h = 1.3 * fbm(x * 0.02, y * 0.02, z * 0.02, 4) + 0.22 * noise(x * 0.11, y * 0.11, z * 0.11);
   const rz = riverZ(t), w = riverW(t), d = abs(z - rz), clear = sm(w, w + 10, d);
@@ -99,7 +120,8 @@ function rawH(t, z, noTrib) {
   }
   if (bF > 0.001) { // paddy fields: the valley floor levelled into a patchwork of plots, each at its own slightly different height
     const mk = clear * sm(2.5, 6, abs(z - pzE)) * sm(HW - 30, HW - 44, abs(z)), pc = paddy(t, z);
-    h = lerp(h, 0.75 + 0.22 * pc[0] + 0.16 * pc[1], bF * mk);
+    if (STY == 1) { const tr = terrace(t, z); h = lerp(h, 0.75 + tr[3] + 0.12 * tr[1], bF * clear * sm(HW - 22, HW - 34, abs(z))); }
+    else h = lerp(h, 0.75 + 0.22 * pc[0] + 0.16 * pc[1], bF * mk);
   }
   // the sunward side stays low so light reaches the valley floor
   const pz = pathZ(t), m2 = sm(pz + 8, pz + 50, z);
@@ -108,11 +130,8 @@ function rawH(t, z, noTrib) {
   { const pond = fbm(x * 0.045 + 60, y * 0.045, z * 0.045, 3); if (bM > 0.01 && STY != 1) h -= bM * 2.4 * sm(0.04, 0.16, pond) * sm(pz + 2.5, pz + 5, abs(z - pz) + pz) * sm(HW - 6, HW - 16, abs(z)); }
   h += bA * sm(pz + 8, pz + 40, z) * (4 + 26 * rg2);
   h -= (3.5 + 4.5 * lake(t) - 1.2 * biome(t, 'marsh')) * (1 - sm(w * 0.3, w + 2.2, d));
-  // strata: the hills and ranges are built of rock beds a few metres thick, so their slopes break into level shelves and short cliffs,
-  // each bed a slightly different thickness, and the shelves wander a little in height
-  if (STY == 1) { const tt = norm(t), sw = sm(3.5, 9, h) * (1 - biome(t, 'meadow')) * (1 - 0.7 * biome(t, 'maple')) * sm(w + 4, w + 12, d);
-    if (sw > 0.001) { const S = 7 + 2.5 * fbm(x * 0.009 + 71, y * 0.009, z * 0.009, 2), f = (h + 0.9 * crag) / S, i = floor(f), u = f - i, k = 0.5 + 0.5 * fbm(x * 0.03 + 5, y * 0.03, z * 0.03, 2);
-      const hT = (i + 0.12 * u + 0.88 * sm(lerp(0.7, 0.84, k), 0.99, u)) * S - 0.9 * crag; h = lerp(h, hT, sw); } }
+  // playable heights: summits are cut off into broad, gently rolling tops (higher on the snowy range), so high ground is somewhere to stand
+  if (STY == 1) { const cap = 22 + 14 * fbm(x * 0.008 + 91, y * 0.008, z * 0.008, 2) + 26 * bA; if (h > cap) h = cap + (h - cap) * 0.22; }
   if (z < rz && !noTrib) for (const f of falls) { const ds = abs(wrap(t - f.t) * R - fallC(f, z)); if (ds > (f === falls[0] ? 24 : 17)) continue;
     const lv = tribAt(f, z); if (lv == null) continue; const la = lift(t, z), wd = (1.7 + 1.3 * sm(rz - w - 12, rz - w, z)) * (f === falls[0] ? 2.6 : 1), bed = lv - 1.0 - la, bank = max(h, lv + 0.45 + 0.18 * max(0, ds - wd) - la);
     const cv = lerp(bed, lerp(bank, h, sm(wd + 6, wd + 14, ds)), sm(wd - 0.4, wd + 1.2, ds)); h = z > rz - w - 1.5 ? min(h, cv) : cv; } // at the mouth the stream may only deepen the river, never fill it
@@ -120,9 +139,10 @@ function rawH(t, z, noTrib) {
   // the ranges stand free of the end walls: they fall away to low ground before the glass instead of being sliced by it
   { const wf = sm(HW - 1.5, HW - 30, abs(z)), base = 1.4 + 1.6 * crag; if (h > base) h = lerp(base, h, wf * wf * (3 - 2 * wf)); }
   { const ds = wrap(t - TP) * R + 6.5, dz = z - riverZ(TP); if (abs(ds) < 7.8 && abs(dz) < 3.4) return min(h + lift(t, z), WATER - 3); } // the pump station's lock chamber is dug down to the low river's bed
+  if (STY == 1 && !noGrade) { const dp = abs(z - pathZ(t)); if (dp < 7) return lerp(pathGrade(t), h + lift(t, z), sm(3, 7, dp)); }
   return h + lift(t, z);
 }
-for (const s of sites) { s.z = s.k == 'v' ? min(max(pathZ(s.t), riverZ(s.t) + riverW(s.t) + 16), HW - 17) : pathZ(s.t); s.h = max(rawH(s.t, s.z), waterLevel(s.t, s.z) + 1.4); }
+for (const s of sites) { s.z = s.k == 'v' ? min(max(pathZ(s.t), riverZ(s.t) + riverW(s.t) + 16), HW - 17) : 0; s.h = max(rawH(s.t, s.z), waterLevel(s.t, s.z) + 1.4); }
 export function siteDist(t, z) { // returns [site, dist]
   let best = null, bd = 1e9;
   for (const s of sites) { const d = hypot(wrap(t - s.t) * R, z - s.z); if (d - s.r < bd) { bd = d - s.r; best = s; } }
@@ -132,7 +152,7 @@ function terrainH(t, z) {
   let h = rawH(t, z);
   for (const s of sites) {
     const d = hypot(wrap(t - s.t) * R, z - s.z);
-    if (d < s.r * 1.25) h = lerp(h, s.h, (1 - sm(s.r * 0.7, s.r * 1.25, d)) * sm(riverW(t) + 1, riverW(t) + 5, abs(z - riverZ(t)))); // a village levels its ground but never fills the riverbed
+    if (d < s.r * 1.25) h = lerp(h, s.h, (1 - sm(s.r * 0.7, s.r * 1.25, d)) * sm(riverW(t) + 1, riverW(t) + 5, abs(z - riverZ(t))) * (STY == 1 && s.k == 'v' ? max(1 - sm(s.r * 0.45, s.r * 0.9, d), sm(2.5, 6, abs(z - pathZ(t)))) : 1)); // the path keeps its grade through a village's edge // a village levels its ground but never fills the riverbed
   }
   return h;
 }
@@ -173,10 +193,10 @@ export function stamp(t, z, rad, dirt = 0.7, dark = 0.45) {
 export function buildTerrain(scene, tex) {
   for (let i = 0; i <= NT; i++) for (let j = 0; j <= NZ; j++) HF[i * N1 + j] = terrainH((i % NT) / NT * TAU, -HW + j / NZ * W);
   // low-poly hills: away from water, paths, villages and bridges the surface is laid onto a coarse triangulated lattice, so slopes read as big flat facets
-  if (STY == 1) { const S = 4, O = Float32Array.from(HF), g = (ci, cj) => O[((ci * S) % NT) * N1 + min(NZ, cj * S)];
+  if (STY == 1) { const S = 6, O = Float32Array.from(HF), g = (ci, cj) => O[((ci * S) % NT) * N1 + min(NZ, cj * S)];
     for (let i = 0; i <= NT; i++) for (let j = 0; j <= NZ; j++) {
       const t = (i % NT) / NT * TAU, z = -HW + j / NZ * W, a = i * N1 + j, h = O[a], [s, sd] = siteDist(t, z);
-      let m = (1 - sm(3.5, 9, h - lift(t, z)) * sm(riverW(t) + 4, riverW(t) + 12, abs(z - riverZ(t))) * (1 - biome(t, 'meadow'))) * sm(1.5, 5, h - waterLevel(t, z)) * sm(5, 11, abs(z - pathZ(t))) * sm(s.r * 1.1, s.r * 1.7, sd) * sm(12, 30, abs(wrap(t - TP)) * R) * sm(12, 30, abs(wrap(t - TD)) * R) * (1 - sm(TD - 0.02, TD + 0.05, t) * (1 - sm(TD + 0.5, TD + 0.62, t)));
+      let m = sm(1.5, 5, h - waterLevel(t, z)) * sm(5, 11, abs(z - pathZ(t))) * sm(s.r * 1.1, s.r * 1.7, sd) * sm(12, 30, abs(wrap(t - TP)) * R) * sm(12, 30, abs(wrap(t - TD)) * R) * (1 - sm(TD - 0.02, TD + 0.05, t) * (1 - sm(TD + 0.5, TD + 0.62, t)));
       for (const b of bridges) m *= sm(10, 22, abs(wrap(t - b.t)) * R);
       m *= 1 - max(biome(t, 'meadow'), biome(t, 'marsh'));
       if (z < riverZ(t)) for (const f of falls) { const [zs] = tribSpan(f); if (z > zs - 4) m *= sm(4, 14, abs(wrap(t - f.t) * R - fallC(f, z))); } // stream gullies keep their full detail
@@ -184,7 +204,7 @@ export function buildTerrain(scene, tex) {
       const ci = floor(i / S), cj = floor(j / S), u = (i - ci * S) / S, v = (j - cj * S) / S, h00 = g(ci, cj), h10 = g(ci + 1, cj), h01 = g(ci, cj + 1), h11 = g(ci + 1, cj + 1);
       let hc; if ((ci * 7 + cj * 13) % 2) hc = u + v < 1 ? h00 + (h10 - h00) * u + (h01 - h00) * v : h11 + (h01 - h11) * (1 - u) + (h10 - h11) * (1 - v);
       else hc = u > v ? h00 + (h10 - h00) * u + (h11 - h10) * v : h00 + (h01 - h00) * v + (h11 - h01) * u;
-      HF[a] = lerp(h, hc, m * 0.85);
+      HF[a] = lerp(h, hc, m);
     } }
   const pos = [], uv = [], col = [], idx = [], v = new T.Vector3(), dt = TAU / NT * R, dz = W / NZ;
   for (let i = 0; i <= NT; i++) for (let j = 0; j <= NZ; j++) {
@@ -210,6 +230,8 @@ export function buildTerrain(scene, tex) {
     { const hh = h - lift(t, z), bA = biome(t, 'alpine'), bF = biome(t, 'meadow'), bB = biome(t, 'bamboo'), bMp = biome(t, 'maple'), bMs = biome(t, 'marsh');
       const sn = bA * sm(30, 40, hh + 9 * n2 + 3 * n1) * (1 - sm(1.2, 1.9, slope));
       if (sn > 0.5) col.push(1.9, 1.95, 2.05);
+      else if (STY == 1 && bF > 0.3 && abs(z - pathZ(t)) > 5.5 && abs(z - riverZ(t)) > riverW(t) + 8 && abs(z) < HW - 28) { const tr = terrace(t, z), k = 0.9 + 0.2 * tr[0]; // terraces: young rice greens, some plots flooded and holding the light, pale earth bunds
+        GM[a] = tr[1] > 0.5 ? 0.7 : 0; if (tr[1] > 0.5) col.push(0.62, 0.95, 0.4); else if (tr[0] < 0.16) col.push(0.95, 1.12, 1.2); else if (tr[0] < 0.45) col.push(0.85 * k, 1.22 * k, 0.4 * k); else if (tr[0] < 0.8) col.push(1.05 * k, 1.3 * k, 0.48 * k); else col.push(1.2 * k, 1.25 * k, 0.5 * k); }
       else if (bF > 0.3 && abs(z - pathZ(t)) > 6.5 && abs(z - riverZ(t)) > riverW(t) + 10.5 && abs(z) < HW - 40) { const pc = paddy(t, z), k = 0.8 + 0.4 * pc[0]; // plots of young rice in differing greens, a few flooded, earth bunds between
         if (pc[1] > 0.5) col.push(0.55, 0.47, 0.34); else if (pc[0] < 0.16) col.push(0.3, 0.42, 0.44); else col.push(0.95 * k, 1.25 * k, 0.5 * k); }
       else { const tv = jz(t) * (1 - sm(0.2, 2.2, h - wl)); // pale travertine rims around the colour pools
@@ -279,12 +301,16 @@ export function buildTerrain(scene, tex) {
         float mx = max(max(m.x, m.y), max(m.z, m.w)) - mix(.14, .025, uPaint);
         gBw = max(m - mx, 0.); gBw /= max(gBw.x + gBw.y + gBw.z + gBw.w, 1e-4);
         vec4 out_ = c0 * gBw.x + c1 * gBw.y + c2 * gBw.z + c3 * gBw.w;
-        if (uPaint > .5) { float u_ = mod(atan(vWp.x, -vWp.y) / ${TAU.toFixed(6)}, 1.) * ${(1920/4).toFixed(1)}, v_ = (vWp.z + ${HW.toFixed(1)}) / ${W.toFixed(1)} * ${(208/4).toFixed(1)};
+        if (uPaint > .5) { float u_ = mod(atan(vWp.x, -vWp.y) / ${TAU.toFixed(6)}, 1.) * ${(1920/6).toFixed(1)}, v_ = (vWp.z + ${HW.toFixed(1)}) / ${W.toFixed(1)} * ${(208/6).toFixed(1)};
           vec2 ce_ = floor(vec2(u_, v_)), f_ = fract(vec2(u_, v_)); float par_ = mod(ce_.x * 7. + ce_.y * 13., 2.), tri_ = par_ > .5 ? step(1., f_.x + f_.y) : step(f_.y, f_.x);
           float hs_ = fract(sin(dot(ce_ + tri_ * vec2(.37, .71), vec2(12.9898, 78.233))) * 43758.5453); float fl_ = 1. - smoothstep(.93, .99, dot(normalize(vWn), vec3(normalize(-vWp.xy), 0.))); out_.rgb *= 1. + (hs_ - .5) * .4 * fl_;
           #ifdef USE_COLOR
-          { float up_ = dot(normalize(vWn), vec3(normalize(-vWp.xy), 0.)); vec3 rkT_ = mix(vec3(.13, .15, .15), vec3(.09, .17, .085), smoothstep(.2, .5, up_)) * (.82 + .36 * hs_);
-            out_.rgb = mix(out_.rgb, rkT_ / max(vColor.rgb, vec3(.2)), gBw.z); }
+          { vec3 upW_ = vec3(normalize(-vWp.xy), 0.), fn_ = cross(dFdx(vWp), dFdy(vWp)); float up_ = dot(normalize(vWn), upW_);
+            if (dot(fn_, fn_) > 1e-12) { fn_ = normalize(fn_); up_ = abs(dot(fn_, upW_)); }
+            float rockF_ = (1. - smoothstep(.7, .76, up_)) * (gBw.x + gBw.z), snow_ = step(1.5, vColor.g) * smoothstep(.55, .62, up_);
+            vec3 rkT_ = mix(vec3(.25, .25, .26), vec3(.31, .28, .24), step(.5, hs_)) * (.8 + .4 * hs_);
+            out_.rgb = mix(out_.rgb, rkT_ / max(vColor.rgb, vec3(.2)), rockF_);
+            out_.rgb = mix(out_.rgb, vec3(.92, .95, 1.) / max(vColor.rgb, vec3(.2)), snow_); }
           #endif
           }
         return out_;
@@ -345,7 +371,7 @@ export function buildWater(scene, tex, foam) {
   };
   for (let i = 0; i <= n; i++) for (let j = 0; j <= m; j++) {
     const t = i / n * TAU, w0 = riverW(t), w = w0 + 3.5, q = j / m * 2 - 1;
-    push(t, riverZ(t) + q * w, i / n * 272, q * w / 6, (0.25 + 1.5 / w0 + min(3.2, abs(riverLift(t + 0.006) - riverLift(t - 0.006)) * 3.2) + (riverLift(t) > 0.05 && riverLift(t) < LIFT - 0.5 ? 0.9 : 0)) * (1 - 0.75 * q * q));
+    push(t, riverZ(t) + q * w, i / n * 272, q * w / 6, (0.25 + 1.5 / w0 + min(3.2, abs(riverLift(t + 0.006) - riverLift(t - 0.006)) * 3.2) + (STY == 1 ? 1.5 * gorgeM(t) : riverLift(t) > 0.05 && riverLift(t) < LIFT - 0.5 ? 0.9 : 0)) * (1 - 0.75 * q * q));
     const dP = abs(wrap(t - TP)) * R, dD = wrap(t - TD) * R, zq = riverZ(t) + q * w; // no river surface inside the pump wall, nor inside the dam's lock chamber (it has its own water)
     if (i < n && j < m && !(dP < 4.5) && !(wrap(t - TP) * R > -13 && wrap(t - TP) * R < 1 && abs(zq - riverZ(TP)) < 3.6) && !(dD > -6 && dD < 8 && abs(zq - riverZ(TD) + 9.6) < 3.6)) { const a = i * (m + 1) + j, c = a + m + 1; idx.push(a, a + 1, c, a + 1, c + 1, c); }
   }
@@ -406,8 +432,8 @@ export function buildWater(scene, tex, foam) {
       float st_ = flowS(tFoam, vMapUvW, 1.1, 1.2).r * .6 + flowS(tFoam, vMapUvW, 2.9, 1.6).r * .4;
       float foam_ = clamp(edge_ * smoothstep(.2, .55, st_ + edge_ * .35) + smoothstep(.7, 2.2, vFl) * smoothstep(.3, .68, st_ * .65 + .5 * vn_(vWp * 1.3 + vec3(uTime * .9, uTime * .7, uTime * 1.3))), 0., 1.) * step(-.02, vDp);
       if (uPaint > .5) { float rg_ = (vn_(vWp * .7 + vec3(uTime * .05)) - .5) * .5 + (vn_(vWp * 2.3) - .5) * .15, d_ = vDp + rg_ * (.3 + .5 * vDp);
-        vec3 wc_ = mix(vec3(.3, .58, .62), vec3(.12, .4, .55), smoothstep(.4, .47, d_)); wc_ = mix(wc_, vec3(.06, .24, .42), smoothstep(1.4, 1.52, d_)); wc_ = mix(wc_, vec3(.62, .82, .86), smoothstep(1.1, 2.4, vFl) * .7);
-        float a0_ = diffuseColor.a; diffuseColor.rgb = wc_; diffuseColor.a = mix(.86, 1., smoothstep(.1, .5, d_)) * step(.004, a0_);
+        vec3 wc_ = mix(vec3(.3, .58, .62), vec3(.12, .4, .55), smoothstep(.4, .47, d_)); wc_ = mix(wc_, vec3(.06, .24, .42), smoothstep(1.4, 1.52, d_)); wc_ = mix(wc_, vec3(.5, .74, .8), smoothstep(1.1, 2.4, vFl) * .35);
+        float a0_ = diffuseColor.a; diffuseColor.rgb = wc_; diffuseColor.a = mix(.42, .9, smoothstep(.15, 2.8, d_)) * step(.004, a0_);
         float ring_ = step(vDp + rg_ * .22, .12) + step(abs(fract(vDp * 2.4 - uTime * .1 + rg_ * .8) - .5), .07) * step(vDp, .75) * step(.52, vn_(vWp * .5 + vec3(0., uTime * .2, 0.)));
         if (uSsr > .5) { float gap_ = linZ(texture2D(tDepth, gl_FragCoord.xy / uRes).r) - linZ(gl_FragCoord.z); ring_ += step(gap_ + rg_ * .25, .22) * step(.12, vDp); }
         float str_ = smoothstep(.74, .77, st_) * mix(.15, .55, smoothstep(.3, 1., vFl)) + smoothstep(.7, 2.2, vFl) * smoothstep(.5, .56, st_) + smoothstep(1.3, 2.6, vFl) * smoothstep(.3, .42, st_ + .1 * sin(vMapUvW.x * 9. + uTime * 6.));

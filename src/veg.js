@@ -1,4 +1,5 @@
 import { ConvexGeometry } from 'three/examples/jsm/geometries/ConvexGeometry.js';
+import { MarchingCubes } from 'three/examples/jsm/objects/MarchingCubes.js';
 import * as T from 'three';
 import { LOW, STY, BAND, R, HW, PI, TAU, WATER, sin, cos, abs, max, min, hypot, floor, sm, lerp, wrap, noise, fbm, rng, P, frame, patch, SWAY, TRANSLUCENT, colorize, merge } from './common.js';
 import { pineGeo, leafGeo, ezGeo, styTree, styRock, lpPine, lpRock, hullTree, clumpTex, leafTex, needleTex } from './trees.js';
@@ -75,21 +76,26 @@ export function buildVeg(scene, tex, colliders, blocked, MD) {
   const placed = [];
   const ok = (t, z, minD) => { for (const p of placed) if (abs(wrap(t - p[0])) * R < minD && abs(z - p[1]) < minD && hypot(wrap(t - p[0]) * R, z - p[1]) < minD) return false; return true; };
   let tries = 0;
+  // the gate mountain: one great peak behind the path in the stone forest, pierced right through by an arched cave; nothing else grows on its footprint
+  const Q_ = new URLSearchParams(typeof location != 'undefined' ? location.search : '');
+  const WM = { t: 5.5, z: min(HW - 36, pathZ(5.5) + 50) }; WM.dist = (t, z) => hypot(wrap(t - WM.t) * R * 0.85, (z - WM.z) * 1.15);
   while (placed.length < (LOW ? 3000 : 9000) && tries++ < 600000) {
     const t = r() * TAU, z = (r() * 2 - 1) * (HW - 1.5);
     if (grassMask(t, z) < 0.3 || blocked(t, z, 4.2)) continue;
+    if (STY == 1 && Q_.has('gate') && WM.dist(t, z) < 46) continue;
     const [s, sd] = siteDist(t, z); if (sd < s.r * (s.k == 'v' ? 1.0 : 1.05)) continue;
     if (abs(z - pathZ(t)) < 6.5) continue; // keep a clear corridor so branches never hang in the walker's face
     const x = R * cos(t), y = R * sin(t), f = fbm(x * 0.022 + 11, y * 0.022, z * 0.022, 3), m = sm(-4, -HW + 6, z), h = terrain(t, z);
     const bB = biome(t, 'bamboo'), bMp = biome(t, 'maple'), bA = biome(t, 'alpine'), bMs = biome(t, 'marsh'), bF = biome(t, 'meadow');
-    const dens = (1 - 0.45 * bA * sm(30, 8, abs(z - pathZ(t)))) * max(STY >= 1 ? 0.12 + 0.1 * bMp : 0.5 + 0.2 * bMp, sm(-0.25, 0.05, f)) * sm(3, 9, abs(z - pathZ(t))) * (1 - 0.55 * bB) * (1 - 0.93 * bMs) * (1 - bF * sm(-HW + 2, -HW + 10, z));
+    const dens = (1 - 0.45 * bA * sm(30, 8, abs(z - pathZ(t)))) * (STY == 1 ? max(0.04 + 0.06 * bMp, 0.8 * sm(-0.05, 0.3, f)) : max(STY >= 1 ? 0.12 + 0.1 * bMp : 0.5 + 0.2 * bMp, sm(-0.25, 0.05, f))) * sm(3, 9, abs(z - pathZ(t))) * (1 - 0.55 * bB) * (1 - 0.93 * bMs) * (1 - bF * sm(-HW + 2, -HW + 10, z));
     // the strip between the path and the river is kept open (a few specimen trees only), so the walk always looks out over the water to the far bank
     { const rz_ = riverZ(t), pz_ = pathZ(t); if (STY == 1 && abs(z - rz_) < riverW(t) + 6 && r() > 0.03) continue; if (z > rz_ && z < pz_ + 3 && r() > 0.05) continue; if (z < rz_ && z > rz_ - riverW(t) - 9 && r() > 0.35) continue; }
     if (r() > dens) continue;
     // forests are zoned, not mixed: conifers hold the alpine reach and the high slopes, broadleaf the valleys; the line between them wanders but each stand is pure
     const pine = max(bA * 2.4 - 1.2, (h - 17) / 6) + 0.5 * (fbm(x * 0.012 + 40, y * 0.012, z * 0.012, 2)) + 0.1 * (r() - 0.5) > 0;
     if (!ok(t, z, pine ? (STY == 1 ? 4.2 : 2.6) : STY == 1 ? 4.2 : 5.2)) continue;
-    if (slopeDeg(t, z) > 40 || h < waterLevel(t, z) + 0.4 || inFall(t, z)) continue; // soil does not hold a big tree on a cliff, and trees do not stand in water
+    if (slopeDeg(t, z) > 40 || h < waterLevel(t, z) + 0.4 || inFall(t, z)) continue;
+    if (STY == 1 && h - waterLevel(t, z) > 10 && slopeDeg(t, z) < 16 && r() < 0.8) continue; // high flats stay open: places to stand and look out // soil does not hold a big tree on a cliff, and trees do not stand in water
     if (STY == 1 && pine && r() < 0.35) continue;
     placed.push([t, z]);
     const k = kinds[pine ? floor(r() * nP) : r() < (STY >= 1 ? 0.7 * sm(0.3, 0.7, bMp) : 0.05 + 0.2 * bMp) ? nP + nG + floor(r() * 3) : nP + floor(r() * nG)], sc = STY == 1 ? (pine ? 0.85 : 0.95) + r() * 0.35 : (pine ? 0.7 : 0.8) + r() * 0.6;
@@ -147,10 +153,10 @@ export function buildVeg(scene, tex, colliders, blocked, MD) {
       g.userData.ledges = slabs.filter((s, q) => q > 2 && q < slabs.length - 1 && slabs[q + 1].m < s.m * 0.93).map(s => [s.y1, s.m, s.ox, s.oz]); return g; };
     // low-poly sandstone pillar: a stack of blocky convex chunks, each a little narrower and shifted, with flakes split off the sides; faces are flat-coloured, tops mossy
     const lpCol = seed => { const rr = rng(seed * 29 + 3), parts = [], ledges = []; let y = 0, ox = 0, oz = 0, m = 1;
-      while (y < 0.97) { const hh = min(1 - y, 0.12 + rr() * 0.2), pts = [], k = 5 + floor(rr() * 3), a0 = rr() * TAU, m1 = m * (0.86 + 0.1 * rr());
-        for (const [yy, mm] of [[y, m], [y + hh, m1]]) for (let j = 0; j < k; j++) { const a = a0 + j / k * TAU + (rr() - 0.5) * 0.5, q = mm * (0.75 + 0.35 * rr()); pts.push(new T.Vector3(ox + cos(a) * q, (yy + (rr() - 0.5) * 0.02) * 7, oz + sin(a) * q)); }
+      while (y < 0.97) { const hh = min(1 - y, 0.22 + rr() * 0.2), pts = [], k = 6 + floor(rr() * 2), a0 = rr() * TAU, m1 = m * (0.9 + 0.07 * rr());
+        for (const [yy, mm] of [[y, m], [y + hh, m1]]) for (let j = 0; j < k; j++) { const a = a0 + j / k * TAU + (rr() - 0.3) * 0.25, q = mm * (0.88 + 0.16 * rr()); pts.push(new T.Vector3(ox + cos(a) * q, (yy + (rr() - 0.5) * 0.02) * 7, oz + sin(a) * q)); }
         parts.push(new ConvexGeometry(pts));
-        if (rr() < 0.6 && y < 0.7) { const a = rr() * TAU, d = m * 0.7, fp = []; for (let j = 0; j < 8; j++) fp.push(new T.Vector3(ox + cos(a) * d + (rr() - 0.5) * m * 0.7, (y + rr() * hh * 1.4) * 7, oz + sin(a) * d + (rr() - 0.5) * m * 0.7)); parts.push(new ConvexGeometry(fp)); }
+        if (rr() < 0.15 && y < 0.6) { const a = rr() * TAU, d = m * 0.7, fp = []; for (let j = 0; j < 8; j++) fp.push(new T.Vector3(ox + cos(a) * d + (rr() - 0.5) * m * 0.7, (y + rr() * hh * 1.4) * 7, oz + sin(a) * d + (rr() - 0.5) * m * 0.7)); parts.push(new ConvexGeometry(fp)); }
         if (y > 0.2 && m1 < m * 0.9) ledges.push([y + hh, m1, ox, oz]);
         y += hh; m = m1 * (y > 0.75 ? 0.9 : 1); ox += (rr() - 0.5) * 0.18 * m; oz += (rr() - 0.5) * 0.18 * m; }
       const g = facetCol(merge(parts.map(p => { p.deleteAttribute('uv'); return p.index ? p.toNonIndexed() : p; })), rr); g.userData.ledges = ledges; return g; };
@@ -165,35 +171,60 @@ export function buildVeg(scene, tex, colliders, blocked, MD) {
         float bed_ = abs(fract(hg_ * .22 + vn_(vWp * .15) * 1.5) - .5);
         diffuseColor.rgb *= (1. - .45 * smoothstep(.035, .0, ck_)) * (1. - .25 * smoothstep(.025, .0, ck2_)) * (1. - .12 * smoothstep(.06, .0, bed_)) * (.9 + .2 * step(.5, vn_(vec3(sA_ * .2, hg_ * .02, vWp.z * .2)))); }`, frag: () => {}  });
     let n = 0;
-    for (let i = 0; i < 6000 && n < 420; i++) {
+    for (let i = 0; i < 6000 && n < (STY == 1 ? 130 : 420); i++) {
       const tc = 5.5 + (r() * 2 - 1) * 0.62, zc = (r() * 2 - 1) * (HW - 14), bz = biome(tc, 'maple'); if (r() > bz) continue;
       for (let k = 0, kk = 2 + floor(r() * 5); k < kk; k++) {
         const t = tc + (r() - 0.5) * 13 / R, z = zc + (r() - 0.5) * 13, d = abs(z - riverZ(t)) - riverW(t);
+        if (STY == 1 && Q_.has('gate') && WM.dist(t, z) < 54) continue;
         if (d < 3.5 || abs(z - pathZ(t)) < 8 || blocked(t, z, 5) || abs(z) > HW - 12) continue;
+        if (STY == 1 && colliders.some(c => c.top && hypot(wrap(t - c.t) * R, z - c.z) < 15)) continue; // pillars stand apart
         const [s, sd] = siteDist(t, z); if (sd < s.r * 1.2) continue;
         const rad = 2.2 + r() * 3.6, hgt = (18 + r() * 26 + 16 * sm(8, 45, d)) * (0.8 + 0.3 * rad / 5), g0 = terrain(t, z), cv = cols[floor(r() * cols.length)], cyaw = r() * TAU;
-        for (const [ly, lm, lox, loz] of cv.g.userData.ledges) if (r() < 0.6) { const a = r() * TAU, lr = lm * 0.92, lx = (cos(a) * lr + lox) * rad, lz = (sin(a) * lr + loz) * rad, cy = cos(cyaw), sy = sin(cyaw); const wx = lx * cy + lz * sy, wz = -lx * sy + lz * cy; (r() < 0.5 ? kinds[floor(r() * nP)] : bushes[0]).list.push(frame(t + wx / R, z + wz, g0 - 1.5 + ly * hgt - 0.2, r() * TAU, 0.16 + r() * 0.2).clone()); }
+        for (const [ly, lm, lox, loz] of cv.g.userData.ledges) if (r() < (STY == 1 ? 0.12 : 0.6)) { const a = r() * TAU, lr = lm * 0.92, lx = (cos(a) * lr + lox) * rad, lz = (sin(a) * lr + loz) * rad, cy = cos(cyaw), sy = sin(cyaw); const wx = lx * cy + lz * sy, wz = -lx * sy + lz * cy; (r() < 0.5 ? kinds[floor(r() * nP)] : bushes[0]).list.push(frame(t + wx / R, z + wz, g0 - 1.5 + ly * hgt - 0.2, r() * TAU, 0.16 + r() * 0.2).clone()); }
         cv.list.push(M4.copy(frame(t, z, g0 - 1.5, cyaw, 1)).multiply(S4.makeScale(rad, hgt / (STY == 1 ? 7 : 1), rad)).clone());
         colliders.push({ t, z, r: rad * 1.1, top: g0 - 1.5 + hgt }); n++;
-        for (let q = 0, qq = 1 + floor(rad * 0.9); q < qq; q++) { const a = r() * TAU, rr = r() * rad * 0.45; kinds[floor(r() * nP)].list.push(frame(t + cos(a) * rr / R, z + sin(a) * rr, g0 - 1.5 + hgt * 0.985 - 0.3, r() * TAU, 0.3 + r() * 0.3).clone()); }
+        for (let q = 0, qq = STY == 1 ? floor(r() * 2.2) : 1 + floor(rad * 0.9); q < qq; q++) { const a = r() * TAU, rr = r() * rad * 0.45; kinds[floor(r() * nP)].list.push(frame(t + cos(a) * rr / R, z + sin(a) * rr, g0 - 1.5 + hgt * 0.985 - 0.3, r() * TAU, 0.3 + r() * 0.3).clone()); }
       }
     }
-    if (STY == 1) { // a natural arch: a band of rock chunks springing from two pillars across the valley side, the stone forest's mark on the skyline
-      let b = null; for (let t = 5.3; t < 5.75; t += 0.005) { const rz = riverZ(t), w = riverW(t), z = max(rz - w - 26, -HW + 30); if (z > rz - w - 14) continue; const h = terrain(t, z); if (!b || h < b.h) b = { t, z, h }; }
-      if (b) { const rr = rng(909), span = 64, rise = 54, parts = [], c0 = new T.Vector3(), q = new T.Vector3();
-        for (let i = 0; i <= 34; i++) { const u = i / 34, x = (u - 0.5) * span, y = rise * (1 - Math.pow(2 * u - 1, 2)) * (1 - 0.15 * Math.pow(2 * u - 1, 8)), th = lerp(8, 4.6, 1 - Math.pow(abs(2 * u - 1), 1.5)), pts = [];
-          for (let j = 0; j < 12; j++) { pts.push(new T.Vector3(x + (rr() - 0.5) * 5.5, y + (rr() - 0.5) * th, (rr() - 0.5) * th * 1.1)); } pts.push(new T.Vector3(x - 2.8, y, 0), new T.Vector3(x + 2.8, y, 0));
-          parts.push(new ConvexGeometry(pts)); if (i == 0 || i == 34) for (let k = 0; k < 4; k++) { const p2 = []; for (let j = 0; j < 9; j++) p2.push(new T.Vector3(x + (rr() - 0.5) * 7, -k * 8 - rr() * 8, (rr() - 0.5) * 7)); parts.push(new ConvexGeometry(p2)); } }
-        const g = facetCol(merge(parts.map(p => { p.deleteAttribute("uv"); return p.index ? p.toNonIndexed() : p; })), rr), im = new T.InstancedMesh(g, colMat, 1);
-        { const cc = g.attributes.color; for (let i = 0; i < cc.count; i++) if (cc.getY(i) < 0.2 || cc.getX(i) > 0.2) cc.setXYZ(i, cc.getX(i) * 1.3, cc.getY(i) * 0.86, cc.getZ(i) * 0.7); } // redder sandstone than the pillars, so it reads against them
-        im.setMatrixAt(0, frame(b.t, b.z, b.h - 2, 0.2)); im.castShadow = im.receiveShadow = true; scene.add(im);
-        for (const s of [-1, 1]) colliders.push({ t: b.t + s * span / 2 / R * Math.cos(0.2), z: b.z - s * span / 2 * Math.sin(0.2), r: 5 });
-        for (let k = 0; k < 7; k++) kinds[floor(r() * nP)].list.push(frame(b.t + (r() - 0.5) * 10 / R, b.z + (r() - 0.5) * 4, b.h - 2 + rise + 2.2, r() * TAU, 0.35 + r() * 0.3).clone()); } }
+    if (STY == 1 && Q_.has('gate')) { // the gate mountain (prototype, off until a wonder is chosen): a density field (a tapering peak with ribs, minus an arched cave right through it and a notch for the stair)
+      // turned into a surface by marching cubes, then flat-shaded in rock beds like the cliffs; the cave looks out through the end wall to space
+      const N = 56, S = 150, H = 128, yf = 24, yh = 50, hwC = 15, mc = new MarchingCubes(N, colMat, false, false, 60000), tmp = new T.Vector3();
+      let g0 = 1e9; for (let a = 0; a < 24; a++) { const q = a / 24 * TAU; g0 = min(g0, terrain(WM.t + cos(q) * 34 / R, WM.z + sin(q) * 24)); } g0 -= 2;
+      const dens = (x, y, z) => { // metres; positive inside
+        const u = max(0, y) / H, ang = Math.atan2(z, x), rib = 1 + 0.1 * sin(ang * 5 + y * 0.06) + 0.06 * sin(ang * 11 - y * 0.11), nz = noise(x * 0.035 + 7, y * 0.035, z * 0.035) * 0.22 + noise(x * 0.09, y * 0.09 + 3, z * 0.09) * 0.08;
+        const rx = lerp(50, 13, Math.pow(u, 1.15)) * (1 + 0.35 * sm(14, 0, y)) * rib * (1 + nz), rz = lerp(27, 11, Math.pow(u, 1.1)) * (1 + 0.3 * sm(14, 0, y)) * rib * (1 + nz);
+        let d = (1 - hypot(x / rx, z / rz)) * min(rx, rz); d = min(d, H + 10 * noise(x * 0.05, 9, z * 0.05) - y);
+        const hw = hwC * (1 + 0.12 * noise(y * 0.08, z * 0.08, 5)), dist = y < yh ? abs(x) : hypot(x, (y - yh) * 1.05), hole = min(hw - dist, (y - yf) * 2) + 1.2 * noise(x * 0.2, y * 0.2, z * 0.2); d = min(d, -hole);
+        const sx = abs(x - 2), stair = min(3.2 - sx, yf + 3 - y + (z + 6) * 0.9); return min(d, -stair); // a cut for the stair up the front face
+      };
+      for (let k = 0; k < N; k++) for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { const x = (i / N * 2 - 1) * S / 2, y = (j / N * 2 - 1) * S / 2 + S / 2 - 8, z = (k / N * 2 - 1) * S / 2; mc.field[i + j * N + k * N * N] = dens(x, y, z); }
+      mc.isolation = 0; mc.update();
+      const n = mc.count, src = mc.geometry.attributes.position.array, pos = new Float32Array(n * 3);
+      for (let i = 0; i < n; i++) { pos[i * 3] = src[i * 3] * S / 2; pos[i * 3 + 1] = src[i * 3 + 1] * S / 2 + S / 2 - 8; pos[i * 3 + 2] = src[i * 3 + 2] * S / 2; }
+      const g = new T.BufferGeometry(); g.setAttribute('position', new T.BufferAttribute(pos, 3)); g.computeVertexNormals();
+      { const nn = g.attributes.normal, c = new Float32Array(n * 3), rr = rng(4242);
+        for (let i = 0; i < n; i += 3) { const y = (pos[i * 3 + 1] + pos[i * 3 + 4] + pos[i * 3 + 7]) / 3, ny = (nn.getY(i) + nn.getY(i + 1) + nn.getY(i + 2)) / 3, bed = floor(y / 7 + 0.4 * noise(pos[i * 3] * 0.03, 1, pos[i * 3 + 2] * 0.03)), hb = Math.abs(sin(bed * 12.9898) * 43758.5) % 1, f = (y / 7) % 1, tone = 0.93 + 0.12 * rr();
+          let col = hb < 0.4 ? [0.46, 0.38, 0.29] : hb < 0.8 ? [0.53, 0.44, 0.32] : [0.4, 0.36, 0.31]; col = col.map(q => q * tone * (f < 0.1 ? 0.72 : 1));
+          if (ny > 0.62) col = [0.15, 0.27, 0.1]; else if (ny > 0.4) col = col.map((q, m) => lerp(q, [0.2, 0.3, 0.13][m], 0.45));
+          for (let k = 0; k < 3; k++) c.set(col, (i + k) * 3); }
+        g.setAttribute('color', new T.BufferAttribute(c, 3)); }
+      const M = frame(WM.t, WM.z, g0, PI).clone(), im = new T.InstancedMesh(g, colMat, 1); im.setMatrixAt(0, M); im.castShadow = im.receiveShadow = true; im.frustumCulled = false; scene.add(im); // PI: the cave mouth and the stair face the path
+      // pines on the ledges and the summit, a small temple on top
+      { const nn = g.attributes.normal; let c = 0; for (let i = 0; i < n && c < 140; i += 3 * 7) { if (nn.getY(i) < 0.8) continue; tmp.set(pos[i * 3], pos[i * 3 + 1], pos[i * 3 + 2]).applyMatrix4(M); const rr2 = hypot(tmp.x, tmp.y), t = Math.atan2(tmp.x, -tmp.y), z = tmp.z; kinds[floor(r() * nP)].list.push(frame(t, z, R - rr2 - 0.3, r() * TAU, 0.4 + r() * 0.5).clone()); c++; } }
+      colliders.push({ t: WM.t, z: WM.z, r: 26, top: g0 + H });
+      WM.top = g0 + H; WM.g0 = g0; WM.M = M; window.__wm = WM;
+      // the stair: steep flights straight up the cut to the cave floor, red rails either side
+      { const sg = []; const z0 = 36, z1 = 24 - 3, steps = 70; for (let i = 0; i < steps; i++) { const u = i / steps, y = u * (yf + 1.5), z = lerp(z0, z1, u); const b = new T.BoxGeometry(5.4, 0.32, (z0 - z1) / steps + 0.25); b.translate(2, y + 0.16, z); sg.push(b); }
+        for (const sx of [-1, 1]) { const L = hypot(z0 - z1, yf + 1.5), b = new T.BoxGeometry(0.18, 0.18, L); b.rotateX(Math.atan2(yf + 1.5, z0 - z1)); b.translate(2 + sx * 2.8, (yf + 1.5) / 2 + 1, (z0 + z1) / 2); sg.push(b);
+          for (let i = 0; i <= 14; i++) { const u = i / 14, p = new T.BoxGeometry(0.16, 1.1, 0.16); p.translate(2 + sx * 2.8, u * (yf + 1.5) + 0.55, lerp(z0, z1, u)); sg.push(p); } }
+        const sm_ = merge(sg.map(q => { q.deleteAttribute('uv'); return q.toNonIndexed(); })); { const p = sm_.attributes.position, c = new Float32Array(p.count * 3); for (let i = 0; i < p.count; i++) c.set(abs(abs(p.getX(i) - 2) - 2.8) < 0.3 ? [0.55, 0.12, 0.08] : [0.62, 0.6, 0.56], i * 3); sm_.setAttribute('color', new T.BufferAttribute(c, 3)); }
+        const sim = new T.InstancedMesh(sm_, styM, 1); sim.setMatrixAt(0, M); sim.castShadow = true; sim.receiveShadow = true; sim.frustumCulled = false; scene.add(sim); }
+    }
     for (const c of cols) if (c.list.length) { const im = new T.InstancedMesh(c.g, colMat, c.list.length); c.list.forEach((mm, i) => im.setMatrixAt(i, mm)); im.castShadow = im.receiveShadow = true; im.frustumCulled = false; im.userData.refl = 1; scene.add(im); }
   }
   { // pines clinging to ledges and tops of the cliffs and pillars
     let n = 0;
-    for (let i = 0; i < 60000 && n < (LOW ? 500 : 1500); i++) {
+    for (let i = 0; i < 60000 && n < (LOW ? 200 : STY == 1 ? 450 : 1500); i++) {
       const t = r() * TAU, z = (r() * 2 - 1) * (HW - 2), h = terrain(t, z), wl = waterLevel(t, z);
       if (h < wl + 7 || blocked(t, z, 3)) continue;
       const s = stp(t, z, 1.5); if (s < 1.6 || s > 9) continue;

@@ -23,7 +23,7 @@ export function terrainCheck(world, veg) {
   { const bad = []; for (const t of ts) if (riverW(t) * 2 < 9) bad.push(`${fmt(t, riverZ(t))} width ${(riverW(t) * 2).toFixed(1)}m`); rule('河宽 ≥ 9m', bad, N); }
   // 4 the walking path stays dry and walkable
   { const wet = [], steep = []; for (const t of ts) { const z = pathZ(t); if (terrain(t, z) < waterLevel(t, z) + 0.2 && !decks.some(d => abs(wrap(t - d.t)) * R < d.hw + 1)) wet.push(fmt(t, z)); if (slope(t, z) > 32) steep.push(`${fmt(t, z)} ${slope(t, z).toFixed(0)}°`); }
-    rule('步道不进水', wet, N); rule('步道坡度 ≤ 32°', steep, N, 10); }
+    rule('步道不进水', wet, N); rule("步道坡度 ≤ 32°", steep, N, 10); if (location.search.includes("tall")) console.log("STEEP " + steep.join(" | ")); }
   // 5 villages stand on near-level dry ground
   { const bad = []; for (const s of sites) { const wl = waterLevel(s.t, s.z), sl = slope(s.t, s.z, 4); if (s.h < wl + 0.8 || sl > 8) bad.push(`${fmt(s.t, s.z)} ${s.k} above water ${(s.h - wl).toFixed(1)}m slope ${sl.toFixed(0)}° rz ${riverZ(s.t).toFixed(1)} w ${riverW(s.t).toFixed(1)} pz ${pathZ(s.t).toFixed(1)} h ${[-4, 0, 4].map(q => terrain(s.t, s.z + q).toFixed(1)).join('/')}`); } rule('村落建在干燥平地', bad, sites.length); }
   // 6 bridges span the river and clear the water

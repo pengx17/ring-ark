@@ -107,7 +107,7 @@ const FOG = o => `
   vec3 fgc_ = mix(mix(uFogDay, mix(vec3(.5, .62, .78), vec3(.3, .46, .66), uPaint), smoothstep(120., 520., vFogDepth) * mix(.6, .9, uPaint)), vec3(.42, .56, .7), uPaint * smoothstep(60., 260., vFogDepth));
   { float ap_ = uLook * insideF(vWp) * (1. - exp(-vFogDepth * .0013)); vec3 air_ = mix(vec3(.02, .035, .07), mix(vec3(.6, .74, .92), uFogDay, .35), fd_); float l_ = dot(gl_FragColor.rgb, vec3(.3, .6, .1));
     gl_FragColor.rgb = mix(mix(gl_FragColor.rgb, vec3(l_), ap_ * .2), mix(air_, air_ * vec3(.62, .8, 1.), uPaint), ap_ * mix(.45, .28, uPaint)); }
-  { float lay_ = uPaint * insideF(vWp) * smoothstep(70., 480., vFogDepth) * .55; gl_FragColor.rgb = mix(gl_FragColor.rgb, gl_FragColor.rgb * mix(vec3(.5, .56, .7), vec3(.72, .86, 1.08), fd_) + mix(vec3(.0, .01, .03), vec3(.03, .07, .13), fd_), lay_); } // distance layers: far land turns cooler and bluer without going pale
+  { float lay_ = uPaint * insideF(vWp) * smoothstep(90., 480., vFogDepth) * .4; vec3 c_ = gl_FragColor.rgb; float l_ = dot(c_, vec3(.3, .6, .1)); c_ = mix(vec3(l_), c_, 1.25); gl_FragColor.rgb = mix(gl_FragColor.rgb, c_ * mix(vec3(.6, .66, .8), vec3(.86, .95, 1.1), fd_) + mix(vec3(.0, .01, .03), vec3(.04, .08, .14), fd_), lay_); } // far land: a little bluer and lighter but more saturated, so regions keep their colour // distance layers: far land turns cooler and bluer without going pale
   gl_FragColor.rgb = mix(gl_FragColor.rgb, mix(uFogNight, fgc_ * .8 + vec3(.5, .3, .12) * sg_ * (1. - smoothstep(.25, .7, sunE(vWp))), fd_), ff_);
 #endif`;
 const NIGHT = `float nk_ = max(.004, 1. - smoothstep(.02, .22, sunE(vWp)));`;

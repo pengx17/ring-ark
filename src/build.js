@@ -465,50 +465,6 @@ export function buildWorld(scene, mats) {
         fixed.push({ t: b.t, z: b.z, r: 9 }); LANDMARKS.push(['cliff temple', b]); }
       B.at(new T.Matrix4()); }
     B.at(new T.Matrix4()); }
-  // 天河, the sky river: a jet leaves a cistern high on the far end wall. In the turning drum it does not drop straight down: it keeps the slow
-  // sideways speed it had near the axis, so it bends back against the spin in a long arc and lands in the lake a sixth of the way round the ring.
-  // The arc is the straight inertial path seen from the turning ground: after travelling s, radius sqrt(r0^2+s^2), lag s/r0 - atan(s/r0).
-  const TIANHE = (() => {
-    // the jet keeps a steady speed along the axis too, so its distance from the end wall grows evenly with s; pick the cistern height,
-    // wall and landing spot whose whole path stays clear of the hills
-    const path = (r0, tL, zR, zL) => { const rS = R - (WATER + riverLift(tL)), sL = Math.sqrt(rS * rS - r0 * r0), tR = tL - (sL / r0 - Math.atan(sL / r0)); return { r0, sL, tL, tR, zR, zL, f: s => [tR + s / r0 - Math.atan(s / r0), lerp(zR, zL, s / sL), R - Math.hypot(r0, s)] }; };
-    let best = null;
-    const obstacle = (t, z) => max(terrain(t, z), WATER + riverLift(t)) + (abs(wrap(t - TP)) * R < 22 || abs(wrap(t - TD)) * R < 18 ? 24 : 0);
-    for (const r0 of [70, 90, 110, 130, 150]) for (let tL = 3.2; tL < 3.42; tL += 0.04) for (let dz = -12; dz <= 12; dz += 4) for (let z0 = -80; z0 <= 80; z0 += 10) {
-      const c = path(r0, tL, z0, riverZ(tL) + dz); let m = 1e9; for (let i = 0; i < 100; i++) { const [t, z, h] = c.f(c.sL * i / 100 * 0.96); m = min(m, h - obstacle(t, z)); if (best && m < best.m) break; }
-      if (!best || m > best.m) best = { ...c, m }; }
-    if (location.search.includes('tcheck')) console.log('TIANHE', JSON.stringify({ r0: best.r0, tL: best.tL, zR: best.zR, zL: +best.zL.toFixed(1), clear: +best.m.toFixed(1) }));
-    const { r0, sL, tL, tR, zR, zL } = best, wl = WATER + riverLift(tL);
-    const at = (s, o = new T.Vector3()) => { const [t, z, h] = best.f(s); return P(t, z, h, o); };
-    const N = 160, pos = [], uv = [], col = [], idx = [], c = new T.Vector3(), tg = new T.Vector3(), a = new T.Vector3(), b = new T.Vector3(), p0 = new T.Vector3(), p1 = new T.Vector3();
-    for (const k of [0, 1]) { const base = pos.length / 3;
-      for (let i = 0; i <= N; i++) { const u = i / N, sv = sL * u; at(sv, c); at(min(sL, sv + 1), p1); at(max(0, sv - 1), p0); tg.subVectors(p1, p0).normalize();
-        a.set(0, 0, 1).addScaledVector(tg, -tg.z).normalize(); b.crossVectors(tg, a).normalize(); const d = k ? b : a, w = 4 + 13 * Math.pow(u, 1.3), al = (1.5 - 0.7 * u) * sm(0, 0.015, u) * (1 - sm(0.94, 1, u) * 0.6);
-        for (const e of [-1, 1]) { pos.push(c.x + d.x * w * 0.5 * e, c.y + d.y * w * 0.5 * e, c.z + d.z * w * 0.5 * e); uv.push(e > 0 ? 1 : 0, -sv / 22); col.push(al, al, al); }
-        if (i < N) { const q = base + i * 2; idx.push(q, q + 1, q + 2, q + 1, q + 3, q + 2); } } }
-    const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new T.Float32BufferAttribute(uv, 2)); g.setAttribute('color', new T.Float32BufferAttribute(col, 3)); g.setIndex(idx); g.computeVertexNormals();
-    B.at(new T.Matrix4()); B.add('fall', g, 0, 0, 0);
-    // the cistern hangs from the axle on a hollow bronze mast that carries the water out from the hub; the jet leaves from a nozzle underneath
-    B.at(frame(tR, zR, R - r0, 0)); B.cyl('metal', 1.3, 1.6, r0 - 2, 0, (r0 - 2) / 2 + 3, 0, { seg: 12 });
-    for (let y = 10; y < r0 - 4; y += 12) B.add('metalDark', new T.TorusGeometry(1.75, 0.25, 6, 14).rotateX(PI / 2), 0, y, 0);
-    for (const q of [0, 1, 2, 3]) { const a = q / 4 * TAU; B.box('metal', 0.5, 14, 0.5, cos(a) * 3.2, 9, sin(a) * 3.2, { rx: sin(a) * 0.22, rz: -cos(a) * 0.22 }); }
-    B.cyl('metal', 7, 5.5, 6, 0, 0, 0, { seg: 16 }).cyl('metalDark', 7.4, 7.4, 0.6, 0, 3, 0, { seg: 16 }).cyl('metal', 1.6, 2.6, 3.2, 0, -4, 0, { seg: 12 }).cyl('metalDark', 2.8, 2.8, 0.4, 0, -2.6, 0, { seg: 12 });
-    for (let i = 0; i < 10; i++) { const q = i / 10 * TAU; B.box('lampGlow', 0.45, 0.6, 0.45, cos(q) * 7.1, 3.6, sin(q) * 7.1); }
-    // the plunge: a churning disc of foam on the lake and a column of spray
-    B.at(frame(tL, zL, wl + 0.06, 0)); { const f = new T.SphereGeometry(1, 18, 8); f.scale(15, 0.35, 12); B.add('fall', f, 0, 0, 0, { c: [0.75, 0.75, 0.75] }); }
-    B.at(new T.Matrix4());
-    for (let k = 0; k < 10; k++) { const q = k / 10 * TAU; smokes.push({ p: P(tL + cos(q) * 7 / R, zL + sin(q) * 6, wl + 0.8), t: tL, mist: 1 }); }
-    // a bow in the spray when the sun is behind the viewer
-    const bow = new T.Mesh(new T.PlaneGeometry(64, 64), new T.ShaderMaterial({ uniforms: { uSun: U.uSun, uCamDay: U.uCamDay, uC: { value: P(tL, zL, wl + 6) } }, transparent: true, depthWrite: false, blending: T.AdditiveBlending,
-      vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
-      fragmentShader: `uniform vec3 uSun, uC; uniform float uCamDay; varying vec2 vUv;
-        vec3 hue(float h){ return clamp(abs(mod(h * 6. + vec3(0., 4., 2.), 6.) - 3.) - 1., 0., 1.); }
-        void main(){ float r = length(vUv - .5) * 2., b = (r - .74) / .14; if (b < 0. || b > 1. || vUv.y < .5) discard;
-          float k = sin(b * 3.1416) * smoothstep(.5, .62, vUv.y) * uCamDay * smoothstep(.0, .4, -dot(normalize(uC - cameraPosition), uSun)) * .13;
-          gl_FragColor = vec4(hue(.82 * (1. - b)) * k, 1.); }` }));
-    bow.position.copy(P(tL, zL, wl + 4)); bow.frustumCulled = false; bow.onBeforeRender = (r_, s_, cam) => { bow.quaternion.copy(cam.quaternion); bow.updateMatrixWorld(); }; scene.add(bow);
-    return { t: tL, z: zL, tR, zR };
-  })();
   { const t = 3.24, z = riverZ(3.24) - 14; B.at(frame(t, z, terrain(t, z) - 0.6, 0.4)); pagoda(B, r, 5); colliders.push({ t, z, r: 11 });
     const t2 = 3.34, z2 = riverZ(3.34) + 8; B.at(frame(t2, z2, terrain(t2, z2) - 0.5, 1.1)); pavilion(B, r, 4.4, 4.4, 1, lamps); colliders.push({ t: t2, z: z2, r: 6.5 }); }
 
@@ -528,7 +484,7 @@ export function buildWorld(scene, mats) {
   // ---- spoke stations
   for (const s of sites.filter(s => s.k == 's')) {
     const fm = frame(s.t, s.z, s.h - 0.2, 0, 1.6); B.at(fm);
-    const L = (R - s.h - (abs(s.z) < 26 ? 23 : 2.6)) / 1.6;
+    const L = (R - s.h - (abs(s.z) < 26 ? 26.1 : 2.6)) / 1.6; // near the sun the top stops 25 m from the axis, on the hoop
     B.cyl('slab', 7.2, 7.4, 0.9, 0, 0.25, 0, { seg: 8, tile: 5, c: [0.8, 0.8, 0.78] }).cyl('slab', 6.4, 6.5, 0.3, 0, 0.8, 0, { seg: 8, tile: 5 });
     B.cyl('metal', 2.3, 2.3, L, 0, L / 2 + 0.8, 0, { seg: 20, tile: 4, c: [0.85, 0.87, 0.9] });
     B.cyl('metal', 3.1, 3.4, 4.2, 0, 2.9, 0, { seg: 8, tile: 4, c: [0.7, 0.72, 0.76] });
@@ -545,6 +501,13 @@ export function buildWorld(scene, mats) {
       for (let i = 0; i < 4; i++) { const a = i / 4 * TAU; B.box('strip', 0.12, 0.7, 0.05, cos(a) * 2.34, y + 1.5, sin(a) * 2.34, { ry: PI / 2 - a }); }
       for (let i = 0; i < 4; i++) { const a = i / 4 * TAU + PI / 2, b = PI / 4; B.box('metalDark', 0.07, 9.2, 0.07, cos(a + b) * 2.36 + 0, y - 4, sin(a + b) * 2.36, { ry: -a - b, rz: ((y / 8) | 0) % 2 ? 0.52 : -0.52 }); }
     }
+    if (abs(s.z) < 26) { // near the sun the tower cannot reach the axle through the turning rings: it lands on a fixed bronze hoop round the sun, which is braced to the axle beyond it
+      B.at(new T.Matrix4()); const zh = s.z, rh = 24.4; if (!buildWorld.hoop) { buildWorld.hoop = 1; B.add('frameNS', new T.TorusGeometry(rh, 1.1, 8, 96), 0, 0, zh); }
+      const a0 = new T.Vector3(), a1 = new T.Vector3(), mid = new T.Vector3(), dir = new T.Vector3(), q = new T.Quaternion();
+      for (let i = 0; i < 2; i++) for (const sg of [-1, 1]) { const ang = (i - 0.5) * 0.5 + s.t; a0.set(rh * sin(ang), -rh * cos(ang), zh); a1.set(2.6 * sin(ang), -2.6 * cos(ang), zh + sg * 34); dir.subVectors(a1, a0); const len = dir.length(); mid.addVectors(a0, a1).multiplyScalar(0.5);
+        const g = new T.CylinderGeometry(0.45, 0.45, len, 8); q.setFromUnitVectors(new T.Vector3(0, 1, 0), dir.normalize()); g.applyQuaternion(q); B.add('frameNS', g, mid.x, mid.y, mid.z); }
+      for (const sg of [-1, 1]) B.cyl('frameNS', 3.6, 3.6, 3, 0, 0, zh + sg * 34, { seg: 16, rx: PI / 2 });
+      B.at(fm); }
     if (abs(s.z) >= 26) { B.at(new T.Matrix4()); B.cyl('frameNS', 4.4, 4.4, 9, 0, 0, s.z, { seg: 16, rx: PI / 2 }).cyl('frameNS', 5.2, 5.2, 1.2, 0, 0, s.z + 3.6, { seg: 16, rx: PI / 2 }).cyl('frameNS', 5.2, 5.2, 1.2, 0, 0, s.z - 3.6, { seg: 16, rx: PI / 2 }); B.at(fm); }
     colliders.push({ t: s.t, z: s.z, r: 5.8 });
     for (let i = 0; i < 4; i++) { const a = i / 4 * TAU + 0.3, t = s.t + cos(a) * 12.8 / R, z = s.z + sin(a) * 12.8; lamp(B, lamps, t, z, Math.atan2((s.t - t) * R, s.z - z)); B.at(fm); colliders.push({ t, z, r: 0.2 }); }
@@ -633,5 +596,5 @@ export function buildWorld(scene, mats) {
     mk(disc(0.42, 0.0, 0.22), leafMat, pads); mk(flower(9, 0.13, 0.035, 0.0), flMat, lilies); mk(leafUp, leafMat, lotusL, 1); mk(flower(12, 0.17, 0.06, 0.62), flMat, lotusF, 1);
   }
   fixed = colliders.filter(c => c.r);
-  return { colliders, lamps, anim, blocked, meshes, smokes, props, locks, LANDMARKS, TIANHE };
+  return { colliders, lamps, anim, blocked, meshes, smokes, props, locks, LANDMARKS };
 }
