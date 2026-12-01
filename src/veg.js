@@ -1,7 +1,7 @@
 import { ConvexGeometry } from 'three/examples/jsm/geometries/ConvexGeometry.js';
 import { MarchingCubes } from 'three/examples/jsm/objects/MarchingCubes.js';
 import * as T from 'three';
-import { LOW, STY, BAND, R, HW, PI, TAU, WATER, sin, cos, abs, max, min, hypot, floor, sm, lerp, wrap, noise, fbm, rng, P, frame, patch, SWAY, TRANSLUCENT, colorize, merge } from './common.js';
+import { LOW, STY, BAND, R, HW, PI, TAU, WATER, sin, cos, abs, max, min, hypot, floor, sm, lerp, wrap, noise, fbm, rng, P, frame, patch, SWAY, TRANSLUCENT, colorize, merge, SMOOTH } from './common.js';
 import { pineGeo, leafGeo, ezGeo, styTree, styRock, lpPine, lpRock, lpBamboo, hullTree, clumpTex, leafTex, needleTex } from './trees.js';
 import { stamp, terrain, grassMask, siteDist, waterLevel, TD, biome, riverZ, riverW, pathZ, falls, fallC, trailDist } from './terrain.js';
 
@@ -48,7 +48,7 @@ export function buildVeg(scene, tex, colliders, blocked, MD) {
   const bushMat = patch(new T.MeshStandardMaterial({ map: lt, ...fol }), { key: 'bush', vert: SWAY('.006'), light: TRANSLUCENT });
   const rockMat = patch(new T.MeshStandardMaterial({ map: tex.rock_c, roughness: 0.95, flatShading: true, color: 0xb5b0a8 }));
 
-  const styM = patch(new T.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.92 }), { key: 'sty', vert: SWAY('.0011') }), styS = patch(new T.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.95 }), { key: 'styS' });
+  const styM = patch(new T.MeshStandardMaterial({ vertexColors: true, flatShading: !SMOOTH, roughness: 0.92 }), { key: 'sty', vert: SWAY('.0011') }), styS = patch(new T.MeshStandardMaterial({ vertexColors: true, flatShading: !SMOOTH, roughness: 0.95 }), { key: 'styS' });
   let kinds;
   const pLeaf = patch(new T.MeshStandardMaterial({ map: STY == 2 ? clumpTex() : null, alphaTest: 0.5, alphaToCoverage: true, vertexColors: true, roughness: 1 }), { key: 'pleaf', vert: SWAY('.0011'), diffuse: STY == 2 ? 'diffuseColor.rgb = mix(diffuseColor.rgb, texture2D(map, vMapUv, 10.).rgb, .7);' : '' }), pCore = patch(new T.MeshStandardMaterial({ vertexColors: true, roughness: 1 }), { key: 'pcore', vert: SWAY('.0011') });
   let nP = 3, nG = 4;
@@ -274,7 +274,7 @@ export function buildVeg(scene, tex, colliders, blocked, MD) {
       if (!(sd < s.r * 1.5 && r() < 0.5) && fbm(x * 0.03 + 40, y * 0.03, z * 0.03, 2) < 0.16 - 0.3 * bB) continue;
       groves.push(frame(t, z, terrain(t, z) - 0.1, r() * TAU, 0.8 + r() * 0.5).clone());
     }
-    if (STY == 1) { const bm = patch(new T.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.9, side: T.DoubleSide }), { key: 'lpbamboo', vert: SWAY('.0022', '2.') });
+    if (STY == 1) { const bm = patch(new T.MeshStandardMaterial({ vertexColors: true, flatShading: !SMOOTH, roughness: 0.9, side: T.DoubleSide }), { key: 'lpbamboo', vert: SWAY('.0022', '2.') });
       const kinds_ = [[1, 9], [2, 11], [3, 7]], lists = kinds_.map(() => []); groves.forEach((m, i) => lists[i % 3].push(m)); kinds_.forEach(([sd, nn], i) => { inst(lpBamboo(sd, nn), bm, lists[i], !LOW, 45); inst(lpBamboo(sd, nn, true), bm, lists[i], false, -45); }); } // full clumps near, a stalk-and-crown version beyond 80 m
     else { inst(cg, culmMat, groves, !LOW, LOW ? 150 : 260); inst(lg, leafB, groves, false, LOW ? 150 : 260); }
   }

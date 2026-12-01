@@ -1,5 +1,5 @@
 import * as T from 'three';
-import { R, HW, W, PI, TAU, WATER, sin, cos, abs, max, min, exp, hypot, floor, sm, lerp, clamp, wrap, noise, fbm, P, patch, STY } from './common.js';
+import { R, HW, W, PI, TAU, WATER, sin, cos, abs, max, min, exp, hypot, floor, sm, lerp, clamp, wrap, noise, fbm, P, patch, STY, SMOOTH } from './common.js';
 
 export const NT = 1920, NZ = 208, UN = 542;
 // biomes around the ring: weight 0..1 for each, blending over ~25 m at the borders
@@ -339,7 +339,7 @@ export function buildTerrain(scene, tex) {
     diffuse: `{ float hg_ = ${R.toFixed(1)} - length(vWp.xy); float uw_ = smoothstep(${(WATER + 0.05).toFixed(2)}, ${(WATER - 0.5).toFixed(2)}, hg_); float ca_ = pow(.5 + .5 * sin(vn_(vWp * 1.3 + uTime * .22) * 12.566), 6.) + .5 * pow(.5 + .5 * sin(vn_(vWp * 2.1 - uTime * .17) * 12.566), 6.); diffuseColor.rgb *= 1. + uw_ * ca_ * 1.3 * dayF(vWp) * insideF(vWp); }`,
     uniforms: { tC1: { value: tex.dirt_c }, tC2: { value: tex.rock_c }, tC3: { value: tex.slab_c }, tN1: { value: tex.dirt_n }, tN2: { value: tex.rock_n }, tN3: { value: tex.slab_n } },
     vpars: 'attribute vec3 splat; varying vec3 vSplat, vWn;\n', vert: 'vSplat = splat; vWn = normal;',
-    fpars: 'uniform sampler2D tC1, tC2, tC3, tN1, tN2, tN3; varying vec3 vSplat, vWn;\n#define FLATT ' + (typeof location != 'undefined' && location.search.includes('flatt') ? '1.' : '0.') + '\n',
+    fpars: 'uniform sampler2D tC1, tC2, tC3, tN1, tN2, tN3; varying vec3 vSplat, vWn;\n#define FLATT ' + (typeof location != 'undefined' && location.search.includes('flatt') ? '1.' : '0.') + '\n#define SMOOTHT ' + (SMOOTH ? '1.' : '0.') + '\n',
     fdefs: `
       vec4 gBw;
       // cliff rock is projected sideways (two vertical planes blended by the wall's facing) so it never stretches,
@@ -388,7 +388,7 @@ export function buildTerrain(scene, tex) {
         vec4 out_ = c0 * gBw.x + c1 * gBw.y + c2 * gBw.z + c3 * gBw.w;
         if (uPaint > .5) { float u_ = mod(atan(vWp.x, -vWp.y) / ${TAU.toFixed(6)}, 1.) * ${(1920/6).toFixed(1)}, v_ = (vWp.z + ${HW.toFixed(1)}) / ${W.toFixed(1)} * ${(208/6).toFixed(1)};
           vec2 ce_ = floor(vec2(u_, v_)), f_ = fract(vec2(u_, v_)); float par_ = mod(ce_.x * 7. + ce_.y * 13., 2.), tri_ = par_ > .5 ? step(1., f_.x + f_.y) : step(f_.y, f_.x);
-          float hs_ = fract(sin(dot(ce_ + tri_ * vec2(.37, .71), vec2(12.9898, 78.233))) * 43758.5453); float fl_ = 1. - smoothstep(.93, .99, dot(normalize(vWn), vec3(normalize(-vWp.xy), 0.))); out_.rgb *= 1. + (hs_ - .5) * .4 * fl_ * smoothstep(.55, .8, dot(normalize(vWn), vec3(normalize(-vWp.xy), 0.))); // facet tint only on gentle ground
+          float hs_ = SMOOTHT > .5 ? vn_(vWp * .12 + 7.) : fract(sin(dot(ce_ + tri_ * vec2(.37, .71), vec2(12.9898, 78.233))) * 43758.5453); // smooth look: no per-triangle tint float fl_ = 1. - smoothstep(.93, .99, dot(normalize(vWn), vec3(normalize(-vWp.xy), 0.))); out_.rgb *= 1. + (hs_ - .5) * .4 * fl_ * smoothstep(.55, .8, dot(normalize(vWn), vec3(normalize(-vWp.xy), 0.))); // facet tint only on gentle ground
           #ifdef USE_COLOR
           { vec3 upW_ = vec3(normalize(-vWp.xy), 0.); float up_ = dot(normalize(vWn), upW_) + (vn_(vWp * .35) - .5) * .06; // material follows the smooth slope, so grass/rock/snow edges are curves, not saw-teeth of single triangles
             float hgS_ = ${R.toFixed(1)} - length(vWp.xy), thS_ = atan(vWp.x, -vWp.y), dA_ = abs(mod(thS_ - .22 + 3.14159, 6.28318) - 3.14159), alp_ = smoothstep(.8, .45, dA_);

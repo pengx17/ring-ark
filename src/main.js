@@ -27,7 +27,8 @@ const tick = s => new Promise(r => { prog.textContent = s; intro.style.setProper
 async function main() {
   const renderer = new T.WebGLRenderer({ antialias: false, reversedDepthBuffer: !Q.has('norev'), powerPreference: 'high-performance' });
   let dynK = 1; // render scale chosen at run time from the measured frame time
-  const pixRatio = () => dynK * min(devicePixelRatio, qn('dpr', 1.5), Math.sqrt(qn('maxpx', LOW ? 0.85e6 : 2.6e6) / (innerWidth * innerHeight)));
+  // render at the screen's real resolution (up to 2x and 4K worth of pixels); the adaptive scale below lowers it only when frames run long
+  const pixRatio = () => dynK * min(devicePixelRatio, qn('dpr', 2), Math.sqrt(qn('maxpx', LOW ? 0.85e6 : 8.3e6) / (innerWidth * innerHeight)));
   renderer.setPixelRatio(pixRatio());
   if (Q.has('stats')) renderer.info.autoReset = false;
   renderer.shadowMap.enabled = true; renderer.shadowMap.autoUpdate = false; renderer.shadowMap.type = T.PCFSoftShadowMap;
@@ -174,11 +175,11 @@ async function main() {
   }
   const noAO = [water, world.meshes.glass, sky, ...scene.children.filter(o => o.material && (o.material.blending == T.AdditiveBlending || o.material.alphaTest > 0)), world.meshes.fall, ...life.noAO].filter(Boolean);
   class AO extends GTAOPass { render(...a) { for (const o of noAO) { o._v = o.visible; o.visible = false; } super.render(...a); for (const o of noAO) o.visible = o._v; } }
-  if (qn('ao', LOW || qn('sty', 1) == 1 ? 0 : 1)) { // the flat-shaded look does not need ambient occlusion, and it costs a second render of the whole scene
+  if (qn('ao', LOW ? 0 : 1)) { // ambient occlusion grounds houses, rocks and trees and gives the far forest depth
     const ao = new AO(scene, cam, 2, 2);
     ao.updateGtaoMaterial({ radius: 1.1, distanceExponent: 1.4, thickness: 1.2, scale: 1.15, samples: 12, distanceFallOff: 1, screenSpaceRadius: false });
     ao.updatePdMaterial({ lumaPhi: 10, depthPhi: 2, normalPhi: 3, radius: 6, radiusExponent: 1.5, rings: 2, samples: 12 });
-    ao.blendIntensity = 0.95; composer.addPass(ao);
+    ao.blendIntensity = U.uPaint.value ? 0.8 : 0.95; composer.addPass(ao);
   }
   const rays = new ShaderPass({
     uniforms: { tDiffuse: { value: null }, uSunUv: { value: new T.Vector2(0.5, 0.5) }, uVis: { value: 0 }, uT: U.uTime },
@@ -551,7 +552,7 @@ async function main() {
     if (!Q.has('shot') && !Q.has('dpr') && entered && !document.hidden) { // adaptive resolution: drop the render scale while frames run long, try to win it back later
       const ad = window.__ad || (window.__ad = { sum: 0, n: 0, t: tm, hold: 0, failAt: -1e9 }); ad.sum += min(dt, 0.1); ad.n++;
       if (tm - ad.t > 2.5) { const ms = ad.sum / ad.n * 1000; ad.sum = ad.n = 0; ad.t = tm;
-        if (ms > 22 && dynK > 0.55) { if (tm - ad.hold < 6) ad.failAt = tm; dynK = max(0.55, dynK - 0.15); ad.hold = tm; fit(); }
+        if (ms > 21 && dynK > 0.5) { if (tm - ad.hold < 6) ad.failAt = tm; dynK = max(0.55, dynK - 0.15); ad.hold = tm; fit(); }
         else if (ms < 17.8 && dynK < 1 && tm - ad.hold > 12 && tm - ad.failAt > 60) { dynK = min(1, dynK + 0.15); ad.hold = tm; fit(); } } }
     if (++frames == 3) document.title = 'ready';
     if (Q.has('stats') && frames == 12) { const agg = {}; scene.traverse(o => { if (!o.isMesh || !o.visible) return; const g = o.geometry, n = (g.index ? g.index.count : g.attributes.position.count) / 3 * (o.isInstancedMesh ? o.count : 1), k = (o.material.customProgramCacheKey ? o.material.customProgramCacheKey() : o.material.type) + (o.isInstancedMesh ? '*' : ''); agg[k] = (agg[k] || 0) + n; }); window.__top = Object.entries(agg).sort((x, y) => y[1] - x[1]).slice(0, 12).map(([k, n]) => k + '=' + (n / 1e6).toFixed(2) + 'M').join(' '); console.log('TOP ' + Object.entries(agg).sort((x, y) => y[1] - x[1]).slice(0, 9).map(([k, n]) => k + '=' + (n / 1e6).toFixed(2) + 'M').join(' ')); }

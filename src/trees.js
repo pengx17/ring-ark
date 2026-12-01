@@ -2,7 +2,7 @@ import * as T from 'three';
 import { ConvexGeometry } from 'three/examples/jsm/geometries/ConvexGeometry.js';
 import { Tree } from '../node_modules/@dgreenheck/ez-tree/src/lib/tree.js';
 import { TreePreset } from '../node_modules/@dgreenheck/ez-tree/src/lib/presets/index.js';
-import { LOW, PI, TAU, sin, cos, abs, max, min, hypot, floor, sm, lerp, noise, rng, AX, colorize, merge } from './common.js';
+import { LOW, PI, TAU, sin, cos, abs, max, min, hypot, floor, sm, lerp, noise, rng, AX, colorize, merge, crease, SMOOTH } from './common.js';
 
 const V = new T.Vector3(), Q = new T.Quaternion(), Q2 = new T.Quaternion(), M = new T.Matrix4(), ONE = new T.Vector3(1, 1, 1);
 
@@ -179,7 +179,7 @@ export function ezGeo(preset, seed, height, tint = [1, 1, 1], o = {}) {
 // stylised trees: crowns are a few faceted lumps, pines are stacked cones; shape and colour carry them, there are no leaf textures
 const facet = (g, fn) => { const n = g.index ? g.toNonIndexed() : g; n.computeVertexNormals(); const p = n.attributes.position, c = new Float32Array(p.count * 3), a = new T.Vector3(), col = [0, 0, 0];
   for (let i = 0; i < p.count; i += 3) { a.set(0, 0, 0); for (let k = 0; k < 3; k++) a.x += p.getX(i + k) / 3, a.y += p.getY(i + k) / 3, a.z += p.getZ(i + k) / 3; fn(a, col, n.attributes.normal.getY(i)); for (let k = 0; k < 3; k++) c.set(col, (i + k) * 3); }
-  n.setAttribute('color', new T.BufferAttribute(c, 3)); n.deleteAttribute('uv'); return n; };
+  n.setAttribute('color', new T.BufferAttribute(c, 3)); n.deleteAttribute('uv'); return crease(n); };
 export function styTree(seed, kind, tint) {
   const r = rng(seed * 11 + 5), parts = [], H = kind == 'pine' ? 9 + r() * 4 : 4.8 + r() * 2.2;
   if (kind == 'pine') { const n = 4 + floor(r() * 2); for (let i = 0; i < n; i++) { const u = i / n, rad = lerp(2.6, 0.9, u) * (0.9 + 0.2 * r()), h = H * 0.42 * lerp(1, 0.75, u), g = new T.ConeGeometry(rad, h, 7, 1); g.rotateY(r() * TAU); g.rotateZ((r() - 0.5) * 0.12); g.translate((r() - 0.5) * 0.3, H * (0.3 + 0.62 * u) + h / 2 - 0.6, (r() - 0.5) * 0.3); parts.push(g); } }
@@ -298,5 +298,5 @@ export function lpBamboo(seed, n = 9, lo = false) {
           const lv = 0.82 + 0.36 * r(); parts.push(tint(g, [0.2 * lv, 0.42 * lv, 0.12 * lv])); } }
       y = y1; i++; }
   }
-  const g = merge(parts); g.setAttribute('uv', new T.BufferAttribute(new Float32Array(g.attributes.position.count * 2), 2)); return g; // a uv channel so it merges with the textured builder parts
+  const g = crease(merge(parts), 60); g.setAttribute('uv', new T.BufferAttribute(new Float32Array(g.attributes.position.count * 2), 2)); return g; // a uv channel so it merges with the textured builder parts
 }

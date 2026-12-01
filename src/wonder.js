@@ -1,6 +1,6 @@
 import * as T from 'three';
 import { MarchingCubes } from 'three/examples/jsm/objects/MarchingCubes.js';
-import { R, PI, TAU, sin, cos, abs, max, min, hypot, floor, sm, lerp, noise, rng, P, frame, patch, Builder, merge, U } from './common.js';
+import { R, PI, TAU, sin, cos, abs, max, min, hypot, floor, sm, lerp, noise, rng, P, frame, patch, Builder, merge, U, SMOOTH, crease } from './common.js';
 import { pavilion } from './east.js';
 import { lpPine } from './trees.js';
 
@@ -11,7 +11,7 @@ import { lpPine } from './trees.js';
 export function buildWonder(scene, mats, lamps, smokes) {
   const T0 = 0.6, Z0 = -48, RI = 44, M = frame(T0, Z0, R - RI, 0).clone().multiply(new T.Matrix4().makeScale(1.45, 1.45, 1.45)); // island top lies RI metres from the axis
   const r = rng(7171), Q = new T.Vector3();
-  const rockM = patch(new T.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.95, fog: false }), { key: 'wonder' }); // a hero object near the axis: kept clear of the distance haze
+  const rockM = patch(new T.MeshStandardMaterial({ vertexColors: true, flatShading: !SMOOTH, roughness: 0.95, fog: false }), { key: 'wonder' }); // a hero object near the axis: kept clear of the distance haze
 
   // the island body: a density field turned into a surface, flat-shaded; local +y points to the axis
   const N = 52, S = 70, top = (x, z) => 1.6 * noise(x * 0.06 + 3, 1, z * 0.06) + 5 * sm(14, 2, hypot(x - 4, z + 3)) + 2.5 * sm(9, 1, hypot(x + 9, z - 6));
@@ -26,7 +26,7 @@ export function buildWonder(scene, mats, lamps, smokes) {
   mc.isolation = 0; mc.update();
   const n = mc.count, src = mc.geometry.attributes.position.array, pos = new Float32Array(n * 3);
   for (let i = 0; i < n; i++) { pos[i * 3] = src[i * 3] * S / 2; pos[i * 3 + 1] = src[i * 3 + 1] * S / 2 - S / 2 + 12; pos[i * 3 + 2] = src[i * 3 + 2] * S / 2; }
-  const g = new T.BufferGeometry(); g.setAttribute('position', new T.BufferAttribute(pos, 3)); g.computeVertexNormals();
+  const g0_ = new T.BufferGeometry(); g0_.setAttribute('position', new T.BufferAttribute(pos, 3)); g0_.computeVertexNormals(); const g = crease(g0_, 40);
   { const nn = g.attributes.normal, c = new Float32Array(n * 3);
     for (let i = 0; i < n; i += 3) { const y = (pos[i * 3 + 1] + pos[i * 3 + 4] + pos[i * 3 + 7]) / 3, ny = (nn.getY(i) + nn.getY(i + 1) + nn.getY(i + 2)) / 3, v = 0.9 + 0.2 * r(), bed = Math.abs(sin(floor((y + 0.6 * noise(pos[i * 3] * 0.05, 2, 0)) / 4.5) * 12.9898) * 43758.5) % 1;
       let col = bed < 0.45 ? [0.36, 0.27, 0.19] : bed < 0.8 ? [0.29, 0.25, 0.22] : [0.45, 0.35, 0.24]; col = col.map(q => q * v * (ny < -0.3 ? 0.75 : 1));
@@ -40,7 +40,7 @@ export function buildWonder(scene, mats, lamps, smokes) {
   B.push(4, top(4, -3) - 0.2, -3, 0.5); pavilion(B, r, 6, 5, 2, lamps); B.pop();
   B.add('slab', new T.CylinderGeometry(1.6, 1.6, 0.4, 10), -9, top(-9, 6) + 0.2, 6, { c: [0.7, 0.68, 0.62] });
   const fb = B.finish(scene, mats); for (const k in fb) { fb[k].castShadow = true; }
-  { const kinds = [1, 2, 3].map(sd => lpPine(sd + 40, [0.065, 0.2, 0.13])), pm = patch(new T.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.92 }), { key: 'wpine' });
+  { const kinds = [1, 2, 3].map(sd => lpPine(sd + 40, [0.065, 0.2, 0.13])), pm = patch(new T.MeshStandardMaterial({ vertexColors: true, flatShading: !SMOOTH, roughness: 0.92 }), { key: 'wpine' });
     const lists = kinds.map(() => []);
     for (let i = 0; i < 70; i++) { const a = r() * TAU, rr = 6 + r() * 15, x = cos(a) * rr, z = sin(a) * rr; if (hypot(x - 4, z + 3) < 7 || prof(0) * 0.95 < hypot(x, z * 1.08)) continue; lists[floor(r() * 3)].push(M.clone().multiply(new T.Matrix4().compose(Q.set(x, top(x, z) - 0.3, z), new T.Quaternion().setFromAxisAngle(new T.Vector3(0, 1, 0), r() * TAU), new T.Vector3().setScalar(0.35 + r() * 0.35)))); }
     kinds.forEach((k, j) => { for (const part of [k.leaf, k.trunk]) { const im = new T.InstancedMesh(part, pm, lists[j].length); lists[j].forEach((m, i) => im.setMatrixAt(i, m)); im.castShadow = true; im.frustumCulled = false; scene.add(im); } }); }

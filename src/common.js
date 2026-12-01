@@ -1,9 +1,11 @@
 import * as T from 'three';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { mergeGeometries, toCreasedNormals } from 'three/addons/utils/BufferGeometryUtils.js';
 
 export const R = 260, W = 176, HW = W / 2, EYE = 1.7, PI = Math.PI, TAU = 2 * PI, WATER = -0.9, ALPHA = 58 * PI / 180;
 export const LOW = typeof location != 'undefined' && (/[?&]low=1/.test(location.search) || (!/[?&]low=0/.test(location.search) && typeof matchMedia != 'undefined' && matchMedia('(pointer: coarse)').matches)); // phones and tablets get a lighter scene
 export const STY = typeof location != 'undefined' ? parseFloat(new URLSearchParams(location.search).get('sty') || '1') : 1;
+// smooth shading with creases (curved surfaces, edges kept only where faces meet at a real angle); ?smooth=0 for the faceted look
+export const SMOOTH = STY == 1 && (typeof location == 'undefined' || new URLSearchParams(location.search).get('smooth') != '0');
 export const { sin, cos, abs, max, min, sqrt, floor, exp, atan2, hypot, tan } = Math;
 
 export function rng(seed) {
@@ -179,6 +181,7 @@ export function colorize(g, fn) {
   g.setAttribute('color', new T.BufferAttribute(a, 3));
   return g;
 }
+export const crease = (g, deg = 48) => SMOOTH ? toCreasedNormals(g, deg / 57.3) : g;
 export function merge(list) {
   const out = list.map(g => {
     if (g.index) g = g.toNonIndexed();
