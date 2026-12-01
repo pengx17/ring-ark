@@ -7,9 +7,9 @@ export const NT = 1920, NZ = 208, UN = 542;
 const BIO = { bamboo: [4.52, 0.46], maple: [5.5, 0.5], alpine: [0.22, 0.6], meadow: [1.42, 0.56], marsh: [2.5, 0.52] };
 export const biome = (t, k) => { const [c, hw] = BIO[k]; return sm(hw + 0.17, hw - 0.17, abs(wrap(t - c))); };
 export const riverZ = t => 30 * sin(2 * t - 0.317) + 12 * sin(5 * t - 0.79) + 9 * sin(9 * t - 1.43) + 5 * sin(16 * t - 1.6); // wide meanders; phases chosen so the lake sits mid-valley
-const lake = t => sm(3.08, 3.2, t) * (1 - sm(3.36, 3.485, t));
+const lake = t => STY == 1 ? sm(3.08, 3.15, t) * (1 - sm(3.41, 3.485, t)) : sm(3.08, 3.2, t) * (1 - sm(3.36, 3.485, t));
 export const jz = t => { const tt = ((t % TAU) + TAU) % TAU; return sm(3.53, 3.6, tt) * (1 - sm(3.97, 4.03, tt)); }; // the stepped colour pools below the dam
-export const riverW = t => max(4.8, 8 + 1.5 * sin(7 * t) + 0.8 * sin(17 * t) - 1.5 * chute(t)) + 31 * lake(t) + 6 * biome(t, 'marsh') + 6 * biome(t, 'bamboo') + 9 * Math.exp(-Math.pow((((t - TD) % TAU + TAU + PI) % TAU - PI) / 0.06, 2)) + (STY == 1 ? -1.8 * gorgeM(t) : 7 * jz(t));
+export const riverW = t => max(4.8, 8 + 1.5 * sin(7 * t) + 0.8 * sin(17 * t) - 1.5 * chute(t)) + (STY == 1 ? 46 + 5 * sin(23 * t) + 3 * sin(41 * t + 1) : 31) * lake(t) + 6 * biome(t, 'marsh') + 6 * biome(t, 'bamboo') + 9 * Math.exp(-Math.pow((((t - TD) % TAU + TAU + PI) % TAU - PI) / 0.06, 2)) + (STY == 1 ? -1.8 * gorgeM(t) : 7 * jz(t));
 export const gorgeM = t => { const tt = ((t % TAU) + TAU) % TAU; return sm(TD + 0.03, TD + 0.06, tt) * (1 - sm(TD + 0.44, TD + 0.5, tt)); };
 export const pathZ = t => min(HW - 12, riverZ(t) + riverW(t) + 14 + 3.5 * sin(3 * t + 1) + 1.5 * sin(9 * t) + 1 * sin(23 * t));
 
