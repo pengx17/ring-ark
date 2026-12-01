@@ -1,5 +1,6 @@
 import * as T from 'three';
 import { ConvexGeometry } from 'three/examples/jsm/geometries/ConvexGeometry.js';
+import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { Tree } from '../node_modules/@dgreenheck/ez-tree/src/lib/tree.js';
 import { TreePreset } from '../node_modules/@dgreenheck/ez-tree/src/lib/presets/index.js';
 import { LOW, PI, TAU, sin, cos, abs, max, min, hypot, floor, sm, lerp, noise, rng, AX, colorize, merge, crease, SMOOTH } from './common.js';
@@ -300,3 +301,36 @@ export function lpBamboo(seed, n = 9, lo = false) {
   }
   const g = crease(merge(parts), 60); g.setAttribute('uv', new T.BufferAttribute(new Float32Array(g.attributes.position.count * 2), 2)); return g; // a uv channel so it merges with the textured builder parts
 }
+
+// rounded models (the "soft" look): smooth-shaded, subdivided forms with painted vertex gradients instead of facets
+const softBlob = (r, det, wob, seed) => { let g = new T.IcosahedronGeometry(1, det); g.deleteAttribute('uv'); g.deleteAttribute('normal'); g = mergeVertices(g);
+  const p = g.attributes.position; for (let k = 0; k < p.count; k++) { const x = p.getX(k), y = p.getY(k), z = p.getZ(k), q = 1 + wob * noise(x * 1.7 + seed, y * 1.7, z * 1.7) + wob * 0.4 * noise(x * 4 + seed, y * 4, z * 4); p.setXYZ(k, x * q * r, y * q * r, z * q * r); }
+  return g; };
+const paintV = (g, fn) => { const p = g.attributes.position, c = new Float32Array(p.count * 3), v = new T.Vector3(); for (let k = 0; k < p.count; k++) { v.fromBufferAttribute(p, k); c.set(fn(v), k * 3); } g.setAttribute('color', new T.BufferAttribute(c, 3)); return g; };
+const done = g => { g.computeVertexNormals(); return g.toNonIndexed(); };
+export function softTree(seed, tint, lo = false) {
+  const r = rng(seed * 41 + 3), H = 4.6 + r() * 2.2, W = 2.3 + r() * 0.9, n = lo ? 4 : 6 + floor(r() * 3), lobes = [], cy = H + W * 0.35;
+  lobes.push([0, cy, 0, W]); for (let i = 1; i < n; i++) { const a = i / n * TAU * 1.7 + r(), d = W * (0.45 + 0.3 * r()); lobes.push([cos(a) * d, cy + W * (r() - 0.45) * 0.7, sin(a) * d, W * (0.55 + 0.25 * r())]); }
+  const top = cy + W, hue = 0.94 + 0.12 * r();
+  const leaf = merge(lobes.map(([x, y, z, rad], i) => { const g = softBlob(rad, lo ? 1 : 2, 0.12, seed + i); g.scale(1, 0.86, 1); g.translate(x, y, z);
+    return done(paintV(g, v => { const k = (0.55 + 0.5 * sm(cy - W, top, v.y)) * (0.95 + 0.1 * noise(v.x * 0.6 + seed, v.y * 0.6, v.z * 0.6)); return [tint[0] * k * hue, tint[1] * k, tint[2] * k]; })); }));
+  const parts = []; { let t = new T.CylinderGeometry(0.16, 0.3, cy, lo ? 5 : 8, 4); t.deleteAttribute('uv'); t.translate(0, cy / 2 - 0.3, 0); const p = t.attributes.position; for (let k = 0; k < p.count; k++) { const y = p.getY(k) / cy; p.setX(k, p.getX(k) * (1 + 0.6 * (1 - y) ** 6) + 0.18 * sin(y * 2.5 + seed)); p.setZ(k, p.getZ(k) * (1 + 0.6 * (1 - y) ** 6)); } parts.push(t);
+    if (!lo) for (let i = 0; i < 3; i++) { const a = i / 3 * TAU + r(), L = W * 0.8, b = new T.CylinderGeometry(0.05, 0.11, L, 6, 1); b.deleteAttribute('uv'); b.translate(0, L / 2, 0); b.rotateZ(-0.9); b.rotateY(a); b.translate(0, cy - W * 0.55, 0); parts.push(b); } }
+  const trunk = merge(parts.map(g => done(paintV(g, v => { const k = 0.8 + 0.25 * sm(0, cy, v.y); return [0.24 * k, 0.15 * k, 0.09 * k]; }))));
+  return { leaf, trunk, trunkLo: trunk, rad: 0.35, pine: false, sty: 1 };
+}
+export function softPine(seed, tint, lo = false) {
+  const r = rng(seed * 43 + 9), H = 9 + r() * 6, n = lo ? 4 : 6 + floor(r() * 3), seg = lo ? 8 : 14, tiers = [], hue = 0.94 + 0.12 * r();
+  for (let i = 0; i < n; i++) { const u = i / (n - 1), rad = lerp(H * 0.3, H * 0.09, Math.pow(u, 0.9)) * (0.92 + 0.16 * r()), y0 = lerp(H * 0.18, H * 0.86, u), h = lerp(H * 0.34, H * 0.22, u) * (i == n - 1 ? 1.4 : 1);
+    const prof = [[0.08, -h * 0.05], [rad * 0.7, -h * 0.02], [rad, h * 0.06], [rad * 0.86, h * 0.2], [rad * 0.55, h * 0.48], [rad * 0.22, h * 0.8], [0.02, h]].map(([x, y]) => new T.Vector2(x, y));
+    let g = new T.LatheGeometry(prof, seg); g.deleteAttribute('uv'); g.deleteAttribute('normal'); g = mergeVertices(g, 1e-3); const p = g.attributes.position, ph = r() * TAU;
+    for (let k = 0; k < p.count; k++) { const x = p.getX(k), y = p.getY(k), z = p.getZ(k), a = Math.atan2(z, x), rr = hypot(x, z), w = 1 + 0.12 * sin(a * 5 + ph) * sm(0, rad, rr) + 0.05 * noise(x + seed, y, z); p.setXYZ(k, x * w, y - 0.12 * h * sm(rad * 0.6, rad, rr) * (0.5 + 0.5 * sin(a * 5 + ph)), z * w); }
+    g.translate((r() - 0.5) * 0.2, y0, (r() - 0.5) * 0.2);
+    tiers.push(done(paintV(g, v => { const k = (0.6 + 0.35 * sm(y0 - h * 0.05, y0 + h, v.y) + 0.12 * sm(H * 0.3, H, v.y)) * (0.96 + 0.08 * noise(v.x + seed, v.y, v.z)); return [tint[0] * k * hue, tint[1] * k, tint[2] * k * hue]; }))); }
+  const tg = new T.CylinderGeometry(0.07, 0.3, H * 0.9, lo ? 5 : 7, 2); tg.deleteAttribute('uv'); tg.translate(0, H * 0.45 - 0.4, 0);
+  const trunk = done(paintV(tg, v => [0.18, 0.12, 0.08]));
+  return { leaf: merge(tiers), trunk, trunkLo: trunk, rad: 0.35, pine: true, sty: 1 };
+}
+export function softRock(seed) { const r = rng(seed * 53 + 1), g = softBlob(1, 2, 0.28, seed * 3.1); g.scale(1.1 + 0.4 * r(), 0.62 + 0.2 * r(), 0.9 + 0.3 * r());
+  const p = g.attributes.position; for (let k = 0; k < p.count; k++) if (p.getY(k) < -0.25) p.setY(k, -0.25 + (p.getY(k) + 0.25) * 0.2);
+  return done(paintV(g, v => { const up = sm(0.1, 0.55, v.y), k = 0.85 + 0.25 * noise(v.x * 2 + seed, v.y * 2, v.z * 2); return [lerp(0.46, 0.22, up) * k, lerp(0.44, 0.38, up) * k, lerp(0.4, 0.14, up) * k]; })); }

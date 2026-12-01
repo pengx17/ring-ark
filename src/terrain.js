@@ -253,9 +253,12 @@ export function buildTerrain(scene, tex) {
   const TIER = (() => { if (STY != 1) return null; const O = Float32Array.from(HF), L = TAU * R, cells = {};
     { // slope limit for the shelves: no ground may stand more than tan(36°) per metre above any neighbour, so the stepped hills keep
       // a climbable overall grade (one or two shelves per cell) instead of stacking into a wall; peaks are lowered, never raised
-      const dI = TAU * R / NT, dJ = W / NZ, mI = Math.tan(36 / 57.3) * dI, mJ = Math.tan(36 / 57.3) * dJ, mD = Math.tan(36 / 57.3) * hypot(dI, dJ), at = (i, j) => (((i % NT) + NT) % NT) * N1 + j;
+      // the allowed grade varies from place to place (28°-50°), otherwise every peak is planed into the same perfect cone
+      const dI = TAU * R / NT, dJ = W / NZ, at = (i, j) => (((i % NT) + NT) % NT) * N1 + j, KG = new Float32Array((NT + 1) * N1);
+      for (let i = 0; i <= NT; i++) for (let j = 0; j <= NZ; j++) { const t = i / NT * TAU, z = -HW + j / NZ * W, x = R * cos(t), y = R * sin(t); KG[i * N1 + j] = Math.tan((39 + 14 * fbm(x * 0.03 + 5, y * 0.03, z * 0.03, 2) + 6 * noise(x * 0.09, y * 0.09 + 2, z * 0.09)) / 57.3); }
+      const mI = dI, mJ = dJ, mD = hypot(dI, dJ);
       for (let pass = 0; pass < 6; pass++) for (const dir of [1, -1]) for (let ii = 0; ii < NT; ii++) { const i = dir > 0 ? ii : NT - 1 - ii; for (let jj = 0; jj <= NZ; jj++) { const j = dir > 0 ? jj : NZ - jj, a = at(i, j); let h = O[a];
-        h = min(h, O[at(i - dir, j)] + mI); if (j - dir >= 0 && j - dir <= NZ) { h = min(h, O[at(i, j - dir)] + mJ, O[at(i - dir, j - dir)] + mD); } if (j + dir >= 0 && j + dir <= NZ) h = min(h, O[at(i - dir, j + dir)] + mD); O[a] = h; } }
+        const kg = KG[a]; h = min(h, O[at(i - dir, j)] + mI * kg); if (j - dir >= 0 && j - dir <= NZ) { h = min(h, O[at(i, j - dir)] + mJ * kg, O[at(i - dir, j - dir)] + mD * kg); } if (j + dir >= 0 && j + dir <= NZ) h = min(h, O[at(i - dir, j + dir)] + mD * kg); O[a] = h; } }
       for (let j = 0; j <= NZ; j++) O[NT * N1 + j] = O[j]; }
     const sampleO = (t, z) => { let u = ((t / TAU) % 1 + 1) % 1 * NT, v = clamp((z + HW) / W * NZ, 0, NZ - 1e-4); const i = floor(u), j = floor(v); u -= i; v -= j; const a0 = i * N1 + j, a1 = ((i + 1) % (NT + 1)) * N1 + j; return lerp(lerp(O[a0], O[a0 + 1], v), lerp(O[a1], O[a1 + 1], v), u); };
     const hash = (x, y, k) => Math.abs(sin(x * 127.1 + y * 311.7 + k * 74.7) * 43758.5453) % 1, st = 3.2;
@@ -395,8 +398,8 @@ export function buildTerrain(scene, tex) {
             float rockF_ = (1. - smoothstep(.7, .76, up_)) * (gBw.x + gBw.z), snowLine_ = mix(1e3, 19. + 6. * (hs_ - .5) + 6. * vn_(vWp * .03), alp_), snow_ = smoothstep(snowLine_ - .8, snowLine_ + .8, hgS_) * smoothstep(.3, .38, up_ + .25 * step(snowLine_ + 14., hgS_)) * (gBw.x + gBw.z); // snow lies on every face it can hold on above the snow line, and caps the summits
             // slate in the snowy range, warm grey elsewhere; linear values, so they read as mid-dark rock after the light
             // rock faces are banded by height, like the 3.2 m terraces they are the risers of, so steep faces read as strata, not as vertical streaks
-            float bdF_ = hgS_ / 3.2 + .35 * vn_(vWp * .05), bdH_ = fract(sin(floor(bdF_) * 12.9898) * 43758.5);
-            vec3 rkT_ = mix(mix(vec3(.105, .1, .095), vec3(.14, .125, .105), step(.5, bdH_)), mix(vec3(.06, .068, .085), vec3(.085, .092, .11), step(.5, bdH_)), alp_) * (.85 + .3 * bdH_) * (1. - .22 * (1. - smoothstep(.0, .12, fract(bdF_))));
+            float bdF_ = hgS_ / (3.2 + 2.4 * vn_(vWp * .02 + 3.)) + 1.2 * vn_(vWp * .04), bdH_ = fract(sin(floor(bdF_) * 12.9898) * 43758.5); // beds of uneven thickness that wander, so slopes never read as a striped cone
+            vec3 rkT_ = mix(mix(vec3(.105, .1, .095), vec3(.14, .125, .105), step(.5, bdH_)), mix(vec3(.06, .068, .085), vec3(.085, .092, .11), step(.5, bdH_)), alp_) * (.9 + .2 * bdH_) * (1. - .1 * (1. - smoothstep(.0, .12, fract(bdF_)))) * (.9 + .2 * vn_(vWp * .15));
             out_.rgb = mix(out_.rgb, rkT_ / max(vColor.rgb, vec3(.2)), rockF_);
             out_.rgb = mix(out_.rgb, vec3(.86, .9, .96) * (.94 + .06 * hs_) / max(vColor.rgb, vec3(.2)), snow_); }
           #endif
