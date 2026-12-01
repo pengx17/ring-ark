@@ -5,6 +5,7 @@
 import * as T from 'three';
 import { R, HW, PI, TAU, LOW, sin, cos, abs, max, min, hypot, floor, lerp, wrap, rng, frame, Builder } from './common.js';
 import { terrain, waterLevel, riverZ, riverW, pathZ, sites, bridges, TP, TD } from './terrain.js';
+import { lpBamboo } from './trees.js';
 
 const pick = (r, a) => a[floor(r() * a.length)];
 // the paint look samples every surface texture at its coarsest mip, so a material shows its texture's mean colour times the vertex colour:
@@ -378,13 +379,10 @@ function fruitTree(B, r, x, y, z, s, fruit) {
   if (fruit) { const fc = C('paint', fruit); for (let k = 0; k < 16; k++) { const [cx, cy, cz, rad] = pick(r, cs), a = r() * TAU, b = r() * 1.1 - 0.4; B.add('paint', blob(0.075 * s, 1, 0.9, 1, 0), cx + cos(a) * cos(b) * rad, cy + sin(b) * rad * 0.85, cz + sin(a) * cos(b) * rad, { c: fc }); } }
   B.pop();
 }
-function bamboo(B, r, n) {
-  const gc = C('paint', K.bamG), lc = [0.5, 0.74, 0.36];
-  for (let k = 0; k < n; k++) { const a = r() * TAU, dd = r() * 1.0, h = 5.5 + r() * 3.5;
-    B.push(cos(a) * dd, -0.1, sin(a) * dd, 0, (r() - 0.5) * 0.16, (r() - 0.5) * 0.16);
-    B.cyl('paint', 0.04, 0.06, h, 0, h / 2, 0, { seg: 5, c: vary(gc, r, 0.12) });
-    for (let q = 0; q < 8; q++) { const y = h * (0.38 + q * 0.085), b = q * 2.4 + r(), sz = 1.5 + 0.8 * sin(PI * q / 8); B.add('ivy', new T.PlaneGeometry(2.0 * sz, 1.3 * sz), 0.45 * cos(b), y, 0.45 * sin(b), { c: vary(lc, r, 0.12), ry: b, rx: -0.5 + r() * 0.5, rz: (r() - 0.5) * 0.6 }); }
-    B.pop(); }
+const BAMBOO = [];
+function bamboo(B, r, n) { // the same low-poly clumps as the groves, a few variants shared by every village
+  if (!BAMBOO.length) for (let k = 0; k < 3; k++) BAMBOO.push(lpBamboo(70 + k, 6 + k * 2));
+  B.add('paint', BAMBOO[floor(r() * 3)].clone(), 0, -0.1, 0, { ry: r() * TAU });
 }
 function oldTree(B, r) { // the village tree: a broad camphor with a red ribbon round its trunk and a ring of stone seats
   const bk = C('beam', '#5b4636'), red = C('paint', K.red), cs = [];

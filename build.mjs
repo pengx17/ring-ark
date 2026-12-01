@@ -9,7 +9,7 @@ const ext = { name: 'ext-asset', setup(b) { b.onLoad({ filter: /(\.mp3|rock_0\d\
   fs.writeFileSync('a/' + n, d); return { contents: 'export default ' + JSON.stringify('a/' + n), loader: 'js' }; }); } };
 // the low-poly look samples surface textures only for a faint tone, so the bundle carries 256px copies (tex_lite/); the bronze hull and water keep full size
 const lite = { name: 'tex-lite', setup(b) { if (process.env.FULLTEX) return; b.onResolve({ filter: /\/tex\/[^/]+\.webp$/ }, a => { const n = a.path.split('/').pop(), p = a.resolveDir + '/../tex_lite/' + n; return fs.existsSync(p) ? { path: fs.realpathSync(p) } : undefined; }); } };
-const r = await build({ plugins: [ezStub, audioPrev, ext, lite], entryPoints: ['src/main.js'], bundle: true, minify: true, format: 'iife', write: false, loader: { '.jpg': 'dataurl', '.webp': 'dataurl', '.mp3': 'dataurl', '.glb': 'dataurl' }, target: 'es2022', legalComments: 'none' });
+const r = await build({ plugins: [ezStub, audioPrev, ext, lite], entryPoints: ['src/main.js'], bundle: true, minify: !process.env.NOMIN, format: 'iife', write: false, loader: { '.jpg': 'dataurl', '.webp': 'dataurl', '.mp3': 'dataurl', '.glb': 'dataurl' }, target: 'es2022', legalComments: 'none' });
 const js = r.outputFiles[0].text.replaceAll('</script', '<\\/script');
 const intro = fs.readFileSync('src/intro.html', 'utf8');
 const html = fs.readFileSync('src/index.html', 'utf8').replace('<!--INTRO-->', () => intro).replace('/*JS*/', () => js);

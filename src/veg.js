@@ -2,8 +2,8 @@ import { ConvexGeometry } from 'three/examples/jsm/geometries/ConvexGeometry.js'
 import { MarchingCubes } from 'three/examples/jsm/objects/MarchingCubes.js';
 import * as T from 'three';
 import { LOW, STY, BAND, R, HW, PI, TAU, WATER, sin, cos, abs, max, min, hypot, floor, sm, lerp, wrap, noise, fbm, rng, P, frame, patch, SWAY, TRANSLUCENT, colorize, merge } from './common.js';
-import { pineGeo, leafGeo, ezGeo, styTree, styRock, lpPine, lpRock, hullTree, clumpTex, leafTex, needleTex } from './trees.js';
-import { stamp, terrain, grassMask, siteDist, waterLevel, TD, biome, riverZ, riverW, pathZ, falls, fallC } from './terrain.js';
+import { pineGeo, leafGeo, ezGeo, styTree, styRock, lpPine, lpRock, lpBamboo, hullTree, clumpTex, leafTex, needleTex } from './trees.js';
+import { stamp, terrain, grassMask, siteDist, waterLevel, TD, biome, riverZ, riverW, pathZ, falls, fallC, trailDist } from './terrain.js';
 
 const V = new T.Vector3();
 
@@ -38,6 +38,7 @@ function tuftGeo(seed, flower) {
 }
 
 export function buildVeg(scene, tex, colliders, blocked, MD) {
+  { const b0 = blocked; blocked = (t, z, r) => b0(t, z, r) || trailDist(t, z) < r + 1.4; } // nothing grows or lies on the mountain trails
   const r = rng(42), M = new T.Matrix4();
   const lt = tex.leafCluster, ntx = needleTex();
   const fol = { alphaTest: 0.42, alphaToCoverage: true, vertexColors: true, roughness: 0.78, side: T.DoubleSide };
@@ -81,7 +82,7 @@ export function buildVeg(scene, tex, colliders, blocked, MD) {
   const WM = { t: 5.5, z: min(HW - 36, pathZ(5.5) + 50) }; WM.dist = (t, z) => hypot(wrap(t - WM.t) * R * 0.85, (z - WM.z) * 1.15);
   while (placed.length < (LOW ? 3000 : 9000) && tries++ < 600000) {
     const t = r() * TAU, z = (r() * 2 - 1) * (HW - 1.5);
-    if (grassMask(t, z) < 0.3 || blocked(t, z, 4.2)) continue;
+    if (grassMask(t, z) < 0.3 || blocked(t, z, 4.2)) continue; if (trailDist(t, z) < 3.5) continue;
     if (STY == 1 && Q_.has('gate') && WM.dist(t, z) < 46) continue;
     const [s, sd] = siteDist(t, z); if (sd < s.r * (s.k == 'v' ? 1.0 : 1.05)) continue;
     if (abs(z - pathZ(t)) < 6.5) continue; // keep a clear corridor so branches never hang in the walker's face
@@ -270,7 +271,9 @@ export function buildVeg(scene, tex, colliders, blocked, MD) {
       if (!(sd < s.r * 1.5 && r() < 0.5) && fbm(x * 0.03 + 40, y * 0.03, z * 0.03, 2) < 0.16 - 0.3 * bB) continue;
       groves.push(frame(t, z, terrain(t, z) - 0.1, r() * TAU, 0.8 + r() * 0.5).clone());
     }
-    inst(cg, culmMat, groves, !LOW, LOW ? 150 : 260); inst(lg, leafB, groves, false, LOW ? 150 : 260);
+    if (STY == 1) { const bm = patch(new T.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.9, side: T.DoubleSide }), { key: 'lpbamboo', vert: SWAY('.0022', '2.') });
+      const kinds_ = [lpBamboo(1), lpBamboo(2, 11), lpBamboo(3, 7)], lists = kinds_.map(() => []); groves.forEach((m, i) => lists[i % 3].push(m)); kinds_.forEach((g, i) => inst(g, bm, lists[i], !LOW, LOW ? 150 : 260)); }
+    else { inst(cg, culmMat, groves, !LOW, LOW ? 150 : 260); inst(lg, leafB, groves, false, LOW ? 150 : 260); }
   }
   { // fallen logs and stumps
     const logs = [], stumps = [], lg = new T.CylinderGeometry(0.24, 0.3, 5.5, 9, 1), sg = new T.LatheGeometry([[0.62, -0.25], [0.5, -0.05], [0.4, 0.1], [0.35, 0.3], [0.33, 0.52], [0.3, 0.56], [0, 0.6]].map(q => new T.Vector2(q[0], q[1])), 14);

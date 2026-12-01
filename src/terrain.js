@@ -143,6 +143,55 @@ function rawH(t, z, noTrib, noGrade) {
   return h + lift(t, z);
 }
 for (const s of sites) { s.z = s.k == 'v' ? min(max(pathZ(s.t), riverZ(s.t) + riverW(s.t) + 16), HW - 17) : 0; s.h = max(rawH(s.t, s.z), waterLevel(s.t, s.z) + 1.4); }
+// mountain trails: from each bridge's far end and from points along the walking path, a route is found up to the highest ground
+// within reach (Dijkstra on a 1.7 m grid; cost grows sharply with gradient, so routes zig-zag up the terraces and use the ramps).
+// The route is smoothed, held to a walkable grade, and cut into the terrain as a 2.4 m dirt track; summits and rest spots on the
+// way are levelled into platforms. TRAILS keeps the routes for the steps, lanterns, pavilions and the checker.
+export const TRAILS = []; let TRD = null;
+export const trailDist = (t, z) => TRD ? sample(TRD, t, z) : 99;
+function carveTrails() {
+  const S = 2, ni = NT / S, nj = floor(NZ / S) + 1, ds = TAU * R / NT * S, dzc = W / NZ * S, H = (i, j) => HF[((((i * S) % NT) + NT) % NT) * N1 + min(NZ, j * S)];
+  const wl = (i, j) => waterLevel(((i * S) % NT) / NT * TAU, -HW + j * S / NZ * W);
+  const starts = [];
+  for (const b of bridges) starts.push({ t: b.t, z: riverZ(b.t) - riverW(b.t) - 4.5, side: -1 });
+  for (let k = 0; k < 8; k++) { const t = (k + 0.5) / 8 * TAU; if (sites.some(s => abs(wrap(t - s.t)) * R < 30) || abs(wrap(t - TP)) * R < 30 || abs(wrap(t - TD)) * R < 40) continue; starts.push({ t, z: pathZ(t) + 3, side: 1 }); }
+  TRD = new Float32Array((NT + 1) * N1).fill(99); const TH = new Float32Array((NT + 1) * N1);
+  for (const st of starts) {
+    const i0 = Math.round(st.t / TAU * ni), j0 = Math.round((st.z + HW) / W * NZ / S), span = 70, ilo = i0 - span, w = 2 * span + 1, N = w * nj;
+    const dist = new Float32Array(N).fill(Infinity), prev = new Int32Array(N).fill(-1), key = (i, j) => (i - ilo) * nj + j;
+    // binary heap
+    const hk = [], hv = []; const push = (k, v) => { hk.push(k); hv.push(v); let c = hk.length - 1; while (c > 0) { const p = (c - 1) >> 1; if (hv[p] <= hv[c]) break; [hk[p], hk[c]] = [hk[c], hk[p]]; [hv[p], hv[c]] = [hv[c], hv[p]]; c = p; } };
+    const pop = () => { const k = hk[0], v = hv[0], lk = hk.pop(), lv = hv.pop(); if (hk.length) { hk[0] = lk; hv[0] = lv; let c = 0; for (;;) { const l = 2 * c + 1, r = l + 1; let m = c; if (l < hk.length && hv[l] < hv[m]) m = l; if (r < hk.length && hv[r] < hv[m]) m = r; if (m == c) break; [hk[m], hk[c]] = [hk[c], hk[m]]; [hv[m], hv[c]] = [hv[c], hv[m]]; c = m; } } return [k, v]; };
+    const k0 = key(i0, j0); dist[k0] = 0; push(k0, 0);
+    let best = k0, bestH = H(i0, j0), h0 = bestH;
+    while (hk.length) { const [k, d] = pop(); if (d > dist[k]) continue; const i = ilo + floor(k / nj), j = k % nj, h = H(i, j);
+      if (h > bestH && d < 900) { bestH = h; best = k; }
+      for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) { if (!a && !b) continue; const i2 = i + a, j2 = j + b; if (i2 < ilo || i2 >= ilo + w || j2 < 3 || j2 > nj - 4) continue;
+        const z2 = -HW + j2 * S / NZ * W; if (st.side < 0 ? z2 > riverZ(((i2 * S) % NT) / NT * TAU) - riverW(((i2 * S) % NT) / NT * TAU) - 3 : z2 < pathZ(((i2 * S) % NT) / NT * TAU) + 2) continue;
+        const h2 = H(i2, j2); if (h2 < wl(i2, j2) + 0.4) continue;
+        const L = hypot(a * ds, b * dzc), g = abs(h2 - h) / L, c = L * (1 + 6 * g * g + (g > 0.62 ? 40 * (g - 0.62) : 0)), k2 = key(i2, j2);
+        if (d + c < dist[k2]) { dist[k2] = d + c; prev[k2] = k; push(k2, d + c); } } }
+    if (bestH - h0 < 8 || dist[best] < 40) continue;
+    // walk back, resample at 0.8 m, smooth, grade
+    let pts = []; for (let k = best; k >= 0; k = prev[k]) pts.push([(ilo + floor(k / nj)) * S / NT * TAU, -HW + (k % nj) * S / NZ * W]); pts.reverse();
+    for (let pass = 0; pass < 4; pass++) pts = pts.map((p, n) => n == 0 || n == pts.length - 1 ? p : [(pts[n - 1][0] + 2 * p[0] + pts[n + 1][0]) / 4, (pts[n - 1][1] + 2 * p[1] + pts[n + 1][1]) / 4]);
+    const res = [pts[0]]; for (let n = 1; n < pts.length; n++) { const [t0, z0] = res[res.length - 1], [t1, z1] = pts[n], L = hypot((t1 - t0) * R, z1 - z0), m = floor(L / 0.8); for (let q = 1; q <= m; q++) res.push([t0 + (t1 - t0) * q / m, z0 + (z1 - z0) * q / m]); }
+    const hs = res.map(([t, z]) => sample(HF, t, z)), mx = Math.tan(29 / 57.3) * 0.8;
+    for (let pass = 0; pass < 40; pass++) for (let n = 1; n < hs.length; n++) { if (hs[n] - hs[n - 1] > mx) hs[n] = hs[n - 1] + mx; if (hs[n - 1] - hs[n] > mx) hs[n - 1] = hs[n] + mx; }
+    for (let n = hs.length - 2; n >= 0; n--) if (hs[n] - hs[n + 1] > mx) hs[n] = hs[n + 1] + mx;
+    const tr = { pts: res.map((p, n) => [p[0], p[1], hs[n]]), summit: [...res[res.length - 1], hs[hs.length - 1]], rests: [], side: st.side };
+    for (let n = 75; n < res.length - 40; n += 75) tr.rests.push([...res[n], hs[n]]);
+    TRAILS.push(tr);
+    const stamp_ = (t, z, h, rad, edge) => { const ci = t / TAU * NT, cj = (z + HW) / W * NZ, ri = Math.ceil((rad + edge) / (TAU * R / NT)), rj = Math.ceil((rad + edge) / (W / NZ));
+      for (let di = -ri; di <= ri; di++) for (let dj = -rj; dj <= rj; dj++) { const i = ((Math.round(ci) + di) % NT + NT) % NT, j = Math.round(cj) + dj; if (j < 0 || j > NZ) continue;
+        const d = hypot((Math.round(ci) + di - ci) * TAU * R / NT, (j - cj) * W / NZ); for (const ii of i == 0 ? [0, NT] : [i]) { const a = ii * N1 + j; if (d < TRD[a]) { TRD[a] = d; TH[a] = h; } } } };
+    tr.pts.forEach(([t, z, h]) => stamp_(t, z, h, 1.3, 2.2));
+    stamp_(tr.summit[0], tr.summit[1], tr.summit[2], 7, 3); for (const r_ of tr.rests) stamp_(r_[0], r_[1], r_[2], 3.2, 2);
+    for (const p of [tr.summit, ...tr.rests]) { p.rad = p === tr.summit ? 7 : 3.2; }
+  }
+  for (let a = 0; a < TRD.length; a++) if (TRD[a] < 4.5) { const t = floor(a / N1) / NT * TAU, z = -HW + (a % N1) / NZ * W; let r_ = 1.3; for (const tr of TRAILS) { if (hypot(wrap(t - tr.summit[0]) * R, z - tr.summit[1]) < 10) r_ = 7; for (const q of tr.rests) if (hypot(wrap(t - q[0]) * R, z - q[1]) < 5.5) r_ = max(r_, 3.2); }
+    HF[a] = lerp(TH[a], HF[a], sm(0, 2.4, TRD[a] - r_)); }
+}
 export function siteDist(t, z) { // returns [site, dist]
   let best = null, bd = 1e9;
   for (const s of sites) { const d = hypot(wrap(t - s.t) * R, z - s.z); if (d - s.r < bd) { bd = d - s.r; best = s; } }
@@ -225,6 +274,7 @@ export function buildTerrain(scene, tex) {
       const wT = sm(2.5, 6, h - waterLevel(t, z)) * sm(7, 14, abs(z - pathZ(t))) * (1 - gorgeM(t) * sm(riverW(t) + 30, riverW(t) + 6, abs(z - riverZ(t))));
       HF[a] = lerp(lerp(h, hc, m * (1 - wT)), TIER(t, z), m * wT);
     } }
+  if (STY == 1) carveTrails();
   const pos = [], uv = [], col = [], idx = [], v = new T.Vector3(), dt = TAU / NT * R, dz = W / NZ;
   for (let i = 0; i <= NT; i++) for (let j = 0; j <= NZ; j++) {
     const t = (i % NT) / NT * TAU, tt = i / NT * TAU, z = -HW + j / NZ * W, a = i * N1 + j, h = HF[a];
@@ -235,6 +285,7 @@ export function buildTerrain(scene, tex) {
     const [s, sd] = siteDist(t, z);
     let pave = 1 - sm(s.r * (s.k == 'v' ? 0.42 : 0.8), s.r * (s.k == 'v' ? 0.5 : 0.9), sd + n1);
     let dirt = 1 - sm(1.0, 2.3, abs(z - pathZ(t)) + 0.6 * n1);
+    if (TRD) dirt = max(dirt, 1 - sm(1.0, 1.9, TRD[a] + 0.4 * n1));
     for (const b of bridges) { const ds = abs(wrap(t - b.t)) * R; if (ds < 3 && z > riverZ(t) - riverW(t) - 9 && z < pathZ(t)) dirt = max(dirt, 1 - sm(0.8, 1.8, ds + 0.4 * n1)); }
     if (s.k == 'v') dirt = max(dirt, (1 - sm(s.r * 0.6, s.r * 0.95, sd + 2 * n1)) * 0.75);
     const wl = waterLevel(t, z);
