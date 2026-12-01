@@ -90,6 +90,7 @@ export function buildVeg(scene, tex, colliders, blocked, MD) {
     if (STY == 1 && Q_.has('gate') && WM.dist(t, z) < 46) continue;
     const [s, sd] = siteDist(t, z); if (sd < s.r * (s.k == 'v' ? 1.0 : 1.05)) continue;
     if (abs(z - pathZ(t)) < 6.5) continue; // keep a clear corridor so branches never hang in the walker's face
+    if (STY == 1 && abs(z) > HW - 7 && r() < 0.85) continue; // not a row of trees along the glass end wall
     const x = R * cos(t), y = R * sin(t), f = fbm(x * 0.022 + 11, y * 0.022, z * 0.022, 3), m = sm(-4, -HW + 6, z), h = terrain(t, z);
     const bB = biome(t, 'bamboo'), bMp = biome(t, 'maple'), bA = biome(t, 'alpine'), bMs = biome(t, 'marsh'), bF = biome(t, 'meadow');
     const dens = (1 - 0.45 * bA * sm(30, 8, abs(z - pathZ(t)))) * (STY == 1 ? max(0.04 + 0.06 * bMp, 0.8 * sm(-0.05, 0.3, f)) : max(STY >= 1 ? 0.12 + 0.1 * bMp : 0.5 + 0.2 * bMp, sm(-0.25, 0.05, f))) * sm(3, 9, abs(z - pathZ(t))) * (1 - 0.55 * bB) * (1 - 0.93 * bMs) * (1 - bF * sm(-HW + 2, -HW + 10, z));
@@ -98,7 +99,12 @@ export function buildVeg(scene, tex, colliders, blocked, MD) {
     if (r() > dens) continue;
     // forests are zoned, not mixed: conifers hold the alpine reach and the high slopes, broadleaf the valleys; the line between them wanders but each stand is pure
     const pine = max(bA * 2.4 - 1.2, (h - 17) / 6) + 0.5 * (fbm(x * 0.012 + 40, y * 0.012, z * 0.012, 2)) + 0.1 * (r() - 0.5) > 0;
-    if (!ok(t, z, pine ? (STY == 1 ? 4.2 : 2.6) : STY == 1 ? 4.2 : 5.2)) continue;
+    // stands, not confetti: age (tree size) and species follow slow noise, so neighbours are alike and the canopy reads as patches;
+    // small glades open inside the woods, the trees at a wood's edge are younger, and now and then an old giant stands above the rest
+    const age = STY == 1 ? 0.5 + 0.5 * fbm(x * 0.03 + 71, y * 0.03, z * 0.03, 2) : 0, edge = STY == 1 ? sm(-0.05, 0.35, f) : 1, giant = STY == 1 && r() < 0.05;
+    const scS = STY == 1 ? (pine ? 0.8 : 0.85) * (0.75 + 0.55 * age) * lerp(0.72, 1, edge) * (0.92 + 0.16 * r()) * (giant ? 1.5 : 1) : 0;
+    if (STY == 1 && !pine && fbm(x * 0.06 + 300, y * 0.06, z * 0.06, 2) > 0.32) continue;
+    if (!ok(t, z, pine ? (STY == 1 ? 3.4 * scS : 2.6) : STY == 1 ? 3.6 * scS : 5.2)) continue;
     if (slopeDeg(t, z) > 40 || h < waterLevel(t, z) + 0.4 || inFall(t, z)) continue;
     if (STY == 1 && h - waterLevel(t, z) > 10 && slopeDeg(t, z) < 16 && r() < 0.8) continue; // high flats stay open: places to stand and look out
     if (STY == 1 && h - waterLevel(t, z) > 6) { // on the hills trees grow only in a few compact groves on the lower slopes, never on tops or shelves' edges
@@ -107,7 +113,8 @@ export function buildVeg(scene, tex, colliders, blocked, MD) {
     if (STY == 1 && bA > 0.4 && h > 17) continue; // tree line: the snowy tops stay bare // soil does not hold a big tree on a cliff, and trees do not stand in water
     if (STY == 1 && pine && r() < 0.35) continue;
     placed.push([t, z]);
-    const k = kinds[pine ? floor(r() * nP) : r() < (STY >= 1 ? 0.7 * sm(0.3, 0.7, bMp) : 0.05 + 0.2 * bMp) ? nP + nG + floor(r() * 3) : nP + floor(r() * nG)], sc = STY == 1 ? (pine ? 0.85 : 0.95) + r() * 0.35 : (pine ? 0.7 : 0.8) + r() * 0.6;
+    const spN = STY == 1 ? Math.min(0.999, Math.max(0, 0.5 + 0.9 * fbm(x * 0.025 + 500, y * 0.025, z * 0.025, 2) + 0.12 * (r() - 0.5))) : r();
+    const k = kinds[pine ? floor((STY == 1 ? spN : r()) * nP) : r() < (STY >= 1 ? 0.7 * sm(0.3, 0.7, bMp) : 0.05 + 0.2 * bMp) ? nP + nG + floor(r() * 3) : nP + floor(spN * nG)], sc = STY == 1 ? scS : (pine ? 0.7 : 0.8) + r() * 0.6;
     // trees lean a little, each its own way, more on slopes; the ground beneath is shaded litter
     { const lean = 0.03 + 0.07 * r() + 0.02 * min(3, stp(t, z)), la = r() * TAU; k.list.push(frame(t, z, h - 0.1, r() * TAU, sc).multiply(TILT.makeRotationFromEuler(EUL.set(lean * cos(la), 0, lean * sin(la)))).clone()); }
     stamp(t, z, (pine ? 2.2 : 3.4) * sc, 0.75, pine ? 0.4 : 0.5);
@@ -139,7 +146,7 @@ export function buildVeg(scene, tex, colliders, blocked, MD) {
   for (let i = 0; i < 520; i++) { // crags at the foot of the far-bank cliffs and along the lake
     const t = r() * TAU, w = riverW(t), z = riverZ(t) - w - 2 - r() * 26; if (z < -HW + 3 || blocked(t, z, 3)) continue;
     if (stp(t, z, 2) > 3) continue;
-    const sc = 1.8 + r() * 2.6, k = r() < 0.4 ? 4 : 2 + floor(r() * 2);
+    if (STY == 1 && r() < 0.6) continue; const sc = STY == 1 ? 1.2 + r() * 1.4 : 1.8 + r() * 2.6, k = r() < 0.4 ? 4 : 2 + floor(r() * 2);
     rocks[k].list.push(frame(t, z, seat(t, z, sc), r() * TAU, sc).clone());
   }
   const steep = (t, z, d = 1.2) => abs(terrain(t + d / R, z) - terrain(t - d / R, z)) + abs(terrain(t, z + d) - terrain(t, z - d));

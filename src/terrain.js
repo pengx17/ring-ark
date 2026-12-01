@@ -9,7 +9,7 @@ export const biome = (t, k) => { const [c, hw] = BIO[k]; return sm(hw + 0.17, hw
 export const riverZ = t => 30 * sin(2 * t - 0.317) + 12 * sin(5 * t - 0.79) + 9 * sin(9 * t - 1.43) + 5 * sin(16 * t - 1.6); // wide meanders; phases chosen so the lake sits mid-valley
 const lake = t => STY == 1 ? sm(3.08, 3.15, t) * (1 - sm(3.41, 3.485, t)) : sm(3.08, 3.2, t) * (1 - sm(3.36, 3.485, t));
 export const jz = t => { const tt = ((t % TAU) + TAU) % TAU; return sm(3.53, 3.6, tt) * (1 - sm(3.97, 4.03, tt)); }; // the stepped colour pools below the dam
-export const riverW = t => max(4.8, 8 + 1.5 * sin(7 * t) + 0.8 * sin(17 * t) - 1.5 * chute(t)) + (STY == 1 ? 46 + 5 * sin(23 * t) + 3 * sin(41 * t + 1) : 31) * lake(t) + 6 * biome(t, 'marsh') + 6 * biome(t, 'bamboo') + 9 * Math.exp(-Math.pow((((t - TD) % TAU + TAU + PI) % TAU - PI) / 0.06, 2)) + (STY == 1 ? -1.8 * gorgeM(t) : 7 * jz(t));
+export const riverW = t => max(4.8, 8 + 1.5 * sin(7 * t) + 0.8 * sin(17 * t) + (STY == 1 ? 1.6 * sin(11 * t + 1) + 1.1 * sin(29 * t + 2) : 0) - 1.5 * chute(t)) + (STY == 1 ? 46 + 5 * sin(23 * t) + 3 * sin(41 * t + 1) : 31) * lake(t) + 6 * biome(t, 'marsh') + 6 * biome(t, 'bamboo') + 9 * Math.exp(-Math.pow((((t - TD) % TAU + TAU + PI) % TAU - PI) / 0.06, 2)) + (STY == 1 ? -1.2 * gorgeM(t) : 7 * jz(t));
 export const gorgeM = t => { const tt = ((t % TAU) + TAU) % TAU; return sm(TD + 0.03, TD + 0.06, tt) * (1 - sm(TD + 0.44, TD + 0.5, tt)); };
 export const pathZ = t => min(HW - 10, riverZ(t) + riverW(t) + 14 + (STY == 1 ? 12 * lake(t) : 0) + 3.5 * sin(3 * t + 1) + 1.5 * sin(9 * t) + 1 * sin(23 * t));
 
@@ -129,7 +129,12 @@ function rawH(t, z, noTrib, noGrade) {
   // marsh: ponds and side channels break up the flat ground; alpine: the near side rises too, closing the valley in
   { const pond = fbm(x * 0.045 + 60, y * 0.045, z * 0.045, 3); if (bM > 0.01 && STY != 1) h -= bM * 2.4 * sm(0.04, 0.16, pond) * sm(pz + 2.5, pz + 5, abs(z - pz) + pz) * sm(HW - 6, HW - 16, abs(z)); }
   h += bA * sm(pz + 8, pz + 40, z) * (4 + 26 * rg2);
-  h -= (3.5 + 4.5 * lake(t) - 1.2 * biome(t, 'marsh')) * (1 - sm(w * 0.3, w + 2.2, d));
+  if (STY == 1 && lake(t) < 0.05) { // a real channel: the deep line swings to the outside of each bend, which is cut steep; the inside of the bend shoals into a gravel bar
+    const kap = (riverZ(t + 0.004) - 2 * rz + riverZ(t - 0.004)) / Math.pow(0.004 * R, 2), sgn = Math.sign(kap) || 1, bend = sm(0.002, 0.012, abs(kap)), o = -sgn * bend * w * 0.42;
+    const q = z - rz - o, outer = Math.sign(q) == -sgn, hw = outer ? w + 1.6 - abs(o) : min(w + 3.2, w + 1.6 + abs(o)), u = abs(q) / (hw * (1 + 0.16 * noise(x * 0.07 + (q > 0 ? 11 : 37), y * 0.07, z * 0.02) + 0.06 * noise(x * 0.25, y * 0.25 + 5, 3))), D = 4.2 - 1.2 * biome(t, 'marsh'); // ragged banks: each side wanders on its own
+    const prof = outer ? 1 - Math.pow(min(1, u), 3.2) : 1 - Math.pow(min(1, u), 1.8);
+    h -= D * max(0, prof) * (u < 1 ? 1 : 0) + (u >= 1 ? 0 : 0); if (!outer && bend > 0.4 && u > 0.7 && u < 1.1) h = max(h, WATER - 0.45 + 0.6 * sm(0.7, 1.0, u)); }
+  else h -= (3.5 + 4.5 * lake(t) - 1.2 * biome(t, 'marsh')) * (1 - sm(w * 0.3, w + 2.2, d));
   // the reservoir: a drowned valley. The valley sides run down into the water at an even grade, roughened so the shoreline follows
   // their contours, reaching up side valleys and leaving spurs and islands, instead of being a smooth-edged pond
   if (STY == 1) { const lk = lake(t); if (lk > 0.01) { const rough = 6 * fbm(x * 0.028 + 17, y * 0.028, z * 0.028, 3) + 2 * noise(x * 0.09 + 3, y * 0.09, z * 0.09);
@@ -528,11 +533,15 @@ export function buildWater(scene, tex, foam) {
         vec3 wc_ = mix(vec3(.3, .58, .62), vec3(.12, .4, .55), smoothstep(.4, .47, d_)); wc_ = mix(wc_, vec3(.06, .24, .42), smoothstep(1.4, 1.52, d_));
         wc_ = mix(wc_, vec3(.035, .15, .32), smoothstep(3.4, 3.6, d_ + rg_ * 2.)); wc_ = mix(wc_, vec3(.018, .075, .19), smoothstep(6.8, 7.1, d_ + rg_ * 3.)); wc_ = mix(wc_, vec3(.5, .74, .8), smoothstep(1.1, 2.4, vFl) * .35);
         float a0_ = diffuseColor.a; diffuseColor.rgb = wc_; diffuseColor.a = mix(.42, .97, smoothstep(.15, 3.2, d_)) * step(.004, a0_);
-        float ring_ = step(vDp + rg_ * .22, .12) + step(abs(fract(vDp * 2.4 - uTime * .1 + rg_ * .8) - .5), .07) * step(vDp, .75) * step(.52, vn_(vWp * .5 + vec3(0., uTime * .2, 0.)));
+        float brk_ = step(.42, vn_(vWp * .22 + 13.)), calm_ = 1. - smoothstep(.55, 1.1, vFl);
+        float ring_ = step(vDp + rg_ * .2, .07) * mix(1., brk_ * .0, calm_) + step(abs(fract(vDp * 2.4 - uTime * .1 + rg_ * .8) - .5), .06) * step(vDp, .55) * step(.6, vn_(vWp * .5 + vec3(0., uTime * .2, 0.))) * (1. - .7 * calm_);
+        // calm reaches: long pale streaks drawn out along the current, drifting downstream, instead of speckle
+        float sk_ = vn_(vec3(vMapUvW.x * .9 - uTime * .12, vMapUvW.y * 5.5, 3.)) * .7 + vn_(vec3(vMapUvW.x * 2.3 - uTime * .2, vMapUvW.y * 11., 9.)) * .3;
+        wc_ = mix(wc_, wc_ * 1.18 + .03, smoothstep(.6, .7, sk_) * calm_ * .8);
         if (uSsr > .5) { // where anything stands in the water (piers, hulls, rocks, walls) the water piles up white against it, with a ripple ring pulsing out
           float gap_ = linZ(texture2D(tDepth, gl_FragCoord.xy / uRes).r) - linZ(gl_FragCoord.z), wob_ = vn_(vWp * 1.7 + vec3(uTime * .6, 0., uTime * .4));
-          ring_ += (step(gap_ + rg_ * .3, .32 + .18 * wob_) + .7 * step(abs(gap_ - (.75 + .35 * fract(uTime * .35 + wob_))), .07) * step(.5, vn_(vWp * 3. + uTime))) * step(.1, vDp); }
-        float str_ = smoothstep(.74, .77, st_) * mix(.15, .55, smoothstep(.3, 1., vFl)) + smoothstep(.7, 2.2, vFl) * smoothstep(.5, .56, st_) + smoothstep(1.3, 2.6, vFl) * smoothstep(.3, .42, st_ + .1 * sin(vMapUvW.x * 9. + uTime * 6.));
+          ring_ += (step(gap_ + rg_ * .3, .32 + .18 * wob_) + .7 * step(abs(gap_ - (.75 + .35 * fract(uTime * .35 + wob_))), .07) * step(.5, vn_(vWp * 3. + uTime))) * step(.1, vDp) * step(gap_ * 2. + .15, vDp); } // only round things standing in the water: the sloping bed itself is never nearer than its own depth
+        float str_ = smoothstep(.74, .77, st_) * mix(.15, .55, smoothstep(.3, 1., vFl)) * (1. - calm_) + smoothstep(.7, 2.2, vFl) * smoothstep(.5, .56, st_) + smoothstep(1.3, 2.6, vFl) * smoothstep(.3, .42, st_ + .1 * sin(vMapUvW.x * 9. + uTime * 6.));
         foam_ = clamp(ring_ + str_, 0., 1.) * step(-.02, vDp); gWp_ = vec4(mix(wc_, vec3(.86, .92, .9), foam_ * .92), max(diffuseColor.a, foam_ * .95)); }
       diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.8, .86, .86), foam_ * .9); diffuseColor.a = max(diffuseColor.a, foam_ * .92); }`,
     light: `{ float fr_ = .025 + .975 * pow(1. - max(dot(normal, geometryViewDir), 0.), 5.);
