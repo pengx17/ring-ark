@@ -2,7 +2,7 @@ import { ConvexGeometry } from 'three/examples/jsm/geometries/ConvexGeometry.js'
 import { MarchingCubes } from 'three/examples/jsm/objects/MarchingCubes.js';
 import * as T from 'three';
 import { LOW, STY, BAND, R, HW, PI, TAU, WATER, sin, cos, abs, max, min, hypot, floor, sm, lerp, wrap, noise, fbm, rng, P, frame, patch, SWAY, TRANSLUCENT, colorize, merge, SMOOTH } from './common.js';
-import { pineGeo, leafGeo, ezGeo, styTree, styRock, lpPine, lpRock, lpBamboo, bambooLeafMat, softTree, softPine, softRock, branchTree, hullTree, clumpTex, leafTex, needleTex } from './trees.js';
+import { pineGeo, leafGeo, ezGeo, styTree, styRock, lpPine, lpRock, lpBamboo, bambooLeafMat, softTree, softPine, softRock, branchTree, leafCardMat, hullTree, clumpTex, leafTex, needleTex } from './trees.js';
 import { stamp, terrain, grassMask, siteDist, waterLevel, TD, biome, riverZ, riverW, pathZ, falls, fallC, trailDist } from './terrain.js';
 
 const V = new T.Vector3();
@@ -57,7 +57,7 @@ export function buildVeg(scene, tex, colliders, blocked, MD) {
     kinds = [...[[14, 6, 8], [17, 7, 9], [11, 5.2, 7], [19, 6.4, 10], [13, 7.4, 7], [9, 4.8, 6]].map(([H, W, n], i) => hullTree(1 + i, H, W, n, [0.07 - 0.01 * (i % 2), 0.24 - 0.015 * (i % 3), 0.15], 'pine')),
       ...[[9, 6.5, 6], [11, 7.5, 6], [8, 6, 6], [10, 7, 6], [13, 5.2, 5], [7.5, 8.5, 8], [12, 9, 9], [6.5, 5, 4]].map(([H, W, n], i) => hullTree(11 + i * 7, H, W, n, Gs[i % 4].map((v, j) => v * (i > 3 ? [0.9, 1.06, 1.2][j] : 1)))), hullTree(15, 9, 6.5, 6, [0.7, 0.2, 0.06]), hullTree(16, 8, 6, 6, [0.58, 0.1, 0.06]), hullTree(17, 10, 7, 6, [0.8, 0.5, 0.06])].map(g => ({ ...g, sty: 1, mat: pLeaf, bmat: pCore, list: [] })); }
   else if (STY) { const Gs = [[0.16, 0.36, 0.08], [0.12, 0.3, 0.07], [0.22, 0.4, 0.08], [0.1, 0.28, 0.12]];
-    const ROUND = typeof location == 'undefined' || !location.search.includes('round=0'), lodK = (f, ...a) => { const g = f(...a, false), l = f(...a, true); return { ...g, lo: l.leaf, lod: 1 }; };
+    const ROUND = typeof location == 'undefined' || !location.search.includes('round=0'), lodK = (f, ...a) => { const g = f(...a, false), l = f(...a, true); return { ...g, lo: l.leaf, trunkLo: l.trunk, lod: 1 }; };
     // broadleaf woods of many forms (see branchTree): each stand's species picks one of these, and no two trees of a form are alike
     const BF = ['camphor', 'round', 'multi', 'column', 'young', 'lean', 'camphor', 'round'], bt = (sd, f, tn) => ({ ...lodK(branchTree, sd, f, tn), form: f });
     nP = 6; nG = 8; kinds = (ROUND ? [...[1, 2, 3, 4].map(sd => lodK(softPine, sd, [0.06 + 0.008 * (sd % 2), 0.2 - 0.01 * (sd % 3), 0.13])), bt(5, 'cloud', [0.07, 0.2, 0.12]), bt(6, 'cloud', [0.06, 0.18, 0.13]), ...BF.map((f, i) => bt(11 + i * 3, f, Gs[i % 4].map((v, j) => v * (i > 3 ? [0.92, 1.04, 1.12][j] : 1)))), bt(15, 'maple', [0.62, 0.16, 0.05]), bt(16, 'maple', [0.5, 0.08, 0.05]), bt(17, 'lean', [0.7, 0.42, 0.05]), bt(19, 'old', [0.13, 0.32, 0.09])]
@@ -74,7 +74,8 @@ export function buildVeg(scene, tex, colliders, blocked, MD) {
   else if (STY) { const RND = !location.search.includes('round=0'); rocks.forEach((k, j) => { k.leaf = RND ? softRock(j + 1) : lpRock(j + 1); k.leaf.scale(0.55, 0.55, 0.55); k.mat = styS; });
     const bush = (sd, tn) => { if (!RND) return styTree(sd, 'bush', tn).leaf; const t = softTree(sd, tn, true); const g = t.leaf.clone(); g.translate(0, -5.6, 0); g.scale(0.32, 0.32, 0.32); return g; }; // a bush: a small rounded crown sitting on the ground
     bushes[0].leaf = bush(21, [0.14, 0.33, 0.09]); bushes[0].mat = styM; bushes[3].leaf = bush(22, [0.1, 0.28, 0.1]); bushes[3].mat = styM;
-    if (RND) [[1, 23, [0.12, 0.3, 0.08]], [2, 24, [0.18, 0.36, 0.1]], [4, 25, [0.2, 0.33, 0.08]]].forEach(([bi, sd, tn]) => { bushes[bi].leaf = bush(sd, tn); bushes[bi].mat = styM; }); } // (the scanned ferns and sorrel are crumpled photo cards: they read as a scatter of jagged polygons beside the rounded plants)
+    if (RND) [[1, 23, [0.12, 0.3, 0.08]], [2, 24, [0.18, 0.36, 0.1]], [4, 25, [0.2, 0.33, 0.08]]].forEach(([bi, sd, tn]) => { bushes[bi].leaf = bush(sd, tn); bushes[bi].mat = styM; });
+    if (RND) [[0, 21, [0.14, 0.33, 0.09]], [1, 23, [0.12, 0.3, 0.08]], [2, 24, [0.18, 0.36, 0.1]], [3, 22, [0.1, 0.28, 0.1]], [4, 25, [0.2, 0.33, 0.08]]].forEach(([bi, sd, tn]) => { const b = branchTree(sd, 'bush', tn); bushes[bi].leaf = merge([b.leaf, b.trunk]); bushes[bi].mat = styM; bushes.push({ leaf: b.cards, mat: leafCardMat(), list: bushes[bi].list }); }); } // bushes: a few leafy masses on short stems, like the trees // (the scanned ferns and sorrel are crumpled photo cards: they read as a scatter of jagged polygons beside the rounded plants)
   const slopeDeg = (t, z, d = 1.5) => Math.atan(Math.hypot((terrain(t + d / R, z) - terrain(t - d / R, z)) / (2 * d), (terrain(t, z + d) - terrain(t, z - d)) / (2 * d))) * 57.3;
   const inFall = (t, z) => z < riverZ(t) && falls.some(f => abs(wrap(t - f.t) * R - fallC(f, z)) < 6);
   const stp = (t, z, d = 1.2) => abs(terrain(t + d / R, z) - terrain(t - d / R, z)) + abs(terrain(t, z + d) - terrain(t, z - d));
@@ -261,8 +262,9 @@ export function buildVeg(scene, tex, colliders, blocked, MD) {
     bk.forEach((b, k) => { if (!b.length) return; const x = new T.InstancedMesh(g, m, b.length); b.forEach((mm, i) => x.setMatrixAt(i, mm)); x.castShadow = shadow; x.receiveShadow = true; scene.add(x); if (near) nearMeshes.push({ m: x, t: (floor(k / NB) + 0.5) / NK * TAU, z: -HW + (k % NB + 0.5) * 2 * HW / NB, hz: HW / NB, d: near }); });
   };
   // two levels of detail per sector: full crowns near the walker, a few large cards beyond
-  for (const k of kinds) { const D = LOW ? 34 : 55; if (k.sty && k.lod) { const D_ = k.pine && !k.leaf.userData.soft ? 400 : 90; inst(k.trunk, k.bmat, k.list, true, 0); inst(k.leaf, k.mat, k.list, true, D_); inst(k.lo, k.mat, k.list, false, -D_); continue; } if (k.sty) { inst(k.trunk, k.bmat, k.list, true, 0); inst(k.leaf, k.mat, k.list, true, 0); if (k.core) inst(k.core, k.bmat, k.list, true, 0); continue; } inst(k.leaf, k.mat, k.list, !LOW, D); inst(k.lo, k.mat, k.list, false, -D); inst(k.trunk, barkMat, k.list, true, D); inst(k.trunkLo, barkMat, k.list, false, -D); }
-  for (const k of bushes) inst(k.leaf, k.mat || bushMat, k.list, false, 120);
+  if (typeof location != 'undefined' && location.search.includes('treetris')) { const tc = g => g ? (g.index ? g.index.count : g.attributes.position.count) / 3 : 0; console.log('TREETRIS ' + kinds.map(k => (k.form || (k.pine ? 'pine' : 'x')) + ':' + [k.leaf, k.cards, k.trunk, k.lo, k.trunkLo].map(tc).join('/') + 'x' + k.list.length).join(' ')); }
+  for (const k of kinds) { const D = LOW ? 34 : 55; if (k.sty && k.lod) { const D_ = k.pine && !k.leaf.userData.soft ? 400 : 90; if (k.cards) { inst(k.trunk, k.bmat, k.list, true, D_); inst(k.trunkLo, k.bmat, k.list, false, -D_); inst(k.cards, leafCardMat(), k.list, true, D_); } else inst(k.trunk, k.bmat, k.list, true, 0); inst(k.leaf, k.mat, k.list, true, D_); inst(k.lo, k.mat, k.list, false, -D_); continue; } if (k.sty) { inst(k.trunk, k.bmat, k.list, true, 0); inst(k.leaf, k.mat, k.list, true, 0); if (k.core) inst(k.core, k.bmat, k.list, true, 0); continue; } inst(k.leaf, k.mat, k.list, !LOW, D); inst(k.lo, k.mat, k.list, false, -D); inst(k.trunk, barkMat, k.list, true, D); inst(k.trunkLo, barkMat, k.list, false, -D); }
+  for (const k of bushes) inst(k.leaf, k.mat || bushMat, k.list, true, 120);
   for (const k of rocks) inst(k.leaf, k.mat, k.list, true, 230);
   { // bamboo groves along the path and around the villages
     const culm = [], leaves = [], rb = rng(5), V3 = new T.Vector3();
@@ -292,7 +294,7 @@ export function buildVeg(scene, tex, colliders, blocked, MD) {
     }
     const bLeaf = STY == 1 ? bambooLeafMat() : patch(new T.MeshStandardMaterial({ alphaTest: 0.5, alphaToCoverage: true, vertexColors: true, side: T.DoubleSide, roughness: 0.85 }), { key: 'bamleaf', vert: SWAY('.0022', '2.') });
     if (STY == 1) { const bm = patch(new T.MeshStandardMaterial({ vertexColors: true, flatShading: !SMOOTH, roughness: 0.9, side: T.DoubleSide }), { key: 'lpbamboo', vert: SWAY('.0022', '2.') });
-      const kinds_ = [[1, 9], [2, 11], [3, 7]], lists = kinds_.map(() => []); groves.forEach((m, i) => lists[i % 3].push(m)); kinds_.forEach(([sd, nn], i) => { const near = lpBamboo(sd, nn), far = lpBamboo(sd, nn, true); inst(near, bm, lists[i], !LOW, 40, 4); inst(near.userData.leaves, bLeaf, lists[i], !LOW, 40, 4); inst(far, bm, lists[i], false, -40, 4); inst(far.userData.leaves, bLeaf, lists[i], false, -40, 4); }); } // full clumps near, a stalk-and-crown version beyond 80 m
+      const kinds_ = [[1, 9], [2, 11], [3, 7]], lists = kinds_.map(() => []); groves.forEach((m, i) => lists[i % 3].push(m)); kinds_.forEach(([sd, nn], i) => { const near = lpBamboo(sd, nn), far = lpBamboo(sd, nn, true); inst(near, bm, lists[i], !LOW, 22, 4); inst(near.userData.leaves, bLeaf, lists[i], false, 22, 4); inst(far, bm, lists[i], false, -22, 4); inst(far.userData.leaves, bLeaf, lists[i], false, -22, 4); }); } // full clumps near, a stalk-and-crown version beyond 80 m
     else { inst(cg, culmMat, groves, !LOW, LOW ? 150 : 260); inst(lg, leafB, groves, false, LOW ? 150 : 260); }
   }
   { // fallen logs and stumps

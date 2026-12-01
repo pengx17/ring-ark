@@ -110,7 +110,7 @@ async function main() {
   const { sky, sun: sunSprite, starMat } = buildSky(scene);
   for (const o of [sky, sunSprite]) if (o) reflBase.add(o);
   const life = buildLife(scene, world.smokes);
-  const raftBoat = new T.Mesh(life.boatGeo, life.boatMat); raftBoat.visible = false; raftBoat.castShadow = true; scene.add(raftBoat);
+  const raftBoat = new T.Mesh(life.raftGeo, life.boatMat); raftBoat.visible = false; raftBoat.castShadow = true; scene.add(raftBoat);
 
   const glowMesh = null;
   // drifting dust motes around the camera
@@ -157,7 +157,7 @@ async function main() {
 
   // post
   const rt = new T.WebGLRenderTarget(1, 1, { type: T.HalfFloatType, samples: LOW ? 0 : 4 });
-  const SSR = qn('ssr', LOW ? 0 : 1) && !qn('refl', 0); // the water pass reads the scene depth (contact foam); in the painted look it does not trace reflections
+  const SSR = qn('ssr', LOW ? 0 : 1); // the water pass reads the scene depth (contact foam); in the painted look it does not trace reflections
   if (SSR) rt.depthTexture = new T.DepthTexture(1, 1, T.FloatType);
   const composer = new EffectComposer(renderer, rt);
   composer.addPass(new RenderPass(scene, cam));
@@ -257,7 +257,7 @@ async function main() {
   });
   composer.addPass(grade);
   const gradePass = composer.passes[composer.passes.length - 1];
-  const reflOn = qn('refl', LOW ? 0 : 1), reflRT = new T.WebGLRenderTarget(4, 4, { type: T.HalfFloatType, samples: LOW ? 0 : 4 }), rCam = new T.PerspectiveCamera(), rN = new T.Vector3(), rP0 = new T.Vector3(), rT = new T.Vector3(), rPlane = new T.Plane(), rHide = [], rLo = updateGrass.nearMeshes.filter(n => n.d < 0).map(n => n.m); let rInit = false, rSkip = 0; const RN = Q.has('shot') ? 1 : qn('refln', 6);
+  const reflOn = qn('refl', 0), reflRT = new T.WebGLRenderTarget(4, 4, { type: T.HalfFloatType, samples: LOW ? 0 : 4 }), rCam = new T.PerspectiveCamera(), rN = new T.Vector3(), rP0 = new T.Vector3(), rT = new T.Vector3(), rPlane = new T.Plane(), rHide = [], rLo = updateGrass.nearMeshes.filter(n => n.d < 0).map(n => n.m); let rInit = false, rSkip = 0; const RN = Q.has('shot') ? 1 : qn('refln', 6);
   REFL.tex.value = reflRT.texture;
   // mirror the camera in the water's local tangent plane and render the scene above it; the water shader projects each fragment into that image
   const renderRefl = (on, ct, p) => {
@@ -276,9 +276,9 @@ async function main() {
     const sz = renderer.getDrawingBufferSize(new T.Vector2()); const w = max(4, Math.round(sz.x * 0.75)), h = max(4, Math.round(sz.y * 0.75)); if (reflRT.width != w || reflRT.height != h) reflRT.setSize(w, h);
     for (const o of rHide) { o._rv = o.visible; o.visible = false; } for (const o of rLo) { o._rv = o.visible; o.visible = true; }
     const i0 = { c: renderer.info.render.calls, t: renderer.info.render.triangles };
-    const au = renderer.shadowMap.autoUpdate; renderer.shadowMap.autoUpdate = false; renderer.clippingPlanes = [rPlane];
+    const au = renderer.shadowMap.autoUpdate, nu = renderer.shadowMap.needsUpdate; renderer.shadowMap.autoUpdate = false; renderer.shadowMap.needsUpdate = false; renderer.clippingPlanes = [rPlane]; /* the mirror pass hides most of the scene: it must not redraw the shadow map */
     renderer.setRenderTarget(reflRT); renderer.clear(); renderer.render(scene, rCam); renderer.setRenderTarget(null);
-    renderer.clippingPlanes = []; renderer.shadowMap.autoUpdate = au; for (const o of rHide) o.visible = o._rv; for (const o of rLo) o.visible = o._rv;
+    renderer.clippingPlanes = []; renderer.shadowMap.autoUpdate = au; renderer.shadowMap.needsUpdate = nu; for (const o of rHide) o.visible = o._rv; for (const o of rLo) o.visible = o._rv;
     if (Q.has('stats') && frames == 12) console.log('REFL calls=' + (renderer.info.render.calls - i0.c) + ' tris=' + (renderer.info.render.triangles - i0.t));
     REFL.vp.value.multiplyMatrices(rCam.projectionMatrix, rCam.matrixWorldInverse); REFL.k.value = 1; REFL.p0.value.copy(rP0); REFL.n.value.copy(rN);
   };
@@ -296,16 +296,17 @@ async function main() {
   if (Q.has('fly')) { fly = true; const a = Q.get('fly').split(',').map(Number), b = (Q.get('at') || (Q.get('look') || '').includes(',') && Q.get('look') || '0,0,0').split(',').map(Number); cam.position.set(...a); cam.up.set(-a[0], -a[1], 0).normalize(); cam.lookAt(...b); fq.copy(cam.quaternion); }
 
   const sAx = new T.Vector3(), sAy = new T.Vector3(), sC = new T.Vector3();
-  let shadowTick = 0;
+  let shadowTick = 0, shadowKey = '', shadowPhi = -1, shadowAge = 0;
   const setSun = () => {
-    const phiQ = Math.round(phi / 0.0015) * 0.0015; // the sun moves in tiny steps rather than every frame, so shadow edges do not crawl and shimmer
+    const phiQ = Math.round(phi / 0.006) * 0.006; // the sun moves in tiny steps rather than every frame, so shadow edges do not crawl and shimmer
     U.uSun.value.set(sin(ALPHA) * cos(phiQ), sin(ALPHA) * sin(phiQ), cos(ALPHA));
     // shadow frustum follows the camera (snapped to texels); wide and coarse when viewing from outside
-    if (LOW && shadowTick++ % 3) return; renderer.shadowMap.needsUpdate = true;
+    if (LOW && shadowTick++ % 3) return;
     const cp = cam.position, far_ = hypot(cp.x, cp.y) > R + 3 || abs(cp.z) > HW + 1, half = far_ ? R + 40 : SH, sc = sun.shadow.camera;
     if (sc.right != half) { sc.left = sc.bottom = -half; sc.right = sc.top = half; sc.updateProjectionMatrix(); }
     const sd = U.uSun.value, ux = sAx.set(-sd.y, sd.x, 0).normalize(), uy = sAy.crossVectors(sd, ux).normalize(), tx = 2 * half / SM;
-    const c0 = far_ ? sC.set(0, 0, 0) : cp, a1 = Math.round(c0.dot(ux) / tx) * tx, a2 = Math.round(c0.dot(uy) / tx) * tx, a3 = c0.dot(sd);
+    const c0 = far_ ? sC.set(0, 0, 0) : cp, gs = tx * 144, a1 = Math.round(c0.dot(ux) / gs) * gs, a2 = Math.round(c0.dot(uy) / gs) * gs, a3 = Math.round(c0.dot(sd) / gs) * gs; // re-centred in whole-texel steps of ~6 m: the map is redrawn only then or when the sun steps, never every frame
+    { const k = a1.toFixed(2) + ':' + a2.toFixed(2) + ':' + a3.toFixed(1) + ':' + half; if (phiQ == shadowPhi && k == shadowKey) return; shadowKey = k; shadowPhi = phiQ; renderer.shadowMap.needsUpdate = true; } // redrawn only when the sun steps or the shadowed area shifts by a texel
     sun.target.position.set(0, 0, 0).addScaledVector(ux, a1).addScaledVector(uy, a2).addScaledVector(sd, a3);
     sun.position.copy(sun.target.position).addScaledVector(sd, 750);
     sky.rotation.z = phi;
@@ -537,7 +538,7 @@ async function main() {
     }
     { const on = raftBoat.visible; boatLight.intensity = on ? 90 * (1 - sm(0.02, 0.22, sin(ALPHA) * sin(phi - th))) : 0; if (on) boatLight.position.set(0, 2.6, 5).applyMatrix4(raftBoat.matrix); }
     for (const a of world.anim) a(tm);
-    life.update(tm, phi);
+    life.update(tm, phi, raftBoat.visible ? { t: th + 1.5 / R, z } : null);
     updateGrass(cam);
     v.copy(p).addScaledVector(U.uSun.value, 6000).project(cam);
     const front = v.z < 1 && v.z > -1, sr = hypot(v.x, v.y);

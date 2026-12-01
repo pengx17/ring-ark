@@ -1,7 +1,7 @@
 import * as T from 'three';
 import { R, HW, PI, TAU, ALPHA, sin, cos, abs, max, min, sm, rng, frame, patch, U, AX } from './common.js';
 import { waterLevel, riverZ, riverW, biome } from './terrain.js';
-import { merge, setColor, P, wrap, STY, crease } from './common.js';
+import { merge, setColor, P, wrap, STY, crease, lerp } from './common.js';
 
 // birds, fireflies and chimney smoke
 export function buildLife(scene, smokes) {
@@ -77,6 +77,20 @@ export function buildLife(scene, smokes) {
     const lant = new T.SphereGeometry(0.11, 12, 8); lant.translate(0, 1.2, 2.1); add(lant, [7, 3.2, 1.2]);
     return merge(parts);
   })();
+  // the walker's own craft: a bamboo raft of ten thick culms lashed side by side, the bow bent up, a punt pole along one side and a
+  // lantern on a stake at the bow for the night
+  const raftGeo = (() => {
+    const parts = [], add = (g, c) => { let n = g.index ? g.toNonIndexed() : g; if (n.attributes.uv) n.deleteAttribute('uv'); n = crease(n, 50); setColor(n, c); parts.push(n); }, rr = rng(31);
+    const NC = 10, rad = 0.095, L = 6.4, bow = z => 0.42 * Math.pow(sm(1.7, L / 2, z), 1.6);
+    for (let k = 0; k < NC; k++) { const x = (k - (NC - 1) / 2) * rad * 2.02, ln = L * (0.97 + 0.05 * rr()), z0 = -L / 2 + (rr() - 0.5) * 0.12, pts = [];
+      for (let i = 0; i <= 16; i++) { const z = z0 + ln * i / 16; pts.push(new T.Vector3(x, 0.1 + bow(z), z)); }
+      const g = new T.TubeGeometry(new T.CatmullRomCurve3(pts), 24, rad * (0.92 + 0.14 * rr()), 10, false), kk = 0.8 + 0.25 * rr(); add(g, [0.42 * kk, 0.4 * kk, 0.2 * kk]);
+      for (let n = 0; n < 7; n++) { const z = z0 + 0.5 + n * 0.95 + rr() * 0.2; if (z > L / 2 - 0.1) break; const nd = new T.TorusGeometry(rad * 1.02, 0.018, 4, 10); nd.translate(x, 0.1 + bow(z), z); add(nd, [0.3 * kk, 0.27 * kk, 0.13 * kk]); } }
+    for (const z of [-2.5, -0.9, 0.7, 2.1]) { const w = NC * rad * 2.02 + 0.06, b = new T.CylinderGeometry(0.045, 0.045, w, 8); b.rotateZ(PI / 2); b.translate(0, 0.1 + bow(z) + rad * 0.95, z); add(b, [0.24, 0.17, 0.1]); }
+    { const p = new T.CylinderGeometry(0.035, 0.04, 5.6, 8); p.rotateX(PI / 2); p.rotateY(0.06); p.translate(0.62, 0.24, -0.3); add(p, [0.55, 0.46, 0.26]); }
+    { const st = new T.CylinderGeometry(0.03, 0.035, 0.9, 8); st.translate(0, 0.1 + bow(2.6) + 0.45, 2.6); add(st, [0.3, 0.22, 0.13]); const ln = new T.SphereGeometry(0.11, 12, 8); ln.translate(0, 0.1 + bow(2.6) + 0.95, 2.6); add(ln, [7, 3.2, 1.2]); }
+    return merge(parts);
+  })();
   const NBT = 9, boats = new T.InstancedMesh(boatGeo, patch(new T.MeshLambertMaterial({ vertexColors: true, side: T.DoubleSide })), NBT); boats.frustumCulled = false; boats.castShadow = true; scene.add(boats);
   // three boats on the reservoir, each keeping to its own stretch of water clear of the islands, so they never bunch up; the rest drift on the river reaches
   const LAKE = [[3.165, -16, 5], [3.29, 20, 6], [3.405, -10, 5]], RIVT = [4.18, 4.62, 4.9, 5.5, 1.7, 0.45];
@@ -94,10 +108,10 @@ export function buildLife(scene, smokes) {
         gl_FragColor = vec4(c, a * .6); }` }));
   cloud.renderOrder = 5; cloud.frustumCulled = false; // not added: from below the deck read as a flat white slab
   return {
-    boatGeo, boatMat: boats.material,
+    boatGeo, raftGeo, boatMat: boats.material,
     noAO: [fl, smoke, pol],
     resize(px, h) { fl.material.uniforms.uPx.value = px; smoke.material.uniforms.uPx.value = px; smoke.material.uniforms.uH.value = h * px * 0.9; },
-    update(tm, phi) {
+    update(tm, phi, me) {
       for (let i = 0; i < NB; i++) {
         const b = birds[i], t = b.t0 + tm * b.sp + 0.03 * sin(tm * 0.21 + b.ph), z = b.z0 + 9 * sin(tm * 0.13 + b.ph), h = b.h0 + 4 * sin(tm * 0.17 + b.ph * 2);
         const day = sm(0.05, 0.3, sin(ALPHA) * sin(phi - t)), s = 1.5 * day;
@@ -115,7 +129,9 @@ export function buildLife(scene, smokes) {
       for (let i = 0; i < NBT; i++) {
         const f = fleet[i]; let t, z, yaw;
         if (f.lake) { const a = f.ph + tm * f.sp / f.rad * 0.9, d = Math.sign(f.sp); t = f.t0 + cos(a) * f.rad / R; z = riverZ(f.t0) + f.z0 * 0.5 + sin(a) * f.rad * 0.7; yaw = Math.atan2(-sin(a) * d, cos(a) * 0.7 * d); }
-        else { const s = sin(tm * 0.012 + f.ph); t = f.t0 + 0.07 * s; z = riverZ(t) + f.off; yaw = (cos(tm * 0.012 + f.ph) > 0 ? PI / 2 : -PI / 2); }
+        else { const s = sin(tm * 0.012 + f.ph); t = f.t0 + 0.07 * s; z = riverZ(t) + f.off; yaw = (cos(tm * 0.012 + f.ph) > 0 ? PI / 2 : -PI / 2);
+          // a boat meeting the walker's raft keeps to the far side of the river and passes it there, never alongside
+          if (me) { const dS = abs(wrap(t - me.t)) * R, k = sm(34, 14, dS), side = me.z > riverZ(t) ? -1 : 1, w = riverW(t); z = lerp(z, riverZ(t) + side * Math.max(2.2, w - 1.5), k); if (dS < 8 && abs(z - me.z) < 4.5) z = me.z + side * 4.5; } }
         frame(t, z, waterLevel(t, z) - 0.06 + 0.025 * sin(tm * 1.3 + i), yaw, 1.15, m); boats.setMatrixAt(i, m);
       }
       boats.instanceMatrix.needsUpdate = true;

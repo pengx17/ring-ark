@@ -503,7 +503,7 @@ export function buildWater(scene, tex, foam) {
       // depth buffer value -> view distance (uNF.z = 1 when the buffer is reversed)
       float linZ(float d){ return uNF.z > .5 ? uNF.x * uNF.y / (uNF.x + d * (uNF.y - uNF.x)) : uNF.x * uNF.y / (uNF.y - d * (uNF.y - uNF.x)); }
       // screen-space reflection: march the mirrored view ray through the frame that is already drawn; rgb = colour, a = confidence
-      float gDbg = 0.;
+      float gDbg = 0., gHz_ = 0., gT_ = 0.; vec2 gUv_ = vec2(0.);
       // screen-space reflection: walk the mirrored view ray across the finished frame in even screen steps; rgb = colour, a = confidence
       vec4 ssr(vec3 ro, vec3 rd, float jit){
         vec4 h0 = uSVP * vec4(ro, 1.); float tm = 420.; vec4 h1 = uSVP * vec4(ro + rd * tm, 1.);
@@ -511,20 +511,20 @@ export function buildWater(scene, tex, foam) {
         float k0 = 1. / h0.w, k1 = 1. / h1.w; vec2 p0 = h0.xy * k0, p1 = h1.xy * k1, dp = p1 - p0;
         // stop where the ray leaves the screen
         float se = 1.; if (abs(dp.x) > 1e-5) se = min(se, ((dp.x > 0. ? 1. : -1.) - p0.x) / dp.x); if (abs(dp.y) > 1e-5) se = min(se, ((dp.y > 0. ? 1. : -1.) - p0.y) / dp.y);
-        const int N = 40; float ds = se / float(N), sPrev = 0., zPrev = h0.w, sHit = -1., s = ds * (.3 + .7 * jit);
+        const int N = 56; float ds = se / float(N), sPrev = 0., zPrev = h0.w, sHit = -1., s = ds * (.3 + .7 * jit);
         for (int i = 0; i < N; i++) {
           float zr = 1. / mix(k0, k1, s), zs = linZ(texture2D(tDepth, (p0 + dp * s) * .5 + .5).r);
-          if (zs < zr - .04 - .002 * zr) { if (zr - zs < abs(zr - zPrev) + 1.2 + .04 * zr) sHit = s; else { sPrev = s; zPrev = zr; s += ds; continue; } break; }
+          if (zs < zr - .04 - .002 * zr) { if (zr - zs < abs(zr - zPrev) + mix(1.2, .6, uPaint) + mix(.04, .02, uPaint) * zr) sHit = s; else { sPrev = s; zPrev = zr; s += ds; continue; } break; }
           sPrev = s; zPrev = zr; s += ds;
         }
         vec2 uv;
-        if (sHit > 0.) { float a = sPrev, b = sHit; for (int i = 0; i < 5; i++) { float m = .5 * (a + b); if (linZ(texture2D(tDepth, (p0 + dp * m) * .5 + .5).r) < 1. / mix(k0, k1, m)) b = m; else a = m; } uv = (p0 + dp * b) * .5 + .5; }
-        else { float sx = se * .96; uv = (p0 + dp * sx) * .5 + .5; if (linZ(texture2D(tDepth, uv).r) < 1. / mix(k0, k1, sx) - 5.) return vec4(0.); return vec4(min(texture2D(tScene, uv).rgb, vec3(24.)), se < .999 ? .75 : 1.); } // ran out of screen or distance: take the background it was heading for
-        gDbg = sHit > 0. ? 1. : 2.;
+        if (sHit > 0.) { float a = sPrev, b = sHit; for (int i = 0; i < 5; i++) { float m = .5 * (a + b); if (linZ(texture2D(tDepth, (p0 + dp * m) * .5 + .5).r) < 1. / mix(k0, k1, m)) b = m; else a = m; } uv = (p0 + dp * b) * .5 + .5; gT_ = tm * k1 * b / mix(k0, k1, b); }
+        else { if (uPaint > .5) return vec4(0.); float sx = se * .96; uv = (p0 + dp * sx) * .5 + .5; if (linZ(texture2D(tDepth, uv).r) < 1. / mix(k0, k1, sx) - 5.) return vec4(0.); return vec4(min(texture2D(tScene, uv).rgb, vec3(24.)), se < .999 ? .75 : 1.); } // ran out of screen or distance: take the background it was heading for
+        gDbg = sHit > 0. ? 1. : 2.; gUv_ = uv; gHz_ = linZ(texture2D(tDepth, uv).r);
         float ef = smoothstep(0., .06, uv.x) * smoothstep(1., .94, uv.x) * smoothstep(0., .04, uv.y) * smoothstep(1., .9, uv.y);
         return vec4(min(texture2D(tScene, uv).rgb, vec3(24.)), ef);
       }
-      vec4 gWp_ = vec4(0.); float gFoam_ = 0., pRefl_ = 0.; vec3 pRc_ = vec3(0.);
+      vec4 gWp_ = vec4(0.); float gFoam_ = 0., pRefl_ = 0., gBand_ = 0.; vec3 pRc_ = vec3(0.);
       vec4 waterN(vec2 uv){ return mix(flowS(normalMap, uv, .55, 1.) * .5 + flowS(tN2, uv, 1.7, 1.35) * .5, vec4(.5, .5, 1., 1.), .65 * uPaint); }`,
     diffuse: `if (uSsr > .5) { float sd_ = texture2D(tDepth, gl_FragCoord.xy / uRes).r; if (uNF.z > .5 ? gl_FragCoord.z < sd_ : gl_FragCoord.z > sd_) discard; }
     { float edge_ = 1. - smoothstep(.0, .32, vDp);
@@ -533,7 +533,7 @@ export function buildWater(scene, tex, foam) {
       if (uPaint > .5) { float rg_ = (vn_(vWp * .7 + vec3(uTime * .05)) - .5) * .5 + (vn_(vWp * 2.3) - .5) * .15, d_ = vDp + rg_ * (.3 + .5 * vDp);
         // depth reads as colour in painted bands: a pale shelf where the bed shows, then teal, blue, and a deep navy over the drowned valley floor;
         // each band edge is ragged, and the deepest band only exists where the water really is deep (the reservoir), so depth is legible from the bank
-        vec3 wc_ = mix(vec3(.3, .58, .62), vec3(.12, .4, .55), smoothstep(.4, .47, d_)); wc_ = mix(wc_, vec3(.06, .24, .42), smoothstep(1.4, 1.52, d_));
+        vec3 wc_ = mix(vec3(.26, .46, .44), vec3(.1, .31, .36), smoothstep(.4, .47, d_)); wc_ = mix(wc_, vec3(.05, .19, .28), smoothstep(1.4, 1.52, d_));
         wc_ = mix(wc_, vec3(.035, .15, .32), smoothstep(3.4, 3.6, d_ + rg_ * 2.)); wc_ = mix(wc_, vec3(.018, .075, .19), smoothstep(6.8, 7.1, d_ + rg_ * 3.)); wc_ = mix(wc_, vec3(.5, .74, .8), smoothstep(1.1, 2.4, vFl) * .35);
         float a0_ = diffuseColor.a; diffuseColor.rgb = wc_; diffuseColor.a = mix(.42, .97, smoothstep(.15, 3.2, d_)) * step(.004, a0_);
         float brk_ = step(.42, vn_(vWp * .22 + 13.)), calm_ = 1. - smoothstep(.55, 1.1, vFl);
@@ -550,7 +550,7 @@ export function buildWater(scene, tex, foam) {
     light: `{ float fr_ = .025 + .975 * pow(1. - max(dot(normal, geometryViewDir), 0.), 5.);
       vec3 rw_ = normalize((vec4(reflect(-geometryViewDir, normal), 0.) * viewMatrix).xyz); float hh_ = max(dot(rw_, vec3(normalize(-vWp.xy), 0.)), 0.);
       vec3 skyR_ = mix(vec3(.012, .018, .035), mix(vec3(.5, .64, .84), vec3(.14, .28, .6), smoothstep(0., .55, hh_)), dk_);
-      skyR_ += vec3(1., .8, .55) * (pow(max(dot(rw_, uSun), 0.), 260.) * 9. * (1. - .92 * uPaint) + pow(max(dot(rw_, uSun), 0.), 24.) * .35 * (1. - .7 * uPaint)) * smoothstep(0., .1, e_); // painted look: no pinpoint sun glints to sparkle
+      skyR_ += vec3(1., .8, .55) * (pow(max(dot(rw_, uSun), 0.), 260.) * 9. * (1. - uPaint) + pow(max(dot(rw_, uSun), 0.), 24.) * .35 * (1. - .85 * uPaint)) * smoothstep(0., .1, e_); // painted look: no pinpoint sun glints to sparkle
       { vec4 rq_ = uRefVP * vec4(vWp, 1.); float la_ = atan(vWp.x, -vWp.y) * 260.;
         // painted look: the mirrored bank is torn into horizontal bands by small ripples, as on a garden pond
         // the ripples run across the line of sight (their crests sit at a set distance from the eye), so on screen they are horizontal bands,
@@ -567,13 +567,35 @@ export function buildWater(scene, tex, foam) {
       if (uSsr > .5 && uPaint < .5) { vec3 vW_ = normalize(vWp - cameraPosition), upW_ = vec3(normalize(-vWp.xy), 0.), nW_ = normalize((vec4(normal, 0.) * viewMatrix).xyz);
         vec3 nS_ = normalize(mix(upW_, nW_, .22)); if (dot(vW_, upW_) < -.01) { vec4 s_ = ssr(vWp + upW_ * .03, reflect(vW_, nS_), fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715)))));
           skyR_ = mix(skyR_, s_.rgb * 1.1, s_.a * (1. - smoothstep(.9, 2., vFl))); if (uSsr > 1.5) { gl_FragColor = vec4(s_.rgb * s_.a, 1.); return; } } }
+      if (uSsr > .5 && uPaint > .5) { vec3 vW_ = normalize(vWp - cameraPosition), upW_ = vec3(normalize(-vWp.xy), 0.);
+        // painted look: the bank is mirrored by marching the reflected ray through the finished frame, about the water's own (curved)
+        // normal, so it lines up wherever the water is. Ripples run across the line of sight; their wavelength is picked per pixel from a
+        // ripples are smooth noise laid on the water itself (arc length round the ring, distance along the axis), never anything tied to
+        // the camera. Its scale is picked per pixel from a ladder of octaves so a ripple spans some 8 px across its narrowest screen
+        // extent; seen at a glance the noise is squashed along the line of sight, so it tears the mirrored bank into short, uneven
+        // horizontal strokes, as on the pond in the reference, and up close it is a gentle wobble
+        float dd_ = length(vWp - cameraPosition), la2_ = atan(vWp.x, -vWp.y) * 260., near_ = smoothstep(1.5, 6., dd_);
+        float lv_ = max(0., log2(max(max(fwidth(la2_), fwidth(vWp.z)), 1e-4) * 8. / .22)), l0_ = floor(lv_), fl_ = lv_ - l0_, k0_ = 1. / (.22 * exp2(l0_)), k1_ = k0_ * .5;
+        float wn_ = smoothstep(.3, .75, vn_(vec3(la2_ * .035, vWp.z * .035, uTime * .05)) * .7 + vn_(vWp * .11 + 7.) * .3); /* calm patches and rippled ones, as wind catches the surface */
+        vec2 wq_ = vec2(la2_ * .93 + vWp.z * .37, vWp.z * .93 - la2_ * .37); /* a little off the ring's axes */
+        vec3 a0_ = vec3(wq_ * k0_, uTime * .55), a1_ = vec3(wq_ * k1_ + 17.3, uTime * .4);
+        float sx_ = ((vn_(a0_) - .5) * (1. - fl_) + (vn_(a1_) - .5) * fl_) * 2. * wn_ * near_, sy_ = ((vn_(a0_ + 41.7) - .5) * (1. - fl_) + (vn_(a1_ + 41.7) - .5) * fl_) * 2. * wn_ * near_;
+        gBand_ = ((vn_(a0_ + 83.1) - .5) * (1. - fl_) + (vn_(a1_ + 83.1) - .5) * fl_) * 2. * wn_ * near_; /* the tilt of the ripple: its eye-facing faces a little lighter, the far ones darker */
+        if (dot(vW_, upW_) < -.01) { vec3 rd_ = reflect(vW_, upW_); vec4 s_ = ssr(vWp + upW_ * .03, rd_, .5);
+          vec3 hw_ = vWp + rd_ * gT_; s_.a *= smoothstep(.62, .38, dot(rd_, upW_)) * smoothstep(260., 170., gHz_) * smoothstep(55., 40., dot(hw_ - vWp, upW_)) * smoothstep(${HW.toFixed(1)}, ${(HW - 3).toFixed(1)}, abs(hw_.z)); /* steep rays, far hits, anything high above the water or on the glass end walls would bring in the land overhead and the dome */
+          if (s_.a > .001) { vec2 px_ = 1. / uRes, u0_ = gUv_ + px_ * vec2(6. * sx_, 3. * sy_); vec3 c_ = vec3(0.); float wt_ = 0.;
+            // a short vertical soften (2.4 px) that only takes texels at about the depth of the hit, so nothing nearer is dragged into it
+            for (int i = 0; i < 5; i++) { vec2 u_ = clamp(u0_ + vec2(0., px_.y) * (float(i) - 2.) * .6, .001, .999); float w_ = exp(-abs(linZ(texture2D(tDepth, u_).r) - gHz_) / (1. + .08 * gHz_)) * (i == 2 ? 1.5 : 1.); c_ += texture2D(tScene, u_).rgb * w_; wt_ += w_; }
+            pRc_ = min(c_ / wt_, vec3(3.)); pRefl_ = s_.a * smoothstep(0., 2., dd_); }
+          else { pRc_ = vec3(.12, .19, .19) * mix(.1, 1., dk_); pRefl_ = .45 * near_; } /* nothing in the frame: the haze of the far land */
+          pRc_ *= 1. + .16 * gBand_; } }
       if (uSsr > .5) { fr_ = clamp(fr_ * 1.7 + .1, 0., 1.); float bd_ = 1. - .5 * fr_ * (1. - uPaint); reflectedLight.directDiffuse *= bd_; reflectedLight.indirectDiffuse *= bd_; }
       fr_ *= 1. - .6 * uPaint;
       if (uPaint > .5) { diffuseColor = gWp_; float sh_ = clamp(dot(reflectedLight.directDiffuse, vec3(4.)) / max(dot(diffuseColor.rgb, vec3(1.)), .05), 0., 1.); reflectedLight.directDiffuse = vec3(0.); reflectedLight.indirectDiffuse = diffuseColor.rgb * mix(.1, 1., dk_) * mix(.62, 1., sh_);
         // the mirrored scene covers most of a calm surface (more at a glancing view), a little darker and greener than the bank itself;
         // the shallow rim, where the bed shows through, and the foam keep their own colour
-        float rA_ = pRefl_ * (.45 + .4 * pow(1. - max(dot(normal, geometryViewDir), 0.), 3.)) * (1. - gFoam_) * smoothstep(.04, .45, vDp);
-        reflectedLight.indirectDiffuse = mix(reflectedLight.indirectDiffuse, pRc_ * vec3(.8, .86, .84), rA_); diffuseColor.a = max(diffuseColor.a, rA_ * .95); fr_ *= 1. - rA_; }
+        float rA_ = pRefl_ * (.14 + .78 * pow(1. - max(dot(normal, geometryViewDir), 0.), 2.5)) * (1. - gFoam_) * smoothstep(.0, .12, vDp); // looking straight down, mostly the water's own colour
+        reflectedLight.indirectDiffuse = mix(reflectedLight.indirectDiffuse, pRc_ * vec3(.86, .85, .8), rA_); diffuseColor.a = max(diffuseColor.a, rA_ * .95); fr_ *= 1. - rA_; }
       reflectedLight.indirectSpecular += skyR_ * fr_ * .8; diffuseColor.a = mix(diffuseColor.a, 1., fr_ * .95) * step(.004, diffuseColor.a); }`,
     frag: s => {
       s.vertexShader = s.vertexShader.replace('void main() {', 'varying vec2 vMapUvW;\nvoid main() {\n vMapUvW = uv;');
