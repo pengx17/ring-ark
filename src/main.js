@@ -8,6 +8,7 @@ import { Pass, FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { LOW, R, HW, EYE, PI, TAU, WATER, ALPHA, sin, cos, abs, max, min, hypot, floor, sm, lerp, clamp, wrap, P, AX, AY, AZ, U, patch, frame } from './common.js';
 import { terrainCheck, reportText } from './check.js';
+import { buildWonder } from './wonder.js';
 import { buildTerrain, buildWater, foamTex, REFL, waterLevel, biome, terrain, ground, sites, pathZ, riverZ, riverW, TD, STEPS } from './terrain.js';
 import { buildWorld } from './build.js';
 import { buildVeg } from './veg.js';
@@ -94,6 +95,7 @@ async function main() {
   const water = buildWater(scene, tex, foam);
   await tick('建造村落与船体');
   const world = buildWorld(scene, mats);
+  const wonder = buildWonder(scene, mats, world.lamps, world.smokes);
   const reflBase = new Set(scene.children);
   for (const [name, list] of Object.entries(world.props)) { if (!list.length) continue; const im = new T.InstancedMesh(MD[name].geo, MD[name].mat, list.length); list.forEach((mm, i) => im.setMatrixAt(i, mm)); im.castShadow = im.receiveShadow = true; scene.add(im); }
   if (world.meshes.glass) world.meshes.glass.renderOrder = 3;
