@@ -467,6 +467,36 @@ export function branchTree(seed, form, tint, lo = false, hue = [1, 1, 1]) {
           Q_.set((px - cx) / (R_ * R_), (py - cy) / (R_ * R_ * fl * fl), (pz - cz) / (R_ * R_)).normalize(); cd.pos.push(px, py, pz); cd.nor.push(Q_.x, Q_.y, Q_.z); cd.uv.push(u, v); cd.col.push(...shade(V.set(px, py, pz), dk)); }
         cd.idx.push(b0, b0 + 2, b0 + 1, b0, b0 + 3, b0 + 2); } }); });
   let cards = null; if (cd.idx.length) { cards = new T.BufferGeometry(); cards.setAttribute('position', new T.Float32BufferAttribute(cd.pos, 3)); cards.setAttribute('normal', new T.Float32BufferAttribute(cd.nor, 3)); cards.setAttribute('uv', new T.Float32BufferAttribute(cd.uv, 2)); cards.setAttribute('color', new T.Float32BufferAttribute(cd.col, 3)); cards.setIndex(cd.idx); }
-  const trunkG = merge(bark.map(([g]) => done(paintV(g, v => { const k = 0.7 + 0.35 * sm(-0.4, 4, v.y); return [0.22 * k, 0.16 * k, 0.11 * k]; }))));
+  const trunkG = merge(bark.map(([g]) => done(paintV(g, v => { const k = 0.7 + 0.35 * sm(-0.4, 4, v.y); return [0.13 * k, 0.09 * k, 0.065 * k]; })))); // dark trunks and limbs, so the structure reads inside the crown
   return { leaf: merge(leafP), cards, trunk: trunkG, trunkLo: trunkG, rad: Math.max(0.25, R0 * 1.1), pine: form == 'cloud', sty: 1 };
 }
+
+// a boulder cut into a few big flat planes: points spread evenly over a squat ellipsoid (so no needle-sharp corner), the top a
+// little flattened; warm grey stone, its upper faces lit, its sides a shade darker
+export function facetRock(seed) {
+  const r = rng(seed * 59 + 7), pts = [], n = 14 + floor(r() * 5), sx = 0.95 + 0.4 * r(), sy = 0.48 + 0.18 * r(), sz = 0.85 + 0.35 * r(), ph = r() * TAU;
+  for (let i = 0; i < n; i++) { const z = 1 - 2 * (i + 0.5) / n, a = ph + i * 2.39996, s = Math.sqrt(1 - z * z), q = 0.88 + 0.2 * r(); pts.push(new T.Vector3(cos(a) * s * q * sx, Math.min(0.85, max(-0.4, z)) * q * sy, sin(a) * s * q * sz)); }
+  const tone = r(); return facet(new ConvexGeometry(pts), (c, col, ny) => { const k = (0.66 + 0.34 * sm(-0.4, 0.85, ny)) * (0.9 + 0.2 * r()); col[0] = (0.25 + 0.03 * tone) * k; col[1] = (0.235 + 0.02 * tone) * k; col[2] = (0.215 - 0.01 * tone) * k; });
+}
+// bracken: a low clump of arching fronds; each frond is a curved strip carrying a pinnate frond texture
+let FERNTEX = null, FERNMAT = null;
+export function fernTex() {
+  if (FERNTEX) return FERNTEX; const w = 256, h = 128, c = document.createElement('canvas'); c.width = w; c.height = h; const x = c.getContext('2d');
+  // broad, overlapping pinnae along a midrib (a frond seen from above), so the card is mostly leaf and holds up when mipmapped
+  for (let i = 0; i < 16; i++) { const u = (i + 0.5) / 16, px = u * w * 0.95, L = h * 0.5 * Math.pow(Math.sin(Math.PI * Math.min(1, u * 1.04)), 0.6) * (1 - 0.25 * u), wd = w / 16 * 0.85, g = 205 + 30 * (i % 2);
+    for (const sgn of [-1, 1]) { x.fillStyle = `rgb(${g},${g},${g})`; x.beginPath(); x.moveTo(px - wd * 0.5, h / 2); x.quadraticCurveTo(px - wd * 0.6, h / 2 + sgn * L * 0.6, px + wd * 0.35, h / 2 + sgn * L); x.quadraticCurveTo(px + wd * 1.0, h / 2 + sgn * L * 0.45, px + wd * 0.6, h / 2); x.closePath(); x.fill(); } }
+  x.strokeStyle = 'rgb(165,165,160)'; x.lineWidth = 3; x.beginPath(); x.moveTo(0, h / 2); x.lineTo(w * 0.97, h / 2); x.stroke();
+  // transparent texels take the leaf's grey, not black, so mipmapped edges do not darken
+  { const d = x.getImageData(0, 0, w, h), a = d.data; for (let k = 0; k < a.length; k += 4) if (a[k + 3] < 250) { const f = a[k + 3] / 255; a[k] = a[k] * f + 210 * (1 - f); a[k + 1] = a[k + 1] * f + 210 * (1 - f); a[k + 2] = a[k + 2] * f + 205 * (1 - f); } x.putImageData(d, 0, 0); }
+  FERNTEX = new T.CanvasTexture(c); FERNTEX.colorSpace = T.SRGBColorSpace; FERNTEX.anisotropy = 8; FERNTEX.premultiplyAlpha = false; return FERNTEX; }
+export function fernMat() { return FERNMAT ??= patch(new T.MeshStandardMaterial({ map: fernTex(), alphaTest: 0.3, alphaToCoverage: true, vertexColors: true, side: T.DoubleSide, roughness: 0.9 }), { key: 'fern', vert: SWAY('.05'),
+    diffuse: '{ vec2 dx_ = dFdx(vMapUv) * vec2(256., 128.), dy_ = dFdy(vMapUv) * vec2(256., 128.); diffuseColor.a *= 1. + .4 * max(0., .5 * log2(max(dot(dx_, dx_), dot(dy_, dy_)))); }', // keep the fronds solid far off
+    frag: s => { s.fragmentShader = s.fragmentShader.replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\n#ifdef DOUBLE_SIDED\n normal *= faceDirection;\n#endif'); } }); }
+export function fernClump(seed, tint) {
+  const r = rng(seed * 71 + 3), pos = [], nor = [], uv = [], col = [], idx = [], n = 7 + floor(r() * 3), NS = 5;
+  for (let f = 0; f < n; f++) { const a = f / n * TAU + (r() - 0.5) * 0.5, L = 1.0 + 0.45 * r(), W = 0.55 + 0.2 * r(), up = 0.5 + 0.25 * r(), b0 = pos.length / 3, dx = cos(a), dz = sin(a), kk = 0.8 + 0.35 * r();
+    for (let s2 = 0; s2 <= NS; s2++) { const t = s2 / NS, hx = L * t * (0.75 + 0.25 * t), hy = up * L * (0.85 * Math.sin(t * Math.PI * 0.72) + 0.15 * t) + 0.05, ww = W * 0.5 * (0.35 + 0.65 * Math.sin(Math.PI * Math.min(1, t * 1.1))); /* each frond rises and arches over, its tip held well clear of the ground */
+      for (const e of [-1, 1]) { pos.push(dx * hx - dz * ww * e, hy, dz * hx + dx * ww * e); nor.push(dx * 0.35, 1, dz * 0.35); uv.push(t, (e + 1) / 2); const k = kk * (0.6 + 0.45 * t); col.push(tint[0] * k, tint[1] * k, tint[2] * k); }
+      if (s2 < NS) { const q = b0 + s2 * 2; idx.push(q, q + 2, q + 1, q + 1, q + 2, q + 3); } } }
+  const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new T.Float32BufferAttribute(nor, 3)); g.setAttribute('uv', new T.Float32BufferAttribute(uv, 2)); g.setAttribute('color', new T.Float32BufferAttribute(col, 3)); g.setIndex(idx);
+  { const nn = g.attributes.normal; for (let i = 0; i < nn.count; i++) { V.set(nn.getX(i), nn.getY(i), nn.getZ(i)).normalize(); nn.setXYZ(i, V.x, V.y, V.z); } } return g; }

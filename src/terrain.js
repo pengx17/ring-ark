@@ -12,6 +12,9 @@ export const jz = t => { const tt = ((t % TAU) + TAU) % TAU; return sm(3.53, 3.6
 export const riverW = t => max(4.8, 8 + 1.5 * sin(7 * t) + 0.8 * sin(17 * t) + (STY == 1 ? 1.6 * sin(11 * t + 1) + 1.1 * sin(29 * t + 2) : 0) - 1.5 * chute(t)) + (STY == 1 ? 46 + 5 * sin(23 * t) + 3 * sin(41 * t + 1) : 31) * lake(t) + 6 * biome(t, 'marsh') + 6 * biome(t, 'bamboo') + 9 * Math.exp(-Math.pow((((t - TD) % TAU + TAU + PI) % TAU - PI) / 0.06, 2)) + (STY == 1 ? -1.2 * gorgeM(t) : 7 * jz(t));
 export const gorgeM = t => { const tt = ((t % TAU) + TAU) % TAU; return sm(TD + 0.03, TD + 0.06, tt) * (1 - sm(TD + 0.44, TD + 0.5, tt)); };
 export const pathZ = t => min(HW - 10, riverZ(t) + riverW(t) + 14 + (STY == 1 ? 12 * lake(t) : 0) + 3.5 * sin(3 * t + 1) + 1.5 * sin(9 * t) + 1 * sin(23 * t));
+// the autumn wood: in the maple reach the far bank, away from the path, is one block of colour (orange and red crowns over a floor of
+// fallen leaves and bracken), the way a region of a painted landscape holds one hue; the path side stays green meadow
+export const autumn = (t, z) => STY == 1 ? biome(t, 'maple') * sm(riverZ(t) - riverW(t) + 2.5, riverZ(t) - riverW(t) - 0.5, z + 2 * sin(t * 37 + z * 0.13)) : 0;
 
 // flattened sites: villages (v) and spoke stations (s)
 export const sites = [
@@ -219,7 +222,7 @@ function terrainH(t, z) {
 
 const N1 = NZ + 1;
 export const HF = new Float32Array((NT + 1) * N1), GM = new Float32Array((NT + 1) * N1); // height, grass mask
-const SP = new Float32Array((NT + 1) * N1 * 3);
+const SP = new Float32Array((NT + 1) * N1 * 3), AUT = new Float32Array((NT + 1) * N1);
 function sample(a, t, z) {
   let u = ((t / TAU) % 1 + 1) % 1 * NT, v = clamp((z + HW) / W * NZ, 0, NZ - 1e-4);
   const i = floor(u), j = floor(v); u -= i; v -= j;
@@ -318,7 +321,7 @@ export function buildTerrain(scene, tex) {
     const lkR = STY == 1 ? lake(t) : 0; // the reservoir's drawdown band: bare pale rock a couple of metres up from the waterline, as round any working reservoir
     if (lkR > 0.3) { const band = (1 - sm(wl + 1.1, wl + 1.6, h + 0.25 * n1)) * sm(wl - 0.6, wl - 0.1, h) * sm(0.12, 0.3, slope); dirt *= 1 - band; rock = max(rock, band); }
     const sum = pave + dirt + rock; if (sum > 1) { pave /= sum; dirt /= sum; rock /= sum; }
-    SP[a * 3] = dirt; SP[a * 3 + 1] = rock; SP[a * 3 + 2] = pave;
+    SP[a * 3] = dirt; SP[a * 3 + 1] = rock; SP[a * 3 + 2] = pave; AUT[a] = autumn(t, z) * sm(wl + 0.02, wl + 0.35, h) * sm(15, 9, h - wl) * sm(1.0, 0.62, slope); /* only the valley floor and the lower slopes, where the maples stand */ /* the wood's floor, not the mountain tops (steep faces turn to rock in the shader anyway) */
     GM[a] = h < wl + (STY == 1 ? 1.1 : 0.3) ? 0 : max(0, 1 - 1.6 * (pave + dirt + rock));
     const b = 0.86 + 0.5 * n2 + 0.06 * n1, wet = 1 - 0.45 * (1 - sm(wl - 0.2, wl + 0.5, h));
     const hh = h - lift(t, z), sn = sm(25, 31, hh + 5 * n2 + 2 * n1) * (1 - sm(0.9, 1.5, slope));
@@ -337,7 +340,7 @@ export function buildTerrain(scene, tex) {
   g.setAttribute('position', new T.Float32BufferAttribute(pos, 3));
   g.setAttribute('uv', new T.Float32BufferAttribute(uv, 2));
   COL = new Float32Array(col); g.setAttribute('color', new T.BufferAttribute(COL, 3));
-  g.setAttribute('splat', new T.BufferAttribute(SP, 3));
+  g.setAttribute('splat', new T.BufferAttribute(SP, 3)); g.setAttribute('aut', new T.BufferAttribute(AUT, 1));
   g.setIndex(idx); g.computeVertexNormals();
   const nr = g.attributes.normal;
   for (let j = 0; j <= NZ; j++) {
@@ -348,8 +351,8 @@ export function buildTerrain(scene, tex) {
     key: 'terrain', macro: '.86 + .28 * mc_; { float sn_ = smoothstep(1.5, 1.85, vColor.g); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.42, .44, .47), sn_); }',
     diffuse: `{ float hg_ = ${R.toFixed(1)} - length(vWp.xy); float uw_ = smoothstep(${(WATER + 0.05).toFixed(2)}, ${(WATER - 0.5).toFixed(2)}, hg_); float ca_ = pow(.5 + .5 * sin(vn_(vWp * 1.3 + uTime * .22) * 12.566), 6.) + .5 * pow(.5 + .5 * sin(vn_(vWp * 2.1 - uTime * .17) * 12.566), 6.); diffuseColor.rgb *= 1. + uw_ * ca_ * 1.3 * dayF(vWp) * insideF(vWp); }`,
     uniforms: { tC1: { value: tex.dirt_c }, tC2: { value: tex.rock_c }, tC3: { value: tex.slab_c }, tN1: { value: tex.dirt_n }, tN2: { value: tex.rock_n }, tN3: { value: tex.slab_n } },
-    vpars: 'attribute vec3 splat; varying vec3 vSplat, vWn;\n', vert: 'vSplat = splat; vWn = normal;',
-    fpars: 'uniform sampler2D tC1, tC2, tC3, tN1, tN2, tN3; varying vec3 vSplat, vWn;\n#define FLATT ' + (typeof location != 'undefined' && location.search.includes('flatt') ? '1.' : '0.') + '\n#define SMOOTHT ' + (SMOOTH ? '1.' : '0.') + '\n',
+    vpars: 'attribute vec3 splat; attribute float aut; varying vec3 vSplat, vWn; varying float vAut;\n', vert: 'vSplat = splat; vWn = normal; vAut = aut;',
+    fpars: 'uniform sampler2D tC1, tC2, tC3, tN1, tN2, tN3; varying vec3 vSplat, vWn; varying float vAut;\n#define FLATT ' + (typeof location != 'undefined' && location.search.includes('flatt') ? '1.' : '0.') + '\n#define SMOOTHT ' + (SMOOTH ? '1.' : '0.') + '\n',
     fdefs: `
       vec4 gBw;
       // cliff rock is projected sideways (two vertical planes blended by the wall's facing) so it never stretches,
@@ -382,8 +385,16 @@ export function buildTerrain(scene, tex) {
           float rr = length(vWp.xy), hg = ${R.toFixed(1)} - rr, sA = atan(vWp.x, -vWp.y) * ${R.toFixed(1)};
           vec3 gA = vec3(.085, .2, .035), gB = vec3(.108, .232, .04), gC = vec3(.078, .185, .045);
           vec3 g = mix(gA, gB, smoothstep(.4, .6, b1 * .85 + b2 * .15)); g = mix(g, gC, smoothstep(.6, .7, vn_(vWp * .07 + 21.)));
+          // painted grass: short strokes of a lighter and a darker green laid in patches, so the ground reads as grass, not a flat sheet
+          // fine strokes of grass a hand's width across, warped so they never line up with anything, gentle, and gone beyond ~30 m
+          { vec3 wp_ = vWp * 2.2 + vec3(vn_(vWp * .5) * 3., vn_(vWp * .5 + 13.) * 3., vn_(vWp * .5 + 27.) * 3.); float st_ = vn_(wp_) * .65 + vn_(wp_ * 2.3) * .35, fd_ = 1. - smoothstep(12., 32., length(vWp - cameraPosition));
+            g *= 1. + ((smoothstep(.55, .72, st_) - smoothstep(.42, .28, st_)) * .11 + (b2 - .5) * .1) * fd_; }
+          // the autumn wood's floor: fallen leaves in a few oranges, with darker bracken strokes
+          float lf_ = vn_(vWp * .3 + 50.), lf2_ = vn_(vWp * 3.1 + 70.) * .6 + vn_(vWp * 7.3 + 90.) * .4; /* broad patches, and a fine speckle of single leaves */
+          vec3 lit_ = mix(vec3(.33, .07, .007), vec3(.41, .12, .01), smoothstep(.3, .7, lf_)) * (.86 + .28 * smoothstep(.3, .7, lf2_));
+          g = mix(g, lit_, smoothstep(.15, .6, vAut + (b2 - .5) * .35));
           c0 = vec4(g * 2.1, 1.);
-          c1 = vec4(mix(vec3(.36, .25, .12), vec3(.47, .35, .18), smoothstep(.45, .55, b2 * .6 + b3 * .4)), 1.);
+          c1 = vec4(mix(mix(vec3(.36, .25, .12), vec3(.47, .35, .18), smoothstep(.45, .55, b2 * .6 + b3 * .4)), lit_ * 1.7, smoothstep(.15, .6, vAut)), 1.); /* under the autumn wood, bare ground is leaf litter too */
           float st = hg * .14 + (vn_(vec3(sA * .03, 0., vWp.z * .03)) - .5) * 1.2, bd = floor(st), hb = fract(sin(bd * 12.9898) * 43758.5);
           // rock strata: horizontal beds of a few metres, each its own shade of grey, ochre or buff, a dark seam under each bed
           vec3 rk = mix(mix(vec3(.25, .25, .25), vec3(.36, .29, .2), smoothstep(.3, .7, hb)), vec3(.42, .39, .33), step(.78, hb));

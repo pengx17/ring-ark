@@ -2,8 +2,8 @@ import { ConvexGeometry } from 'three/examples/jsm/geometries/ConvexGeometry.js'
 import { MarchingCubes } from 'three/examples/jsm/objects/MarchingCubes.js';
 import * as T from 'three';
 import { LOW, STY, BAND, R, HW, PI, TAU, WATER, sin, cos, abs, max, min, hypot, floor, sm, lerp, wrap, noise, fbm, rng, P, frame, patch, SWAY, TRANSLUCENT, colorize, merge, SMOOTH } from './common.js';
-import { pineGeo, leafGeo, ezGeo, styTree, styRock, lpPine, lpRock, lpBamboo, bambooLeafMat, softTree, softPine, softRock, branchTree, leafCardMat, hullTree, clumpTex, leafTex, needleTex } from './trees.js';
-import { stamp, terrain, grassMask, siteDist, waterLevel, TD, biome, riverZ, riverW, pathZ, falls, fallC, trailDist } from './terrain.js';
+import { pineGeo, leafGeo, ezGeo, styTree, styRock, lpPine, lpRock, lpBamboo, bambooLeafMat, softTree, softPine, softRock, branchTree, leafCardMat, facetRock, fernClump, fernMat, hullTree, clumpTex, leafTex, needleTex } from './trees.js';
+import { stamp, terrain, grassMask, siteDist, waterLevel, TD, biome, riverZ, riverW, pathZ, falls, fallC, trailDist, autumn } from './terrain.js';
 
 const V = new T.Vector3();
 
@@ -60,7 +60,7 @@ export function buildVeg(scene, tex, colliders, blocked, MD) {
     const ROUND = typeof location == 'undefined' || !location.search.includes('round=0'), lodK = (f, ...a) => { const g = f(...a, false), l = f(...a, true); return { ...g, lo: l.leaf, trunkLo: l.trunk, lod: 1 }; };
     // broadleaf woods of many forms (see branchTree): each stand's species picks one of these, and no two trees of a form are alike
     const BF = ['camphor', 'round', 'multi', 'column', 'young', 'lean', 'camphor', 'round'], bt = (sd, f, tn) => ({ ...lodK(branchTree, sd, f, tn), form: f });
-    nP = 6; nG = 8; kinds = (ROUND ? [...[1, 2, 3, 4].map(sd => lodK(softPine, sd, [0.06 + 0.008 * (sd % 2), 0.2 - 0.01 * (sd % 3), 0.13])), bt(5, 'cloud', [0.07, 0.2, 0.12]), bt(6, 'cloud', [0.06, 0.18, 0.13]), ...BF.map((f, i) => bt(11 + i * 3, f, Gs[i % 4].map((v, j) => v * (i > 3 ? [0.92, 1.04, 1.12][j] : 1)))), bt(15, 'maple', [0.62, 0.16, 0.05]), bt(16, 'maple', [0.5, 0.08, 0.05]), bt(17, 'lean', [0.7, 0.42, 0.05]), bt(19, 'old', [0.13, 0.32, 0.09])]
+    nP = 6; nG = 8; kinds = (ROUND ? [...[1, 2, 3, 4].map(sd => lodK(softPine, sd, [0.06 + 0.008 * (sd % 2), 0.2 - 0.01 * (sd % 3), 0.13])), bt(5, 'cloud', [0.07, 0.2, 0.12]), bt(6, 'cloud', [0.06, 0.18, 0.13]), ...BF.map((f, i) => bt(11 + i * 3, f, Gs[i % 4].map((v, j) => v * (i > 3 ? [0.92, 1.04, 1.12][j] : 1)))), bt(15, 'round', [0.86, 0.2, 0.015]), bt(16, 'maple', [0.68, 0.07, 0.02]), bt(17, 'lean', [0.88, 0.34, 0.015]), bt(19, 'old', [0.13, 0.32, 0.09])]
     : [...[1, 2, 3, 4, 5, 6].map(sd => lpPine(sd, [0.06 + 0.008 * (sd % 2), 0.2 - 0.01 * (sd % 3), 0.13])), ...[11, 12, 13, 14, 15, 16, 17, 18].map((sd, i) => styTree(sd + 30 * (i > 3), 'leaf', Gs[i % 4])), styTree(15, 'leaf', [0.62, 0.16, 0.05]), styTree(16, 'leaf', [0.5, 0.08, 0.05]), styTree(17, 'leaf', [0.7, 0.42, 0.05])]).map(g => ({ ...g, mat: styM, bmat: styM, list: [] })); }
   else {
   const ezMat = {}; for (const n of ['oak', 'ash', 'aspen', 'pine']) ezMat[n] = patch(new T.MeshStandardMaterial({ map: tex['ez' + n + '_c'], ...fol, alphaTest: n == 'pine' ? 0.3 : 0.45 }), { key: 'leaf', vert: SWAY('.0011'), light: TRANSLUCENT });
@@ -71,11 +71,12 @@ export function buildVeg(scene, tex, colliders, blocked, MD) {
   const bushes = [leafGeo(21, 1), MD.fern_02, MD.fern_02, MD.shrub_03, MD.shrub_sorrel_01].map(g => ({ leaf: g.leaf || g.geo, mat: g.mat, list: [] }));
   const rocks = [MD.rock_07, MD.rock_09, MD.rock_moss_set_01, MD.rock_moss_set_02, MD.stone_01].map((g, j) => g ? { leaf: g.geo, mat: g.mat, list: [] } : { leaf: lpRock(j + 1).scale(0.55, 0.55, 0.55), mat: styS, list: [] });
   if (STY == 2) { rocks.forEach((k, j) => { k.leaf = styRock(j + 1); k.leaf.scale(0.55, 0.55, 0.55); k.mat = styS; }); [[0, 21, [0.2, 0.42, 0.1]], [3, 22, [0.14, 0.34, 0.12]]].forEach(([bi, sd, tn]) => { const b = hullTree(sd, 1.4, 2.2, 4, tn, 'bush'); bushes[bi].leaf = b.leaf; bushes[bi].mat = pLeaf; bushes.push({ leaf: b.core, mat: pCore, list: bushes[bi].list }); }); }
-  else if (STY) { const RND = !location.search.includes('round=0'); rocks.forEach((k, j) => { k.leaf = RND ? softRock(j + 1) : lpRock(j + 1); k.leaf.scale(0.55, 0.55, 0.55); k.mat = styS; });
+  else if (STY) { const RND = !location.search.includes('round=0'), styF = patch(new T.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.95 }), { key: 'styF' }); rocks.forEach((k, j) => { k.leaf = RND ? facetRock(j + 1) : lpRock(j + 1); k.leaf.scale(0.55, 0.55, 0.55); k.mat = RND ? styF : styS; }); // boulders are cut into a few big flat planes, grey stone
     const bush = (sd, tn) => { if (!RND) return styTree(sd, 'bush', tn).leaf; const t = softTree(sd, tn, true); const g = t.leaf.clone(); g.translate(0, -5.6, 0); g.scale(0.32, 0.32, 0.32); return g; }; // a bush: a small rounded crown sitting on the ground
     bushes[0].leaf = bush(21, [0.14, 0.33, 0.09]); bushes[0].mat = styM; bushes[3].leaf = bush(22, [0.1, 0.28, 0.1]); bushes[3].mat = styM;
     if (RND) [[1, 23, [0.12, 0.3, 0.08]], [2, 24, [0.18, 0.36, 0.1]], [4, 25, [0.2, 0.33, 0.08]]].forEach(([bi, sd, tn]) => { bushes[bi].leaf = bush(sd, tn); bushes[bi].mat = styM; });
-    if (RND) [[0, 21, [0.14, 0.33, 0.09]], [1, 23, [0.12, 0.3, 0.08]], [2, 24, [0.18, 0.36, 0.1]], [3, 22, [0.1, 0.28, 0.1]], [4, 25, [0.2, 0.33, 0.08]]].forEach(([bi, sd, tn]) => { const b = branchTree(sd, 'bush', tn); bushes[bi].leaf = merge([b.leaf, b.trunk]); bushes[bi].mat = styM; bushes.push({ leaf: b.cards, mat: leafCardMat(), list: bushes[bi].list }); }); } // bushes: a few leafy masses on short stems, like the trees // (the scanned ferns and sorrel are crumpled photo cards: they read as a scatter of jagged polygons beside the rounded plants)
+    if (RND) [[0, 21, [0.14, 0.33, 0.09]], [1, 23, [0.12, 0.3, 0.08]], [2, 24, [0.18, 0.36, 0.1]], [3, 22, [0.1, 0.28, 0.1]], [4, 25, [0.2, 0.33, 0.08]]].forEach(([bi, sd, tn]) => { const b = branchTree(sd, 'bush', tn); bushes[bi].leaf = merge([b.leaf, b.trunk]); bushes[bi].mat = styM; bushes.push({ leaf: b.cards, mat: leafCardMat(), list: bushes[bi].list }); });
+    if (RND) [[26, [0.7, 0.16, 0.012]], [27, [0.55, 0.08, 0.015]], [28, [0.78, 0.3, 0.02]]].forEach(([sd, tn]) => bushes.push({ leaf: fernClump(sd, tn), mat: fernMat(), list: [], fern: 1 })); } // bushes: a few leafy masses on short stems, like the trees // (the scanned ferns and sorrel are crumpled photo cards: they read as a scatter of jagged polygons beside the rounded plants)
   const slopeDeg = (t, z, d = 1.5) => Math.atan(Math.hypot((terrain(t + d / R, z) - terrain(t - d / R, z)) / (2 * d), (terrain(t, z + d) - terrain(t, z - d)) / (2 * d))) * 57.3;
   const inFall = (t, z) => z < riverZ(t) && falls.some(f => abs(wrap(t - f.t) * R - fallC(f, z)) < 6);
   const stp = (t, z, d = 1.2) => abs(terrain(t + d / R, z) - terrain(t - d / R, z)) + abs(terrain(t, z + d) - terrain(t, z - d));
@@ -99,12 +100,13 @@ export function buildVeg(scene, tex, colliders, blocked, MD) {
     if (STY == 1 && abs(z) > HW - 7 && r() < 0.85) continue; // not a row of trees along the glass end wall
     const x = R * cos(t), y = R * sin(t), f = fbm(x * 0.022 + 11, y * 0.022, z * 0.022, 3), m = sm(-4, -HW + 6, z), h = terrain(t, z);
     const bB = biome(t, 'bamboo'), bMp = biome(t, 'maple'), bA = biome(t, 'alpine'), bMs = biome(t, 'marsh'), bF = biome(t, 'meadow');
-    const dens = (1 - 0.45 * bA * sm(30, 8, abs(z - pathZ(t)))) * (STY == 1 ? max(0.04 + 0.06 * bMp, 0.8 * sm(-0.05, 0.3, f)) : max(STY >= 1 ? 0.12 + 0.1 * bMp : 0.5 + 0.2 * bMp, sm(-0.25, 0.05, f))) * sm(3, 9, abs(z - pathZ(t))) * (1 - 0.55 * bB) * (1 - 0.93 * bMs) * (1 - bF * sm(-HW + 2, -HW + 10, z));
+    const aut = autumn(t, z), dens0 = (1 - 0.45 * bA * sm(30, 8, abs(z - pathZ(t)))) * (STY == 1 ? max(0.04 + 0.06 * bMp, 0.8 * sm(-0.05, 0.3, f)) : max(STY >= 1 ? 0.12 + 0.1 * bMp : 0.5 + 0.2 * bMp, sm(-0.25, 0.05, f))) * sm(3, 9, abs(z - pathZ(t))) * (1 - 0.55 * bB) * (1 - 0.93 * bMs) * (1 - bF * sm(-HW + 2, -HW + 10, z));
+    const dens = max(dens0, 0.55 * sm(0.4, 0.8, aut));
     // the strip between the path and the river is kept open (a few specimen trees only), so the walk always looks out over the water to the far bank
-    { const rz_ = riverZ(t), pz_ = pathZ(t); if (STY == 1 && abs(z - rz_) < riverW(t) + 6 && r() > 0.03) continue; if (z > rz_ && z < pz_ + 3 && r() > 0.05) continue; if (z < rz_ && z > rz_ - riverW(t) - 9 && r() > 0.35) continue; }
+    { const rz_ = riverZ(t), pz_ = pathZ(t); const au_ = autumn(t, z) > 0.4; if (STY == 1 && abs(z - rz_) < riverW(t) + (au_ ? 1.5 : 6) && r() > 0.03) continue; if (z > rz_ && z < pz_ + 3 && r() > 0.05) continue; if (!au_ && z < rz_ && z > rz_ - riverW(t) - 9 && r() > 0.35) continue; }
     if (r() > dens) continue;
     // forests are zoned, not mixed: conifers hold the alpine reach and the high slopes, broadleaf the valleys; the line between them wanders but each stand is pure
-    const pine = max(bA * 2.4 - 1.2, (h - 17) / 6) + 0.5 * (fbm(x * 0.012 + 40, y * 0.012, z * 0.012, 2)) + 0.1 * (r() - 0.5) > 0;
+    const pine = aut < 0.4 && max(bA * 2.4 - 1.2, (h - 17) / 6) + 0.5 * (fbm(x * 0.012 + 40, y * 0.012, z * 0.012, 2)) + 0.1 * (r() - 0.5) > 0;
     // stands, not confetti: age (tree size) and species follow slow noise, so neighbours are alike and the canopy reads as patches;
     // small glades open inside the woods, the trees at a wood's edge are younger, and now and then an old giant stands above the rest
     const age = STY == 1 ? 0.5 + 0.5 * fbm(x * 0.03 + 71, y * 0.03, z * 0.03, 2) : 0, edge = STY == 1 ? sm(-0.05, 0.35, f) : 1, giant = STY == 1 && r() < 0.05;
@@ -120,7 +122,7 @@ export function buildVeg(scene, tex, colliders, blocked, MD) {
     if (STY == 1 && pine && r() < 0.35) continue;
     placed.push([t, z]);
     const spN = STY == 1 ? Math.min(0.999, Math.max(0, 0.5 + 0.9 * fbm(x * 0.025 + 500, y * 0.025, z * 0.025, 2) + 0.12 * (r() - 0.5))) : r();
-    const k = kinds[pine ? floor((STY == 1 ? spN : r()) * nP) : r() < (STY >= 1 ? 0.7 * sm(0.3, 0.7, bMp) : 0.05 + 0.2 * bMp) ? nP + nG + floor(r() * 3) : nP + (STY == 1 ? (edge < 0.45 && r() < 0.5 ? 4 : r() < 0.55 ? floor(spN * nG) : floor(r() * nG)) : floor(spN * nG))], sc = STY == 1 ? scS : (pine ? 0.7 : 0.8) + r() * 0.6;
+    const k = kinds[pine ? floor((STY == 1 ? spN : r()) * nP) : r() < (STY >= 1 ? (aut > 0.25 ? 1 : 0.25 * sm(0.3, 0.7, bMp)) : 0.05 + 0.2 * bMp) ? nP + nG + floor(r() * 3) : nP + (STY == 1 ? (edge < 0.45 && r() < 0.5 ? 4 : r() < 0.55 ? floor(spN * nG) : floor(r() * nG)) : floor(spN * nG))], sc = STY == 1 ? scS : (pine ? 0.7 : 0.8) + r() * 0.6;
     // trees lean a little, each its own way, more on slopes; the ground beneath is shaded litter
     { const lean = 0.03 + 0.07 * r() + 0.02 * min(3, stp(t, z)), la = r() * TAU; k.list.push(frame(t, z, h - 0.1, r() * TAU, sc).multiply(TILT.makeRotationFromEuler(EUL.set(lean * cos(la), 0, lean * sin(la)))).multiply(STR.makeScale(0.86 + 0.28 * r(), 0.86 + 0.3 * r(), 0.86 + 0.28 * r())).clone()); } // and each is stretched its own way
     stamp(t, z, (pine ? 2.2 : 3.4) * sc, 0.75, pine ? 0.4 : 0.5);
@@ -131,11 +133,14 @@ export function buildVeg(scene, tex, colliders, blocked, MD) {
     if (b && STY) { const k = kinds.find(q => q.form == 'old') || kinds[nP + 1], S = k.form == 'old' ? 2.1 : 3.4; k.list.push(frame(b.t, b.z, b.h - 0.2, 0.7, S).clone()); colliders.push({ t: b.t, z: b.z, r: k.rad * S + 0.2 }); stamp(b.t, b.z, 9, 0.5, 0.35); } }
   for (let i = 0; i < 3200; i++) {
     const t = r() * TAU, z = (r() * 2 - 1) * (HW - 1);
-    if (grassMask(t, z) < 0.5 || abs(z - pathZ(t)) < 2.2 || blocked(t, z, 1.2)) continue;
+    if (grassMask(t, z) < 0.5 || abs(z - pathZ(t)) < 2.2 || blocked(t, z, 1.2) || autumn(t, z) > 0.4) continue;
     const [s, sd] = siteDist(t, z); if (sd < s.r * 0.55) continue;
     const x = R * cos(t), y = R * sin(t); if (fbm(x * 0.03 + 5, y * 0.03, z * 0.03, 3) < -0.05 && r() < 0.8) continue;
     { const bi = floor(r() * 5); bushes[bi].list.push(frame(t, z, terrain(t, z) - 0.1, r() * TAU, (0.7 + r() * 0.8) * (bi == 4 ? 0.35 : 1)).clone()); }
   }
+  { const ferns = bushes.filter(b => b.fern); if (ferns.length) for (let i = 0; i < 16000; i++) { // bracken and low shrubs in autumn colour across the wood's floor
+      const t = 5.5 + (r() * 2 - 1) * 0.68, z = (r() * 2 - 1) * (HW - 2), a = autumn(t, z); if (a < 0.5 || r() > a || blocked(t, z, 1) || stp(t, z) > 1.2) continue;
+      const h = terrain(t, z); if (h < waterLevel(t, z) + 0.3) continue; const fk = ferns[floor(r() * ferns.length)]; for (let q = 0, nq = 2 + floor(r() * 4); q < nq; q++) { const aq = r() * TAU, dq = q ? 0.9 + r() * 1.4 : 0, tq = t + cos(aq) * dq / R, zq = z + sin(aq) * dq; if (q && (autumn(tq, zq) < 0.5 || blocked(tq, zq, 0.6))) continue; fk.list.push(frame(tq, zq, terrain(tq, zq) - 0.03, r() * TAU, 0.75 + r() * 0.5).clone()); } } } /* in patches of a few clumps, as bracken spreads */
   for (let i = 0; i < 2200; i++) {
     const t = r() * TAU, z = (r() * 2 - 1) * (HW - 1), h = terrain(t, z), d = abs(z - riverZ(t)) - riverW(t);
     const near = d > -2 && d < 3, mt = z < -18 && r() < 0.5;
@@ -145,6 +150,11 @@ export function buildVeg(scene, tex, colliders, blocked, MD) {
     rocks[floor(r() * 5)].list.push(frame(t, z, seat(t, z, sc * 1.25), r() * TAU, sc * 1.25).clone());
     if (sc > 1) colliders.push({ t, z, r: sc * 0.8 });
   }
+  if (STY == 1) for (let i = 0; i < 900; i++) { // grey boulders set into the water's edge along the maple reach, a few big ones, some in small groups
+    const t = 5.5 + (r() * 2 - 1) * 0.7; if (r() > biome(t, 'maple')) continue; const side = r() < 0.5 ? -1 : 1, w = riverW(t), z = riverZ(t) + side * (w - 0.5 + r() * 1.2);
+    if (blocked(t, z, 1.2) || abs(z - pathZ(t)) < 3) continue; const sc = 0.7 + r() * r() * 1.4; if (stp(t, z) > 1.6 + sc * 0.5) continue; const wl = waterLevel(t, z);
+    for (let q = 0; q < 1 + floor(r() * 3); q++) { const s2 = q ? sc * (0.35 + 0.3 * r()) : sc, a2 = r() * TAU, d2 = q ? sc * (0.9 + 0.5 * r()) : 0, t2 = t + cos(a2) * d2 / R, z2 = z + sin(a2) * d2; rocks[floor(r() * 5)].list.push(frame(t2, z2, max(wl - 0.4 * s2, terrain(t2, z2) - 0.4 * s2), r() * TAU, s2 * 1.4).clone()); }
+    if (sc > 0.9) colliders.push({ t, z, r: sc * 0.8 }); } /* a main stone and one or two small ones beside it, bedded at the waterline */
   for (let i = 0; i < 260; i++) { // boulders in the rapids below the dam
     const t = TD + 0.02 + r() * 0.5, w = riverW(t), z = riverZ(t) + (r() * 2 - 1) * (w + 1), sc = 0.5 + r() * 1.3;
     rocks[floor(r() * 5)].list.push(frame(t, z, seat(t, z, sc * 1.4), r() * TAU, sc * 1.4).clone());
