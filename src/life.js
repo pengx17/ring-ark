@@ -33,7 +33,7 @@ export function buildLife(scene, smokes) {
         vec3 p = position + wind * uTime * 1.1 + vec3(sin(uTime * .31 + ph.x), sin(uTime * .23 + ph.y), sin(uTime * .27 + ph.z)) * 1.2;
         p = mod(p - cameraPosition + 18., 36.) - 18. + cameraPosition;
         vec4 mv = viewMatrix * vec4(p, 1.); gl_Position = projectionMatrix * mv; float d = -mv.z;
-        gl_PointSize = uPx * clamp(26. / d, 1., 3.5); vA = smoothstep(18., 9., d) * smoothstep(.6, 2.5, d) * (.55 + .45 * sin(uTime * 2.3 + ph.y * 5.)); }`,
+        gl_PointSize = uPx * clamp(26. / d, 1., 3.5); vA = smoothstep(18., 9., d) * smoothstep(.6, 2.5, d) * .45; }`,
     fragmentShader: `uniform float uCamDay; varying float vA; void main(){ float d = length(gl_PointCoord - .5); gl_FragColor = vec4(vec3(1., .95, .8) * .9 * smoothstep(.5, .1, d) * vA * smoothstep(.3, .7, uCamDay), 1.); }`,
   }));
   { const a = new Float32Array(350 * 3); for (let i = 0; i < a.length; i++) a[i] = Math.random() * 36; pol.geometry.setAttribute('position', new T.BufferAttribute(a, 3)); }

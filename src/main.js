@@ -102,7 +102,7 @@ async function main() {
   if (world.meshes.glass) world.meshes.glass.renderOrder = 3;
   await tick('种植植被');
   const updateGrass = buildVeg(scene, tex, world.colliders, world.blocked, MD);
-  if (Q.has('prof')) { const tp = qn('prof', 0); const hs = []; for (let z = -86; z < 10; z += 2) hs.push(terrain(tp, z).toFixed(0)); console.log('PROF ' + hs.join(' ')); }
+  if (Q.has('prof')) { const tp = qn('prof', 0); const hs = []; const pz0 = pathZ(tp); for (let z = pz0 - 4; z < pz0 + 16; z += 0.5) hs.push(terrain(tp, z).toFixed(2)); hs.unshift('pz=' + pz0.toFixed(1)); console.log('PROF ' + hs.join(' ')); }
   if (Q.has('tcheck')) { let bt = 0, bz = 0, bh = -1; for (let t = 4.3; t < 4.8; t += 0.004) for (let z = -80; z < 80; z += 2) { const h = terrain(t, z); if (h > bh) { bh = h; bt = t; bz = z; } } const hs = []; for (let q = -30; q < 30; q += 0.85) hs.push(terrain(bt + q / 260, bz).toFixed(1)); console.log('PROFILE ' + bt.toFixed(3) + ',' + bz + ' ' + hs.join(' ')); const rs = terrainCheck(world, updateGrass); console.log('TCHECK\n' + reportText(rs)); console.log('LANDMARKS ' + JSON.stringify(world.LANDMARKS)); console.log('TRAILS ' + TRAILS.map(tr => tr.pts[0].map(v => v.toFixed(2)).join(',') + '->' + tr.summit.map(v => v.toFixed(2)).join(',') + ' n=' + tr.pts.length).join(' / ')); window.__tcheck = rs; }
   await tick('点亮星空');
   const { sky, sun: sunSprite, starMat } = buildSky(scene);
@@ -193,7 +193,7 @@ async function main() {
         gl_FragColor = vec4(base + acc / 64. * 2.2 * uVis * vec3(.95, .9, .82), 1.);
       }`,
   });
-  if (!LOW) composer.addPass(rays);
+  if (!LOW && !U.uPaint.value) composer.addPass(rays); // light shafts only in the old look: in the painted look they read as stray streaks
   composer.addPass(new ShaderPass({ uniforms: { tDiffuse: { value: null } }, vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
     fragmentShader: `uniform sampler2D tDiffuse; varying vec2 vUv;
       bool ok(vec3 c){ return !(c.r != c.r || c.g != c.g || c.b != c.b || min(c.r, min(c.g, c.b)) < 0. || max(c.r, max(c.g, c.b)) > 6.5e4); }
@@ -201,7 +201,7 @@ async function main() {
         vec2 px = 1. / vec2(textureSize(tDiffuse, 0)); vec3 s = vec3(0.); float n = 0.;
         for (int i = -2; i <= 2; i++) for (int j = -2; j <= 2; j++) { vec3 q = texture2D(tDiffuse, vUv + vec2(i, j) * px * 2.).rgb; if (ok(q)) { s += min(q, vec3(64.)); n += 1.; } }
         gl_FragColor = vec4(n > 0. ? s / n : vec3(0.), 1.); }` })); // a NaN or negative pixel would otherwise be smeared across the screen by the bloom
-  const bloom = new UnrealBloomPass(new T.Vector2(1, 1), 0.16, 0.55, 1.2); composer.addPass(bloom);
+  const bloom = new UnrealBloomPass(new T.Vector2(1, 1), 0.16, 0.55, U.uPaint.value ? 3 : 1.2); composer.addPass(bloom); // painted look: only lamps and windows glow, not sparkles
   composer.addPass(new OutputPass());
   const grade = new ShaderPass({
     uniforms: { uE: { value: 0.5 }, tDiffuse: { value: null }, uT: U.uTime, uPx: { value: new T.Vector2(1, 1) }, uInk: { value: qn('ink', 0) }, uLk: { value: qn('grade', 0.35) } },
@@ -296,7 +296,8 @@ async function main() {
   const sAx = new T.Vector3(), sAy = new T.Vector3(), sC = new T.Vector3();
   let shadowTick = 0;
   const setSun = () => {
-    U.uSun.value.set(sin(ALPHA) * cos(phi), sin(ALPHA) * sin(phi), cos(ALPHA));
+    const phiQ = Math.round(phi / 0.0015) * 0.0015; // the sun moves in tiny steps rather than every frame, so shadow edges do not crawl and shimmer
+    U.uSun.value.set(sin(ALPHA) * cos(phiQ), sin(ALPHA) * sin(phiQ), cos(ALPHA));
     // shadow frustum follows the camera (snapped to texels); wide and coarse when viewing from outside
     if (LOW && shadowTick++ % 3) return; renderer.shadowMap.needsUpdate = true;
     const cp = cam.position, far_ = hypot(cp.x, cp.y) > R + 3 || abs(cp.z) > HW + 1, half = far_ ? R + 40 : SH, sc = sun.shadow.camera;

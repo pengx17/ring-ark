@@ -17,7 +17,7 @@ export function terrainCheck(world, veg) {
   // 2 the river has a bed: the centre line lies below the surface by a real depth, and the banks hold it in
   { const bad = [], spill = []; for (const t of ts) { const rz = riverZ(t), w = riverW(t), wl = waterLevel(t, rz), d = wl - terrain(t, rz);
       if (d < 0.6 && abs(wrap(t - TD)) * R > 8 && abs(wrap(t - TP)) * R > 8) bad.push(`${fmt(t, rz)} depth ${d.toFixed(2)}m`);
-      for (const s of [-1, 1]) { const zb = rz + s * (w + 4); if (abs(zb) < HW - 2 && terrain(t, zb) < wl - 0.1 && biome(t, 'marsh') < 0.3 && !(s < 0 && falls.some(f => abs(wrap(t - f.t)) * R < 12))) { spill.push(`${fmt(t, zb)} bank ${(terrain(t, zb) - wl).toFixed(2)}m`); break; } } }
+      for (const s of [-1, 1]) { const zb = rz + s * (w + 4); if (!(t > 3.07 && t < 3.49) && abs(zb) < HW - 2 && terrain(t, zb) < wl - 0.1 && biome(t, 'marsh') < 0.3 && !(s < 0 && falls.some(f => abs(wrap(t - f.t)) * R < 12))) { spill.push(`${fmt(t, zb)} bank ${(terrain(t, zb) - wl).toFixed(2)}m`); break; } } }
     rule('河道有足够水深（≥0.6m）', bad, N); rule('河岸高于水面（不漫出河道）', spill, N, 6); }
   // 3 the river is never a ditch
   { const bad = []; for (const t of ts) if (riverW(t) * 2 < 9) bad.push(`${fmt(t, riverZ(t))} width ${(riverW(t) * 2).toFixed(1)}m`); rule('河宽 ≥ 9m', bad, N); }

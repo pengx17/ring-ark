@@ -1,5 +1,5 @@
 import * as T from 'three';
-import { R, HW, W, PI, TAU, WATER, sin, cos, abs, max, min, hypot, floor, tan, sm, lerp, wrap, noise, rng, P, frame, patch, Builder, setColor, merge, U } from './common.js';
+import { R, HW, W, PI, TAU, WATER, sin, cos, abs, max, min, hypot, floor, tan, sm, lerp, wrap, noise, rng, P, frame, patch, Builder, setColor, merge, U, STY } from './common.js';
 import { pavilion, pagoda, eastRoof } from './east.js';
 import { buildVillages, waterTown } from './village.js';
 import { terrain, sites, bridges, decks, falls, fallC, LIFT, MID, TP, TD, STEPS, TRAILS, waterLevel, riverLift, riverZ, riverW, pathZ } from './terrain.js';
@@ -145,7 +145,7 @@ export function buildWorld(scene, mats) {
     lamp(B, lamps, t, z, side > 0 ? PI : 0); colliders.push({ t, z, r: 0.2 });
   }
   {
-    const n = 900; let prev = null;
+    const n = STY == 1 ? 520 : 900; let prev = null;
     for (let i = 0; i <= n; i++) {
       const t = i / n * TAU, z = pathZ(t) - 2.6, x = R * cos(t), y = R * sin(t);
       const on = noise(x * 0.025, y * 0.025, 3.3) > 0.02 && !sites.some(s => hypot(wrap(t - s.t) * R, z - s.z) < s.r * 1.05) && !bridges.some(b => abs(wrap(t - b.t)) * R < 3);
@@ -157,7 +157,7 @@ export function buildWorld(scene, mats) {
           const ds = (t - prev.t) * R, dz = z - prev.z, len = hypot(ds, dz), mt = (t + prev.t) / 2, mz = (z + prev.z) / 2, mh = (h + prev.h) / 2, sl = Math.atan2(h - prev.h, len);
           B.at(frame(mt, mz, mh, Math.atan2(ds, dz)));
           for (const y of [0.9, 0.22]) B.cyl('wood', 0.028, 0.028, len + 0.2, 0.05, y, 0, { seg: 6, rx: PI / 2 - sl, c: BM, tile: 1 });
-          const nb = 5, bw = len / nb, dl = hypot(bw, 0.68) + 0.14, da = Math.atan2(0.68, bw);
+          const nb = STY == 1 ? 0 : 5, bw = len / max(nb, 1), dl = hypot(bw, 0.68) + 0.14, da = Math.atan2(0.68, bw); // the low-poly look: plain post-and-rail, the crossed braces read as a row of saw-teeth from afar
           for (let k = 0; k < nb; k++) for (const s of [-1, 1]) B.cyl('wood', 0.017, 0.02, dl, s * 0.022, 0.56 + ((k + 0.5) / nb - 0.5) * (h - prev.h), (k + 0.5 - nb / 2) * bw, { seg: 5, rx: PI / 2 - s * da - sl, c: s > 0 ? BM : BM2, tile: 1 });
         }
         prev = { t, z, h };
@@ -288,6 +288,14 @@ export function buildWorld(scene, mats) {
     }
     decks.push({ t: TD, hw: 1.55, z0: zc + mid - span / 2, z1: zc + mid + span / 2, h0: top, h1: top, arch: 0 });
     locks.push(lockAt(B, scene, mats, TD, zc - G - 4.6, LO, RES, top)); B.at(frame(TD, zc + mid, 0, PI / 2));
+    if (STY == 1) { // reservoir works: a line of floats across the water before the dam, and an intake tower standing in the lake with a footbridge to the crest
+      for (let k = 0, tb = TD - 0.07; k < 40; k++) { const z = riverZ(tb) - 40 + k * 2.2; if (terrain(tb, z) > RES - 0.6) continue; B.at(frame(tb + 0.5 * sin(k * 1.7) / R, z, RES - 0.15, 0)); B.add('paint', new T.SphereGeometry(0.42, 8, 6), 0, 0, 0, { c: [0.95, 0.45, 0.12] }); }
+      const ti = TD - 0.03, zi = zc + mid + span / 2 - 10; B.at(frame(ti, zi, 0, 0)); const hb = RES - 6, ht = top + 2.5;
+      B.cyl('ashlar', 3.2, 3.6, ht - hb, 0, (hb + ht) / 2, 0, { seg: 10, tile: 3, c: [0.78, 0.77, 0.74] }).cyl('slab', 3.8, 3.8, 0.5, 0, ht + 0.25, 0, { seg: 10, c: [0.62, 0.6, 0.58] });
+      for (let k = 0; k < 6; k++) { const a = k / 6 * TAU; B.box('winDark', 0.7, 1.4, 0.1, cos(a) * 3.25, ht - 2.2, sin(a) * 3.25, { ry: PI / 2 - a }); }
+      B.box('beam', 2.2, 0.25, 0.25, 0, ht + 2.6, 0).cyl('roof', 0.2, 4.3, 2.0, 0, ht + 1.5, 0, { seg: 10, c: [0.82, 0.86, 0.9] });
+      const dz = (zc + mid + span / 2) - zi + 2; B.box('wood', 1.6, 0.25, dz + 2, 0, top + 0.2, dz / 2 + 1.5, { tile: 1.6 });
+      B.at(frame(TD, zc + mid, 0, PI / 2)); }
 
     // pump station: intakes on the low side, three riser pipes over the crest that discharge under the reservoir surface
     const zp = riverZ(TP), wp = riverW(TP), sp2 = 2 * (wp + 13), botP = WATER - 2.6, ptop = RES + 5.5, PH = ptop - botP;
@@ -460,7 +468,7 @@ export function buildWorld(scene, mats) {
     const leafUp = (() => { const g = disc(0.55, 0.16, 0), st = new T.CylinderGeometry(0.014, 0.02, 0.5, 5); g.translate(0, 0.5, 0); st.translate(0, 0.25, 0); { const uv = st.attributes.uv; for (let k = 0; k < uv.count; k++) uv.setXY(k, 0.97, 0.5); } return merge([g, st]); })();
     const pads = [], lilies = [], lotusL = [], lotusF = []; const padCells = new Set();
     for (let i = 0; i < 20000 && pads.length + lotusL.length < 1300; i++) {
-      const q = rl() * 0.85, t = q < 0.5 ? 3.1 + rl() * 0.38 : 2.5 + (rl() * 2 - 1) * 0.52, w = riverW(t), z = riverZ(t) + (rl() * 2 - 1) * (w - 0.6), wl = waterLevel(t, z), x = R * cos(t), y = R * sin(t);
+      const q = rl() * 0.85, t = q < (STY == 1 ? 0 : 0.5) ? 3.1 + rl() * 0.38 : 2.5 + (rl() * 2 - 1) * 0.52, w = riverW(t), z = riverZ(t) + (rl() * 2 - 1) * (w - 0.6), wl = waterLevel(t, z), x = R * cos(t), y = R * sin(t);
       if (riverLift(t) > 0.05 && riverLift(t) < LIFT - 0.5) continue;
       const dep = wl - terrain(t, z), nz = noise(x * 0.09, y * 0.09, z * 0.09);
       if (dep < 0.35 || nz < (q >= 0.5 && q < 0.85 ? -0.1 : 0.12) || blocked(t, z, 0.5)) continue;
