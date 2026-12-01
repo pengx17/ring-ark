@@ -282,15 +282,20 @@ export function hullTree(seed, H, W, n, tint, kind) {
 // bamboo, after the concept art: tall straight culms with pale node rings, and the foliage as a few big layered fronds per culm, each a
 // long feather with a saw-toothed edge that arches out and droops at the tip, so the canopy reads as soft layered sheets, not leaf litter
 let BAMTEX = null;
+// a leafy bamboo branch, as in the photographs: a thin twig with sprays of small, narrow, pointed leaves fanning out and down from it.
+// Grey values only (the vertex colour tints it); the leaves behind are darker than those in front, so a card has depth of its own
 export function bambooLeafTex() {
-  if (BAMTEX) return BAMTEX; const w = 512, hh = 128, c = document.createElement('canvas'); c.width = w; c.height = hh; const x = c.getContext('2d'), r = rng(808);
-  const prof = u => Math.pow(Math.sin(Math.PI * Math.min(1, u * 1.05)), 0.7) * (1 - 0.25 * u); // width along the frond, base to tip
-  const top = [], bot = [], N = 46;
-  for (let i = 0; i <= N * 4; i++) { const u = i / (N * 4), tooth = 0.8 + 0.2 * Math.abs(Math.sin(u * N * Math.PI * 0.5)), ww = prof(u) * hh * 0.47 * tooth; top.push([u * w * 0.98, hh / 2 - ww]); bot.push([u * w * 0.98, hh / 2 + ww * 0.85]); }
-  const g = x.createLinearGradient(0, 0, 0, hh); g.addColorStop(0, '#ffffff'); g.addColorStop(0.5, '#e6e6e6'); g.addColorStop(1, '#a8a8a8');
-  x.fillStyle = g; x.beginPath(); x.moveTo(0, hh / 2); for (const [px, py] of top) x.lineTo(px, py); for (let i = bot.length - 1; i >= 0; i--) x.lineTo(bot[i][0], bot[i][1]); x.closePath(); x.fill();
-  x.strokeStyle = 'rgba(120,120,120,.55)'; x.lineWidth = 2; x.beginPath(); x.moveTo(0, hh / 2); x.lineTo(w * 0.95, hh / 2 + 2); x.stroke();
-  BAMTEX = new T.CanvasTexture(c); BAMTEX.colorSpace = T.SRGBColorSpace; BAMTEX.anisotropy = 4; return BAMTEX; }
+  if (BAMTEX) return BAMTEX; const w = 512, hh = 256, c = document.createElement('canvas'); c.width = w; c.height = hh; const x = c.getContext('2d'), r = rng(808);
+  const leaf = (px, py, ang, len, wid, g) => { x.save(); x.translate(px, py); x.rotate(ang); x.beginPath(); x.moveTo(0, 0);
+    x.bezierCurveTo(len * 0.22, -wid, len * 0.62, -wid * 0.75, len, 0); x.bezierCurveTo(len * 0.62, wid * 0.55, len * 0.22, wid * 0.8, 0, 0); x.closePath();
+    const v = Math.round(255 * g); x.fillStyle = `rgb(${v},${v},${v})`; x.fill();
+    x.strokeStyle = `rgba(${Math.round(v * 0.7)},${Math.round(v * 0.7)},${Math.round(v * 0.7)},.8)`; x.lineWidth = 1.3; x.beginPath(); x.moveTo(len * 0.04, 0); x.lineTo(len * 0.85, wid * 0.05); x.stroke(); x.restore(); };
+  const tw = u => [u * w * 0.96, hh * (0.42 + 0.14 * u * u)]; // the twig droops a little towards its tip
+  x.strokeStyle = 'rgb(120,120,110)'; x.lineWidth = 3; x.beginPath(); for (let i = 0; i <= 20; i++) { const [px, py] = tw(i / 20 * 0.9); i ? x.lineTo(px, py) : x.moveTo(px, py); } x.stroke();
+  for (const layer of [0, 1, 2]) for (let k = 0; k < 11; k++) { const u = 0.06 + k * 0.085 + (r() - 0.5) * 0.04, [px, py] = tw(u), nl = 4 + floor(r() * 3), base = Math.atan2(hh * 0.28 * u, w), up = k % 2 ? -1 : 1;
+    for (let q = 0; q < nl; q++) { const sp = up * ((q / max(1, nl - 1)) * 1.3 + 0.15) + (r() - 0.5) * 0.3 + 0.25, len = (0.2 + 0.08 * r()) * w * (1 - 0.3 * u), wid = len * (0.15 + 0.04 * r());
+      leaf(px, py, base + sp, len, wid, [0.45 + 0.15 * r(), 0.66 + 0.16 * r(), 0.84 + 0.16 * r()][layer]); } }
+  BAMTEX = new T.CanvasTexture(c); BAMTEX.colorSpace = T.SRGBColorSpace; BAMTEX.anisotropy = 8; return BAMTEX; }
 // both faces of a frond take the same upward-leaning normal, so a plume seen from below is not a dark blade; the underside only turns
 // a little warmer and glows where the sun shines through it
 // (merged, world-space geometry such as the village clumps must not sway: the sway grows with the vertex height above the origin,
@@ -298,34 +303,38 @@ export function bambooLeafTex() {
 const BAMMAT = {};
 export function bambooLeafMat(still = false) {
   return BAMMAT[still] ??= patch(new T.MeshStandardMaterial({ map: bambooLeafTex(), alphaTest: 0.5, alphaToCoverage: true, vertexColors: true, side: T.DoubleSide, roughness: 0.85 }), { key: still ? 'bamleafS' : 'bamleaf', vert: still ? '' : SWAY('.0022', '2.'), light: TRANSLUCENT,
-    diffuse: 'if (!gl_FrontFacing) diffuseColor.rgb *= vec3(.92, .97, .8);',
+    diffuse: 'if (!gl_FrontFacing) diffuseColor.rgb *= vec3(.92, .97, .8); { vec2 dx_ = dFdx(vMapUv) * vec2(512., 256.), dy_ = dFdy(vMapUv) * vec2(512., 256.); diffuseColor.a *= 1. + .35 * max(0., .5 * log2(max(dot(dx_, dx_), dot(dy_, dy_)))); }', // the mip chain averages thin leaves into faint alpha: lift it with distance so the foliage does not thin out
     frag: s => { s.fragmentShader = s.fragmentShader.replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\n#ifdef DOUBLE_SIDED\n normal *= faceDirection;\n#endif'); } }); }
 export function lpBamboo(seed, n = 9, lo = false) {
   const r = rng(seed * 37 + 11), parts = [], V = new T.Vector3(), up = new T.Vector3(0, 1, 0), fr = { pos: [], nor: [], uv: [], col: [], idx: [] };
   const tint = (g, c) => { g = g.index ? g.toNonIndexed() : g; if (g.attributes.uv) g.deleteAttribute('uv'); const a = new Float32Array(g.attributes.position.count * 3); for (let i = 0; i < a.length; i += 3) a.set(c, i); g.setAttribute('color', new T.BufferAttribute(a, 3)); return g; };
   const nc = n + 2; // the far version draws the very same culms and fronds (every random draw is made in both), only coarser, so the switch does not pop
   for (let k = 0; k < nc; k++) {
-    const a = r() * TAU, d = Math.sqrt(r()) * 1.6, h = 10 + r() * 4, lean = 0.03 + 0.06 * r(), la = a + (r() - 0.5) * 0.8, rad = 0.09 + 0.04 * r(), g0 = 0.9 + 0.2 * r();
-    const at = y => { const q = (y / h) ** 3; return V.set(cos(a) * d + cos(la) * lean * h * q, y, sin(a) * d + sin(la) * lean * h * q).clone(); };
+    const a = r() * TAU, d = Math.sqrt(r()) * 1.3, h = 9 + r() * 5, lean = 0.1 + 0.22 * r() * sm(0.1, 1.0, d), la = a + (r() - 0.5) * 0.6, rad = 0.08 + 0.04 * r(), g0 = 0.9 + 0.2 * r(); // outer culms arch out further: a fountain
+    const at = y => { const q = (y / h) ** 2.2, yy = y - lean * 0.9 * h * (y / h) ** 5; return V.set(cos(a) * d + cos(la) * lean * h * q, yy, sin(a) * d + sin(la) * lean * h * q).clone(); }; // the culm arches out and its tip bows over under the weight of leaves
     const sr = r(), seg = lo ? h / 2 : 1.15 + 0.25 * sr; let y = 0;
     while (y < h - 1e-3) { const y1 = min(h, y + seg), p0 = at(y), p1 = at(y1), c = new T.CylinderGeometry(rad * (1 - 0.35 * y1 / h), rad * (1 - 0.35 * y / h), p1.distanceTo(p0), lo ? 4 : 6, 1, true);
       c.applyQuaternion(new T.Quaternion().setFromUnitVectors(up, p1.clone().sub(p0).normalize())); c.translate((p0.x + p1.x) / 2, (p0.y + p1.y) / 2, (p0.z + p1.z) / 2);
-      { const k0 = (0.45 + 0.55 * sm(0, h * 0.85, y)) * (0.75 + 0.25 * min(1, d / 1.2)); parts.push(tint(c, [0.27 * g0 * k0, 0.47 * g0 * k0, 0.16 * g0 * k0])); }
+      { const k0 = (0.45 + 0.55 * sm(0, h * 0.85, y)) * (0.75 + 0.25 * min(1, d / 1.2)); parts.push(tint(c, [0.33 * g0 * k0, 0.46 * g0 * k0, 0.24 * g0 * k0])); }
       if (!lo && y1 < h - 0.5) { const nr = rad * 1.18 * (1 - 0.35 * y1 / h), nd = new T.CylinderGeometry(nr, nr, 0.09, 6, 1, true); nd.translate(p1.x, p1.y, p1.z); { const k0 = 0.5 + 0.5 * sm(0, h * 0.85, y1); parts.push(tint(nd, [0.45 * g0 * k0, 0.55 * g0 * k0, 0.34 * g0 * k0])); } }
       y = y1; }
-    // fronds: big arched plumes fanning out from the upper culm; each is cupped like a feather (raised midrib, drooping sides)
-    // so it shades softly across its width, and neighbours overlap into one canopy instead of reading as separate flat blades
-    const nf = 4 + floor(r() * 2);
-    for (let q = 0; q < nf; q++) { const u = lerp(0.66, 0.97, q / max(1, nf - 1)), base = at(h * u), ba = la + (q / max(1, nf - 1) - 0.5) * 3.4 + (r() - 0.5) * 0.6;
-      const L = (4 + 1.6 * r()) * (1.15 - 0.3 * (u - 0.66) / 0.31), W = L * 0.5, arch = 0.3 + 0.25 * r(), droop = 0.6 + 0.35 * r(), out = new T.Vector3(cos(ba), 0, sin(ba)), side = new T.Vector3(-out.z, 0, out.x);
-      const tw = (r() - 0.5) * 0.4, NS = lo ? 3 : 6, NW = lo ? 1 : 2, b0 = fr.pos.length / 3, lv = 0.9 + 0.2 * r();
-      for (let s2 = 0; s2 <= NS; s2++) { const t = s2 / NS, ly = L * (arch * t * (1 - t) * 1.2 - droop * t * t * 0.55), lx = L * t * (1 - 0.15 * t * t);
-        for (let w2 = 0; w2 <= NW; w2++) { const e = w2 / NW * 2 - 1, ww = e * W * 0.5, cup = -W * 0.3 * e * e * sm(0, 0.35, t), p = base.clone().addScaledVector(out, lx).addScaledVector(side, ww * cos(tw)).add(new T.Vector3(0, ly + ww * sin(tw) + cup, 0));
-          fr.pos.push(p.x, p.y, p.z); fr.uv.push(t, (1 - e) / 2); const kk = lv * (0.78 + 0.3 * t) * (1 - 0.12 * e * e); fr.col.push(0.16 * kk, 0.36 * kk, 0.1 * kk); }
-        if (s2 < NS) for (let w2 = 0; w2 < NW; w2++) { const a0 = b0 + s2 * (NW + 1) + w2, a1 = a0 + NW + 1; fr.idx.push(a0, a1, a0 + 1, a0 + 1, a1, a1 + 1); } } }
+    // foliage, after photographs of clumping bamboo along the Li River: the upper half of every culm carries leafy branches at its nodes,
+    // short and lifted near the tip, longer and hanging lower down, so each culm is a long drooping plume of small leaves and the clump
+    // a fountain. Each branch is a pair of crossed leaf cards; their normals are taken from the clump's rounded mass, not the cards,
+    // so the clump shades as one soft volume (lit top, darker inside and beneath) instead of as a scatter of planes
+    const NB = 16;
+    for (let b = 0; b <= NB; b++) { const tip = b == NB, u = tip ? 1 : lerp(0.44, 0.95, b / (NB - 1)) + (r() - 0.5) * 0.03, side = b % 2 ? 1 : -1, ba = tip ? la : la + side * (0.5 + 1.1 * r()), bp = r(), bl = r(), lv = 0.88 + 0.24 * r();
+      const base = at(h * min(u, 1)), L = (tip ? 2 : lerp(2.6, 1.3, (u - 0.44) / 0.51)) * (0.85 + 0.3 * bl), Wd = L * 0.8, dp = tip ? 0.7 : lerp(0.65, 0.1, (u - 0.44) / 0.51) + (bp - 0.5) * 0.3;
+      const out = new T.Vector3(cos(ba), 0, sin(ba)), dir = out.clone().multiplyScalar(cos(dp)).add(new T.Vector3(0, -sin(dp), 0)), sideV = new T.Vector3(-out.z, 0, out.x), upV = new T.Vector3().crossVectors(sideV, dir).normalize();
+      for (const [ax, keep] of [[upV, true], [sideV, !lo]]) { if (!keep) continue; const NS = lo ? 1 : 2, b0 = fr.pos.length / 3;
+        for (let s2 = 0; s2 <= NS; s2++) { const t = s2 / NS;
+          for (const e of [-1, 1]) { const p = base.clone().addScaledVector(dir, L * t).addScaledVector(ax, e * Wd * 0.5 * (0.35 + 0.65 * t)).add(new T.Vector3(0, -0.35 * L * t * t, 0));
+            fr.pos.push(p.x, p.y, p.z); fr.uv.push(t, (e + 1) / 2);
+            const hx = p.x, hz = p.z, rr_ = hypot(hx, hz), nn = new T.Vector3(hx, 0, hz).multiplyScalar(1 / max(rr_, 1e-3)).multiplyScalar(min(1, rr_ / 2.2)).add(new T.Vector3(0, 1.1 - 0.6 * (1 - sm(h * 0.4, h, p.y)), 0)).normalize(); fr.nor.push(nn.x, nn.y, nn.z);
+            const kk = lv * (0.48 + 0.52 * sm(h * 0.4, h * 1.05, p.y)) * (0.6 + 0.4 * min(1, rr_ / 2.6)) * (0.82 + 0.18 * t); /* sunlit crown and outer plumes, shadowed inside and beneath, as in the photographs */ fr.col.push(0.26 * kk, 0.5 * kk, 0.15 * kk); }
+          if (s2 < NS) { const a0 = b0 + s2 * 2; fr.idx.push(a0, a0 + 2, a0 + 1, a0 + 1, a0 + 2, a0 + 3); } } } }
   }
-  const lg = new T.BufferGeometry(); lg.setAttribute('position', new T.Float32BufferAttribute(fr.pos, 3)); lg.setAttribute('uv', new T.Float32BufferAttribute(fr.uv, 2)); lg.setAttribute('color', new T.Float32BufferAttribute(fr.col, 3)); lg.setIndex(fr.idx); lg.computeVertexNormals();
-  { const nn = lg.attributes.normal; for (let i = 0; i < nn.count; i++) { V.set(nn.getX(i), nn.getY(i), nn.getZ(i)); if (V.y < 0) V.negate(); V.y += 0.6; V.normalize(); nn.setXYZ(i, V.x, V.y, V.z); } }
+  const lg = new T.BufferGeometry(); lg.setAttribute('position', new T.Float32BufferAttribute(fr.pos, 3)); lg.setAttribute('normal', new T.Float32BufferAttribute(fr.nor, 3)); lg.setAttribute('uv', new T.Float32BufferAttribute(fr.uv, 2)); lg.setAttribute('color', new T.Float32BufferAttribute(fr.col, 3)); lg.setIndex(fr.idx);
   const g = crease(merge(parts.map(q => { q.computeVertexNormals(); return q; })), 60); g.setAttribute('uv', new T.BufferAttribute(new Float32Array(g.attributes.position.count * 2), 2)); // a uv channel so it merges with the textured builder parts
   g.userData.leaves = lg.toNonIndexed(); return g;
 }
