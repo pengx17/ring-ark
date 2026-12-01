@@ -14,18 +14,22 @@ const AVG = { lime: [0.518, 0.524, 0.494], beam: [0.132, 0.059, 0.03], wood: [0.
 const C = (m, hex, k = 1) => { const c = new T.Color(hex), a = AVG[m] || [1, 1, 1]; return [c.r / a[0] * k, c.g / a[1] * k, c.b / a[2] * k]; };
 const vary = (c, r, k = 0.08) => { const f = 1 + (r() - 0.5) * 2 * k; return [c[0] * f, c[1] * f, c[2] * f]; };
 const flat = g => { if (g.index) g = g.toNonIndexed(); g.computeVertexNormals(); return g; };
-const lathe = (pts, seg) => flat(new T.LatheGeometry(pts.map(p => new T.Vector2(p[0], p[1])), seg));
-const blob = (rad, sx = 1, sy = 1, sz = 1, det = 1) => { const g = new T.IcosahedronGeometry(rad, det); g.scale(sx, sy, sz); return flat(g); };
+const lathe = (pts, seg) => new T.LatheGeometry(pts.map(p => new T.Vector2(p[0], p[1])), max(seg, 16)); // smooth-shaded and round, not a faceted prism
+// a smooth ellipsoid: subdivided by its size and shaded with the true ellipsoid normal, so crowns and jars read as round, not as facets
+const blob = (rad, sx = 1, sy = 1, sz = 1, det = null) => { const e = rad * max(sx, sy, sz), g = new T.IcosahedronGeometry(rad, det ?? (e < 0.3 ? 1 : e < 1 ? 2 : 3)); g.scale(sx, sy, sz);
+  const p = g.attributes.position, n = g.attributes.normal; for (let i = 0; i < p.count; i++) { const x = p.getX(i) / (sx * sx), y = p.getY(i) / (sy * sy), z = p.getZ(i) / (sz * sz), l = hypot(x, y, z) || 1; n.setXYZ(i, x / l, y / l, z / l); } return g; };
 // a block whose front (+z) face is bevelled inward: laid in courses it reads as dressed rubble
 const stoneG = (w, h, d, b) => { const g = new T.BoxGeometry(w, h, d), p = g.attributes.position; for (let i = 0; i < p.count; i++) if (p.getZ(i) > 0) { p.setX(i, p.getX(i) * max(0.3, 1 - 2 * b / w)); p.setY(i, p.getY(i) * max(0.3, 1 - 2 * b / h)); } g.computeVertexNormals(); return g; };
 // an irregular flat stone: a low prism whose rim is pushed in and out
 const flag = (r, rx, rz, th, n = 6, top = 1) => { // (sides and top face only: the underside is never seen)
-  const a0 = r() * TAU, ring = []; for (let i = 0; i < n; i++) { const a = a0 + i / n * TAU, k = 0.8 + r() * 0.4; ring.push([sin(a) * k * rx, cos(a) * k * rz]); }
+  const a0 = r() * TAU, ring = [], p1 = r() * TAU, p2 = r() * TAU, j1 = 0.08 + 0.08 * r(), j2 = 0.05 + 0.05 * r(); n = max(n, 16); // rounded cobbles, not polygons
+  for (let i = 0; i < n; i++) { const a = a0 + i / n * TAU, k = 0.92 + j1 * sin(2 * a + p1) + j2 * sin(3 * a + p2); ring.push([sin(a) * k * rx, cos(a) * k * rz]); }
   const v = [], y0 = -th / 2, y1 = th / 2, c = [0, y1, 0];
   for (let i = 0; i < n; i++) { const [x0, z0] = ring[i], [x1, z1] = ring[(i + 1) % n], p = [x0, y0, z0], q = [x1, y0, z1], s = [x1 * top, y1, z1 * top], e = [x0 * top, y1, z0 * top]; v.push(...p, ...q, ...s, ...p, ...s, ...e, ...c, ...e, ...s); }
   return geo(v); };
 // a tuft of grass blades
-const tuftG = (r, h) => { const a = []; for (let k = 0; k < 5; k++) { const b = k / 5 * TAU + r(), w = 0.05, lx = cos(b) * h * 0.4, lz = sin(b) * h * 0.4, px = -sin(b) * w, pz = cos(b) * w; a.push(-px, 0, -pz, px, 0, pz, lx, h * (0.7 + r() * 0.5), lz); } return geo(a); };
+const tuftG = (r, h) => blob(h * 0.42, 1, 0.6, 1, 0); // a low rounded clump of grass (blades read as a scatter of spikes)
+const tuftG_ = (r, h) => { const a = []; for (let k = 0; k < 5; k++) { const b = k / 5 * TAU + r(), w = 0.05, lx = cos(b) * h * 0.4, lz = sin(b) * h * 0.4, px = -sin(b) * w, pz = cos(b) * w; a.push(-px, 0, -pz, px, 0, pz, lx, h * (0.7 + r() * 0.5), lz); } return geo(a); };
 const geo = a => { // triangles from a flat position list; each face gets a planar uv projected along its dominant axis
   const g = new T.BufferGeometry(), uv = [], e = (i, k) => a[i * 3 + k];
   for (let t = 0; t < a.length / 9; t++) { const i = t * 3, ux = e(i + 1, 0) - e(i, 0), uy = e(i + 1, 1) - e(i, 1), uz = e(i + 1, 2) - e(i, 2), vx = e(i + 2, 0) - e(i, 0), vy = e(i + 2, 1) - e(i, 1), vz = e(i + 2, 2) - e(i, 2);
@@ -259,7 +263,7 @@ function rubble(B, r, ex, ez, ry, len, gl, top = null) { // top(a): the wall's t
   // the foot of the wall: grass tufts, and a shrub where it stands tall
   for (let a = -len / 2 + r(); a < len / 2; a += 0.7 + r() * 1.4) { const g0 = gAt(a); if (g0 > -0.15) continue;
     B.add('cloth', tuftG(r, 0.35 + r() * 0.3), a, g0 - 0.03, 0.12 + r() * 0.25, { c: vary(C('cloth', '#5f8f34'), r, 0.15) });
-    if (g0 < -0.6 && r() < 0.35) { B.add('cloth', blob(0.35 + r() * 0.25, 1, 0.75, 1, 0), a, g0 + 0.15, 0.45, { c: vary(C('cloth', pick(r, K.leaf)), r, 0.1) }); if (r() < 0.4) { const fc = C('paint', pick(r, K.flower)); for (let q = 0; q < 4; q++) B.add('paint', blob(0.05, 1, 1, 1, 0), a + (r() - 0.5) * 0.5, g0 + 0.35 + r() * 0.15, 0.45 + (r() - 0.5) * 0.4, { c: fc }); } } }
+    if (g0 < -0.6 && r() < 0.35) { B.add('cloth', blob(0.35 + r() * 0.25, 1, 0.75, 1), a, g0 + 0.15, 0.45, { c: vary(C('cloth', pick(r, K.leaf)), r, 0.1) }); if (r() < 0.4) { const fc = C('paint', pick(r, K.flower)); for (let q = 0; q < 4; q++) B.add('paint', blob(0.05, 1, 1, 1, 0), a + (r() - 0.5) * 0.5, g0 + 0.35 + r() * 0.15, 0.45 + (r() - 0.5) * 0.4, { c: fc }); } } }
   B.pop();
 }
 // a level platform held up by dry-stone walls; returns the ground height under a platform-local point, relative to its top
@@ -305,7 +309,7 @@ function pot(B, r, x, y, z, s) {
   const k = r(), lc = vary(C('cloth', pick(r, K.leaf)), r, 0.1);
   if (k < 0.4) B.add('cloth', blob(0.24 * s, 1, 0.8, 1), x, y + 0.42 * s, z, { c: lc });
   else if (k < 0.75) { B.add('cloth', blob(0.2 * s, 1, 0.8, 1), x, y + 0.38 * s, z, { c: lc }); const fc = C('paint', pick(r, K.flower)); for (let q = 0; q < 5; q++) { const a = r() * TAU; B.add('paint', blob(0.055 * s, 1, 1, 1, 0), x + cos(a) * 0.15 * s, y + (0.45 + r() * 0.1) * s, z + sin(a) * 0.15 * s, { c: fc }); } }
-  else for (let q = 0; q < 6; q++) { const a = q / 6 * TAU; B.add('cloth', blob(0.05 * s, 1, 5, 1, 0), x + cos(a) * 0.08 * s, y + 0.5 * s, z + sin(a) * 0.08 * s, { c: lc, rx: sin(a) * 0.45, rz: -cos(a) * 0.45 }); }
+  else for (let q = 0; q < 3; q++) { const a = q / 3 * TAU; B.add('cloth', blob(0.15 * s, 1, 1.1, 1), x + cos(a) * 0.09 * s, y + (0.42 + 0.06 * q) * s, z + sin(a) * 0.09 * s, { c: vary(lc, r, 0.08) }); }
 }
 function basket(B, r, x, y, z, s) {
   B.add('paint', lathe(BASK.map(p => [p[0] * s, p[1] * s]), 8), x, y, z, { c: vary(C('paint', K.bam), r, 0.1) });
@@ -354,7 +358,7 @@ function bed(B, r, x, y, z, bw, bd, ry, kind0) { // a vegetable bed: ridged rows
   for (let j = 0; j < nr; j++) { const zz = -bd / 2 + (j + 0.5) * bd / nr, k = (kind + (j > nr / 2 ? 1 : 0)) % 3;
     B.box('cloth', bw - 0.1, 0.07, 0.3, 0, 0.14, zz, { c: C('cloth', '#57392a') });
     for (let xx = -bw / 2 + 0.25, i = 0; xx < bw / 2 - 0.15; xx += 0.42, i++) {
-      if (k == 0) { B.add('cloth', blob(0.21, 1, 0.62, 1, 0), xx, 0.22, zz, { c: vary(C('cloth', pick(r, K.cab)), r, 0.1), ry: r() * 3 }); B.add('cloth', blob(0.11, 1, 0.9, 1, 0), xx, 0.29, zz, { c: C('cloth', '#c9dc8e') }); }
+      if (k == 0) { B.add('cloth', blob(0.21, 1, 0.62, 1), xx, 0.22, zz, { c: vary(C('cloth', pick(r, K.cab)), r, 0.1), ry: r() * 3 }); B.add('cloth', blob(0.11, 1, 0.9, 1, 0), xx, 0.29, zz, { c: C('cloth', '#c9dc8e') }); }
       else if (k == 1) { for (let q = 0; q < 3; q++) B.add('cloth', new T.ConeGeometry(0.05, 0.34, 4), xx + (q - 1) * 0.08, 0.32, zz + (r() - 0.5) * 0.1, { c: C('cloth', pick(r, K.leaf)), rx: (r() - 0.5) * 0.5, rz: (r() - 0.5) * 0.5 }); }
       else if (i % 2 == 0) { for (const s of [-1, 1]) B.box('paint', 0.025, 1.7, 0.025, xx, 0.95, zz + s * 0.2, { rx: -s * 0.22, c: bc }); for (let q = 0; q < 7; q++) B.add('ivy', new T.PlaneGeometry(0.45, 0.4), xx + (r() - 0.5) * 0.25, 0.35 + q * 0.19, zz + (r() - 0.5) * 0.3, { c: vary([0.55, 0.8, 0.4], r, 0.1), ry: r() * 3, rx: (r() - 0.5) * 0.6 }); }
     } }
@@ -395,8 +399,8 @@ function oldTree(B, r) { // the village tree: a broad camphor with a red ribbon 
   for (let k = 0; k < 8; k++) { const a = k / 8 * TAU; B.push(cos(a) * 1.75, 0, sin(a) * 1.75, -a - PI / 2); B.box('slab', 1.38, 0.45, 0.4, 0, 0.2, 0, { c: vary(C('slab', '#87827a'), r, 0.05), tile: 2.6 }); B.pop(); }
 }
 function well(B, r) {
-  for (let k = 0; k < 10; k++) for (let c = 0; c < 2; c++) { const a = (k + c * 0.5) / 10 * TAU; B.push(cos(a) * 0.62, 0.15 + c * 0.32, sin(a) * 0.62, PI / 2 - a); B.add('slab', stoneG(0.42, 0.3, 0.3, 0.05), 0, 0, 0, { c: vary(C('slab', pick(r, K.stone)), r, 0.08) }); B.pop(); }
-  for (let k = 0; k < 8; k++) { const a = k / 8 * TAU; B.push(cos(a) * 0.62, 0.72, sin(a) * 0.62, -a - PI / 2); B.box('slab', 0.56, 0.12, 0.38, 0, 0, 0, { c: C('slab', '#8f8a80') }); B.pop(); }
+  for (let k = 0; k < 14; k++) for (let c = 0; c < 2; c++) { const a = (k + c * 0.5) / 14 * TAU; B.push(cos(a) * 0.62, 0.15 + c * 0.32, sin(a) * 0.62, PI / 2 - a); B.add('slab', stoneG(0.3, 0.3, 0.3, 0.04), 0, 0, 0, { c: vary(C('slab', pick(r, K.stone)), r, 0.08) }); B.pop(); }
+  for (let k = 0; k < 14; k++) { const a = k / 14 * TAU; B.push(cos(a) * 0.62, 0.72, sin(a) * 0.62, -a - PI / 2); B.box('slab', 0.3, 0.12, 0.38, 0, 0, 0, { c: C('slab', '#8f8a80') }); B.pop(); }
   B.cyl('winDark', 0.48, 0.48, 0.02, 0, 0.42, 0, { seg: 10 });
   const wc = C('beam', '#6a4a32');
   for (const sx of [-1, 1]) B.box('beam', 0.12, 1.95, 0.12, sx * 0.85, 0.95, 0, { rz: sx * 0.07, c: wc });

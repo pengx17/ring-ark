@@ -1,7 +1,7 @@
 import * as T from 'three';
 import { R, HW, PI, TAU, ALPHA, sin, cos, abs, max, min, sm, rng, frame, patch, U, AX } from './common.js';
 import { waterLevel, riverZ, riverW, biome } from './terrain.js';
-import { merge, setColor, P, wrap, STY } from './common.js';
+import { merge, setColor, P, wrap, STY, crease } from './common.js';
 
 // birds, fireflies and chimney smoke
 export function buildLife(scene, smokes) {
@@ -63,18 +63,18 @@ export function buildLife(scene, smokes) {
   // awning boats drifting on the lake and the Li River reach
   // awning boat: a solid lofted hull (gunwale, bilge, keel, with a deck closing it), ends swept up, arched mat cover on hoops, bow lantern
   const boatGeo = (() => {
-    const NS = 14, Lh = 2.6, pos = [], col = [], idx = [], HULL = [0.16, 0.11, 0.075], DECK = [0.26, 0.19, 0.12];
+    const NS = 22, Lh = 2.6, pos = [], col = [], idx = [], HULL = [0.16, 0.11, 0.075], DECK = [0.26, 0.19, 0.12];
     for (let i = 0; i <= NS; i++) { const u = i / NS * 2 - 1, w = 0.66 * Math.pow(max(0, 1 - Math.pow(abs(u), 3.2)), 0.55) + 0.02, gy = 0.3 + 0.3 * u * u * abs(u), z = u * Lh, dp = 0.42 * (1 - 0.5 * u * u);
       const ring = [[-w, gy], [-w * 0.86, gy - dp * 0.55], [-w * 0.4, gy - dp], [0, gy - dp * 1.05], [w * 0.4, gy - dp], [w * 0.86, gy - dp * 0.55], [w, gy], [w * 0.9, gy - 0.1], [-w * 0.9, gy - 0.1]];
       ring.forEach(([x, y], k) => { pos.push(x, y, z); col.push(...(k > 6 ? DECK : HULL)); });
       if (i < NS) for (let k = 0; k < 9; k++) { const a = i * 9 + k, b = i * 9 + (k + 1) % 9, c = a + 9, d = b + 9; idx.push(a, c, b, b, c, d); } }
-    let g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new T.Float32BufferAttribute(col, 3)); g.setIndex(idx); g = g.toNonIndexed(); g.computeVertexNormals();
-    const parts = [g], add = (geo, c) => { const n = geo.toNonIndexed(); n.deleteAttribute('uv'); n.computeVertexNormals(); setColor(n, c); parts.push(n); };
-    const mat = new T.CylinderGeometry(0.62, 0.62, 2.1, 12, 3, true, 0, PI); mat.rotateZ(PI / 2); mat.rotateY(PI / 2); mat.translate(0, 0.28, -0.2); add(mat, [0.2, 0.17, 0.1]);
-    for (const zz of [-1.25, -0.2, 0.85]) { const hoop = new T.TorusGeometry(0.63, 0.03, 5, 12, PI); hoop.translate(0, 0.28, zz); add(hoop, [0.22, 0.16, 0.1]); }
+    let g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new T.Float32BufferAttribute(col, 3)); g.setIndex(idx); g = crease(g.toNonIndexed(), 50); // a smooth, rounded hull with a crisp gunwale
+    const parts = [g], add = (geo, c) => { let n = geo.toNonIndexed(); n.deleteAttribute('uv'); n = crease(n, 50); setColor(n, c); parts.push(n); };
+    const mat = new T.CylinderGeometry(0.62, 0.62, 2.1, 16, 3, true, 0, PI); mat.rotateZ(PI / 2); mat.rotateY(PI / 2); mat.translate(0, 0.28, -0.2); add(mat, [0.2, 0.17, 0.1]);
+    for (const zz of [-1.25, -0.2, 0.85]) { const hoop = new T.TorusGeometry(0.63, 0.03, 6, 16, PI); hoop.translate(0, 0.28, zz); add(hoop, [0.22, 0.16, 0.1]); }
     for (const zz of [-1.9, 1.6]) { const th = new T.BoxGeometry(1.0, 0.05, 0.28); th.translate(0, 0.34, zz); add(th, DECK); }
     const post = new T.CylinderGeometry(0.02, 0.02, 0.7, 5); post.translate(0, 0.85, 2.1); add(post, [0.2, 0.15, 0.1]);
-    const lant = new T.SphereGeometry(0.11, 8, 6); lant.translate(0, 1.2, 2.1); add(lant, [7, 3.2, 1.2]);
+    const lant = new T.SphereGeometry(0.11, 12, 8); lant.translate(0, 1.2, 2.1); add(lant, [7, 3.2, 1.2]);
     return merge(parts);
   })();
   const NBT = 9, boats = new T.InstancedMesh(boatGeo, patch(new T.MeshLambertMaterial({ vertexColors: true, side: T.DoubleSide })), NBT); boats.frustumCulled = false; boats.castShadow = true; scene.add(boats);

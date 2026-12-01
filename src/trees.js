@@ -3,7 +3,7 @@ import { ConvexGeometry } from 'three/examples/jsm/geometries/ConvexGeometry.js'
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { Tree } from '../node_modules/@dgreenheck/ez-tree/src/lib/tree.js';
 import { TreePreset } from '../node_modules/@dgreenheck/ez-tree/src/lib/presets/index.js';
-import { LOW, PI, TAU, sin, cos, abs, max, min, hypot, floor, sm, lerp, noise, rng, AX, colorize, merge, crease, SMOOTH } from './common.js';
+import { LOW, PI, TAU, sin, cos, abs, max, min, hypot, floor, sm, lerp, noise, rng, AX, colorize, merge, crease, SMOOTH, patch, SWAY, TRANSLUCENT } from './common.js';
 
 const V = new T.Vector3(), Q = new T.Quaternion(), Q2 = new T.Quaternion(), M = new T.Matrix4(), ONE = new T.Vector3(1, 1, 1);
 
@@ -286,36 +286,46 @@ export function bambooLeafTex() {
   if (BAMTEX) return BAMTEX; const w = 512, hh = 128, c = document.createElement('canvas'); c.width = w; c.height = hh; const x = c.getContext('2d'), r = rng(808);
   const prof = u => Math.pow(Math.sin(Math.PI * Math.min(1, u * 1.05)), 0.7) * (1 - 0.25 * u); // width along the frond, base to tip
   const top = [], bot = [], N = 46;
-  for (let i = 0; i <= N; i++) { const u = i / N, tooth = (i % 2 ? 1 : 0.62) + 0.08 * (r() - 0.5), ww = prof(u) * hh * 0.47 * tooth; top.push([u * w * 0.98, hh / 2 - ww]); bot.push([u * w * 0.98, hh / 2 + ww * 0.85]); }
+  for (let i = 0; i <= N * 4; i++) { const u = i / (N * 4), tooth = 0.8 + 0.2 * Math.abs(Math.sin(u * N * Math.PI * 0.5)), ww = prof(u) * hh * 0.47 * tooth; top.push([u * w * 0.98, hh / 2 - ww]); bot.push([u * w * 0.98, hh / 2 + ww * 0.85]); }
   const g = x.createLinearGradient(0, 0, 0, hh); g.addColorStop(0, '#ffffff'); g.addColorStop(0.5, '#e6e6e6'); g.addColorStop(1, '#a8a8a8');
   x.fillStyle = g; x.beginPath(); x.moveTo(0, hh / 2); for (const [px, py] of top) x.lineTo(px, py); for (let i = bot.length - 1; i >= 0; i--) x.lineTo(bot[i][0], bot[i][1]); x.closePath(); x.fill();
   x.strokeStyle = 'rgba(120,120,120,.55)'; x.lineWidth = 2; x.beginPath(); x.moveTo(0, hh / 2); x.lineTo(w * 0.95, hh / 2 + 2); x.stroke();
   BAMTEX = new T.CanvasTexture(c); BAMTEX.colorSpace = T.SRGBColorSpace; BAMTEX.anisotropy = 4; return BAMTEX; }
+// both faces of a frond take the same upward-leaning normal, so a plume seen from below is not a dark blade; the underside only turns
+// a little warmer and glows where the sun shines through it
+// (merged, world-space geometry such as the village clumps must not sway: the sway grows with the vertex height above the origin,
+// which there is the height above the ring's axis, hundreds of metres, and flings the fronds off their culms)
+const BAMMAT = {};
+export function bambooLeafMat(still = false) {
+  return BAMMAT[still] ??= patch(new T.MeshStandardMaterial({ map: bambooLeafTex(), alphaTest: 0.5, alphaToCoverage: true, vertexColors: true, side: T.DoubleSide, roughness: 0.85 }), { key: still ? 'bamleafS' : 'bamleaf', vert: still ? '' : SWAY('.0022', '2.'), light: TRANSLUCENT,
+    diffuse: 'if (!gl_FrontFacing) diffuseColor.rgb *= vec3(.92, .97, .8);',
+    frag: s => { s.fragmentShader = s.fragmentShader.replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\n#ifdef DOUBLE_SIDED\n normal *= faceDirection;\n#endif'); } }); }
 export function lpBamboo(seed, n = 9, lo = false) {
   const r = rng(seed * 37 + 11), parts = [], V = new T.Vector3(), up = new T.Vector3(0, 1, 0), fr = { pos: [], nor: [], uv: [], col: [], idx: [] };
   const tint = (g, c) => { g = g.index ? g.toNonIndexed() : g; if (g.attributes.uv) g.deleteAttribute('uv'); const a = new Float32Array(g.attributes.position.count * 3); for (let i = 0; i < a.length; i += 3) a.set(c, i); g.setAttribute('color', new T.BufferAttribute(a, 3)); return g; };
-  const nc = lo ? max(5, n - 2) : n + 2;
+  const nc = n + 2; // the far version draws the very same culms and fronds (every random draw is made in both), only coarser, so the switch does not pop
   for (let k = 0; k < nc; k++) {
     const a = r() * TAU, d = Math.sqrt(r()) * 1.6, h = 10 + r() * 4, lean = 0.03 + 0.06 * r(), la = a + (r() - 0.5) * 0.8, rad = 0.09 + 0.04 * r(), g0 = 0.9 + 0.2 * r();
     const at = y => { const q = (y / h) ** 3; return V.set(cos(a) * d + cos(la) * lean * h * q, y, sin(a) * d + sin(la) * lean * h * q).clone(); };
-    const seg = lo ? h / 2 : 1.15 + 0.25 * r(); let y = 0;
+    const sr = r(), seg = lo ? h / 2 : 1.15 + 0.25 * sr; let y = 0;
     while (y < h - 1e-3) { const y1 = min(h, y + seg), p0 = at(y), p1 = at(y1), c = new T.CylinderGeometry(rad * (1 - 0.35 * y1 / h), rad * (1 - 0.35 * y / h), p1.distanceTo(p0), lo ? 4 : 6, 1, true);
       c.applyQuaternion(new T.Quaternion().setFromUnitVectors(up, p1.clone().sub(p0).normalize())); c.translate((p0.x + p1.x) / 2, (p0.y + p1.y) / 2, (p0.z + p1.z) / 2);
       { const k0 = (0.45 + 0.55 * sm(0, h * 0.85, y)) * (0.75 + 0.25 * min(1, d / 1.2)); parts.push(tint(c, [0.27 * g0 * k0, 0.47 * g0 * k0, 0.16 * g0 * k0])); }
       if (!lo && y1 < h - 0.5) { const nr = rad * 1.18 * (1 - 0.35 * y1 / h), nd = new T.CylinderGeometry(nr, nr, 0.09, 6, 1, true); nd.translate(p1.x, p1.y, p1.z); { const k0 = 0.5 + 0.5 * sm(0, h * 0.85, y1); parts.push(tint(nd, [0.45 * g0 * k0, 0.55 * g0 * k0, 0.34 * g0 * k0])); } }
       y = y1; }
-    // fronds: arched, drooping saw-edged feathers at the top of the culm, layered and fanning outward
-    const nf = lo ? 2 : 3 + floor(r() * 2);
-    for (let q = 0; q < nf; q++) { const u = lerp(0.74, 0.98, q / max(1, nf - 1)), base = at(h * u), ba = la + (q / max(1, nf - 1) - 0.5) * 2.2 + (r() - 0.5) * 0.5;
-      const L = (lo ? 4.6 : 3.4 + 1.4 * r()) * (1.1 - 0.25 * (u - 0.74) / 0.24), W = L * 0.42, arch = 0.35 + 0.25 * r(), droop = 0.55 + 0.35 * r(), out = new T.Vector3(cos(ba), 0, sin(ba)), side = new T.Vector3(-out.z, 0, out.x);
-      const tw = (r() - 0.5) * 0.5, NS = lo ? 3 : 6, b0 = fr.pos.length / 3, lv = 0.88 + 0.24 * r();
+    // fronds: big arched plumes fanning out from the upper culm; each is cupped like a feather (raised midrib, drooping sides)
+    // so it shades softly across its width, and neighbours overlap into one canopy instead of reading as separate flat blades
+    const nf = 4 + floor(r() * 2);
+    for (let q = 0; q < nf; q++) { const u = lerp(0.66, 0.97, q / max(1, nf - 1)), base = at(h * u), ba = la + (q / max(1, nf - 1) - 0.5) * 3.4 + (r() - 0.5) * 0.6;
+      const L = (4 + 1.6 * r()) * (1.15 - 0.3 * (u - 0.66) / 0.31), W = L * 0.5, arch = 0.3 + 0.25 * r(), droop = 0.6 + 0.35 * r(), out = new T.Vector3(cos(ba), 0, sin(ba)), side = new T.Vector3(-out.z, 0, out.x);
+      const tw = (r() - 0.5) * 0.4, NS = lo ? 3 : 6, NW = lo ? 1 : 2, b0 = fr.pos.length / 3, lv = 0.9 + 0.2 * r();
       for (let s2 = 0; s2 <= NS; s2++) { const t = s2 / NS, ly = L * (arch * t * (1 - t) * 1.2 - droop * t * t * 0.55), lx = L * t * (1 - 0.15 * t * t);
-        for (const e of [-1, 1]) { const ww = e * W * 0.5, p = base.clone().addScaledVector(out, lx).addScaledVector(side, ww * cos(tw)).add(new T.Vector3(0, ly + ww * sin(tw), 0));
-          fr.pos.push(p.x, p.y, p.z); fr.nor.push(out.x * 0.25, 1, out.z * 0.25); fr.uv.push(t, e < 0 ? 1 : 0); const kk = lv * (0.72 + 0.33 * t); fr.col.push(0.15 * kk, 0.34 * kk, 0.1 * kk); }
-        if (s2 < NS) { const a0 = b0 + s2 * 2; fr.idx.push(a0, a0 + 2, a0 + 1, a0 + 1, a0 + 2, a0 + 3); } } }
+        for (let w2 = 0; w2 <= NW; w2++) { const e = w2 / NW * 2 - 1, ww = e * W * 0.5, cup = -W * 0.3 * e * e * sm(0, 0.35, t), p = base.clone().addScaledVector(out, lx).addScaledVector(side, ww * cos(tw)).add(new T.Vector3(0, ly + ww * sin(tw) + cup, 0));
+          fr.pos.push(p.x, p.y, p.z); fr.uv.push(t, (1 - e) / 2); const kk = lv * (0.78 + 0.3 * t) * (1 - 0.12 * e * e); fr.col.push(0.16 * kk, 0.36 * kk, 0.1 * kk); }
+        if (s2 < NS) for (let w2 = 0; w2 < NW; w2++) { const a0 = b0 + s2 * (NW + 1) + w2, a1 = a0 + NW + 1; fr.idx.push(a0, a1, a0 + 1, a0 + 1, a1, a1 + 1); } } }
   }
-  const lg = new T.BufferGeometry(); lg.setAttribute('position', new T.Float32BufferAttribute(fr.pos, 3)); lg.setAttribute('normal', new T.Float32BufferAttribute(fr.nor, 3)); lg.setAttribute('uv', new T.Float32BufferAttribute(fr.uv, 2)); lg.setAttribute('color', new T.Float32BufferAttribute(fr.col, 3)); lg.setIndex(fr.idx);
-  { const nn = lg.attributes.normal; for (let i = 0; i < nn.count; i++) { V.set(nn.getX(i), nn.getY(i), nn.getZ(i)).normalize(); nn.setXYZ(i, V.x, V.y, V.z); } }
+  const lg = new T.BufferGeometry(); lg.setAttribute('position', new T.Float32BufferAttribute(fr.pos, 3)); lg.setAttribute('uv', new T.Float32BufferAttribute(fr.uv, 2)); lg.setAttribute('color', new T.Float32BufferAttribute(fr.col, 3)); lg.setIndex(fr.idx); lg.computeVertexNormals();
+  { const nn = lg.attributes.normal; for (let i = 0; i < nn.count; i++) { V.set(nn.getX(i), nn.getY(i), nn.getZ(i)); if (V.y < 0) V.negate(); V.y += 0.6; V.normalize(); nn.setXYZ(i, V.x, V.y, V.z); } }
   const g = crease(merge(parts.map(q => { q.computeVertexNormals(); return q; })), 60); g.setAttribute('uv', new T.BufferAttribute(new Float32Array(g.attributes.position.count * 2), 2)); // a uv channel so it merges with the textured builder parts
   g.userData.leaves = lg.toNonIndexed(); return g;
 }
@@ -339,8 +349,8 @@ export function softTree(seed, tint, lo = false) {
 }
 export function softPine(seed, tint, lo = false) {
   const r = rng(seed * 43 + 9), H = 9 + r() * 6, n = lo ? 4 : 6 + floor(r() * 3), seg = lo ? 8 : 14, tiers = [], hue = 0.94 + 0.12 * r();
-  for (let i = 0; i < n; i++) { const u = i / (n - 1), rad = lerp(H * 0.3, H * 0.09, Math.pow(u, 0.9)) * (0.92 + 0.16 * r()), y0 = lerp(H * 0.18, H * 0.86, u), h = lerp(H * 0.34, H * 0.22, u) * (i == n - 1 ? 1.4 : 1);
-    const prof = [[0.08, -h * 0.05], [rad * 0.7, -h * 0.02], [rad, h * 0.06], [rad * 0.86, h * 0.2], [rad * 0.55, h * 0.48], [rad * 0.22, h * 0.8], [0.02, h]].map(([x, y]) => new T.Vector2(x, y));
+  for (let i = 0; i < n; i++) { const u = i / (n - 1), rad = H * 0.3 * Math.pow(0.2 + 0.8 * (1 - Math.pow(u, 2.2)), 0.85) * (0.92 + 0.16 * r()), /* an ogive, not a straight cone: the crown rounds off towards the top */ y0 = lerp(H * 0.18, H * 0.86, u), h = lerp(H * 0.34, H * 0.22, u) * (i == n - 1 ? 1.4 : 1);
+    const top_ = i == n - 1, prof = (top_ ? [[0.08, -h * 0.05], [rad * 0.7, -h * 0.02], [rad, h * 0.08], [rad * 0.92, h * 0.28], [rad * 0.68, h * 0.55], [rad * 0.4, h * 0.8], [rad * 0.16, h * 0.95], [0.02, h]] : [[0.08, -h * 0.05], [rad * 0.7, -h * 0.02], [rad, h * 0.06], [rad * 0.93, h * 0.22], [rad * 0.7, h * 0.48], [rad * 0.38, h * 0.76], [rad * 0.12, h * 0.94], [0.02, h]]).map(([x, y]) => new T.Vector2(x, y)); // convex tiers with a blunt, rounded tip: a soft cone, not a spike
     let g = new T.LatheGeometry(prof, seg); g.deleteAttribute('uv'); g.deleteAttribute('normal'); g = mergeVertices(g, 1e-3); const p = g.attributes.position, ph = r() * TAU;
     for (let k = 0; k < p.count; k++) { const x = p.getX(k), y = p.getY(k), z = p.getZ(k), a = Math.atan2(z, x), rr = hypot(x, z), w = 1 + 0.12 * sin(a * 5 + ph) * sm(0, rad, rr) + 0.05 * noise(x + seed, y, z); p.setXYZ(k, x * w, y - 0.12 * h * sm(rad * 0.6, rad, rr) * (0.5 + 0.5 * sin(a * 5 + ph)), z * w); }
     g.translate((r() - 0.5) * 0.2, y0, (r() - 0.5) * 0.2);

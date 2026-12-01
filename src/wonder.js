@@ -2,7 +2,7 @@ import * as T from 'three';
 import { MarchingCubes } from 'three/examples/jsm/objects/MarchingCubes.js';
 import { R, PI, TAU, sin, cos, abs, max, min, hypot, floor, sm, lerp, noise, rng, P, frame, patch, Builder, merge, U, SMOOTH, crease } from './common.js';
 import { pavilion } from './east.js';
-import { lpPine } from './trees.js';
+import { softPine } from './trees.js';
 
 // 浮山, the floating mountain. Near the axis the spin barely holds anything down, so an island of rock hangs there, chained to the axle.
 // Its top faces the axis and is grassed; its rock underside tapers toward the land far below. Water spilling off the rim leaves with
@@ -40,7 +40,7 @@ export function buildWonder(scene, mats, lamps, smokes) {
   B.push(4, top(4, -3) - 0.2, -3, 0.5); pavilion(B, r, 6, 5, 2, lamps); B.pop();
   B.add('slab', new T.CylinderGeometry(1.6, 1.6, 0.4, 10), -9, top(-9, 6) + 0.2, 6, { c: [0.7, 0.68, 0.62] });
   const fb = B.finish(scene, mats); for (const k in fb) { fb[k].castShadow = true; }
-  { const kinds = [1, 2, 3].map(sd => lpPine(sd + 40, [0.065, 0.2, 0.13])), pm = patch(new T.MeshStandardMaterial({ vertexColors: true, flatShading: !SMOOTH, roughness: 0.92 }), { key: 'wpine' });
+  { const kinds = [1, 2, 3].map(sd => softPine(sd + 40, [0.065, 0.2, 0.13])), pm = patch(new T.MeshStandardMaterial({ vertexColors: true, flatShading: !SMOOTH, roughness: 0.92 }), { key: 'wpine' });
     const lists = kinds.map(() => []);
     for (let i = 0; i < 70; i++) { const a = r() * TAU, rr = 6 + r() * 15, x = cos(a) * rr, z = sin(a) * rr; if (hypot(x - 4, z + 3) < 7 || prof(0) * 0.95 < hypot(x, z * 1.08)) continue; lists[floor(r() * 3)].push(M.clone().multiply(new T.Matrix4().compose(Q.set(x, top(x, z) - 0.3, z), new T.Quaternion().setFromAxisAngle(new T.Vector3(0, 1, 0), r() * TAU), new T.Vector3().setScalar(0.35 + r() * 0.35)))); }
     kinds.forEach((k, j) => { for (const part of [k.leaf, k.trunk]) { const im = new T.InstancedMesh(part, pm, lists[j].length); lists[j].forEach((m, i) => im.setMatrixAt(i, m)); im.castShadow = true; im.frustumCulled = false; scene.add(im); } }); }

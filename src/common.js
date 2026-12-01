@@ -216,7 +216,7 @@ export class Builder {
     return this.add(mat, g, x, y, z, o);
   }
   cyl(mat, rt, rb, h, x, y, z, o = {}) {
-    const g = new T.CylinderGeometry(rt, rb, h, o.seg || 10, 1, !!o.open), uv = g.attributes.uv, tl = o.tile || 2;
+    const g = new T.CylinderGeometry(rt, rb, h, max(o.seg || 10, Math.ceil(min(24, max(rt, rb) * 40))), 1, !!o.open), uv = g.attributes.uv, tl = o.tile || 2; // thick ones get enough sides to read as round
     const cir = TAU * max(rt, rb) / tl;
     const nr = g.attributes.normal, ps = g.attributes.position;
     for (let i = 0; i < uv.count; i++) { if (abs(nr.getY(i)) > 0.9) uv.setXY(i, ps.getX(i) / tl, ps.getZ(i) / tl); else uv.setXY(i, uv.getX(i) * cir, uv.getY(i) * h / tl); }

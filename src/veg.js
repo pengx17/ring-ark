@@ -2,7 +2,7 @@ import { ConvexGeometry } from 'three/examples/jsm/geometries/ConvexGeometry.js'
 import { MarchingCubes } from 'three/examples/jsm/objects/MarchingCubes.js';
 import * as T from 'three';
 import { LOW, STY, BAND, R, HW, PI, TAU, WATER, sin, cos, abs, max, min, hypot, floor, sm, lerp, wrap, noise, fbm, rng, P, frame, patch, SWAY, TRANSLUCENT, colorize, merge, SMOOTH } from './common.js';
-import { pineGeo, leafGeo, ezGeo, styTree, styRock, lpPine, lpRock, lpBamboo, bambooLeafTex, softTree, softPine, softRock, hullTree, clumpTex, leafTex, needleTex } from './trees.js';
+import { pineGeo, leafGeo, ezGeo, styTree, styRock, lpPine, lpRock, lpBamboo, bambooLeafMat, softTree, softPine, softRock, hullTree, clumpTex, leafTex, needleTex } from './trees.js';
 import { stamp, terrain, grassMask, siteDist, waterLevel, TD, biome, riverZ, riverW, pathZ, falls, fallC, trailDist } from './terrain.js';
 
 const V = new T.Vector3();
@@ -71,7 +71,8 @@ export function buildVeg(scene, tex, colliders, blocked, MD) {
   if (STY == 2) { rocks.forEach((k, j) => { k.leaf = styRock(j + 1); k.leaf.scale(0.55, 0.55, 0.55); k.mat = styS; }); [[0, 21, [0.2, 0.42, 0.1]], [3, 22, [0.14, 0.34, 0.12]]].forEach(([bi, sd, tn]) => { const b = hullTree(sd, 1.4, 2.2, 4, tn, 'bush'); bushes[bi].leaf = b.leaf; bushes[bi].mat = pLeaf; bushes.push({ leaf: b.core, mat: pCore, list: bushes[bi].list }); }); }
   else if (STY) { const RND = !location.search.includes('round=0'); rocks.forEach((k, j) => { k.leaf = RND ? softRock(j + 1) : lpRock(j + 1); k.leaf.scale(0.55, 0.55, 0.55); k.mat = styS; });
     const bush = (sd, tn) => { if (!RND) return styTree(sd, 'bush', tn).leaf; const t = softTree(sd, tn, true); const g = t.leaf.clone(); g.translate(0, -5.6, 0); g.scale(0.32, 0.32, 0.32); return g; }; // a bush: a small rounded crown sitting on the ground
-    bushes[0].leaf = bush(21, [0.14, 0.33, 0.09]); bushes[0].mat = styM; bushes[3].leaf = bush(22, [0.1, 0.28, 0.1]); bushes[3].mat = styM; }
+    bushes[0].leaf = bush(21, [0.14, 0.33, 0.09]); bushes[0].mat = styM; bushes[3].leaf = bush(22, [0.1, 0.28, 0.1]); bushes[3].mat = styM;
+    if (RND) [[1, 23, [0.12, 0.3, 0.08]], [2, 24, [0.18, 0.36, 0.1]], [4, 25, [0.2, 0.33, 0.08]]].forEach(([bi, sd, tn]) => { bushes[bi].leaf = bush(sd, tn); bushes[bi].mat = styM; }); } // (the scanned ferns and sorrel are crumpled photo cards: they read as a scatter of jagged polygons beside the rounded plants)
   const slopeDeg = (t, z, d = 1.5) => Math.atan(Math.hypot((terrain(t + d / R, z) - terrain(t - d / R, z)) / (2 * d), (terrain(t, z + d) - terrain(t, z - d)) / (2 * d))) * 57.3;
   const inFall = (t, z) => z < riverZ(t) && falls.some(f => abs(wrap(t - f.t) * R - fallC(f, z)) < 6);
   const stp = (t, z, d = 1.2) => abs(terrain(t + d / R, z) - terrain(t - d / R, z)) + abs(terrain(t, z + d) - terrain(t, z - d));
@@ -250,11 +251,11 @@ export function buildVeg(scene, tex, colliders, blocked, MD) {
     }
   }
   const nearMeshes = [];
-  const inst = (g, m, list, shadow = true, near = 0) => {
+  const inst = (g, m, list, shadow = true, near = 0, NB = 1) => {
     if (!g || !list.length) return;
-    const NK = 24, bk = [...Array(NK)].map(() => []); // one mesh per sector of the ring, so culling works
-    for (const mm of list) { const e = mm.elements; bk[((floor(Math.atan2(e[12], -e[13]) / TAU * NK) % NK) + NK) % NK].push(mm); }
-    for (const b of bk) { if (!b.length) continue; const x = new T.InstancedMesh(g, m, b.length); b.forEach((mm, i) => x.setMatrixAt(i, mm)); x.castShadow = shadow; x.receiveShadow = true; scene.add(x); if (near) nearMeshes.push({ m: x, t: (bk.indexOf(b) + 0.5) / NK * TAU, d: near }); }
+    const NK = 24, bk = [...Array(NK * NB)].map(() => []); // one mesh per sector of the ring (and, for dense heavy plants, per band across it), so culling and the detail switch work
+    for (const mm of list) { const e = mm.elements; bk[(((floor(Math.atan2(e[12], -e[13]) / TAU * NK) % NK) + NK) % NK) * NB + min(NB - 1, floor((e[14] + HW) / (2 * HW) * NB))].push(mm); }
+    bk.forEach((b, k) => { if (!b.length) return; const x = new T.InstancedMesh(g, m, b.length); b.forEach((mm, i) => x.setMatrixAt(i, mm)); x.castShadow = shadow; x.receiveShadow = true; scene.add(x); if (near) nearMeshes.push({ m: x, t: (floor(k / NB) + 0.5) / NK * TAU, z: -HW + (k % NB + 0.5) * 2 * HW / NB, hz: HW / NB, d: near }); });
   };
   // two levels of detail per sector: full crowns near the walker, a few large cards beyond
   for (const k of kinds) { const D = LOW ? 34 : 55; if (k.sty && k.lod) { const D_ = k.pine && !k.leaf.userData.soft ? 400 : 90; inst(k.trunk, k.bmat, k.list, true, 0); inst(k.leaf, k.mat, k.list, true, D_); inst(k.lo, k.mat, k.list, false, -D_); continue; } if (k.sty) { inst(k.trunk, k.bmat, k.list, true, 0); inst(k.leaf, k.mat, k.list, true, 0); if (k.core) inst(k.core, k.bmat, k.list, true, 0); continue; } inst(k.leaf, k.mat, k.list, !LOW, D); inst(k.lo, k.mat, k.list, false, -D); inst(k.trunk, barkMat, k.list, true, D); inst(k.trunkLo, barkMat, k.list, false, -D); }
@@ -286,9 +287,9 @@ export function buildVeg(scene, tex, colliders, blocked, MD) {
       if (!(sd < s.r * 1.5 && r() < 0.5) && fbm(x * 0.03 + 40, y * 0.03, z * 0.03, 2) < 0.16 - 0.3 * bB) continue;
       groves.push(frame(t, z, terrain(t, z) - 0.1, r() * TAU, 0.8 + r() * 0.5).clone());
     }
-    const bLeaf = patch(new T.MeshStandardMaterial({ map: STY == 1 ? bambooLeafTex() : null, alphaTest: 0.5, alphaToCoverage: true, vertexColors: true, side: T.DoubleSide, roughness: 0.85 }), { key: 'bamleaf', vert: SWAY('.0022', '2.'), diffuse: 'if (!gl_FrontFacing) diffuseColor.rgb *= .5;' }); // the underside of a frond is in shade: without this the canopy reads as one flat, washed-out green
+    const bLeaf = STY == 1 ? bambooLeafMat() : patch(new T.MeshStandardMaterial({ alphaTest: 0.5, alphaToCoverage: true, vertexColors: true, side: T.DoubleSide, roughness: 0.85 }), { key: 'bamleaf', vert: SWAY('.0022', '2.') });
     if (STY == 1) { const bm = patch(new T.MeshStandardMaterial({ vertexColors: true, flatShading: !SMOOTH, roughness: 0.9, side: T.DoubleSide }), { key: 'lpbamboo', vert: SWAY('.0022', '2.') });
-      const kinds_ = [[1, 9], [2, 11], [3, 7]], lists = kinds_.map(() => []); groves.forEach((m, i) => lists[i % 3].push(m)); kinds_.forEach(([sd, nn], i) => { const near = lpBamboo(sd, nn), far = lpBamboo(sd, nn, true); inst(near, bm, lists[i], !LOW, 40); inst(near.userData.leaves, bLeaf, lists[i], !LOW, 40); inst(far, bm, lists[i], false, -40); inst(far.userData.leaves, bLeaf, lists[i], false, -40); }); } // full clumps near, a stalk-and-crown version beyond 80 m
+      const kinds_ = [[1, 9], [2, 11], [3, 7]], lists = kinds_.map(() => []); groves.forEach((m, i) => lists[i % 3].push(m)); kinds_.forEach(([sd, nn], i) => { const near = lpBamboo(sd, nn), far = lpBamboo(sd, nn, true); inst(near, bm, lists[i], !LOW, 40, 4); inst(near.userData.leaves, bLeaf, lists[i], !LOW, 40, 4); inst(far, bm, lists[i], false, -40, 4); inst(far.userData.leaves, bLeaf, lists[i], false, -40, 4); }); } // full clumps near, a stalk-and-crown version beyond 80 m
     else { inst(cg, culmMat, groves, !LOW, LOW ? 150 : 260); inst(lg, leafB, groves, false, LOW ? 150 : 260); }
   }
   { // fallen logs and stumps
@@ -320,7 +321,7 @@ export function buildVeg(scene, tex, colliders, blocked, MD) {
   const fcols = [[1, 1, 1], [1, 0.85, 0.2], [0.75, 0.45, 1], [1, 0.4, 0.45], [0.5, 0.7, 1]];
   for (let s = 0; s < NS; s++) {
     const lists = tufts.map(() => []), fl = flowers.map(() => []), sec = { t: (s + 0.5) / NS * TAU, meshes: [] };
-    const GK = qn_('grassk', STY == 1 ? 0.45 : 1); // fewer tufts in the painted look: the ground colour carries the grass, tufts only add a little texture
+    const GK = qn_('grassk', STY == 1 ? 0 : 1); // the rounded look draws no blade tufts at all: they are what reads as a field of little triangles // fewer tufts in the painted look: the ground colour carries the grass, tufts only add a little texture
     for (let i = 0; i < (LOW ? 4500 : 17000) * GK; i++) {
       const t = (s + r()) / NS * TAU, z = (r() * 2 - 1) * (HW - 0.5), gm = grassMask(t, z);
       if (gm < 0.25 || r() > gm * 1.2) continue;
@@ -332,7 +333,7 @@ export function buildVeg(scene, tex, colliders, blocked, MD) {
         if (STY >= 1) { const v = 0.85 + 0.3 * r() + 0.25 * n; lists[floor(r() * 3)].push([mm, [v * (0.82 + 0.12 * bMp - 0.1 * bB + 0.1 * bA), v * (1 + 0.06 * bF - 0.05 * bA), v * (0.8 + 0.2 * bA + 0.1 * bB)]]); continue; }
         lists[floor(r() * 3)].push([mm, [b * (1 + 0.5 * max(0, -n)) * (1 + 0.5 * bF + 0.05 * bMp + 0.45 * bMs - 0.25 * bB - 0.2 * bA), b * (1 + 0.1 * bF - 0.05 * bMp + 0.05 * bMs - 0.2 * bB - 0.1 * bA), b * (0.8 - 0.25 * bF - 0.3 * bMs + 0.15 * bA)]]); }
     }
-    for (let i = 0, nR = (STY == 1 ? 40 : 520) + 2600 * biome(sec.t, 'marsh'); i < nR; i++) { // reeds along the banks, dense beds in the marsh
+    for (let i = 0, nR = STY == 1 ? 0 : 520 + 2600 * biome(sec.t, 'marsh'); i < nR; i++) { // reeds along the banks, dense beds in the marsh
       const t = (s + r()) / NS * TAU, z = riverZ(t) + (r() < 0.5 ? 1 : -1) * (riverW(t) + (r() * 3.2 - 1.2)), h = terrain(t, z);
       const wl = waterLevel(t, z); if (abs(z) > HW - 1 || h < wl - 0.35 || h > wl + 0.7) continue;
       const k = 0.75 + 0.4 * r(); lists[floor(r() * 3)].push([frame(t, z, h - 0.05, r() * TAU, 2.6 + r() * 1.8).clone(), [k * 0.95, k * 0.9, k * 0.5]]);
@@ -348,7 +349,7 @@ export function buildVeg(scene, tex, colliders, blocked, MD) {
   }
   return Object.assign(cam => {
     const p = cam.position, rr = hypot(p.x, p.y), out = rr > R + 8 || abs(p.z) > HW + 40, ct = Math.atan2(p.x, -p.y);
-    for (const n of nearMeshes) { const ad = abs(wrap(n.t - ct)) * R; n.m.visible = n.d > 0 ? !out && ad < n.d + 35 : out || ad >= -n.d + 35; }
+    for (const n of nearMeshes) { const ad = hypot(abs(wrap(n.t - ct)) * R, max(0, abs(p.z - n.z) - n.hz) * (n.hz < HW)) - 35; n.m.visible = n.d > 0 ? !out && ad < n.d : out || ad >= -n.d; }
     for (const s of sectors) { const vis = !out && abs(wrap(s.t - ct)) * R < 54; for (const m of s.meshes) m.visible = vis; }
   }, { sectors, nearMeshes, kinds, bushes, rocks });
 }

@@ -17,7 +17,7 @@ import * as TX from './tex.js';
 import { makeAudio } from './audio.js';
 import { buildLife } from './life.js';
 import { loadModels } from './models.js';
-import { leafTex, bambooLeafTex } from './trees.js';
+import { leafTex, bambooLeafMat } from './trees.js';
 
 const Q = new URLSearchParams(location.search), qn = (k, d) => Q.has(k) ? parseFloat(Q.get(k)) : d;
 const hud = document.getElementById('hud'), intro = document.getElementById('intro'), prog = document.getElementById('prog');
@@ -52,7 +52,7 @@ async function main() {
   for (const k of ['c', 'n', 'r', 'a']) tex['stone_' + k].repeat.set(1, 2);
   for (const k of ['c', 'n', 'r']) tex['slab_' + k].repeat.set(1, 2);
   const mats = {
-    bamleaf: patch(new T.MeshStandardMaterial({ map: bambooLeafTex(), alphaTest: 0.5, alphaToCoverage: true, vertexColors: true, side: T.DoubleSide, roughness: 0.85 }), { key: 'bamleaf', vert: SWAY('.0022', '2.'), diffuse: 'if (!gl_FrontFacing) diffuseColor.rgb *= .5;' }),
+    bamleaf: bambooLeafMat(true),
     ivy: S({ map: (tex.leafCluster = leafTex(tex)), alphaTest: 0.42, alphaToCoverage: true, vertexColors: true, roughness: 0.8, side: T.DoubleSide }),
     plaster: pbr('plaster', { aoMapIntensity: 0.7 }),
     lime: pbr('lime', { normalScale: new T.Vector2(0.6, 0.6) }, {}),
