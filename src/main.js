@@ -460,7 +460,9 @@ async function main() {
   intro.classList.add('ready'); prog.textContent = '点击 或 按回车 进入';
   if (Q.has('shot')) { intro.style.display = 'none'; hud.style.display = 'none'; }
 
+  let refit = false; // a new render scale is applied at the start of the next frame: resizing the canvas clears it, and doing that after this frame was drawn would show a black frame
   renderer.setAnimationLoop(now => {
+    if (refit) { refit = false; fit(); }
     const dt = clamp((now - last) / 1e3, 0, 0.05); last = now; tm += dt;
     phi += dt * TAU / DAY * timeScale; setSun();
     U.uTime.value = tm;
@@ -554,8 +556,8 @@ async function main() {
     if (!Q.has('shot') && !Q.has('dpr') && entered && !document.hidden) { // adaptive resolution: drop the render scale while frames run long, try to win it back later
       const ad = window.__ad || (window.__ad = { sum: 0, n: 0, t: tm, hold: 0, failAt: -1e9 }); ad.sum += min(dt, 0.1); ad.n++;
       if (tm - ad.t > 2.5) { const ms = ad.sum / ad.n * 1000; ad.sum = ad.n = 0; ad.t = tm;
-        if (ms > 21 && dynK > 0.5) { if (tm - ad.hold < 6) ad.failAt = tm; dynK = max(0.55, dynK - 0.15); ad.hold = tm; fit(); }
-        else if (ms < 17.8 && dynK < 1 && tm - ad.hold > 12 && tm - ad.failAt > 60) { dynK = min(1, dynK + 0.15); ad.hold = tm; fit(); } } }
+        if (ms > 21 && dynK > 0.56) { if (tm - ad.hold < 6) ad.failAt = tm; dynK = max(0.55, dynK - 0.15); ad.hold = tm; refit = true; }
+        else if (ms < 17.8 && dynK < 0.99 && tm - ad.hold > 12 && tm - ad.failAt > 60) { dynK = min(1, dynK + 0.15); ad.hold = tm; refit = true; } } }
     if (++frames == 3) document.title = 'ready';
     if (Q.has('stats') && frames == 12) { const agg = {}; scene.traverse(o => { if (!o.isMesh || !o.visible) return; const g = o.geometry, n = (g.index ? g.index.count : g.attributes.position.count) / 3 * (o.isInstancedMesh ? o.count : 1), k = (o.material.customProgramCacheKey ? o.material.customProgramCacheKey() : o.material.type) + (o.isInstancedMesh ? '*' : ''); agg[k] = (agg[k] || 0) + n; }); window.__top = Object.entries(agg).sort((x, y) => y[1] - x[1]).slice(0, 12).map(([k, n]) => k + '=' + (n / 1e6).toFixed(2) + 'M').join(' '); console.log('TOP ' + Object.entries(agg).sort((x, y) => y[1] - x[1]).slice(0, 9).map(([k, n]) => k + '=' + (n / 1e6).toFixed(2) + 'M').join(' ')); }
     if (Q.has('stats')) { const pf = window.__pf || (window.__pf = { t: [], calls: 0, tris: 0 }); pf.t.push(performance.now()); if (pf.t.length > 240) pf.t.shift(); pf.calls = renderer.info.render.calls; pf.tris = renderer.info.render.triangles; }
