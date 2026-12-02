@@ -260,9 +260,9 @@ async function main() {
   setSun();
 
   if (LOW || Q.has('slim')) { // on a phone there is little room: what the vertices carry is packed (normals in bytes, colours in halves)
-    const seen = new Set(); scene.traverse(q => { const g = q.geometry; if (!g || seen.has(g)) return; seen.add(g); for (const n of ['normal', 'color', 'uv', 'splat']) { const a = g.attributes[n]; if (!a || a.isInterleavedBufferAttribute || !(a.array instanceof Float32Array)) continue; const S = a.array, N = S.length; let lo = 0, hi = 0; for (let i = 0; i < N; i++) { const v = S[i]; if (v < lo) lo = v; else if (v > hi) hi = v; }
-      if (n == 'normal') { const o = new Int8Array(N); for (let i = 0; i < N; i++) o[i] = Math.round(clamp(S[i], -1, 1) * 127); g.setAttribute(n, new T.BufferAttribute(o, a.itemSize, true)); }
-      else if (lo >= 0 && hi <= 1) { const o = new Uint16Array(N); for (let i = 0; i < N; i++) o[i] = Math.round(S[i] * 65535); g.setAttribute(n, new T.BufferAttribute(o, a.itemSize, true)); } } }); }
+    const seen = new Set(), done = new Map(); /* (pieces that share one attribute go on sharing it: a copy each, the land's 32 took more room than was saved) */ scene.traverse(q => { const g = q.geometry; if (!g || seen.has(g)) return; seen.add(g); for (const n of ['normal', 'color', 'uv', 'splat']) { const a = g.attributes[n]; if (done.has(a)) { g.setAttribute(n, done.get(a)); continue; } if (!a || a.isInterleavedBufferAttribute || !(a.array instanceof Float32Array)) continue; const S = a.array, N = S.length; let lo = 0, hi = 0; for (let i = 0; i < N; i++) { const v = S[i]; if (v < lo) lo = v; else if (v > hi) hi = v; }
+      if (n == 'normal') { const o = new Int8Array(N); for (let i = 0; i < N; i++) o[i] = Math.round(clamp(S[i], -1, 1) * 127); g.setAttribute(n, new T.BufferAttribute(o, a.itemSize, true)); done.set(a, g.attributes[n]); }
+      else if (lo >= 0 && hi <= 1) { const o = new Uint16Array(N); for (let i = 0; i < N; i++) o[i] = Math.round(S[i] * 65535); g.setAttribute(n, new T.BufferAttribute(o, a.itemSize, true)); done.set(a, g.attributes[n]); } } }); }
   // environment capture (rotates with the sun)
   await tick('采集环境光');
   const phi0 = phi;
