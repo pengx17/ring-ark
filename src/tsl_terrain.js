@@ -2,7 +2,7 @@
 import * as T from 'three';
 import { Fn, If, Loop, Break, Discard, pass, float, vec2, vec3, vec4, mix, smoothstep, step, clamp, dot, cross, normalize, max, min, abs, pow, sin, cos, atan, fract, floor, length, reflect, mod, log2, exp, exp2, fwidth, uniformArray, positionWorld, positionLocal, positionView, positionViewDirection, normalGeometry, normalView, normalMap, uv, varying, attribute, vertexColor, diffuseColor, roughness, texture, cameraPosition, cameraViewMatrix, cameraProjectionMatrix, cameraNear, cameraFar, screenUV, screenSize, perspectiveDepthToViewZ, BRDF_GGX, EnvironmentBRDF } from 'three/tsl';
 import { liftTex, U, R, HW, WATER, TAU, PI, LOW } from './common.js';
-import { sunE, insideF, dayF, lampGate } from './tsl.js';
+import { sunE, sunDir, insideF, dayF, lampGate } from './tsl.js';
 
 // smoothstep that also takes its edges the other way round (WGSL refuses constant edges that fall)
 const ss = (a, b, x) => a <= b ? smoothstep(a, b, x) : smoothstep(b, a, x).oneMinus();
@@ -159,6 +159,7 @@ function ssrMarch(ro, rd, jit) {
 class WaterLighting extends T.LightingModel {
   constructor(foam) { super(); this.foam = foam; }
   direct({ lightDirection, lightColor, reflectedLight, lightNode }) {
+    if (lightNode?.light?.isDirectionalLight) lightDirection = normalize(cameraViewMatrix.mul(vec4(sunDir(positionWorld), 0)).xyz).toVar();
     const specR = clamp(mix(float(0.068), float(0.16), smoothstep(0.65, 2.2, aFl)), 0.055, 0.22);
     const glint = (lc, k) => reflectedLight.directSpecular.addAssign(min(lc.mul(max(dot(normalView, lightDirection), 0)).mul(BRDF_GGX({ lightDirection, f0: vec3(0.025), f90: float(1), roughness: specR })).mul(k), vec3(0.72)));
     if (!lightNode?.light?.isDirectionalLight) { lampGate(lightNode, () => glint(lightColor, 0.30)); return; }

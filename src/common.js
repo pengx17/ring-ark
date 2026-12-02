@@ -55,6 +55,10 @@ export function frame(t, z, h, yaw = 0, s = 1, o = new T.Matrix4()) {
   return o.compose(_v, _q, _s.set(s, s, s));
 }
 
+// where the light comes from: the star in the middle of the drum, leaning a little (metres along the ring, and across it, for every metre down), so that it
+// lights walls and throws shadows a man can see; it is always day
+export const LEAN = [0.52, 0.34];
+export const sunAtP = (p, o) => { const l = Math.hypot(p.x, p.y) || 1e-4, n = Math.hypot(p.x, p.y, p.z) || 1; return o.set(-p.x / n - p.y / l * LEAN[0], -p.y / n + p.x / l * LEAN[0], -p.z / n + LEAN[1]).normalize(); };
 // the river's level round the ring (its height over WATER; filled when the land is built), for the shaders
 export const liftTex = (() => { const t = new T.DataTexture(new Uint16Array(2048), 2048, 1, T.RedFormat, T.HalfFloatType); t.wrapS = T.RepeatWrapping; t.magFilter = t.minFilter = T.LinearFilter; return t; })();
 // the shared uniforms (TSL uniform nodes; .value reads and writes)

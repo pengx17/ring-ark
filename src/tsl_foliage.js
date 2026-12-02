@@ -3,7 +3,7 @@
 // import each other: U is not there yet at load)
 import { Fn, float, vec2, vec3, vec4, mix, smoothstep, clamp, max, pow, atan, dot, length, distance, normalize, log2, sqrt, select, uv, attribute, varying, positionGeometry, normalViewGeometry, cameraPosition, modelWorldMatrix, modelViewMatrix, diffuseColor, vertexColor, materialOpacity, materialReference } from 'three/tsl';
 import { U, R } from './common.js';
-import { vWp, vn, edgeFade, IM, instM, instOrigin, localSway } from './tsl.js';
+import { sunDir, vWp, vn, edgeFade, IM, instM, instOrigin, localSway } from './tsl.js';
 
 // ---- leaf cards -------------------------------------------------------------------------------------------------------------------
 // the mip chain averages thin leaves into faint alpha: lift it with the mip level (of a 512 px map), so foliage far off fills in rather than thinning to specks
@@ -29,7 +29,7 @@ const clumpNormal = () => { const d = clumpOffset().mul(0.9), ball = normalize(v
 const clumpShadowPos = () => varying(Fn((_, b) => {
   const I = instM(b), cen = cenA(b), c = vec4(cen.xyz, 1), r = vec4(cen.w, 0, 0, 0);
   const cw = modelWorldMatrix.mul(I ? I.mul(c) : c).xyz, rw = modelWorldMatrix.mul(I ? I.mul(r) : r).xyz;
-  return cw.add(normalize(U.uSun).mul(length(rw)).mul(1.7)); })());
+  return cw.add(sunDir(cw).mul(length(rw)).mul(1.7)); })());
 // ---- grass and flowers --------------------------------------------------------------------------------------------------------------
 // ---- birch marks: the black marks of a birch's bole, drawn per pixel where the vertex colour is the birch's white
 const birchMarks = () => Fn(() => { const vc = vertexColor(), c = vc.rgb, hh = float(260).sub(length(vWp.xy)), ax = atan(vWp.x, vWp.y.negate()).mul(260);
@@ -68,9 +68,9 @@ export function grassHooks({ k, gk, shrink }) {
 // the far trees' contact blob: a soft dark pool on the slope, slid away from the sun along the ground, seen only beyond the shadow map's reach and by day
 export function blobNodes(n) {
   const w0 = Fn(() => modelWorldMatrix.mul(IM.mul(vec4(positionGeometry, 1))).xyz), nn = Fn(() => normalize(modelWorldMatrix.mul(IM.mul(vec4(0, 1, 0, 0))).xyz));
-  const wp = Fn(() => { const w = w0().toVar(), m = nn(), s = U.uSun.sub(m.mul(dot(U.uSun, m))); w.subAssign(s.mul(1.2).mul(length(IM.mul(vec4(1, 0, 0, 0))))); return w; });
+  const wp = Fn(() => { const w = w0().toVar(), m = nn(), L_ = sunDir(w).toVar(), s = L_.sub(m.mul(dot(L_, m))); w.subAssign(s.mul(1.2).mul(length(IM.mul(vec4(1, 0, 0, 0))))); return w; });
   n.positionNode = wp(); // (the mesh stands at the origin: its space is the world's)
-  const vR = varying(length(positionGeometry.xz)), vF = varying(smoothstep(70, 100, distance(wp(), cameraPosition))), vD = varying(smoothstep(-0.05, 0.3, Fn(() => { const w = w0(); return dot(normalize(vec3(w.xy.negate(), 0)), U.uSun); })()));
+  const vR = varying(length(positionGeometry.xz)), vF = varying(smoothstep(70, 100, distance(wp(), cameraPosition))), vD = float(1);
   n.colorNode = vec4(0.04, 0.06, 0.03, 1); n.alphaTest = 0.004; // (its empty part is discarded: it must not write into the AO mask round the near trees)
   n.opacityNode = pow(float(1).sub(clamp(vR, 0, 1)), 1.4).mul(0.55).mul(vF).mul(vD);
   return n;

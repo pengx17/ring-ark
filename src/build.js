@@ -5,6 +5,7 @@ import { dressMats } from './tsl_props.js';
 import { R, HW, W, PI, TAU, WATER, sin, cos, abs, max, min, hypot, sm, lerp, wrap, noise, rng, P, frame, patch, Builder, setColor, merge } from './common.js';
 import { pavilion, pagoda, eastRoof } from './east.js';
 import { ROPES, SAG } from './ropes.js';
+import { buildSun } from './sun.js';
 import { facetRock } from './trees.js';
 import { ginkgoForm } from './ginkgo.js';
 import { buildVillages, waterTown } from './village.js';
@@ -363,9 +364,9 @@ export function buildWorld(scene, mats) {
     if (abs(s.z) < 26) { // near the sun the tower cannot reach the axle through the turning rings: it lands on a fixed bronze hoop round the sun, which is braced to the axle beyond it
       B.at(new T.Matrix4()); const zh = s.z, rh = 24.4; if (!buildWorld.hoop) { buildWorld.hoop = 1; B.add('frameNS', new T.TorusGeometry(rh, 1.1, 8, 96), 0, 0, zh); }
       const a0 = new T.Vector3(), a1 = new T.Vector3(), mid = new T.Vector3(), dir = new T.Vector3(), q = new T.Quaternion();
-      for (let i = 0; i < 2; i++) for (const sg of [-1, 1]) { const ang = (i - 0.5) * 0.5 + s.t; a0.set(rh * sin(ang), -rh * cos(ang), zh); a1.set(2.6 * sin(ang), -2.6 * cos(ang), zh + sg * 34); dir.subVectors(a1, a0); const len = dir.length(); mid.addVectors(a0, a1).multiplyScalar(0.5);
+      for (let i = 0; i < 2; i++) for (const sg of [-1, 1]) { const ang = (i - 0.5) * 0.5 + s.t; a0.set(rh * sin(ang), -rh * cos(ang), zh); a1.set((sg > 0 ? 4.2 : 2.6) * sin(ang), -(sg > 0 ? 4.2 : 2.6) * cos(ang), zh + sg * 34); dir.subVectors(a1, a0); const len = dir.length(); mid.addVectors(a0, a1).multiplyScalar(0.5);
         const g = new T.CylinderGeometry(0.45, 0.45, len, 8); q.setFromUnitVectors(new T.Vector3(0, 1, 0), dir.normalize()); g.applyQuaternion(q); B.add('frameNS', g, mid.x, mid.y, mid.z); }
-      for (const sg of [-1, 1]) B.cyl('frameNS', 3.6, 3.6, 3, 0, 0, zh + sg * 34, { seg: 16, rx: PI / 2 });
+      if (zh > -1 && !buildWorld.collar) { buildWorld.collar = 1; B.cyl('frameNS', 3.6, 3.6, 3, 0, 0, zh - 34, { seg: 16, rx: PI / 2 }); B.add('frameNS', new T.TorusGeometry(4.2, 0.55, 8, 48), 0, 0, zh + 34); } // (the front one an open ring, held by its braces)
       B.at(fm); }
     if (abs(s.z) >= 26) { B.at(new T.Matrix4()); B.cyl('frameNS', 4.4, 4.4, 9, 0, 0, s.z, { seg: 16, rx: PI / 2 }).cyl('frameNS', 5.2, 5.2, 1.2, 0, 0, s.z + 3.6, { seg: 16, rx: PI / 2 }).cyl('frameNS', 5.2, 5.2, 1.2, 0, 0, s.z - 3.6, { seg: 16, rx: PI / 2 }); B.at(fm); }
     colliders.push({ t: s.t, z: s.z, r: 5.8 });
@@ -399,7 +400,7 @@ export function buildWorld(scene, mats) {
     B.at(new T.Matrix4());
   }
   // axle and the spoked front wheel; a smaller wheel and finial astern
-  B.cyl('frameNS', 2.4, 2.4, 188, 0, 0, 42 - 94, { seg: 16, rx: PI / 2 }); B.cyl('frameNS', 3.3, 3.3, 1.6, 0, 0, 42, { seg: 16, rx: PI / 2 }); B.add('frameNS', new T.ConeGeometry(2.4, 12, 16).rotateX(PI / 2), 0, 0, 48.5); // (the axle ends in a point before the sun: the way in through the front wheel stands open)
+  B.cyl('frameNS', 2.4, 2.4, 121, 0, 0, -85.5, { seg: 16, rx: PI / 2 }); B.cyl('frameNS', 3.3, 3.3, 1.6, 0, 0, -26, { seg: 16, rx: PI / 2 }); // (the axle comes from astern and ends short of the sun, which hangs free: the way in through the front wheel stands open)
   const ZF = HW + 52, RF = R + 10, RH = 26;
   B.add('frameNS', new T.TorusGeometry(RF, 6, 10, 220), 0, 0, ZF).add('frameNS', new T.TorusGeometry(RF - 9, 0.9, 6, 220), 0, 0, ZF).add('frameNS', new T.TorusGeometry(RH, 4.5, 10, 56), 0, 0, ZF).add('frameNS', new T.TorusGeometry(R * 0.52, 1.1, 6, 160), 0, 0, ZF);
   for (let i = 0; i < 8; i++) {
@@ -414,12 +415,7 @@ export function buildWorld(scene, mats) {
   B.at(new T.Matrix4());
   B.add('frameNS', new T.ConeGeometry(5, 26, 12).rotateX(-PI / 2), 0, 0, ZR - 30);
 
-  { // armillary sun: a glowing core inside three slowly turning bronze rings
-    const core = new T.Mesh(new T.SphereGeometry(7, 32, 20), new T.MeshBasicMaterial({ color: new T.Color(7, 4.6, 2.2), fog: false })); scene.add(core);
-    const halo = new T.Mesh(new T.SphereGeometry(10, 24, 16), new T.MeshBasicMaterial({ color: new T.Color(1.2, 0.7, 0.3), transparent: true, opacity: 0.25, blending: T.AdditiveBlending, depthWrite: false, fog: false })); scene.add(halo);
-    const rings = [[13, 0.55, 0.23, 0.4], [17.5, 0.7, -0.17, 1.2], [22, 0.85, 0.11, 2.3]].map(([rad, tube, sp, ph]) => { const g = new T.Group(); g.add(new T.Mesh(setColor(new T.TorusGeometry(rad, tube, 8, 72), [0, 0, 0]), mats.frame), new T.Mesh(setColor(new T.TorusGeometry(rad, tube * 0.45, 6, 72).rotateX(PI / 2), [0, 0, 0]), mats.frame)); scene.add(g); return { g, sp, ph }; });
-    anim.push(tm => { for (const k of rings) k.g.rotation.set(k.ph + tm * k.sp, k.ph * 2 + tm * k.sp * 0.7, tm * k.sp * 0.4); });
-  }
+  buildSun(scene, anim);
   const meshes = B.finish(scene, mats, ['glass', 'winLit', 'lampGlow', 'strip', 'nav', 'fall', 'frameNS', 'strut']);
   { // water lilies (flat notched pads, small star flowers) and lotus (cupped leaves and many-petalled flowers held above the water)
     const rl = rng(88);

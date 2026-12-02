@@ -5,7 +5,7 @@
 // - o.tsl: each material's own hooks ({ color, opacity, position, normal, emissive, setup })
 import * as T from 'three';
 import { Fn, If, float, vec3, vec4, mix, smoothstep, clamp, dot, normalize, max, min, abs, pow, sin, cos, atan, fract, floor, length, positionWorld, positionLocal, positionGeometry, positionView, normalView, cameraViewMatrix, diffuseColor, attribute, BRDF_Lambert, texture, materialReference, materialEmissive, normalMap, vertexColor, reference, exp, step, cameraPosition, distance, modelWorldMatrix, referenceAttribute, varyingProperty, property } from 'three/tsl';
-import { U, R } from './common.js';
+import { U, R, TAU, LEAN } from './common.js';
 
 // ---- shared helpers -------------------------------------------------------------------------------
 export const vWp = positionWorld;
@@ -14,7 +14,11 @@ export const vn = Fn(([x]) => { const i = floor(x), f = fract(x), u = f.mul(f).m
   const a = h3(i), b = h3(i.add(vec3(1, 0, 0))), c = h3(i.add(vec3(0, 1, 0))), d = h3(i.add(vec3(1, 1, 0))), e = h3(i.add(vec3(0, 0, 1))), f1 = h3(i.add(vec3(1, 0, 1))), g = h3(i.add(vec3(0, 1, 1))), h = h3(i.add(vec3(1, 1, 1)));
   return mix(mix(mix(a, b, u.x), mix(c, d, u.x), u.y), mix(mix(e, f1, u.x), mix(g, h, u.x), u.y), u.z); });
 export const insideF = Fn(([p]) => float(length(p.xy).lessThan(R + 1.5)).mul(float(abs(p.z).lessThan(88.605))));
-export const sunE = Fn(([p]) => dot(normalize(p.xy.negate().add(1e-4)), U.uSun.xy));
+// the way to the light from a point, and how high it stands there
+export const sunDir = Fn(([p]) => { const l = p.xy.length().max(1e-3); return normalize(normalize(p.negate()).add(vec3(p.y.negate().div(l), p.x.div(l), 0).mul(LEAN[0])).add(vec3(0, 0, LEAN[1]))); });
+export const sunE = Fn(([p]) => float(0.8).add(p.x.mul(0))); // (it is always day)
+// the drum unrolled, and slid along the light: a point and its shadow fall on one place of it (x round the ring, y across, in metres; z the height)
+export const unroll = Fn(([p]) => { const h = float(R).sub(p.xy.length()).toVar(); return vec3(atan(p.x, p.y.negate()).mul(R).sub(h.mul(LEAN[0])), p.z.sub(h.mul(float(LEAN[1]).sub(p.z.div(R)))), h); });
 export const dayF = Fn(([p]) => smoothstep(-0.08, 0.3, sunE(p)));
 
 // ---- the painted light ---------------------------------------------------------------------------------------------------------
@@ -28,6 +32,7 @@ class PaintedLighting extends T.LightingModel {
   constructor(o) { super(); this.o = o; }
   direct(a) { lampGate(a.lightNode, () => this.lit(a)); }
   lit({ lightDirection, lightColor, reflectedLight, lightNode }) {
+    if (lightNode?.light?.isDirectionalLight) lightDirection = normalize(cameraViewMatrix.mul(vec4(mix(U.uSunS, sunDir(vWp), insideF(vWp)), 0)).xyz).toVar();
     // (a lamp is scaled by the sun's terminator over its Lambert, as the first painted release had it: a lamp shows on faces turned to the
     // sun's side. The dusk tint sunK is the sun's alone)
     const isSun = !!lightNode?.light?.isDirectionalLight;
@@ -53,7 +58,7 @@ class PaintedLighting extends T.LightingModel {
     let ind = diffuseColor.rgb.mul(hemi).mul(nf).mul(sv.mul(0.72).add(0.28)).mul(mix(float(1), float(0.72), dk)); // (by day less sky fill in the shade, so it is a clear cool dark, not an overcast grey)
     const outside = diffuseColor.rgb.mul(vec3(0.42, 0.44, 0.48)); // (seen from space: a dim, even fill)
     ind = mix(outside, ind, inn);
-    if (!o.noRim) { const nlS = dot(normalView, normalize(cameraViewMatrix.mul(vec4(U.uSun, 0)).xyz)), rim = pow(float(1).sub(max(dot(normalView, positionView.normalize().negate()), 0)), 3).mul(smoothstep(-0.35, 0.25, nlS));
+    if (!o.noRim) { const nlS = dot(normalView, normalize(cameraViewMatrix.mul(vec4(sunDir(vWp), 0)).xyz)), rim = pow(float(1).sub(max(dot(normalView, positionView.normalize().negate()), 0)), 3).mul(smoothstep(-0.35, 0.25, nlS));
       ind = ind.add(diffuseColor.rgb.mul(vec3(1, 0.88, 0.66)).mul(rim).mul(0.3).mul(dk).mul(inn)); }
     if (o.indirectK) ind = ind.mul(o.indirectK());
     context.reflectedLight.indirectDiffuse.addAssign(ind);

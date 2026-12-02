@@ -27,8 +27,8 @@ export function buildSky(scene, tex) {
   gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.06, 'rgba(255,250,235,1)'); gr.addColorStop(0.1, 'rgba(255,225,170,.35)'); gr.addColorStop(0.3, 'rgba(255,190,120,.08)'); gr.addColorStop(1, 'rgba(255,160,90,0)');
   sx.fillStyle = gr; sx.fillRect(0, 0, 256, 256);
   const sunDir = new T.Vector3(sin(ALPHA), 0, cos(ALPHA));
-  const sun = new T.Sprite(new T.SpriteMaterial({ map: new T.CanvasTexture(sc), color: new T.Color(30, 27, 22), blending: T.AdditiveBlending, depthWrite: false, fog: false, transparent: true }));
-  sun.position.copy(sunDir).multiplyScalar(D); sun.scale.setScalar(820); sky.add(sun);
+  const sun = new T.Sprite(new T.SpriteMaterial({ map: new T.CanvasTexture(sc), color: new T.Color(16, 15, 13), blending: T.AdditiveBlending, depthWrite: false, fog: false, transparent: true }));
+  sun.position.copy(sunDir).multiplyScalar(D); sun.scale.setScalar(360); sky.add(sun); // (a far star: the sun of this land hangs in its middle)
   // planet + rings
   const WORLD = { key: 'planet', tsl: { setup: n => realLight(n, 0.04) } }; // (the worlds outside: plainly lit, their night sides all but black)
   // (the gas giant: its cloud tops darken and redden toward the limb, where one looks through more of its air, and glow amber along the line of dusk)

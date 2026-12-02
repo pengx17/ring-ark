@@ -291,7 +291,7 @@ export function buildLife(scene, smokes) {
     const p = inst(pos, 3).add(aUp.mul(a.mul(mix(9, 6.2, aK)))).add(side.mul(a.mul(a).mul(5).mul(K).add(tSin(a.mul(8).add(aPh.mul(40))).mul(mix(0.35, 1.8, aK))).add(a.mul(aK.mul(2.2))))).add(vec3(0, 0, 1).mul(a.mul(mix(1.5, 2.4, aK)).mul(tSin(aPh.mul(23.7))))), d = depth(p);
     const farCull = isMist ? sstep(145, 110, d) : float(1);
     const vA = vertexStage(smoothstep(0, 0.14, a).mul(a.oneMinus().pow(2.1)).mul(smoothstep(2.5, 12, d)).mul(farCull).mul(mix(0.95, 0.14, aK)));
-    const vL = vertexStage(mix(0.025, 1, smoothstep(-0.08, 0.3, dot(aUp, U.uSun))));
+    const vL = float(1);
     const vK = vertexStage(aK);
     const uq = uv(), puff = texture(smokeTex, uq).a.mul(isMist ? tSin(uq.x.mul(10.0).add(uq.y.mul(8.0)).add(U.uTime.mul(1.8))).mul(0.16).mul(vK).add(1.0) : float(1));
     const soft = isMist ? softDepthFade(float(3.2)) : float(1);

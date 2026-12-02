@@ -1,16 +1,16 @@
 import * as T from 'three';
-import { Fn, pass, rtt, sample, sqrt, normalView, select, textureSize, mrt, output, materialReference, texture, uniform, float, vec2, vec3, vec4, mix, smoothstep, dot, fract, normalize, pow, exp, screenUV, screenCoordinate, renderOutput, positionLocal, positionWorld, cameraPosition, clamp as tclamp, abs as tabs, max as tmax, shadow as shadowTSL, floor as floorT, If as IfT, shadowPositionWorld, normalWorld } from 'three/tsl';
+import { modelWorldMatrix, Fn, pass, rtt, sample, sqrt, normalView, select, textureSize, mrt, output, materialReference, texture, uniform, float, vec2, vec3, vec4, mix, smoothstep, dot, fract, normalize, pow, exp, screenUV, screenCoordinate, renderOutput, positionLocal, positionWorld, cameraPosition, clamp as tclamp, abs as tabs, max as tmax, shadow as shadowTSL, floor as floorT, If as IfT, shadowPositionWorld, normalWorld } from 'three/tsl';
 import { ao } from 'three/addons/tsl/display/GTAONode.js';
 import { bloom } from 'three/addons/tsl/display/BloomNode.js';
 import { smaa } from 'three/addons/tsl/display/SMAANode.js';
-import { LOW, R, HW, WATER, EYE, PI, TAU, ALPHA, sin, cos, abs, max, min, hypot, floor, sm, lerp, clamp, wrap, P, AX, AY, AZ, U, patch, frame } from './common.js';
+import { sunAtP, LEAN, LOW, R, HW, WATER, EYE, PI, TAU, ALPHA, sin, cos, abs, max, min, hypot, floor, sm, lerp, clamp, wrap, P, AX, AY, AZ, U, patch, frame } from './common.js';
 import { terrainCheck, reportText } from './check.js';
 import { buildWonder } from './wonder.js';
 import { buildRopes, ROPES, WALK } from './ropes.js';
 import { LIFT, raftLane, GINKGO, TRAILS, buildTerrain, buildWater, foamTex, waterLevel, biome, terrain, ground, pathZ, riverZ, riverW, TD, STEPS, riverLift, gorgeM, raftZ } from './terrain.js';
 import { waterOver } from './tsl_terrain.js';
 import { mist } from './mist.js';
-import { aoShare } from './tsl.js';
+import { unroll, aoShare } from './tsl.js';
 import { buildWorld } from './build.js';
 import { buildVeg } from './veg.js';
 import { buildSky } from './sky.js';
@@ -138,40 +138,45 @@ async function main() {
   // is heavy, so the map can follow the sun in steps too small to see (redrawn at once every second and a half it made a stutter, and every
   // shadow in the land jumped together)
   const front = new T.DepthTexture(SM, SM); front.minFilter = front.magFilter = T.LinearFilter; front.compareFunction = renderer.reversedDepthBuffer ? T.GreaterEqualCompare : T.LessEqualCompare;
-  const sh = { busy: false, full: true, tile: 0, mat: new T.Matrix4(), ready: false }, TN = 4, shadowN = shadowTSL(sun, sun.shadow); sun.shadow.shadowNode = shadowN;
-  // Beyond its 85 m a second map covers the whole drum, coarser (15 cm a texel), drawn the same way in small tiles whenever the near one rests; it
-  // follows the sun a second or two behind, which no one can see from there. From outside the ship it is the only one
-  // (CUT: only what lies on the sun's far side of the drum's middle casts, in both maps: the land overhead would else lay half the drum in its own shade, the far hills
-  // dark under a sun that shines on them)
-  const CUT = qn('cut', 12), FM = qn('fm', LOW ? 0 : 4096), FN = 8, fr = { busy: false, full: true, tile: 0, phi: -9, ready: false, mat: new T.Matrix4(), fru: new T.Frustum(), next: new T.Matrix4(), cam: new T.OrthographicCamera(-(R + 45), R + 45, R + 45, -(R + 45), 750 - CUT, 1500) }, uFar = uniform(new T.Matrix4()), uFarOn = uniform(0);
-  const front2 = new T.DepthTexture(max(1, FM), max(1, FM)); front2.minFilter = front2.magFilter = T.LinearFilter; front2.compareFunction = front.compareFunction;
-  const rt2 = FM ? new T.RenderTarget(FM, FM, { format: T.RedFormat, depthTexture: new T.DepthTexture(FM, FM) }) : null; if (rt2) rt2.depthTexture.compareFunction = front.compareFunction;
+  // The light spreads from the star in the middle, so the maps are laid out on the drum unrolled (tsl.js, unroll): a near one of 170 m about the walker, redrawn a
+  // tile a frame as they move on (nothing that casts ever moves), and a far one of the whole drum, 20 cm a texel, drawn once behind the loading screen
+  const sh = { busy: false, full: true, tile: 0, ready: false, c: [0, 0], at: [1e9, 1e9] }, TN = 4, shadowN = shadowTSL(sun, sun.shadow); sun.shadow.shadowNode = shadowN;
+  const FW = qn('fm', LOW ? 0 : 8192), FH = FW / 8, VH = 132, LEN = TAU * R, HB = -10, HT = 118, /* (what floats higher, by the star itself, would lay a quarter of the ring in its shade: it casts none) */ fr = { ready: false }, sgn = renderer.reversedDepthBuffer ? 1 : -1;
+  const front2 = new T.DepthTexture(max(1, FW), max(1, FH)); front2.minFilter = front2.magFilter = T.LinearFilter; front2.wrapS = T.RepeatWrapping; front2.compareFunction = front.compareFunction;
+  const rt2 = FW ? new T.RenderTarget(FW, FH, { format: T.RedFormat, depthTexture: new T.DepthTexture(FW, FH) }) : null; if (rt2) rt2.depthTexture.compareFunction = front.compareFunction;
+  const uNear = uniform(new T.Vector3(0, 0, SH)), uFarOn = uniform(0), uDraw = uniform(new T.Vector4()), uDrawH = uniform(new T.Vector2(1, 1)); // (the near map's middle and half its breadth; what is being drawn: its middle and half its breadths)
+  { // every caster drawn straight into the unrolled map; what lies on the far side of the ring is put out of reach (a triangle must not be stretched across the seam)
+    const m = new T.NodeMaterial(); m.colorNode = vec4(0, 0, 0, 1); m.isShadowPassMaterial = true; m.name = 'ShadowMaterial'; m.blending = T.NoBlending; m.fog = false; shadowN.getShadowMaterial = () => m;
+    m.setupModelViewProjection = () => { const q = unroll(modelWorldMatrix.mul(vec4(positionLocal, 1)).xyz).toVar(), d = q.x.sub(uDraw.x).add(LEN / 2), w = d.sub(floorT(d.div(LEN)).mul(LEN)).sub(LEN / 2), zz = q.z.sub(HB).div(HT - HB);
+    return vec4(w.div(uDrawH.x), q.y.sub(uDraw.y).div(uDrawH.y), select(tabs(w).greaterThan(LEN * 0.36).or(q.z.greaterThan(HT)), float(-1), sgn > 0 ? zz : zz.oneMinus()), 1); }; }
   // (a 5 x 5 tent in nine hardware-filtered taps, after Castano: the edge of a shadow is a smooth ramp, where nine taps on a plain grid left a weave of squares)
   const tent = (map, size, uvz) => { const uv0 = uvz.xy.mul(size), bs = floorT(uv0.add(0.5)), f = uv0.add(0.5).sub(bs).toVar(), o = bs.sub(0.5);
     const W = [f.mul(-3).add(4), vec2(7), f.mul(3).add(1)], D = [f.mul(-2).add(3).div(W[0]).sub(2), f.add(3).div(7), f.div(W[2]).add(2)]; let s = float(0);
     for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) s = s.add(texture(map, o.add(vec2(D[i].x, D[j].y)).div(size)).compare(uvz.z).mul(W[i].x).mul(W[j].y));
     return s.div(144); };
-  shadowN.setupShadowFilter = (bd, { shadowCoord }) => { const sg = renderer.reversedDepthBuffer ? 1 : -1; return Fn(() => {
-    const e = tmax(tabs(shadowCoord.x.sub(0.5)), tabs(shadowCoord.y.sub(0.5))).mul(2).toVar(), w = tclamp(e.sub(0.86).div(0.1), 0, 1).toVar(), lit = float(1).toVar(); // (w: 0 within the near map, 1 beyond it)
-    if (!FM) { IfT(e.lessThan(1), () => { lit.assign(tent(front, SM, shadowCoord)); }); return lit; }
-    const n = float(1).toVar(), f = float(1).toVar();
-    IfT(w.lessThan(1), () => { n.assign(tent(front, SM, shadowCoord)); });
-    IfT(w.greaterThan(0).and(uFarOn.greaterThan(0.5)), () => { const q = uFar.mul(vec4(shadowPositionWorld.add(normalWorld.mul(0.2)), 1)).xyz.toVar(); f.assign(tent(front2, FM, vec3(q.x, q.y.oneMinus(), q.z.add(0.00025 * sg)))); });
-    return mix(n, f, w); })(); };
-  const drawFar = (rn, sc_) => { const c = fr.cam, keep = rn.getRenderTarget(), ac = rn.autoClear, all = fr.full || !fr.ready;
-    if (all || fr.tile == 0) { c.coordinateSystem = sun.shadow.camera.coordinateSystem; c._reversedDepth = sun.shadow.camera._reversedDepth; c.updateProjectionMatrix(); const d = fr.dir; c.position.copy(d).multiplyScalar(750); c.lookAt(0, 0, 0); c.updateMatrixWorld(); sun.shadow._updateMatrix(c, fr.next, fr.fru); }
-    c.layers.mask = sun.shadow.camera.layers.mask; rn.setRenderTarget(rt2);
-    if (all) { rt2.viewport.set(0, 0, FM, FM); rt2.scissor.set(0, 0, FM, FM); rt2.scissorTest = false; rn.autoClear = true; rn.render(sc_, c); fr.tile = FN * FN; }
-    else { const q = FM / FN, x = fr.tile % FN * q, y = floor(fr.tile / FN) * q; c.setViewOffset(FM, FM, x, y, q, q); rt2.viewport.set(x, y, q, q); rt2.scissor.set(x, y, q, q); rt2.scissorTest = true; rn.autoClear = fr.tile == 0; rn.render(sc_, c); c.clearViewOffset(); fr.tile++; }
-    if (fr.tile >= FN * FN) { rn.initTexture(front2); rn.copyTextureToTexture(rt2.depthTexture, front2); uFar.value.copy(fr.next); uFarOn.value = 1; fr.busy = fr.full = false; fr.ready = true; fr.tile = 0; }
-    rn.autoClear = ac; rn.setRenderTarget(keep); };
+  const depthAt = (h, bias) => { const z = h.sub(HB).add(bias).div(HT - HB); return sgn > 0 ? z : z.oneMinus(); };
+  const nearAt = q => { const d = q.x.sub(uNear.x).add(LEN / 2), w = d.sub(floorT(d.div(LEN)).mul(LEN)).sub(LEN / 2); return vec2(w, uNear.y.sub(q.y)).div(uNear.z).mul(0.5).add(0.5); };
+  const farAt = q => { const u = q.x.div(LEN); return vec2(u.sub(floorT(u)), float(0.5).sub(q.y.div(2 * VH))); };
+  const litMist = q0 => { const q = q0.toVar(), n = nearAt(q).toVar(), e = tmax(tabs(n.x.sub(0.5)), tabs(n.y.sub(0.5))), f = FW ? select(uFarOn.greaterThan(0.5), texture(front2, farAt(q)).compare(depthAt(q.z, 0.6)), float(1)) : float(1); return select(e.lessThan(0.46), texture(front, n).compare(depthAt(q.z, 0.3)), f); };
+  shadowN.setupShadowFilter = () => Fn(() => {
+    const q = unroll(shadowPositionWorld.add(normalWorld.mul(0.06))).toVar(), c = nearAt(q).toVar(), e = tmax(tabs(c.x.sub(0.5)), tabs(c.y.sub(0.5))).mul(2).toVar(), w = tclamp(e.sub(0.86).div(0.1), 0, 1).toVar(), lit = float(1).toVar(); // (w: 0 within the near map, 1 beyond it)
+    IfT(q.z.greaterThan(-2.5).and(q.z.lessThan(HT - 2)).and(tabs(shadowPositionWorld.z).lessThan(HW + 1.2)), () => { // (none on the hull's outside, nor on the wheel before it)
+      const n = float(1).toVar(), f = float(1).toVar();
+      IfT(w.lessThan(1), () => { n.assign(tent(front, float(SM), vec3(c, depthAt(q.z, 0.16)))); });
+      if (FW) IfT(w.greaterThan(0).and(uFarOn.greaterThan(0.5)), () => { const g = unroll(shadowPositionWorld.add(normalWorld.mul(0.2))).toVar(); f.assign(tent(front2, vec2(FW, FH), vec3(farAt(g), depthAt(g.z, 0.5)))); });
+      lit.assign(FW ? mix(n, f, w) : mix(n, float(1), w)); });
+    return lit; })();
+  const eyeAt = (c, t, zc, hx, hy) => { P(t, zc, 240, c.position); c.up.set(0, 0, 1); c.left = -hx; c.right = hx; c.top = hy; c.bottom = -hy; c.near = 1; c.far = 290; c.lookAt(P(t, zc, 0, new T.Vector3())); c.updateProjectionMatrix(); c.updateMatrixWorld(); }; // (only what it might see is drawn)
+  const drawFar = (rn, sc_, c) => { const keep = rn.getRenderTarget(), ac = rn.autoClear; rn.setRenderTarget(rt2);
+    for (let k = 0; k < 2; k++) { const q = FW / 2; uDraw.value.set((k + 0.5) / 2 * LEN, 0, 0, 0); uDrawH.value.set(LEN / 4, VH); eyeAt(c, (k + 0.5) * PI, 0, R + 60, 200); c.far = 700; c.updateProjectionMatrix(); rt2.viewport.set(k * q, 0, q, FH); rt2.scissor.set(k * q, 0, q, FH); rt2.scissorTest = true; rn.autoClear = k == 0; rn.render(sc_, c); }
+    rn.initTexture(front2); rn.copyTextureToTexture(rt2.depthTexture, front2); uFarOn.value = 1; fr.ready = true; rn.autoClear = ac; rn.setRenderTarget(keep); };
   shadowN.renderShadow = ({ renderer: rn, scene: sc_ }) => { const { shadow: sw, shadowMap: rt } = shadowN, c = sw.camera, all = sh.full || !sh.ready;
-    if (FM && fr.dir && (fr.full || (fr.busy && !sh.busy && sh.ready))) drawFar(rn, sc_); if (!sh.busy && sh.ready && !sh.full) return;
-    if (all || sh.tile == 0) { const keep = sw.matrix.clone(); sw.updateMatrices(sun); sh.mat.copy(sw.matrix); if (sh.ready) sw.matrix.copy(keep); } // (the front map keeps its own place until the back one is whole)
-    rt.setSize(SM, SM);
-    if (all) { rt.viewport.set(0, 0, SM, SM); rt.scissor.set(0, 0, SM, SM); rt.scissorTest = false; rn.render(sc_, c); sh.tile = TN * TN; }
-    else { const q = SM / TN, x = sh.tile % TN * q, y = floor(sh.tile / TN) * q; c.setViewOffset(SM, SM, x, y, q, q); rt.viewport.set(x, y, q, q); rt.scissor.set(x, y, q, q); rt.scissorTest = true; rn.autoClear = sh.tile == 0; rn.render(sc_, c); c.clearViewOffset(); sh.tile++; }
-    if (sh.tile >= TN * TN) { rn.initTexture(front); rn.copyTextureToTexture(rt.depthTexture, front); sw.matrix.copy(sh.mat); sh.busy = sh.full = false; sh.ready = true; sh.tile = 0; } };
+    if (FW && !fr.ready && sh.bake) drawFar(rn, sc_, c);
+    if (!sh.busy && sh.ready && !sh.full) return;
+    rt.setSize(SM, SM); const t0 = sh.c[0] / R, z0 = sh.c[1];
+    if (all) { uDraw.value.set(sh.c[0], z0, 0, 0); uDrawH.value.set(SH, SH); eyeAt(c, t0, z0, SH + 60, SH + 60); rt.viewport.set(0, 0, SM, SM); rt.scissor.set(0, 0, SM, SM); rt.scissorTest = false; rn.render(sc_, c); sh.tile = TN * TN; }
+    else { const i = sh.tile % TN, j = floor(sh.tile / TN), q = SM / TN, hq = SH / TN, uc = sh.c[0] + ((2 * i + 1) / TN - 1) * SH, vc = z0 + (1 - (2 * j + 1) / TN) * SH; uDraw.value.set(uc, vc, 0, 0); uDrawH.value.set(hq, hq); eyeAt(c, (uc + 12) / R, vc + 8, hq + 24, hq + 22); rt.viewport.set(i * q, j * q, q, q); rt.scissor.set(i * q, j * q, q, q); rt.scissorTest = true; rn.autoClear = sh.tile == 0; rn.render(sc_, c); sh.tile++; }
+    if (sh.tile >= TN * TN) { rn.initTexture(front); rn.copyTextureToTexture(rt.depthTexture, front); uNear.value.set(sh.c[0], sh.c[1], SH); sh.busy = sh.full = false; sh.ready = true; sh.tile = 0; } };
   if (world.meshes.glass) world.meshes.glass.receiveShadow = false; // (no shapes of trees on the panes)
   sun.shadow.autoUpdate = false; sun.shadow.needsUpdate = true; // (drawn when setSun says so)
 
@@ -203,7 +208,7 @@ async function main() {
     hdr = hdr.mul(mix(float(1), aoB.sample(screenUV).r, tclamp(sAoK.r.sub(0.5).mul(2), 0, 1).mul(qn('aok', 0.95)))); // (only the sky's part of the light is dimmed, never the sun's)
   }
   // mist in the low, wet places (mist.js), over the finished land and water
-  const mst = qn('mist', LOW ? 0 : 1) ? mist({ clouds: qn('clouds', 1), cam, sDep, front, front2, nearM: uniform(sun.shadow.matrix), uFar, uFarOn, rev: renderer.reversedDepthBuffer, lz: d => float(cam.near * cam.far).div(d.mul(cam.far - cam.near).add(cam.near)) }) : null; if (mst) { mst.uK.value = qn('mist', 1); hdr = mst.over(hdr); }
+  const mst = qn('mist', LOW ? 0 : 1) ? mist({ clouds: qn('clouds', 1), cam, sDep, lit: litMist, rev: renderer.reversedDepthBuffer, lz: d => float(cam.near * cam.far).div(d.mul(cam.far - cam.near).add(cam.near)) }) : null; if (mst) { mst.uK.value = qn('mist', 1); hdr = mst.over(hdr); }
   // the glow starts from an average of four taps weighed by how dim each is (Karis): one bright speck of water or glass no longer flares and goes out
   // from frame to frame as it crosses a pixel
   const hdrT = rtt(vec4(hdr, 1), null, null, { type: T.HalfFloatType, depthBuffer: false }), glow = bloom(hdrT, 3 * qn('bls', 0.2), qn('blt', 0.62), 3); // (only lamps and windows glow; times 3, as UnrealBloomPass did inside)
@@ -232,7 +237,7 @@ async function main() {
   // state
   let fly = false, th = qn('th', 4.1), z = qn('z', pathZ(qn('th', 4.1))), hf = 0, vh = 0, yaw = qn('yaw', -PI / 2), pitch = qn('pitch', 0.05);
   let phi = qn('phi', th + 0.8), timeScale = 1, tm = 0, raft = false; 
-  const sunAt = t => sin(ALPHA) * sin(phi - t); // the sun's height at a place
+  const sunAt = () => 0.8; // the sun's height at a place: it is always day
   let boatNext = false, lockS = null, laneSet = false;
   // the raft on the water: its heading along the stream, and how it rocks there (rolls and nods gently on slow water, more on a rapid)
   let rockH = 0; const rock = { roll: 0, nod: 0, m: new T.Matrix4(), r: new T.Matrix4() }, raftHead = (t, zf) => Math.atan((zf(t + 3.2 / R) - zf(t - 0.8 / R)) / 4);
@@ -242,28 +247,16 @@ async function main() {
   hf = ground(th, z);
   if (Q.has('fly')) { fly = true; const a = Q.get('fly').split(',').map(Number), b = (Q.get('at') || (Q.get('look') || '').includes(',') && Q.get('look') || '0,0,0').split(',').map(Number); cam.position.set(...a); cam.up.set(-a[0], -a[1], 0).normalize(); cam.lookAt(...b); fq.copy(cam.quaternion); }
 
-  const sAx = new T.Vector3(), sAy = new T.Vector3(), sAz = new T.Vector3(), sC = new T.Vector3(), shadowAtP = new T.Vector3();
-  let shadowKey = '', shadowPhi = -1, shadowAt = -1e9, shadowDirty = false;
+  const shadowAtP = new T.Vector3(); let shadowDirty = false;
   const setSun = () => {
-    sky.rotation.z = phi; U.uSunS.value.set(sin(ALPHA) * cos(phi), sin(ALPHA) * sin(phi), cos(ALPHA)); // (the heavens turn every frame, not only when the shadows are redrawn: the planet went in jerks)
-    const now_ = performance.now(), cp = cam.position, far_ = hypot(cp.x, cp.y) > R + 3 || abs(cp.z) > HW + 1, half = far_ && !FM ? R + 40 : SH, sc = sun.shadow.camera;
-    // the whole map at once only when it must be: the first time, after a leap of the camera, or when the hours run fast
-    const full = !shadowKey || abs(phi - shadowPhi) > 0.03 || shadowAtP.distanceTo(cp) > 25; shadowAtP.copy(cp); if (full) fr.full = true; // (a leap: more than 25 m in one frame. Flying in through the glass is no leap: the front map keeps its own place until the new one is whole)
-    if (sh.busy && !full) { sun.shadow.needsUpdate = true; return; } // (the next tile)
-    const phiQ = Math.round(phi / 0.0025) * 0.0025; // the sun's light moves in steps too small to see (some 3 cm of a tall tree's shadow)
-    const sd = sAz.set(sin(ALPHA) * cos(phiQ), sin(ALPHA) * sin(phiQ), cos(ALPHA)), ux = sAx.set(-sd.y, sd.x, 0).normalize(), uy = sAy.crossVectors(sd, ux).normalize(), tx = 2 * half / SM;
-    if (FM) { // the far map: begun again whenever the sun has moved a little, a tile every other frame while the near one rests
-      if (!fr.busy && (fr.full || abs(phi - fr.phi) > 0.003)) { fr.busy = true; fr.tile = 0; fr.phi = phi; (fr.dir ||= new T.Vector3()).set(sin(ALPHA) * cos(phi), sin(ALPHA) * sin(phi), cos(ALPHA)); if (far_) { U.uSun.value.copy(fr.dir); sun.target.position.set(0, 0, 0); sun.position.copy(fr.dir).multiplyScalar(750); } }
-      if (fr.full || (fr.busy && (fr.odd = !fr.odd))) sun.shadow.needsUpdate = true;
-      if (far_ && sh.ready && !full) return; } // (from outside the far map is the only one)
-    // the frustum follows the camera, snapped to texels; wide and coarse when viewing from outside
-    const c0 = far_ && !FM ? sC.set(0, 0, 0) : cp, gs = tx * 144, a1 = Math.round(c0.dot(ux) / gs) * gs, a2 = Math.round(c0.dot(uy) / gs) * gs, a3 = Math.round(c0.dot(sd) / gs) * gs; // re-centred in whole-texel steps of ~6 m
-    const k = a1.toFixed(2) + ':' + a2.toFixed(2) + ':' + a3.toFixed(1) + ':' + half; if (!full && ((phiQ == shadowPhi && k == shadowKey && !shadowDirty) || now_ - shadowAt < 400)) return;
-    if (sc.right != half) { sc.left = sc.bottom = -half; sc.right = sc.top = half; sc.updateProjectionMatrix(); }
-    shadowAt = now_; shadowDirty = false; shadowKey = k; shadowPhi = phiQ; U.uSun.value.copy(sd); sh.busy = true; sh.full = full; sh.tile = 0; sun.shadow.needsUpdate = true;
-    sun.target.position.set(0, 0, 0).addScaledVector(ux, a1).addScaledVector(uy, a2).addScaledVector(sd, a3);
-    sun.position.copy(sun.target.position).addScaledVector(sd, 750); if (FM) { sc.near = max(50, 750 + a3 - CUT); sc.updateProjectionMatrix(); }
-  };
+    sky.rotation.z = phi; U.uSunS.value.set(sin(ALPHA) * cos(phi), sin(ALPHA) * sin(phi), cos(ALPHA)); // (the heavens turn; the star outside lights only the worlds and the hull)
+    const cp = cam.position, far_ = hypot(cp.x, cp.y) > R + 3 || abs(cp.z) > HW + 1; if (!far_) sunAtP(cp, U.uSun.value); else U.uSun.value.copy(U.uSunS.value);
+    sun.target.position.set(0, 0, 0); sun.position.copy(U.uSun.value).multiplyScalar(100);
+    const leap = shadowAtP.distanceTo(cp) > 25; shadowAtP.copy(cp); if (sh.busy && !leap) { sun.shadow.needsUpdate = true; return; } // (the next tile)
+    if (far_ && sh.ready) return; // (from outside the far map is the only one)
+    const gs = 2 * SH / SM * 144, a = [Math.round(Math.atan2(cp.x, -cp.y) * R / gs) * gs, Math.round(cp.z / gs) * gs]; // re-centred in whole-texel steps of ~6 m
+    if (sh.ready && !shadowDirty && !leap && a[0] == sh.at[0] && a[1] == sh.at[1]) return;
+    sh.at = a; sh.c = a; sh.busy = true; sh.full = leap || !sh.ready; sh.tile = 0; shadowDirty = false; sun.shadow.needsUpdate = true; };
   setSun();
 
   if (LOW || Q.has('slim')) { // on a phone there is little room: what the vertices carry is packed (normals in bytes, colours in halves)
@@ -285,8 +278,6 @@ async function main() {
   addEventListener('keydown', e => {
     keys[e.code] = 1;
     if (e.code == 'KeyF') toggle();
-    if (e.code == 'KeyT') timeScale = timeScale == 1 ? 25 : 1;
-    if (e.code == 'KeyN') phi += PI;
     if (e.code == 'KeyR' && !cine) { raft = false; raftPose(); startCine(); cine.boat = true; }
     if (e.code == 'KeyB' && !cine) { raft = !raft; fly = false; if (!raft) { z = pathZ(th); hf = ground(th, z); } }
     const spot = { Digit1: [4.1, null, -PI / 2], Digit2: [3.3, null, 0.9], Digit3: [3.57, null, 1.3], Digit4: [3.76, null, 1.45], Digit5: [4.5, null, -PI / 2], Digit6: [5.5, null, -PI / 2], Digit7: [0.22, null, -PI / 2], Digit8: [1.42, null, -PI / 2], Digit9: [2.5, null, -PI / 2] }[e.code];
@@ -443,9 +434,9 @@ async function main() {
     const p0 = cam.position.clone(), q0 = cam.quaternion.clone(); P(4.02, riverZ(4.02), waterLevel(4.02, riverZ(4.02)) + 3, cam.position); cam.quaternion.setFromAxisAngle(AZ, 4.02).multiply(qa.setFromAxisAngle(AY, -PI / 2)); cam.updateMatrixWorld();
     for (const p of [scenePass, wOver.pass]) await p.compileAsync(renderer);
     if (Q.has('dbg')) console.log('TICK ' + (performance.now() / 1000).toFixed(1) + ' passes compiled');
-    sh.full = fr.full = true; sh.busy = true; sun.shadow.needsUpdate = true; pipe.render(); // (once for real: the shadow map's shaders, and the post chain's)
+    sh.full = sh.busy = sh.bake = true; sun.shadow.needsUpdate = true; pipe.render(); // (once for real: the shadow map's shaders, and the post chain's)
     for (const [o, v, f] of all) { o.visible = v; o.frustumCulled = f; }
-    cam.position.copy(p0); cam.quaternion.copy(q0); cam.updateMatrixWorld(); shadowKey = ''; } // (that drew the shadow map from another spot: draw it again)
+    cam.position.copy(p0); cam.quaternion.copy(q0); cam.updateMatrixWorld(); sh.at = [1e9, 1e9]; sh.ready = false; shadowDirty = true; } // (that drew the shadow map from another spot: draw it again)
   if (LOW || Q.has('slim')) scene.traverse(q => { const g = q.geometry; if (!g) return; for (const a of [...Object.values(g.attributes), g.index]) if (a && a.usage == T.StaticDrawUsage && !a.isInterleavedBufferAttribute && a.array.length > 600 && renderer.backend.has(a) && renderer.backend.get(a).buffer) { if (a == g.attributes.position) { g.boundingSphere || g.computeBoundingSphere(); } a.array = new a.array.constructor(0); } }); // (and the copies the page itself kept of what the GPU now holds are let go)
   frames = 0; expo = 1;
   intro.classList.add('ready'); prog.textContent = '点击 或 按回车 进入';

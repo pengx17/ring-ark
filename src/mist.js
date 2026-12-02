@@ -3,6 +3,7 @@
 import * as T from 'three';
 import { Fn, float, vec2, vec3, vec4, uniform, texture, screenUV, screenCoordinate, fract, dot, length, normalize, min, max, mix, smoothstep, exp, pow, atan, sin, abs, select, clamp, getViewPosition, textureSize, rtt, texture3D, If, Loop, sqrt } from 'three/tsl';
 import { R, HW, TAU, U, rng, noise, sm, wrap, min as mn, max as mx, abs as ab } from './common.js';
+import { sunDir, unroll } from './tsl.js';
 import { terrain, waterLevel, riverZ, riverW, biome, gorgeM, TD, autumn } from './terrain.js';
 
 // a map of the land (round the ring by across it): the level the mist lies on, how dense it is at any hour, how dense at dawn and dusk, and how high it reaches
@@ -44,20 +45,19 @@ function billow() {
   const tx = new T.Data3DTexture(d, n, n, n); tx.format = T.RedFormat; tx.type = T.UnsignedByteType; tx.wrapS = tx.wrapT = tx.wrapR = T.RepeatWrapping; tx.magFilter = tx.minFilter = T.LinearFilter; tx.unpackAlignment = 1; tx.needsUpdate = true; return tx; }
 
 // cam, its depth (reversed), and the sun's two shadow maps with their places
-export function mist({ cam, sDep, front, front2, nearM, uFar, uFarOn, rev, lz, steps = 18, scale = 0.4, clouds = 1 }) {
+export function mist({ cam, sDep, lit, rev, lz, steps = 18, scale = 0.4, clouds = 1 }) {
   const cmap = clouds ? cloudMap() : null, bil = clouds ? billow() : null, uCK = uniform(clouds);
   // how deep within a cloud a point lies: 0 outside, 1 a few metres in (without its billows)
   const inCloud = p => { const rr = length(p.xy), h = float(R).sub(rr), q = atan(p.x, p.y.negate()).sub(U.uTime.mul(0.0011)), m = texture(cmap, vec2(q.div(TAU), p.z.add(HW).div(2 * HW))).level(0), up = h.sub(m.g); return min(up.mul(0.8), m.r.mul(17).sub(up).mul(0.26)).mul(smoothstep(0, 0.14, m.r)).clamp(0, 1); };
   const cloudSpan = (ro, rd, a, b, n, jit, tr, acc) => { If(b.greaterThan(a), () => { const dt = b.sub(a).div(n).toVar(); Loop(n, ({ i }) => { const p = ro.add(rd.mul(a.add(dt.mul(float(i).add(jit))))).toVar(), c = inCloud(p).toVar();
     If(c.greaterThan(0.01).and(tr.greaterThan(0.02)), () => {
       const q0 = vec3(p.x, p.y, p.z.add(U.uTime.mul(0.25))), n1 = texture3D(bil, q0.mul(0.021)).level(0).r, n2 = texture3D(bil, q0.mul(0.062)).level(0).r, den = c.mul(1.75).sub(n1.oneMinus().mul(1.1)).sub(n2.oneMinus().mul(0.55)).clamp(0, 1).mul(0.46).mul(uCK).toVar();
-      If(den.greaterThan(0.001), () => { const e = dot(normalize(p.xy.negate()), U.uSun.xy), od = inCloud(p.add(U.uSun.mul(4))).mul(5).add(inCloud(p.add(U.uSun.mul(10))).mul(7)).add(inCloud(p.add(U.uSun.mul(19))).mul(9)).mul(0.2).toVar();
+      If(den.greaterThan(0.001), () => { const e = float(0.8), sd_ = sunDir(p).toVar(), od = inCloud(p.add(sd_.mul(4))).mul(5).add(inCloud(p.add(sd_.mul(10))).mul(7)).add(inCloud(p.add(sd_.mul(19))).mul(9)).mul(0.2).toVar();
         const hk = float(R).sub(length(p.xy)).sub(C0).div(C1 - C0).clamp(0, 1), day = smoothstep(-0.12, 0.2, e), sunC = mix(vec3(1, 0.52, 0.3), vec3(1, 0.95, 0.86), smoothstep(0.0, 0.5, e)).mul(day), sky = mix(vec3(0.075, 0.095, 0.15), vec3(0.42, 0.5, 0.62), smoothstep(-0.15, 0.35, e));
         const L_ = sunC.mul(exp(od.mul(-1.15)).mul(0.95).add(exp(od.mul(-0.25)).mul(0.34))).add(sky.mul(hk.mul(0.75).add(0.36))), T_ = exp(den.mul(dt).negate()); acc.addAssign(tr.mul(T_.oneMinus()).mul(L_)); tr.mulAssign(T_); }); }); }); }); };
   const map = mistMap(), uPI = uniform(cam.projectionMatrixInverse), uCW = uniform(cam.matrixWorld), uK = uniform(1), sg = rev ? 1 : -1, DMAX = 240;
   const half = { type: T.HalfFloatType, minFilter: T.LinearFilter, magFilter: T.LinearFilter, depthBuffer: false, resolutionScale: scale };
-  const sunVis = p => { const q = nearM.mul(vec4(p, 1)).xyz.toVar(), n = vec3(q.x, q.y.oneMinus(), q.z.add(0.0004 * sg)), f = uFar.mul(vec4(p, 1)).xyz.toVar(), e = max(abs(q.x.sub(0.5)), abs(q.y.sub(0.5)));
-    return select(e.lessThan(0.46), texture(front, n.xy).compare(n.z), select(uFarOn.greaterThan(0.5), texture(front2, vec2(f.x, f.y.oneMinus())).compare(f.z.add(0.0004 * sg)), float(1))); };
+  const sunVis = p => lit(unroll(p)); // (main.js: in the near shadow map, or the far one)
   // the depth it is marched to: of the few pixels a texel covers, the nearest in one square of a checkerboard and the farthest in the next, so beside every
   // edge both of its sides were marched, and the full-size pixel finds its own (a thin strut before a cloud came out beaded)
   const low = rtt(Fn(() => { const q = vec2(0.25).div(vec2(textureSize(sDep, 0)).mul(scale)), a = sDep.sample(screenUV.add(q)).r, b = sDep.sample(screenUV.sub(q)).r, c = sDep.sample(screenUV.add(q.mul(vec2(1, -1)))).r, e = sDep.sample(screenUV.add(q.mul(vec2(-1, 1)))).r;
@@ -67,7 +67,7 @@ export function mist({ cam, sDep, front, front2, nearM, uFar, uFarOn, rev, lz, s
     const jit = fract(fract(dot(screenCoordinate.xy, vec2(0.06711056, 0.00583715))).mul(52.9829189)).toVar(), tr = float(1).toVar(), acc = vec3(0).toVar(), mu = dot(rd, U.uSun);
     const ph = mix(float(0.079), pow(max(float(1.36).sub(mu.mul(1.2)), 0.05), -1.5).mul(0.051), 0.75).mul(6.0).toVar(); // (forward scattering: brighter looking toward the sun)
     for (let i = 0; i < steps; i++) { const a = float(i).add(jit).div(steps), t = pow(a, 1.7).mul(L), dt = pow(max(a, 0.02), 0.7).mul(1.7).mul(L).div(steps), p = ro.add(rd.mul(t)).toVar();
-      const rr = length(p.xy), h = float(R).sub(rr), th = atan(p.x, p.y.negate()), m = texture(map, vec2(th.div(TAU), p.z.add(HW).div(2 * HW))).level(0).toVar(), e = dot(normalize(p.xy.negate().add(1e-4)), U.uSun.xy);
+      const rr = length(p.xy), h = float(R).sub(rr), th = atan(p.x, p.y.negate()), m = texture(map, vec2(th.div(TAU), p.z.add(HW).div(2 * HW))).level(0).toVar(), e = float(0.8);
       const dawn = smoothstep(-0.16, 0.06, e).mul(smoothstep(0.2, 0.5, e).oneMinus()), s = th.mul(R), puff = sin(s.mul(0.13).add(U.uTime.mul(0.22)).add(p.z.mul(0.07))).mul(sin(p.z.mul(0.19).sub(U.uTime.mul(0.13)).add(s.mul(0.05)))).mul(0.45).add(0.75);
       const den = m.g.add(m.b.mul(dawn)).mul(exp(max(h.sub(m.r), 0).div(m.a).negate())).mul(puff).mul(uK).mul(smoothstep(R - 2, R + 1, rr).oneMinus()).mul(smoothstep(HW - 2, HW + 1, abs(p.z)).oneMinus()), /* (none out in space) */ T_ = exp(den.mul(dt).negate()).toVar();
       const sunC = mix(vec3(1, 0.5, 0.24), vec3(1, 0.92, 0.78), smoothstep(0.05, 0.55, e)).mul(smoothstep(-0.03, 0.14, e)).mul(2.6), sky = mix(vec3(0.02, 0.032, 0.06), vec3(0.3, 0.38, 0.5), smoothstep(-0.12, 0.35, e));
