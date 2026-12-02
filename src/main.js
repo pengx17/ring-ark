@@ -99,7 +99,7 @@ async function main() {
     strip: S({ color: 0x111111, emissive: new T.Color(0.7, 0.88, 1), emissiveIntensity: qn('sty', 1) == 1 ? 0.45 : 1.3, vertexColors: true }), // (sty 1: a faint line of light, not a glare across the sky)
     beacon: S({ color: 0x111111, emissive: new T.Color(1, 0.9, 0.6), emissiveIntensity: 30, vertexColors: true }, { night: true }),
     nav: S({ color: 0x111111, emissive: new T.Color(1, 0.15, 0.1), emissiveIntensity: 20, vertexColors: true }),
-    glass: patch(new T.MeshPhysicalMaterial({ color: 0xbfe0ff, roughness: 0.18, metalness: 0, transparent: true, opacity: 0.1, side: T.DoubleSide, depthWrite: false, envMapIntensity: 0.45, vertexColors: true }), { key: 'glass', noMist: 0, light: 'reflectedLight.directSpecular *= smoothstep(-.05, .25, e_); reflectedLight.directDiffuse *= smoothstep(-.05, .25, e_);' }),
+    glass: patch(new T.MeshPhysicalMaterial({ color: 0xbfe0ff, roughness: 0.18, metalness: 0, transparent: true, opacity: 0.1, side: T.DoubleSide, depthWrite: false, envMapIntensity: 0.45, vertexColors: true }), { key: 'glass', noMist: 0, light: 'reflectedLight.directSpecular *= smoothstep(-.05, .25, e_); reflectedLight.directDiffuse *= smoothstep(-.05, .25, e_);', diffuse: qn('skyveil', 0) ? `diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.5, .64, .84), .8 * uCamDay * uPaint); diffuseColor.a = mix(diffuseColor.a, ${qn('skyveil', 0.34).toFixed(2)}, uCamDay * uPaint);` : '' }), // (by day the glazing carries the sunlit air of the drum: a soft blue sky veil over the black of space, as a sky stands behind the land in The Witness)
   };
 
   mats.frameNS = qn('fm', 0) ? mats.strut : mats.frame; if (qn('ng', 0)) mats.glass.visible = false;
@@ -116,6 +116,7 @@ async function main() {
   if (world.meshes.glass) world.meshes.glass.renderOrder = 3;
   await tick('种植植被');
   const updateGrass = buildVeg(scene, tex, world.colliders, world.blocked, MD, renderer);
+  if (Q.has('hgrid')) { const [t0, t1] = Q.get('hgrid').split(',').map(Number), rows = []; for (let z = -84; z <= 84; z += 6) { let row = (z + '').padStart(4) + ' '; for (let t = t0; t <= t1 + 1e-9; t += 6 / R) { const h = terrain(t, z) - waterLevel(t, z); row += h < 0 ? ' ~' : h > 99 ? '##' : String(Math.round(h)).padStart(2); } rows.push(row); } console.log('HGRID ' + t0 + '..' + t1 + ' step 6m\n' + rows.join('\n')); }
   if (Q.has('prof')) { const tp = qn('prof', 0); const hs = []; const pz0 = pathZ(tp); for (let z = pz0 - 4; z < pz0 + 16; z += 0.5) hs.push(terrain(tp, z).toFixed(2)); hs.unshift('pz=' + pz0.toFixed(1)); console.log('PROF ' + hs.join(' ')); }
   if (Q.has('tcheck')) { let bt = 0, bz = 0, bh = -1; for (let t = 4.3; t < 4.8; t += 0.004) for (let z = -80; z < 80; z += 2) { const h = terrain(t, z); if (h > bh) { bh = h; bt = t; bz = z; } } const hs = []; for (let q = -30; q < 30; q += 0.85) hs.push(terrain(bt + q / 260, bz).toFixed(1)); console.log('PROFILE ' + bt.toFixed(3) + ',' + bz + ' ' + hs.join(' ')); const rs = terrainCheck(world, updateGrass); console.log('TCHECK\n' + reportText(rs)); console.log('LANDMARKS ' + JSON.stringify(world.LANDMARKS)); console.log('TRAILS ' + TRAILS.map(tr => tr.pts[0].map(v => v.toFixed(2)).join(',') + '->' + tr.summit.map(v => v.toFixed(2)).join(',') + ' n=' + tr.pts.length).join(' / ')); window.__tcheck = rs; }
   await tick('点亮星空');
@@ -396,7 +397,9 @@ async function main() {
   // state
   const s0 = sites[0];
   let fly = false, th = qn('th', 4.1), z = qn('z', pathZ(qn('th', 4.1))), hf = 0, vh = 0, yaw = qn('yaw', -PI / 2), pitch = qn('pitch', 0.05);
-  let phi = qn('phi', th + 0.8), timeScale = 1, tm = 0, raft = false;
+  let phi = qn('phi', th + 0.8), timeScale = 1, tm = 0, raft = false; const TH0 = th, TUBE = qn('tube', 0) > 0; // (?tube=1: the axial light tube; tried 12-02, the user found the far view's trouble was not the light) U.uTube.value = TUBE ? 1 : 0;
+  // (the tube: the hour is the same all round the ring, phi less the angle the walk began at; sunAt(t) is the sun's height at a place)
+  const sunAt = t => sin(ALPHA) * sin(TUBE ? phi - TH0 : phi - t), camT = () => Math.atan2(cam.position.x, -cam.position.y);
   let boatNext = false, lockS = null;
   const raftPose = () => { boatNext = true; th = 4.02; z = riverZ(th); hf = waterLevel(th, z) + 0.35 + 1.25 - EYE; yaw = -PI / 2; pitch = -0.02; fly = false; };
   const DAY = qn('day', 1500), fq = new T.Quaternion(), qa = new T.Quaternion(), v = new T.Vector3(), vel = new T.Vector2(), keys = {};
@@ -406,8 +409,8 @@ async function main() {
   const sAx = new T.Vector3(), sAy = new T.Vector3(), sC = new T.Vector3();
   let shadowTick = 0, shadowKey = '', shadowPhi = -1, shadowAge = 0, shadowAt = -1e9, shadowDirty = false;
   const setSun = () => {
-    const phiQ = Math.round(phi / 0.006) * 0.006; // the sun moves in tiny steps rather than every frame, so shadow edges do not crawl and shimmer
-    U.uSun.value.set(sin(ALPHA) * cos(phiQ), sin(ALPHA) * sin(phiQ), cos(ALPHA));
+    const ct_ = TUBE ? camT() : 0, phiE = TUBE ? phi - TH0 + ct_ : phi, phiQ = Math.round(phiE / 0.006) * 0.006; // the sun moves in tiny steps rather than every frame, so shadow edges do not crawl and shimmer
+    U.uSun.value.set(sin(ALPHA) * cos(phiQ), sin(ALPHA) * sin(phiQ), cos(ALPHA)); U.uSunT.value = TUBE ? phiQ - (phi - TH0) : 0; // (tube: the sun at the camera's place; the shaders turn it about the axis for every other place)
     // shadow frustum follows the camera (snapped to texels); wide and coarse when viewing from outside
     if (LOW && shadowTick++ % 3) return;
     const cp = cam.position, far_ = hypot(cp.x, cp.y) > R + 3 || abs(cp.z) > HW + 1, half = far_ ? R + 40 : SH, sc = sun.shadow.camera;
@@ -621,10 +624,10 @@ async function main() {
       cam.quaternion.setFromAxisAngle(AZ, th).multiply(qa.setFromAxisAngle(AY, yaw)).multiply(qa.setFromAxisAngle(AX, pitch));
     }
     const p = cam.position, rr = hypot(p.x, p.y), inside = rr < R + 3 && abs(p.z) < HW + 1, ct = Math.atan2(p.x, -p.y);
-    const e = sin(ALPHA) * sin(phi - ct), camDay = inside ? sm(-0.08, 0.3, e) : 0.5; grade.uniforms.uE.value += ((inside ? e : 0.5) - grade.uniforms.uE.value) * min(1, dt * 2);
+    const e = sunAt(ct), camDay = inside ? sm(-0.08, 0.3, e) : 0.5; grade.uniforms.uE.value += ((inside ? e : 0.5) - grade.uniforms.uE.value) * min(1, dt * 2);
     U.uCamDay.value = camDay; hubLight.intensity = inside ? lerp(0.3, 0.12, camDay) : 0.3; air.visible = inside; air.material.uniforms.uE.value = e; air.material.uniforms.uUp.value.set(-sin(ct), cos(ct), 0);
     const under = inside && R - rr < waterLevel(ct, p.z) - 0.02 && abs(p.z - riverZ(ct)) < riverW(ct) + 3.5;
-    scene.fog.density = under ? 0.085 : inside ? 0.0017 : 0.00002;
+    scene.fog.density = under ? 0.085 : inside ? 0.0017 : 0.00002; U.uFogK.value = under ? 1 : qn('fog', 0); // (no haze in the drum: the far side seen clear; ?fog=1 brings it back)
     if (under != wasUnder) { wasUnder = under; U.uFogNight.value.copy(under ? fogUWn : fogN0); }
     if (under) U.uFogDay.value.copy(fogUW);
     else { // each biome has its own air: green shade, amber haze, cold white, pale gold, grey-green damp
@@ -635,7 +638,7 @@ async function main() {
       if (INK) fd.lerp(inkFog, 0.75 * INK);
     }
     motes.visible = inside;
-    scene.environmentRotation.z = phi - phi0;
+    scene.environmentRotation.z = (TUBE ? phi - TH0 + camT() : phi) - phi0;
     expo += ((inside ? lerp(1.4, 1.2, camDay) : 1.0) - expo) * min(1, dt * 1.5);
     renderer.toneMappingExposure = expo * EXK;
     starMat.uniforms.uB.value = inside ? lerp(1.3, 0.9, camDay) : 1.2;
@@ -646,16 +649,16 @@ async function main() {
       let bi = -1, bd = 60 * 60;
       for (let i = 0; i < lampD.length; i++) if (lampD[i] < bd && !used.includes(i)) { bd = lampD[i]; bi = i; }
       if (bi < 0) { l.intensity = 0; continue; }
-      used.push(bi); const L = world.lamps[bi], night = 1 - sm(0.02, 0.22, sin(ALPHA) * sin(phi - L.t));
+      used.push(bi); const L = world.lamps[bi], night = 1 - sm(0.02, 0.22, sunAt(L.t));
       l.position.copy(L.p); l.intensity = (L.big ? 200 : 22) * (L.w || 1) * night * (1 - sm(35, 60, Math.sqrt(bd))); l.distance = L.big ? 60 : 22;
     }
-    { const on = raftBoat.visible; boatLight.intensity = on ? 40 * (1 - sm(-0.04, 0.1, sin(ALPHA) * sin(phi - th))) : 0; /* (lit as the light goes, and soft: at dusk it no longer bleaches the bank) */ if (on) boatLight.position.set(0, 2.6, 5).applyMatrix4(raftBoat.matrix); }
+    { const on = raftBoat.visible; boatLight.intensity = on ? 40 * (1 - sm(-0.04, 0.1, sunAt(th))) : 0; /* (lit as the light goes, and soft: at dusk it no longer bleaches the bank) */ if (on) boatLight.position.set(0, 2.6, 5).applyMatrix4(raftBoat.matrix); }
     { // the point lights cost every lit pixel a loop over them even at zero strength: by day (all dark) they are taken out of the scene
       // altogether, and put back as dusk falls (one change of the shaders' light count each way, not every frame)
       const any = boatLight.intensity > 0.01 || pool.some(l => l.intensity > 0.01); if (any) plOff = tm; const want = any || tm - plOff < 3;
       if (want != plOn) { plOn = want; for (const l of [boatLight, ...pool]) l.visible = want; } }
     for (const a of world.anim) a(tm);
-    life.update(tm, phi, raftBoat.visible ? { t: th + 1.5 / R, z } : null, cam.position);
+    life.update(tm, TUBE ? { tube: phi - TH0 } : phi, raftBoat.visible ? { t: th + 1.5 / R, z } : null, cam.position);
     if (updateGrass(cam)) shadowDirty = true; // (a detail switch changes what casts: redrawn with the next rate-limited redraw, not at once)
     v.copy(p).addScaledVector(U.uSun.value, 6000).project(cam);
     const front = v.z < 1 && v.z > -1, sr = hypot(v.x, v.y);

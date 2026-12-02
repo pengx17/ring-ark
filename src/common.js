@@ -64,6 +64,7 @@ export const U = {
   uLook: { value: 0 },
   uPaint: { value: 0 },
   uSun: { value: new T.Vector3(1, 0, 0) },
+  uSunT: { value: 0 }, uTube: { value: 0 }, uFogK: { value: 0 }, // (uFogK: the haze inside the drum, 0 by default since 12-02; main.js sets 1 under water) // (the axial light tube: each place takes the sun as the camera's place does, turned with it round the axis; see sunL_)
   uTime: { value: 0 },
   uAlp: { value: 0 },
   uCamDay: { value: 1 },
@@ -74,6 +75,12 @@ export const U = {
 const FPARS = `
 varying vec3 vWp; varying float vG_;
 uniform vec3 uSun; uniform float uTime, uAlp, uLook, uPaint; uniform vec3 uFogDay, uFogNight; uniform float uCamDay;
+uniform float uSunT, uTube, uFogK;
+// the light of the axial tube: the sun as it stands at the camera's place (uSun), turned about the axis to this place, so every
+// point of the ring has the same hour and the land across the drum is lit as the land underfoot (an O'Neill tube light)
+vec3 sunL_(vec3 p){ float a = (atan(p.x, -p.y) - uSunT) * uTube, c = cos(a), s = sin(a); return vec3(c * uSun.x - s * uSun.y, s * uSun.x + c * uSun.y, uSun.z); }
+vec3 gSun_; // (set once at the top of main: see patch)
+#define uSun gSun_
 #define TEXL(s_, uv_) texture2D(s_, uv_, uLook * 2.6 + uPaint * 10.)
 float sunE(vec3 p){ return dot(normalize(-p.xy + vec2(1e-4)), uSun.xy); }
 float dayF(vec3 p){ return smoothstep(-.08, .3, sunE(p)); }
@@ -88,23 +95,23 @@ const LIGHT = o => `#include <lights_fragment_end>
   float e_ = sunE(vWp), in_ = insideF(vWp), dk_ = mix(1., smoothstep(-.08, .3, e_), in_);
   vec3 upV_ = normalize((viewMatrix * vec4(-vWp.xy, 0., 0.)).xyz); float hm_ = .5 + .5 * dot(normal, upV_);
   reflectedLight.indirectDiffuse *= mix(vec3(1.), mix(mix(vec3(.4, .44, .36), vec3(.74, .68, .5), dk_), vec3(1.08, 1.12, 1.24), hm_), in_);
-  reflectedLight.indirectDiffuse *= mix(.16, 1., dk_) * mix(vec3(.42, .6, 1.), vec3(1.), dk_) * mix(.7, 1., in_);
+  reflectedLight.indirectDiffuse *= mix(.16 + .08 * (1. - uFogK), 1., dk_) * mix(mix(vec3(.42, .6, 1.), vec3(.56, .66, .88), 1. - uFogK), vec3(1.), dk_) * mix(.7, 1., in_); // (without the haze the far side in its dusk is seen bare: a little more light there, a less violet blue, so it is a soft dark, not ink with glowing paths)
   reflectedLight.indirectSpecular *= mix(.2, 1., dk_);
   reflectedLight.indirectDiffuse *= mix(vec3(1.), vec3(.74, .92, 1.3) * mix(1., .82, dk_), uLook * in_);
   reflectedLight.directDiffuse *= mix(vec3(1.), vec3(1.16, 1.03, .84), uLook * in_);
   if (uPaint > 0. && in_ > .5) { // paint look: two flat tones with a ragged edge, shade is the surface colour washed blue, cloud shadows drift over the land
     vec3 l_ = normalize((viewMatrix * vec4(uSun, 0.)).xyz); float nl_ = dot(normal, l_), rg_ = 0.; // (no ragged noise on the terminator, nor mottling of the surfaces: the Witness' war on noise)
     float cl_ = 1. - .08 * smoothstep(.45, .75, vn_(vWp * .03 + vec3(uTime * .012, 0., uTime * .004)));
-    reflectedLight.directDiffuse *= mix(1., mix(smoothstep(-.12, .32, nl_ - .06 + rg_) * .62, smoothstep(-.05, .95, nl_) * .7, .5) * cl_ / max(nl_, .05), uPaint); // a soft, wrapped terminator, not a hard cel edge
+    reflectedLight.directDiffuse *= mix(1., mix(mix(smoothstep(-.12, .32, nl_ - .06 + rg_) * .62, smoothstep(-.05, .95, nl_) * .7, .5), mix(smoothstep(-.02, .16, nl_) * .95, smoothstep(0., 1., nl_) * 1.08, .5), ${LK}) * cl_ / max(nl_, .05), uPaint); // a soft, wrapped terminator, not a hard cel edge (LK: the sunlit planes full strength and the terminator crisper, so a lit face and a shaded one stand two stops apart, as on a clear day in The Witness)
     reflectedLight.directDiffuse *= mix(vec3(1.), vec3(1.08, .96, .78), uPaint);
-    vec3 nf_ = mix(.65, 1., dk_) * mix(vec3(.42, .6, 1.), vec3(1.), dk_);
+    vec3 nf_ = mix(.65, 1., dk_) * mix(mix(vec3(.42, .6, 1.), vec3(.56, .66, .88), 1. - uFogK), vec3(1.), dk_);
     { vec3 hemi_ = mix(vec3(.62, .58, .38) * .62, vec3(.5, .6, .92) * 1.04, hm_); /* (the shade is the sky's: cool, a little violet, never grey) */ float sv_ = ${o.sky ? 'vSky_' : '1.'}; // sky light from above, a warm bounce from the land below, dimmed where little sky is seen (baked)
-      reflectedLight.indirectDiffuse = mix(reflectedLight.indirectDiffuse, diffuseColor.rgb * hemi_ * nf_ * (.28 + .72 * sv_), uPaint); }
+      reflectedLight.indirectDiffuse = mix(reflectedLight.indirectDiffuse, diffuseColor.rgb * hemi_ * nf_ * (.28 + .72 * sv_) * mix(1., .72, ${LK} * dk_), uPaint); } // (LK: by day less sky fill in the shade, so the shade is a clear cool dark, not an overcast grey)
     { float rim_ = pow(1. - max(dot(normal, geometryViewDir), 0.), 3.) * smoothstep(-.35, .25, nl_); reflectedLight.indirectDiffuse += diffuseColor.rgb * vec3(1., .88, .66) * rim_ * ${o.noRim ? '0.' : '.3'} * dk_ * uPaint; } /* (noRim: grass and ground stay matte from every side) */
     reflectedLight.directSpecular *= 1. - .85 * uPaint; reflectedLight.indirectSpecular *= 1. - .8 * uPaint; }
   ${o.light || ''}
 }`;
-const QA_ = typeof location != 'undefined' ? new URLSearchParams(location.search) : new Map(), AWN = (+(QA_.get('awn') || 120)).toFixed(1), AWF = (+(QA_.get('awf') || 480)).toFixed(1), AWK = (+(QA_.get('awk') || 0.55)).toFixed(3);
+const QA_ = typeof location != 'undefined' ? new URLSearchParams(location.search) : new Map(), LK = (+(QA_.get('lk') ?? 1)).toFixed(2), AIRLIT = (+(QA_.get('airlit') ?? 0)).toFixed(2), AWN = (+(QA_.get('awn') || 120)).toFixed(1), AWF = (+(QA_.get('awf') || 480)).toFixed(1), AWK = (+(QA_.get('awk') || (QA_.get('tube') === '1' ? 0.4 : 0.55))).toFixed(3);
 const FOG = o => `
 #ifdef USE_FOG
   float ff_ = 1. - exp(-fogDensity * fogDensity * vFogDepth * vFogDepth);
@@ -112,18 +119,18 @@ const FOG = o => `
   float mb_ = 0.; if (abs(hgm_ - 30.) < 23.) mb_ = (.34 + .5 * uAlp) * smoothstep(10. + 6. * uAlp, 2., abs(hgm_ - 30. - 6. * vn_(vWp * .02 + uTime * .01))) * vn_(vWp * .035 + vec3(uTime * .02, 0., 0.)); // (the noise only inside the mist band's reach)
   float mist_ = (1. - exp(-vFogDepth * .007)) * (smoothstep(9., -1.5, hgm_) * .42 + mb_) * insideF(vWp);
   ff_ = 1. - (1. - ff_) * (1. - mist_ * ${o.noMist === 0 ? '0.' : o.noMist ? '.25' : '1.'});
-  ff_ = min(ff_, mix(.62, .22, uPaint));
+  ff_ = min(ff_, mix(.62, .22, uPaint)) * mix(1., uFogK, insideF(vWp)); // (fog=0, the default since 12-02: no haze inside the drum at all, the far side seen clear, at the user's word)
   { float lay_ = uPaint * insideF(vWp) * smoothstep(80., 300., vFogDepth) * smoothstep(-.1, .4, sunE(vWp)); ff_ = max(ff_, lay_ * .42 * (1. - uPaint)); } // distant land across the drum stays readable through the haze instead of whiting out
   float fd_ = mix(smoothstep(-.3, .45, sunE(vWp)), uCamDay, .35); float sg_ = pow(max(dot(normalize(vWp - cameraPosition), uSun), 0.), 3.);
   vec3 fgc_ = mix(mix(uFogDay, mix(vec3(.5, .62, .78), vec3(.3, .46, .66), uPaint), smoothstep(120., 520., vFogDepth) * mix(.6, .9, uPaint)), vec3(.42, .56, .7), uPaint * smoothstep(60., 260., vFogDepth));
-  { float ap_ = uLook * insideF(vWp) * (1. - exp(-vFogDepth * .0013)); vec3 air_ = mix(vec3(.02, .035, .07), mix(vec3(.6, .74, .92), uFogDay, .35), fd_); float l_ = dot(gl_FragColor.rgb, vec3(.3, .6, .1));
+  { float ap_ = uLook * insideF(vWp) * (1. - exp(-vFogDepth * .0013)) * uFogK; vec3 air_ = mix(vec3(.02, .035, .07), mix(vec3(.6, .74, .92), uFogDay, .35), fd_); float l_ = dot(gl_FragColor.rgb, vec3(.3, .6, .1));
     gl_FragColor.rgb = mix(mix(gl_FragColor.rgb, vec3(l_), ap_ * .2), mix(air_, air_ * vec3(.62, .8, 1.), uPaint), ap_ * mix(.45, .28, uPaint)); }
-  { float lay_ = uPaint * insideF(vWp) * smoothstep(90., 480., vFogDepth) * .4; vec3 c_ = gl_FragColor.rgb; float l_ = dot(c_, vec3(.3, .6, .1)); c_ = mix(vec3(l_), c_, 1.25); gl_FragColor.rgb = mix(gl_FragColor.rgb, c_ * mix(vec3(.6, .66, .8), vec3(.86, .95, 1.1), fd_) + mix(vec3(.0, .01, .03), vec3(.04, .08, .14), fd_), lay_); } // far land: a little bluer and lighter but more saturated, so regions keep their colour // distance layers: far land turns cooler and bluer without going pale
+  { float lay_ = uPaint * insideF(vWp) * smoothstep(90., 480., vFogDepth) * .4 * uFogK; vec3 c_ = gl_FragColor.rgb; float l_ = dot(c_, vec3(.3, .6, .1)); c_ = mix(vec3(l_), c_, 1.25); gl_FragColor.rgb = mix(gl_FragColor.rgb, c_ * mix(vec3(.6, .66, .8), vec3(.86, .95, 1.1), fd_) + mix(vec3(.0, .01, .03), vec3(.04, .08, .14), fd_), lay_); } // far land: a little bluer and lighter but more saturated, so regions keep their colour // distance layers: far land turns cooler and bluer without going pale
   { // watercolour distance: the painted look washes everything toward a pale, cool air with distance, flattening detail into soft
     // tone (the way The Witness grows more painterly far off); strongest by day, a dark veil at night
     // the land across the drum stands where a sky would: from some 120 m it begins to melt into a calm pale air, so the far side reads as a quiet
     // backdrop of big soft shapes (the Witness has its sky there), not a wall of detail competing with what is near
-    float aw_ = uPaint * insideF(vWp) * smoothstep(${AWN}, ${AWF}, vFogDepth); vec3 hz_ = mix(uFogNight * 1.5, mix(vec3(.76, .78, .9), uFogDay * 1.15, .2), fd_); /* a pale, faintly violet air */ float l2_ = dot(gl_FragColor.rgb, vec3(.3, .6, .1));
+    float aw_ = uPaint * insideF(vWp) * smoothstep(${AWN}, ${AWF}, vFogDepth) * uFogK; vec3 hz_ = mix(uFogNight * 1.5, mix(vec3(.76, .78, .9), uFogDay * 1.15, .2), mix(fd_, uCamDay, ${AIRLIT} * smoothstep(${AWN}, ${AWF}, vFogDepth))); /* a pale, faintly violet air; and the air between here and the land across is lit as the air here is, so the far side under its own dusk is seen through a bright veil (as far hills through a sunlit valley), not as a murky dark band */ float l2_ = dot(gl_FragColor.rgb, vec3(.3, .6, .1));
     gl_FragColor.rgb = mix(gl_FragColor.rgb, mix(mix(gl_FragColor.rgb, vec3(l2_), .35), hz_, ${AWK}), aw_); }
   gl_FragColor.rgb = mix(gl_FragColor.rgb, mix(uFogNight, fgc_ * .8 + vec3(.5, .3, .12) * sg_ * (1. - smoothstep(.25, .7, sunE(vWp))), fd_), ff_);
 #endif`;
@@ -144,13 +151,13 @@ export function patch(m, o = {}) {
       vWp = (modelMatrix * wp_).xyz;`);
     let f = FPARS + (o.sky ? 'varying float vSky_;\n' : '') + (o.fpars || '') + s.fragmentShader;
     if (o.fdefs) f = f.replace('void main() {', o.fdefs + '\nvoid main() {');
-    f = f.replace('#include <lights_fragment_begin>', 'vec3 sunK_ = mix(vec3(1.), mix(vec3(1., .52, .24), vec3(1.), smoothstep(.02, .62, sunE(vWp))) * smoothstep(-.05, .05, sunE(vWp)), insideF(vWp));\n' + T.ShaderChunk.lights_fragment_begin.replace('getDirectionalLightInfo( directionalLight, directLight );', 'getDirectionalLightInfo( directionalLight, directLight ); directLight.color *= sunK_;')).replace('#include <lights_fragment_end>', LIGHT(o)).replace('#include <fog_fragment>', (o.nightAll ? NIGHT + 'gl_FragColor.rgb *= nk_;' : '') + FOG(o));
+    f = f.replace('#include <lights_fragment_begin>', 'vec3 sunK_ = mix(vec3(1.), mix(vec3(1., .52, .24), vec3(1.), smoothstep(.02, .62, sunE(vWp))) * smoothstep(-.05, .05, sunE(vWp)), insideF(vWp));\n' + T.ShaderChunk.lights_fragment_begin.replace('getDirectionalLightInfo( directionalLight, directLight );', '#if UNROLLED_LOOP_INDEX == 0\n if (uTube > .5) directionalLight.direction = normalize((viewMatrix * vec4(uSun, 0.)).xyz);\n#endif\n getDirectionalLightInfo( directionalLight, directLight ); directLight.color *= sunK_;')).replace('#include <lights_fragment_end>', LIGHT(o)).replace('#include <fog_fragment>', (o.nightAll ? NIGHT + 'gl_FragColor.rgb *= nk_;' : '') + FOG(o));
     if (o.diffuse) f = f.replace('#include <map_fragment>', '#include <map_fragment>\n' + o.diffuse);
     if (o.macro) { const mcU = o.macro === true || /mc_/.test(o.macro); f = f.replace('#include <map_fragment>', '#include <map_fragment>\n' + (mcU ? ' float mc_ = vn_(vWp * .4) * .6 + vn_(vWp * 1.9) * .4;' : '') + ' diffuseColor.rgb *= ' + (o.macro === true ? '.78 + .44 * mc_' : o.macro) + ';'); if (mcU) f = f.replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n roughnessFactor = clamp(roughnessFactor * (.82 + .36 * mc_), 0., 1.);'); } // (no noise when the macro tint does not use it)
     if (o.night) f = f.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n' + NIGHT + 'totalEmissiveRadiance *= nk_;\n#ifdef USE_COLOR\n totalEmissiveRadiance *= vColor.rgb;\n#endif\n');
     s.fragmentShader = f;
     if (o.frag) o.frag(s);
-    f = s.fragmentShader;
+    f = s.fragmentShader.replace('void main() {', 'void main() {\n gSun_ = sunL_(vWp);');
     f = f.replace('#include <map_fragment>', m.alphaTest > 0 || o.key == 'planet' ? '#include <map_fragment>' : T.ShaderChunk.map_fragment.replace('texture2D( map, vMapUv )', 'TEXL( map, vMapUv )')).replace('#include <normal_fragment_maps>', T.ShaderChunk.normal_fragment_maps.replace('mapN.xy *= normalScale;', 'mapN.xy *= normalScale * (1. - .55 * uLook) * (1. - .75 * uPaint);'));
     if (o.real || o.key == 'planet') f = f.replace('uniform float uTime, uAlp, uLook, uPaint;', 'uniform float uTime, uAlp, uLook; const float uPaint = 0.;');
     s.fragmentShader = f;

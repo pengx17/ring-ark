@@ -3,7 +3,7 @@ import { R, HW, W, PI, TAU, WATER, sin, cos, abs, max, min, exp, hypot, floor, s
 
 export const NT = 1920, NZ = 208, UN = 542;
 const SSRMISS_ = typeof location != 'undefined' && /[?&]ssrmiss=1/.test(location.search) ? 1 : 0; // (a reflected ray that leaves the frame takes what it was heading for, as the photographic water does: no blank hole in the mirror under an arch)
-const KARST2 = typeof location != 'undefined' && /[?&]karst=1/.test(location.search); const KTIER = typeof location != 'undefined' && /[?&]ktier=1/.test(location.search); // (the bamboo reach's karst carved into tiers of rock and ledge)
+const KTOW = STY == 1 && typeof location != 'undefined' && /[?&]ktow=1/.test(location.search); const TERR = typeof location != 'undefined' && /[?&]terr=1/.test(location.search); const KCOL = STY == 1 && typeof location != 'undefined' && /[?&]kcol=1/.test(location.search); const KARST2 = typeof location != 'undefined' && /[?&]karst=1/.test(location.search); const KTIER = typeof location != 'undefined' && /[?&]ktier=1/.test(location.search); // (the bamboo reach's karst carved into tiers of rock and ledge)
 // biomes around the ring: weight 0..1 for each, blending over ~25 m at the borders
 // order along the ring: lake -> dam and gorge -> village -> bamboo -> maple -> snowy peaks -> high meadow -> marsh -> back into the lake
 const BIO = { bamboo: [4.52, 0.46], maple: [5.5, 0.5], alpine: [0.22, 0.6], meadow: [1.42, 0.56], marsh: [2.5, 0.52] };
@@ -61,7 +61,7 @@ export function terrace(t, z) {
   const s = t * R, pz = pathZ(t), a = max(0, abs(z - pz) - 5), wob = 2.6 * sin(s * 0.035 + (z > pz ? 1 : 4)) + 1.2 * sin(s * 0.09 + 2), r = a + wob * min(1, a / 6), st = 4.6, k = floor(r / st), f = r / st - k;
   const u = s / (22 + 8 * Math.abs(sin(k * 7.1))) + k * 0.37, iu = floor(u), hsh = Math.abs(sin(iu * 127.1 + k * 311.7 + (z > pz ? 5 : 0)) * 43758.5453) % 1;
   const bund = f > 0.66 || f < 0.04 || min(u - iu, 1 - u + iu) * 22 < 0.4 ? 1 : 0;
-  return [hsh, bund, k, (k + sm(0.42, 1, f)) * 0.4]; // the riser is a broad grassy bank over half of each step (a narrow one, a row of ridges a vertex or two wide, read as print lines)
+  return [hsh, bund, k, (k + sm(0.42, 1, f)) * 0.4, (k + f) * 0.4]; // the riser is a broad grassy bank over half of each step (a narrow one, a row of ridges a vertex or two wide, read as print lines)
 }
 function paddy(t, z) {
   const s = t * R, u = s / 11 + 0.35 * sin(z * 0.11) + 0.2 * sin(z * 0.31), v = z / 7.5 + 0.3 * sin(s * 0.09) + 0.2 * sin(s * 0.23), iu = floor(u), iv = floor(v), fu = u - iu, fv = v - iv;
@@ -93,6 +93,38 @@ function pathGrade(t) {
     for (let i = 0; i < NPH; i++) { const tt = i / NPH * TAU, z = pathZ(tt); PATHH[i] = max(sm_[i], waterLevel(tt, z) + 0.6); } }
   const u = (((t / TAU) % 1) + 1) % 1 * NPH, i = floor(u), f = u - i; return lerp(PATHH[i % NPH], PATHH[(i + 1) % NPH], f);
 }
+// (sty 1) the karst of the bamboo reach as a skeleton of towers, after the world building of real games (the hills laid out as
+// shapes, then dressed), not a noise field: the old dome noise only says where the hills were; each peak of it becomes one tower
+// with an irregular footprint (its radius read off the old hill along 16 bearings), a sheer wall a few metres wide all round, a
+// broad, gently rounded top, and a skirt of fallen ground at its foot. Towers that touch meet in saddles (the higher wins).
+// the meadow's knolls: laid out by hand, as a level designer lays out hills (big, middling, small; each stretched along the slope and
+// steeper on its downhill side), so the long meadow slope is broken into rises that hide what lies beyond and swales between them
+export const KNOLLS = [[1.30, -42, 30, 20, 6.5, 0.4], [1.47, -60, 22, 15, 4.5, -0.3], [1.57, -26, 15, 11, 3.2, 0.7], [1.2, -66, 18, 13, 3.6, 0.1]];
+export function meadowKnolls(t, z) { let h = 0; for (const [kt, kz, a, b, H, rot] of KNOLLS) { const du = wrap(t - kt) * R, dz = z - kz, u = du * cos(rot) + dz * sin(rot), v = -du * sin(rot) + dz * cos(rot), q = Math.hypot(u / a, v / (v > 0 ? b * 1.25 : b)); if (q < 1) h += H * Math.pow(Math.cos(q * PI / 2), 2); } return h; }
+let KT_ = null;
+export function karstTowers() {
+  if (KT_) return KT_; KT_ = [];
+  const domeAt = (t, z) => { const x = R * cos(t), y = R * sin(t), k3 = fbm(x * 0.021 + 77, y * 0.021, z * 0.021, 3), ridge = 1 - abs(fbm(x * 0.022 + 7, y * 0.022, z * 0.022, 5)) * 2, rz = riverZ(t), w = riverW(t), pz = pathZ(t);
+    let bk = 1; for (const b of bridges) bk = min(bk, sm(10, 28, hypot(wrap(t - b.t) * R, (z - rz) * 0.6)));
+    return Math.pow(sm(0.1, 0.3, k3), 0.8) * (30 + 26 * max(0, ridge)) * bk * sm(w, w + 10, abs(z - rz)) * max(sm(pz + 9, pz + 24, z), sm(rz - w - 6, rz - w - 18, z)) * sm(0.35, 0.6, biome(t, 'bamboo')); };
+  const cand = []; for (let t = 4.52 - 0.66; t < 4.52 + 0.66; t += 3 / R) for (let z = -HW + 8; z < HW - 8; z += 3) { const d = domeAt(t, z); if (d > 9) cand.push([t, z, d]); }
+  cand.sort((p, q) => q[2] - p[2]);
+  for (const [t, z, d] of cand) { if (KT_.some(k => hypot(wrap(t - k.t) * R, z - k.z) < 24)) continue;
+    const rd = []; for (let i = 0; i < 16; i++) { const a = i / 16 * TAU; let s = 4; for (; s < 34; s += 1.5) { const tt = t + cos(a) * s / R, zz = z + sin(a) * s; if (domeAt(tt, zz) < 0.42 * d || abs(zz) > HW - 6) break; } rd.push(s); }
+    const sm3 = rd.map((v, i) => (rd[(i + 15) % 16] + 2 * v + rd[(i + 1) % 16]) / 4), rm = sm3.reduce((p, q) => p + q, 0) / 16; if (rm < 7) continue;
+    const sd = KT_.length, hsh = q => Math.abs(Math.sin(sd * 91.7 + q * 47.3) * 43758.5453) % 1, wi = [...Array(16)].map((_, i) => hsh(i)), wsm = wi.map((v, i) => (wi[(i + 15) % 16] + 2 * v + wi[(i + 1) % 16]) / 4); // (each tower its own: on some sides a sheer wall, on others a steep stepped slope; a top that tilts)
+    KT_.push({ t, z, H: 10 + 0.42 * d, r: sm3.map(v => min(max(v * 0.92, 7), rm * 1.5)), rmax: Math.max(...sm3), sd, win: wsm.map(v => 0.42 + 0.42 * v), tA: hsh(40) * TAU, tK: 0.08 + 0.18 * hsh(41) }); }
+  return KT_;
+}
+const ktI = (arr, a) => { const u = ((a / TAU) % 1 + 1) % 1 * 16, i = floor(u), f = u - i, p = arr[i % 16], q = arr[(i + 1) % 16]; return p + (q - p) * f * f * (3 - 2 * f); }, ktR = (k, a) => ktI(k.r, a);
+export function karstField(t, z) {
+  let best = 0; for (const k of karstTowers()) { const du = wrap(t - k.t) * R, dz = z - k.z, d = hypot(du, dz); if (d > k.rmax * 1.4) continue;
+    const an = Math.atan2(dz, du), dn = d / ktR(k, an), x = R * cos(t), y = R * sin(t), wn = ktI(k.win, an), Ht = k.H * (1 + k.tK * cos(an - k.tA) * min(1, dn / wn));
+    const cap = Ht * (1 - 0.2 * Math.pow(min(1, dn / wn), 2)) + 1.4 * fbm(x * 0.07 + k.sd * 7, y * 0.07, z * 0.07, 2), foot = k.H * 0.07 * (1 - sm(0.96, 1.35, dn));
+    const u = min(1, max(0, (dn - wn) / (0.965 - wn))), wall = (wn < 0.6 ? 0.55 * u + 0.45 * sm(0.45, 1, u) : sm(0, 1, u)); // (a narrow wall is sheer; a wide one falls in a steep, uneven slope)
+    best = max(best, lerp(cap, foot, wall)); }
+  return best;
+}
 function rawH(t, z, noTrib, noGrade) {
   const x = R * cos(t), y = R * sin(t);
   let h = 1.3 * fbm(x * 0.02, y * 0.02, z * 0.02, 4) + 0.22 * noise(x * 0.11, y * 0.11, z * 0.11);
@@ -123,14 +155,24 @@ function rawH(t, z, noTrib, noGrade) {
     const k3 = fbm(x * 0.021 + 77, y * 0.021, z * 0.021, 3), dome0 = Math.pow(sm(0.1, 0.3, k3), 0.8) * (30 + 26 * max(0, ridge));
     // (sty 1) the towers carved into tiers: a sheer riser of bare rock, then a ledge where grass and bamboo hold on, tier over tier, each
     // ledge wandering in height and width, so the hill is one carved mass of rock and green (The Witness' mountain), not a smooth bun
-    let dome = dome0; if (STY == 1 && KARST2 && KTIER) { const st = 5.5 + 2.5 * fbm(x * 0.03 + 11, y * 0.03, z * 0.03, 2), q = dome0 / st + 0.45 * fbm(x * 0.045 - 5, y * 0.045, z * 0.045, 2), fq = q - Math.floor(q);
+    let dome = dome0;
+    // (sty 1) the karst carved as one mass of rock: the hill is cut into great columns side by side, each some ten metres across with
+    // a level top at the height the hill has there, so it stands as stacked blocks of limestone with sheer faces between them and grass
+    // on their tops (one sculpted body, as the cliffs of The Witness), never a smooth bun with stones stuck on it
+    if (KCOL && dome0 > 0.2) { const C_ = 10.5, s_ = t * R, ix = Math.floor(s_ / C_), iz = Math.floor(z / C_); let d1 = 1e9, bs = 0, bz = 0, bh = 0;
+      for (let a_ = -1; a_ <= 1; a_++) for (let b_ = -1; b_ <= 1; b_++) { const cx = ix + a_, cz = iz + b_, h1 = Math.abs(Math.sin(cx * 127.1 + cz * 311.7) * 43758.5453) % 1, h2 = Math.abs(Math.sin(cx * 269.5 + cz * 183.3) * 43758.5453) % 1, ss = (cx + 0.15 + 0.7 * h1) * C_, zz = (cz + 0.15 + 0.7 * h2) * C_, dd = hypot(s_ - ss, (z - zz) * 1.15);
+        if (dd < d1) { d1 = dd; bs = ss; bz = zz; bh = Math.abs(Math.sin(cx * 419.2 + cz * 371.9) * 43758.5453) % 1; } }
+      const ts = bs / R, xs = R * cos(ts), ys = R * sin(ts), k3s = fbm(xs * 0.021 + 77, ys * 0.021, bz * 0.021, 3), rds = 1 - abs(fbm(xs * 0.022 + 7, ys * 0.022, bz * 0.022, 5)) * 2, ds = Math.pow(sm(0.1, 0.3, k3s), 0.8) * (30 + 26 * max(0, rds));
+      const col = ds * (0.86 + 0.22 * bh) + 0.6 * (dome0 - ds) * 0.15; /* (a column's top level, a little proud of or below its neighbours) */
+      dome = lerp(dome0, col, sm(1.5, 5, min(dome0, ds) + 2)); }
+    if (STY == 1 && KARST2 && KTIER) { const st = 5.5 + 2.5 * fbm(x * 0.03 + 11, y * 0.03, z * 0.03, 2), q = dome0 / st + 0.45 * fbm(x * 0.045 - 5, y * 0.045, z * 0.045, 2), fq = q - Math.floor(q);
       dome = lerp(dome0, max(0, (Math.floor(q) + sm(0.7, 0.96, fq) - 0.45 * fbm(x * 0.045 - 5, y * 0.045, z * 0.045, 2)) * st), sm(2, 7, dome0)); }
     let bk = 1; if (STY == 1) for (const b of bridges) bk = min(bk, sm(10, 28, hypot(wrap(t - b.t) * R, (z - rz) * 0.6))); // a bridge lands on open ground, never into a cleft between towers
-    h = lerp(h, 0.9 + 0.5 * crag + dome * bk * clear * max(sm(pzE + 9, pzE + 24, z), sm(rz - w - 6, rz - w - 18, z)), bB); // hills stand beyond the far bank and behind the path, never between the walker and the water
+    h = lerp(h, 0.9 + 0.5 * crag + (KTOW ? karstField(t, z) : dome * bk * clear * max(sm(pzE + 9, pzE + 24, z), sm(rz - w - 6, rz - w - 18, z))), bB); // hills stand beyond the far bank and behind the path, never between the walker and the water
   }
   if (bF > 0.001) { // paddy fields: the valley floor levelled into a patchwork of plots, each at its own slightly different height
     const mk = clear * sm(2.5, 6, abs(z - pzE)) * sm(HW - 30, HW - 44, abs(z)), pc = paddy(t, z);
-    if (STY == 1) { const tr = terrace(t, z); h = lerp(h, 0.75 + tr[3] + 0.12 * tr[1], bF * clear * sm(HW - 22, HW - 34, abs(z))); }
+    if (STY == 1) { const tr = terrace(t, z); h = lerp(h, 0.75 + (TERR ? tr[3] + 0.12 * tr[1] : tr[4] + 0.35 * fbm(x * 0.04 + 61, y * 0.04, z * 0.04, 2)), bF * clear * sm(HW - 22, HW - 34, abs(z))); } if (STY == 1 && !TERR) h += bF * clear * meadowKnolls(t, z); // (the meadow's skeleton: a few soft knolls of different sizes, the Witness' and Zelda's way of hiding and showing) // (the meadow rises from the river in one long, softly rolling slope: the stepped terraces, striped plot by plot, read as a running track)
     else h = lerp(h, 0.75 + 0.22 * pc[0] + 0.16 * pc[1], bF * mk);
   }
   // the sunward side stays low so light reaches the valley floor
@@ -150,7 +192,7 @@ function rawH(t, z, noTrib, noGrade) {
   if (STY == 1) { const lk = lake(t); if (lk > 0.01) { const rough = 6 * fbm(x * 0.028 + 17, y * 0.028, z * 0.028, 3) + 2 * noise(x * 0.09 + 3, y * 0.09, z * 0.09);
     const hs = WATER - 0.6 + 0.62 * (d - w) + 1.6 * rough; h = lerp(h, min(h, max(hs, WATER - 10)), lk * sm(w + 40, w + 22, d)); } } // steep valley sides plunge into deep water
   // playable heights: summits are cut off into broad, gently rolling tops (higher on the snowy range), so high ground is somewhere to stand
-  if (STY == 1) { const cap = 22 + 14 * fbm(x * 0.008 + 91, y * 0.008, z * 0.008, 2) + 70 * bA; if (h > cap) h = cap + (h - cap) * 0.22; } // the snowy range keeps its peaks
+  if (STY == 1 && !(KTOW && bB > 0.2 && karstField(t, z) > 0.5)) { const cap = 22 + 14 * fbm(x * 0.008 + 91, y * 0.008, z * 0.008, 2) + 70 * bA; if (h > cap) h = cap + (h - cap) * 0.22; } // (the karst towers keep their sheer height) // the snowy range keeps its peaks
   if (z < rz && !noTrib) for (const f of falls) { const ds = abs(wrap(t - f.t) * R - fallC(f, z)); if (ds > (f === falls[0] ? 24 : 17)) continue;
     const lv = tribAt(f, z); if (lv == null) continue; const la = lift(t, z), wd = (1.7 + 1.3 * sm(rz - w - 12, rz - w, z)) * (f === falls[0] ? 2.6 : 1), bed = lv - 1.0 - la, bank = max(h, lv + 0.45 + 0.18 * max(0, ds - wd) - la);
     const cv = lerp(bed, lerp(bank, h, sm(wd + 6, wd + 14, ds)), sm(wd - 0.4, wd + 1.2, ds)); h = z > rz - w - 1.5 ? min(h, cv) : cv; } // at the mouth the stream may only deepen the river, never fill it
@@ -332,7 +374,7 @@ export function buildTerrain(scene, tex) {
   FACETN = null; if (STY == 1 && !(typeof location != 'undefined' && /[?&]facet=0/.test(location.search))) { const S = 8, NCI = NT / S, NCJ = NZ / S, O = Float32Array.from(HF), cm = new Uint8Array(NCI * NCJ), at = (i, j) => O[((i % NT + NT) % NT) * N1 + j];
     for (let ci = 0; ci < NCI; ci++) for (let cj = 0; cj < NCJ; cj++) { const i0 = ci * S, j0 = cj * S, h00 = at(i0, j0), h10 = at(i0 + S, j0), h01 = at(i0, j0 + S), h11 = at(i0 + S, j0 + S), L = S * W / NZ;
       const sl = max(abs(h10 - h00), abs(h01 - h00), abs(h11 - h10), abs(h11 - h01), abs(h11 - h00) / 1.41) / L, t = (i0 + S / 2) / NT * TAU, z = -HW + (j0 + S / 2) / NZ * W, hm = (h00 + h10 + h01 + h11) / 4, [s_, sd_] = siteDist(t, z);
-      if (sl < 0.5 || (KTIER && biome(t, 'bamboo') > 0.2) || hm < waterLevel(t, z) + 2.5 || abs(z - pathZ(t)) < 10 || trailDist(t, z) < 6 || sd_ < s_.r * 1.4 || abs(wrap(t - TP)) * R < 30 || abs(wrap(t - TD)) * R < 30 || abs(z) > HW - 6) continue;
+      if (sl < 0.5 || ((KTIER || KCOL) && biome(t, 'bamboo') > 0.2) || (STY == 1 && hypot(wrap(t - 3.013) * R, (z + 60) * 0.9) < 66) || hm < waterLevel(t, z) + 2.5 || abs(z - pathZ(t)) < 10 || trailDist(t, z) < 6 || sd_ < s_.r * 1.4 || abs(wrap(t - TP)) * R < 30 || abs(wrap(t - TD)) * R < 30 || abs(z) > HW - 6) continue;
       if (bridges.some(b => abs(wrap(t - b.t)) * R < 20) || (z < riverZ(t) && falls.some(f => abs(wrap(t - f.t)) * R < 16))) continue;
       cm[ci * NCJ + cj] = 1; }
     const isF = (ci, cj) => cj >= 0 && cj < NCJ && cm[(((ci % NCI) + NCI) % NCI) * NCJ + cj] == 1;
@@ -364,7 +406,7 @@ export function buildTerrain(scene, tex) {
     if (s.k == 'v') dirt = max(dirt, (1 - sm(s.r * 0.6, s.r * 0.95, sd + 2 * n1)) * 0.75);
     const wl = waterLevel(t, z);
     dirt = max(dirt, (1 - sm(wl + 0.05, wl + (STY == 1 ? 0.4 : 0.55), h + 0.1 * n1)) * (STY == 1 ? 1 - sm(0.75, 1.1, slope) : 1)); /* grass runs nearly to the water, as on the banks of The Witness */ /* (a cliff goes straight into the water: no strip of earth, which on a steep face only shows as a row of yellow teeth) */
-    let rock = sm(STY == 1 ? 1.15 : 0.6, STY == 1 ? 1.6 : 1.0, slope + 0.15 * n1) * (1 - biome(t, 'bamboo') * (STY == 1 ? 0.3 : 0.55 + 0.4 * sm(-0.1, 0.25, n2))); // Li River hills stay clothed in green, with bare limestone only in patches
+    let rock = sm(STY == 1 ? 1.15 : 0.6, STY == 1 ? 1.6 : 1.0, slope + 0.15 * n1) * (1 - biome(t, 'bamboo') * (STY == 1 ? 0.3 : 0.55 + 0.4 * sm(-0.1, 0.25, n2))); if (STY == 1) rock *= 1 - sm(0.78, 0.5, abs(wrap(t - 3))) * (1 - sm(4, 6, slope)); // (the marsh and lake reach: grass on its slopes, bare rock only on true cliffs; as the fragment's mar_) // Li River hills stay clothed in green, with bare limestone only in patches
     dirt *= 1 - pave; rock *= 1 - pave; rock *= 1 - dirt * (h < wl + 0.6 ? 0.3 : 1);
     const lkR = STY == 1 ? lake(t) : 0; // the reservoir's drawdown band: bare pale rock a couple of metres up from the waterline, as round any working reservoir
     if (lkR > 0.3) { const band = (1 - sm(wl + 1.1, wl + 1.6, h + 0.25 * n1)) * sm(wl - 0.6, wl - 0.1, h) * sm(0.12, 0.3, slope); dirt *= 1 - band; rock = max(rock, band); }
@@ -376,9 +418,9 @@ export function buildTerrain(scene, tex) {
     { const hh = h - lift(t, z), bA = biome(t, 'alpine'), bF = biome(t, 'meadow'), bB = biome(t, 'bamboo'), bMp = biome(t, 'maple'), bMs = biome(t, 'marsh');
       const sn = bA * sm(30, 40, hh + 9 * n2 + 3 * n1) * (1 - sm(1.2, 1.9, slope));
       if (sn > 0.5) col.push(1.9, 1.95, 2.05);
-      else if (STY == 1 && bF > 0.3 && abs(z - pathZ(t)) > 5.5 && abs(z - riverZ(t)) > riverW(t) + 8 && abs(z) < HW - 28) { const tr = terrace(t, z), k = 0.9 + 0.2 * tr[0]; // terraces: young rice greens, some plots flooded and holding the light, pale earth bunds
+      else if (STY == 1 && TERR && bF > 0.3 && abs(z - pathZ(t)) > 5.5 && abs(z - riverZ(t)) > riverW(t) + 8 && abs(z) < HW - 28) { const tr = terrace(t, z), k = 0.9 + 0.2 * tr[0]; // terraces: young rice greens, some plots flooded and holding the light, pale earth bunds
         GM[a] = tr[1] > 0.5 ? 0.7 : 0; if (tr[1] > 0.5) col.push(0.62, 0.95, 0.4); else if (tr[0] < 0.16) col.push(0.95, 1.12, 1.2); else if (tr[0] < 0.45) col.push(0.85 * k, 1.22 * k, 0.4 * k); else if (tr[0] < 0.8) col.push(1.05 * k, 1.3 * k, 0.48 * k); else col.push(1.2 * k, 1.25 * k, 0.5 * k); }
-      else if (bF > 0.3 && abs(z - pathZ(t)) > 6.5 && abs(z - riverZ(t)) > riverW(t) + 10.5 && abs(z) < HW - 40) { const pc = paddy(t, z), k = 0.8 + 0.4 * pc[0]; // plots of young rice in differing greens, a few flooded, earth bunds between
+      else if (STY != 1 && bF > 0.3 && abs(z - pathZ(t)) > 6.5 && abs(z - riverZ(t)) > riverW(t) + 10.5 && abs(z) < HW - 40) { const pc = paddy(t, z), k = 0.8 + 0.4 * pc[0]; // plots of young rice in differing greens, a few flooded, earth bunds between
         if (pc[1] > 0.5) col.push(0.55, 0.47, 0.34); else if (pc[0] < 0.16) col.push(0.3, 0.42, 0.44); else col.push(0.95 * k, 1.25 * k, 0.5 * k); }
       else { const tv = jz(t) * (1 - sm(0.2, 2.2, h - wl)); // pale travertine rims around the colour pools
         col.push(b * wet * (0.9 + 0.2 * bF - 0.1 * bB + 0.06 * bMp - 0.08 * bMs - 0.1 * bA) * (1 + 0.75 * tv), b * wet * (0.98 + 0.12 * bF - 0.04 * bB - 0.02 * bMp - 0.12 * bMs - 0.08 * bA) * (1 + 0.6 * tv), b * wet * (0.88 - 0.2 * bF - 0.08 * bB - 0.08 * bMp - 0.25 * bMs + 0.06 * bA) * (1 + 0.3 * tv)); } }
@@ -501,12 +543,12 @@ export function buildTerrain(scene, tex) {
           { vec3 upW_ = vec3(normalize(-vWp.xy), 0.); float up_ = dot(normalize(vWn), upW_) + (vn_(vWp * .35) - .5) * .06; // material follows the smooth slope, so grass/rock/snow edges are curves, not saw-teeth of single triangles
             float hgS_ = ${R.toFixed(1)} - length(vWp.xy), thS_ = atan(vWp.x, -vWp.y), dA_ = abs(mod(thS_ - .22 + 3.14159, 6.28318) - 3.14159), alp_ = smoothstep(.8, .45, dA_);
             float dB_ = abs(mod(thS_ - 4.52 + 3.14159, 6.28318) - 3.14159), bam_ = smoothstep(.66, .3, dB_); // the karst towers by the bamboo are clothed in green, with rock only on the sheerest faces
-            float rockF_ = (1. - smoothstep(.7 - .5 * bam_, .76 - .5 * bam_, up_)) * (gBw.x + gBw.z), snowLine_ = mix(1e3, 21. + 6. * (hs_ - .5) + 6. * vn_(vWp * .03) + 5. * (vn_(vWp * .21 + 13.) - .5), alp_), /* (a ragged edge: no smooth cream contour) */ snow_ = smoothstep(snowLine_ - .8, snowLine_ + .8, hgS_) * smoothstep(.3, .38, up_ + .25 * step(snowLine_ + 14., hgS_)) * (gBw.x + gBw.z); // snow lies on every face it can hold on above the snow line, and caps the summits
+            float mar_ = smoothstep(.78, .5, abs(mod(thS_ - 3. + 3.14159, 6.28318) - 3.14159)); /* (the marsh: its slopes stay grass, rock only on true cliffs) */ float rockF_ = max(1. - smoothstep(.7 - .5 * bam_ - .52 * mar_ , .76 - .5 * bam_ - .52 * mar_, up_), bam_ * smoothstep(5., 7., hgS_) * (1. - smoothstep(.93, .965, up_))) * (gBw.x + gBw.z), /* (the karst's flanks under their boulders a dark cleft-stone, so no lit hill skin shows between them) */ snowLine_ = mix(1e3, 21. + 6. * (hs_ - .5) + 6. * vn_(vWp * .03) + 5. * (vn_(vWp * .21 + 13.) - .5), alp_), /* (a ragged edge: no smooth cream contour) */ snow_ = smoothstep(snowLine_ - .8, snowLine_ + .8, hgS_) * smoothstep(.3, .38, up_ + .25 * step(snowLine_ + 14., hgS_)) * (gBw.x + gBw.z); // snow lies on every face it can hold on above the snow line, and caps the summits
             // slate in the snowy range, warm grey elsewhere; linear values, so they read as mid-dark rock after the light
             // rock faces are banded by height, like the 3.2 m terraces they are the risers of, so steep faces read as strata, not as vertical streaks
             float bdF_ = hgS_ / (3.2 + 2.4 * vn_(vWp * .02 + 3.)) + 1.2 * vn_(vWp * .04), bdH_ = fract(sin(floor(bdF_) * 12.9898) * 43758.5); // beds of uneven thickness that wander, so slopes never read as a striped cone
             float fh_ = .5; // (a tone per plane taken from the interpolated normal striped the seams: plain stone)
-            vec3 rkT_ = mix(mix(vec3(.2, .188, .17), vec3(.075, .068, .054), bam_), vec3(.11, .12, .14), alp_) * (.84 + .3 * fh_); /* (the karst: a warm mid grey, each facet a shade of its own) */ /* (the karst face behind its blocks a dark warm stone: the gaps between them read as clefts, not a smooth blue-grey wall) */
+            vec3 rkT_ = mix(mix(vec3(.2, .188, .17), vec3(.15, .132, .1), bam_), vec3(.11, .12, .14), alp_) * (.84 + .3 * fh_); /* (the karst: a warm mid grey, each facet a shade of its own) */ /* (the karst face behind its blocks a dark warm stone: the gaps between them read as clefts, not a smooth blue-grey wall) */
             out_.rgb = mix(out_.rgb, rkT_ / max(vColor.rgb, vec3(.2)), rockF_);
             out_.rgb = mix(out_.rgb, vec3(.7, .74, .8) * (.94 + .06 * hs_) / max(vColor.rgb, vec3(.2)), snow_); /* (snow a soft blue-white, below paper white: it no longer glares as a flat sheet from across the drum) */ }
           #endif
@@ -606,6 +648,7 @@ export function buildWater(scene, tex, foam) {
       float gDbg = 0., gHz_ = 0., gT_ = 0.; vec2 gUv_ = vec2(0.);
       // screen-space reflection: walk the mirrored view ray across the finished frame in even screen steps; rgb = colour, a = confidence
 #define SSRMISS ${SSRMISS_}.
+#define SSRD ${typeof location != 'undefined' && /[?&]ssrd=1/.test(location.search) ? 1 : 0}.
       vec4 ssr(vec3 ro, vec3 rd, float jit){
         vec4 h0 = uSVP * vec4(ro, 1.); float tm = 420.; vec4 h1 = uSVP * vec4(ro + rd * tm, 1.);
         if (h1.w < .2) { tm *= (h0.w - .2) / max(h0.w - h1.w, 1e-3); h1 = uSVP * vec4(ro + rd * tm, 1.); }
@@ -692,7 +735,7 @@ export function buildWater(scene, tex, foam) {
         float sx_ = ((vn_(a0_) - .5) * (1. - fl_) + (vn_(a1_) - .5) * fl_) * 2. * wn_ * near_, sy_ = ((vn_(a0_ + 41.7) - .5) * (1. - fl_) + (vn_(a1_ + 41.7) - .5) * fl_) * 2. * wn_ * near_;
         gBand_ = ((vn_(a0_ + 83.1) - .5) * (1. - fl_) + (vn_(a1_ + 83.1) - .5) * fl_) * 2. * wn_ * near_; /* the tilt of the ripple: its eye-facing faces a little lighter, the far ones darker */
         if (dot(vW_, upW_) < -.01) { vec3 rd_ = reflect(vW_, upW_); vec4 s_ = ssr(vWp + upW_ * .03, rd_, .5);
-          vec3 hw_ = vWp + rd_ * gT_; s_.a *= smoothstep(.62, .38, dot(rd_, upW_)) * smoothstep(210., 130., gHz_) * smoothstep(45., 28., dot(hw_ - vWp, upW_)) * smoothstep(${HW.toFixed(1)}, ${(HW - 3).toFixed(1)}, abs(hw_.z)); /* steep rays, far hits, anything high above the water or on the glass end walls would bring in the land overhead and the dome */
+          vec3 hw_ = vWp + rd_ * gT_; s_.a *= smoothstep(.62, .38, dot(rd_, upW_)) * smoothstep(210., 130., gHz_) * smoothstep(45., 28., length(vWp.xy) - length(hw_.xy)) * smoothstep(-.05, .5, length(vWp.xy) - length(hw_.xy)) /* (heights on the drum measured from its axis: on the tangent plane the floor curving up some d²/2R ahead read a river bed below the water as well above it) */ /* (a ray that would meet the scene below the water's surface, the bed of the river beyond an arch, which the depth holds as the water is drawn after it, sees the water there, not the bed: no grey disc in the arch's reflection) */ * smoothstep(${HW.toFixed(1)}, ${(HW - 3).toFixed(1)}, abs(hw_.z)); /* steep rays, far hits, anything high above the water or on the glass end walls would bring in the land overhead and the dome */
           if (s_.a > .001) { vec2 px_ = 1. / uRes, u0_ = gUv_ + px_ * vec2(.7 * sx_, .5 * sy_); /* (only the faintest shiver: a wider one tore the edges of the mirrored banks into combs) */ /* a nearly still mirror with a faint shiver, as the water of The Witness */ vec3 c_ = vec3(0.); float wt_ = 0.;
             // a short vertical soften (2.4 px) that only takes texels at about the depth of the hit, so nothing nearer is dragged into it
             for (int i = 0; i < 5; i++) { vec2 u_ = clamp(u0_ + vec2(0., px_.y) * (float(i) - 2.) * .6, .001, .999); float w_ = exp(-abs(linZ(texture2D(tDepth, u_).r) - gHz_) / (1. + .08 * gHz_)) * (i == 2 ? 1.5 : 1.); c_ += texture2D(tScene, u_).rgb * w_; wt_ += w_; }

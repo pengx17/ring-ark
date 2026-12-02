@@ -4,6 +4,8 @@ import * as T from 'three';
 import { LOW, STY, BAND, R, HW, PI, TAU, WATER, sin, cos, abs, max, min, hypot, floor, sm, lerp, wrap, noise, fbm, rng, P, frame, patch, SWAY, TRANSLUCENT, colorize, merge, SMOOTH, TREESPOTS } from './common.js';
 import { pineGeo, leafGeo, ezGeo, styTree, styRock, lpPine, lpRock, lpBamboo, bambooSprig, bambooLeafMat, softTree, softPine, softRock, branchTree, crownPaintMat, leafCardMat, clumpCardMat, needleCardMat, facetRock, cliffBlock, scaleCards, BIRCH_MARKS, fernClump, fernMat, hullTree, clumpTex, leafTex, needleTex } from './trees.js';
 import { impostorWoods } from './impostor.js';
+import { karstTowers, KNOLLS } from './terrain.js';
+const ktR_ = (k, a) => { const u = ((a / (2 * Math.PI)) % 1 + 1) % 1 * 16, i = Math.floor(u), f = u - i, p = k.r[i % 16], q = k.r[(i + 1) % 16]; return p + (q - p) * f * f * (3 - 2 * f); };
 import { stamp, terrain, grassMask, siteDist, waterLevel, TD, biome, riverZ, riverW, pathZ, falls, fallC, trailDist, autumn, gorgeM, groundCol } from './terrain.js';
 
 const V = new T.Vector3();
@@ -51,7 +53,11 @@ function tuftGeo(seed, flower) {
 
 export function buildVeg(scene, tex, colliders, blocked, MD, renderer) {
   const GEOLEAF = typeof location != "undefined" && /[?&]geoleaf=1/.test(location.search) && !LOW; // the nearest trees in leaves of real geometry (no texture)
-  const EXROCK = []; // (stones placed after the rocks were instanced: see inRock)
+  const KMASS = typeof location != 'undefined' && /[?&]kmass=1/.test(location.search), KPILE = STY == 1 && !(typeof location != 'undefined' && /[?&]kpile=0/.test(location.search)); // (the karst as sculpted masses of stone, see below)
+  const EXROCK = [], LEANS = [];
+  // the marsh hill by the pump station: a wooded hill whose end toward the dam was quarried away (its sheer cut faces dressed as the towers'
+  // walls, its slopes clothed in a wood); see the forest below and inMH (no strewn boulders, ledges or coarse facets on it)
+  const MARSHH = STY == 1 && !/[?&]mhill=0/.test(location.search), MHILL = { t: 3.013, z: -60, rmax: 46, r: Array(16).fill(40), H: 37, sd: 99, steep: true }, inMH = (t, z) => MARSHH && hypot(wrap(t - MHILL.t) * R, (z - MHILL.z) * 0.9) < 62; // (stones placed after the rocks were instanced: see inRock)
   { const b0 = blocked; blocked = (t, z, r) => b0(t, z, r) || trailDist(t, z) < r + 1.4; } // nothing grows or lies on the mountain trails
   const r = rng(42), M = new T.Matrix4();
   const lt = tex.leafCluster, ntx = needleTex();
@@ -99,6 +105,8 @@ export function buildVeg(scene, tex, colliders, blocked, MD, renderer) {
   const TILT = new T.Matrix4(), EUL = new T.Euler(), STR = new T.Matrix4();
   const placed = [], TYPEG = new Map();
   if (typeof location != 'undefined' && location.search.includes('lineup')) { const t0 = +new URLSearchParams(location.search).get('th') || 1.45; (location.search.includes('lineup=pine') ? kinds.filter(k => k.pine) : [...kinds.filter(k => !k.pine), ...kinds.filter(k => k.pine)]).forEach((k, i) => { const t = t0 + ((i % 5) - 2) * 9 / R, z = pathZ(t0) + 14 + floor(i / 5) * 11; k.list.push(frame(t, z, terrain(t, z) - 0.1, 0, 1).clone()); }); } // (a row of every tree form, to look them over)
+  // the way from a new tree to its nearest neighbour already planted, turned about: a tree leans away from the one beside it, so two trunks never meet in a Λ or cross in an X
+  const awayA = (t, z) => { let bd = 7, ba = null; for (const p of placed) { const du = wrap(t - p[0]) * R, dz = z - p[1], d = hypot(du, dz); if (d > 0.01 && d < bd) { bd = d; ba = Math.atan2(dz, du); } } return ba == null ? null : ba + (r() - 0.5) * 0.8; };
   const ok = (t, z, minD) => { for (const p of placed) if (abs(wrap(t - p[0])) * R < minD && abs(z - p[1]) < minD && hypot(wrap(t - p[0]) * R, z - p[1]) < minD) return false; return true; };
   let tries = 0;
   // the gate mountain: one great peak behind the path in the stone forest, pierced right through by an arched cave; nothing else grows on its footprint
@@ -129,7 +137,7 @@ export function buildVeg(scene, tex, colliders, blocked, MD, renderer) {
     const age = STY == 1 ? 0.5 + 0.5 * fbm(x * 0.03 + 71, y * 0.03, z * 0.03, 2) : 0, edge = STY == 1 ? sm(-0.05, 0.35, f) : 1, giant = STY == 1 && r() < 0.05;
     const scS = STY == 1 ? (pine ? 0.8 : 0.85) * (0.75 + 0.55 * age) * lerp(0.72, 1, edge) * (0.92 + 0.16 * r()) * (giant ? 1.5 : 1) : 0;
     if (STY == 1 && !pine && fbm(x * 0.06 + 300, y * 0.06, z * 0.06, 2) > 0.32) continue;
-    if (!ok(t, z, pine ? (STY == 1 ? 3.4 * scS : 2.6) : STY == 1 ? (aut > 0.25 ? 4.6 : 3.6) * scS : 5.2)) continue; /* (the autumn wood a little more open: no fence of trunks) */
+    if (!ok(t, z, pine ? (STY == 1 ? 3.4 * scS : 2.6) : STY == 1 ? (aut > 0.25 ? 4.6 : 4.2) * scS : 5.2)) continue; /* (4.2: crowns touch, limbs do not cross) */ /* (the autumn wood a little more open: no fence of trunks) */
     if ((sl > (cliffPine ? 41 : 38)) || h < waterLevel(t, z) + 0.4 || inFall(t, z)) continue;
     if (STY == 1) { const gk = floor(wrap(t) * R / 4) + ':' + floor(z / 4); let clash = false; for (let di = -1; di <= 1 && !clash; di++) for (let dj = -1; dj <= 1 && !clash; dj++) { const c = TYPEG.get((floor(wrap(t) * R / 4) + di) + ':' + (floor(z / 4) + dj)); if (c) for (const [tt, zz, pp] of c) if (pp != pine && hypot(wrap(t - tt) * R, z - zz) < 4) { clash = true; break; } } if (clash) continue; if (!TYPEG.has(gk)) TYPEG.set(gk, []); TYPEG.get(gk).push([t, z, pine]); } /* stands are pure: no conifer within 4 m of a broadleaf */
     if (STY == 1 && hw > 10 && sl < 16 && r() < (pine ? 0.55 : 0.8)) continue; // high flats stay mostly open: places to stand and look out
@@ -147,7 +155,8 @@ export function buildVeg(scene, tex, colliders, blocked, MD, renderer) {
       if (aut > 0.25) f = gv > 0.38 ? 'maple' : 'autumn';
       else if (pine) f = cliffPine || (sl > 22 && r() < 0.5) ? 'cloud' : 'pine';
       else if (s.k == 'v' && sd < s.r * 2.3 && gv > 0.15) f = 'topiary'; // by the villages, some trees are clipped into pads
-      else if (dW > -1 && dW < 7 && hw < 3) f = 'lean'; // by the water, trunks lean out over it
+      else if (dW > -1 && dW < 7 && hw < 3 && Math.abs(Math.sin(t * 9133.1 + z * 71.7) * 43758.5) % 1 < 0.3 && !LEANS.some(p => hypot(wrap(t - p[0]) * R, z - p[1]) < 10) && LEANS.push([t, z])) f = 'lean'; // by the water, here and there a trunk leans out over it (never two side by side: a row of them read as felled posts)
+      else if (dW > -1 && dW < 7 && hw < 3) f = gv > 0 ? 'camphor' : 'round';
       else if (edge < 0.25 && gv > 0.1) f = 'young'; // the wood's edge: young trees, where the grove is of birch
       else if (bF > 0.3 && abs(z - pathZ(t)) < 14) f = 'young'; // birches along paths and field edges
       else if (sl < 10 && hw < 6) f = gv > 0 ? 'camphor' : 'round'; // broad crowns on the valley floor
@@ -156,7 +165,7 @@ export function buildVeg(scene, tex, colliders, blocked, MD, renderer) {
     else k = kinds[pine ? floor(r() * nP) : r() < 0.05 + 0.2 * bMp ? nP + nG + floor(r() * 3) : nP + floor(spN * nG)];
     const sc = STY == 1 ? scS : (pine ? 0.7 : 0.8) + r() * 0.6;
     // trees lean a little, each its own way, more on slopes; the ground beneath is shaded litter
-    { const lean = STY == 1 ? 0.015 + 0.035 * r() + 0.01 * min(3, stp(t, z)) : 0.03 + 0.07 * r() + 0.02 * min(3, stp(t, z)), /* (sty 1: near upright, so neighbouring trunks never cross in an X) */ la = r() * TAU, yaw = STY == 1 && k.form == 'lean' && k.leanA != null ? k.leanA - (riverZ(t) > z ? PI / 2 : -PI / 2) + (r() - 0.5) * 0.6 : r() * TAU; /* a leaning tree leans out over the water */ k.list.push(frame(t, z, h - 0.1, yaw, sc).multiply(TILT.makeRotationFromEuler(EUL.set(lean * cos(la), 0, lean * sin(la)))).multiply(STR.makeScale(0.86 + 0.28 * r(), 0.86 + 0.3 * r(), 0.86 + 0.28 * r())).clone()); } // and each is stretched its own way
+    { const lean = STY == 1 ? 0.015 + 0.035 * r() + 0.01 * min(3, stp(t, z)) : 0.03 + 0.07 * r() + 0.02 * min(3, stp(t, z)), /* (sty 1: near upright, so neighbouring trunks never cross in an X) */ aw_ = STY == 1 ? awayA(t, z) : null, yaw = STY == 1 && k.form == 'lean' && k.leanA != null ? k.leanA - (riverZ(t) > z ? PI / 2 : -PI / 2) + (r() - 0.5) * 0.6 : STY == 1 && aw_ != null && k.leanA != null ? k.leanA - aw_ + (r() - 0.5) * 0.6 : r() * TAU, /* (the lean the trunk is modelled with turned away from the neighbour too: no Λ) */ la = aw_ != null ? aw_ + yaw - PI / 2 : r() * TAU; /* (the tilt is applied in the tree's own turned frame: the world bearing away from the neighbour, carried into it) */ /* a leaning tree leans out over the water */ k.list.push(frame(t, z, h - 0.1, yaw, sc).multiply(TILT.makeRotationFromEuler(EUL.set(lean * cos(la), 0, lean * sin(la)))).multiply(STR.makeScale(0.86 + 0.28 * r(), 0.86 + 0.3 * r(), 0.86 + 0.28 * r())).clone()); } // and each is stretched its own way
     stamp(t, z, (pine ? 2.2 : 3.4) * sc, STY == 1 ? 0 : 0.75, pine ? 0.4 : 0.5); /* (STY 1: no disc of bare earth round each trunk, only the shade it casts on the sky light) */
     colliders.push({ t, z, r: k.rad * sc + 0.1 });
   }
@@ -173,7 +182,7 @@ export function buildVeg(scene, tex, colliders, blocked, MD, renderer) {
     const grad = (t, z) => { const gu = (terrain(t + D_ / R, z) - terrain(t - D_ / R, z)) / (2 * D_), gz = (terrain(t, z + D_) - terrain(t, z - D_)) / (2 * D_); return [gu, gz, hypot(gu, gz)]; }, TL = new T.Matrix4();
     for (let iu = 0; iu < NU; iu++) for (let z0 = -HW + 3; z0 < HW - 3; z0 += STEP) { rr = rng(777 + iu * 131 + Math.round((z0 + HW) / STEP) * 7919); /* (each place its own random stream: a change to one rule no longer reshuffles every block after it) */
       let t = 0, z = 0, g = [0, 0, 0]; for (let q = 0; q < 4; q++) { const tq = (iu + rr()) / NU * TAU, zq = z0 + rr() * STEP, gq = grad(tq, zq); if (gq[2] > g[2]) { t = tq; z = zq; g = gq; } } // the steepest of a few tries: a sheer wall has little ground to land on
-      const KA = biome(t, 'bamboo') > 0.25, BG = KA || (CHUNK && gorgeM(t) < 0.5);  if (BG && !KA && (iu + floor((z0 + HW) / STEP)) % 3 == 0) continue; /* (the karst takes a block at every place: its face all rock, heaped and fused) */ /* (the karst's blocks are big: every other place is enough) */ // the karst hills of the bamboo reach: their bare faces are tall limestone columns side by side, cut by vertical fissures (not level beds)
+      if (inMH(t, z)) continue; const KA = biome(t, 'bamboo') > 0.25, BG = KA || (CHUNK && gorgeM(t) < 0.5); if ((KA && KMASS) || (BG && KPILE)) continue; /* (the karst and the other cliffs out of the gorge are heaped boulders, below) */ /* (the karst is carved in the terrain itself: no blocks laid on it) */  if (BG && !KA && (iu + floor((z0 + HW) / STEP)) % 3 == 0) continue; /* (the karst takes a block at every place: its face all rock, heaped and fused) */ /* (the karst's blocks are big: every other place is enough) */ // the karst hills of the bamboo reach: their bare faces are tall limestone columns side by side, cut by vertical fissures (not level beds)
       const [gu, gz, tn] = g, GD = CDB && gorgeM(t) > 0.5 && z > riverZ(t); if (GD) CDB.n++; if (tn < (gorgeM(t) > 0.5 ? 0.62 : KA ? (terrain(t, z) - waterLevel(t, z) > 13 ? 0.4 : 0.8) : BG ? 0.74 : 0.84)) /* (karst: its rounded summits rock too, no bald dome) */ { if (GD) CDB.flat++; continue; } /* (in the gorge its walls are rock all over, gentler ones too) */ const sl = Math.atan(tn) * 57.3, h = terrain(t, z); // (40°)
       if (GD) { if (h < waterLevel(t, z) + 1.2) CDB.water++; else if (blocked(t, z, 2.5)) CDB.blocked++; else if (trailDist(t, z) < 3.5) CDB.trail++; else if (abs(z - pathZ(t)) < 4) CDB.path++; else CDB.ok++; }
       if (h < waterLevel(t, z) + (BG ? 3.2 : 1.2) || blocked(t, z, 2.5) || /* (the big blocks stay off the gentle banks by the water: no lone slab in the grass at the shore) */ trailDist(t, z) < 3.5 || abs(z - pathZ(t)) < 4 || (!KA && sl < 52 && noise(t * R * 0.05, h * 0.3, z * 0.05) < -0.12)) continue; /* (the karst is rock all over: no beds left out) */ /* gentler rock: in beds along the contours, not strewn evenly */
@@ -185,7 +194,7 @@ export function buildVeg(scene, tex, colliders, blocked, MD, renderer) {
       ledges[floor(rr() * ledges.length)].list.push([M, Cw.clone()]); if (KA && rr() < 0.3) bushes[floor(rr() * 2) * 3].list.push(frame(t + du * off / R, z + dz * off, top + 0.15, rr() * TAU, 0.7 + 0.6 * rr()).clone()); } } // (shrubs hold on in the karst's clefts and on its block tops, as in w10)
   for (let i = 0; i < 1500; i++) { // fewer lone bushes on the open grass: a clean slope, shrubs in a few clumps
     const t = r() * TAU, z = (r() * 2 - 1) * (HW - 1);
-    if (grassMask(t, z) < 0.5 || abs(z - pathZ(t)) < 2.2 || blocked(t, z, 1.2) || autumn(t, z) > 0.4) continue;
+    if (grassMask(t, z) < 0.5 || abs(z - pathZ(t)) < 2.2 || blocked(t, z, 1.2) || autumn(t, z) > 0.4) continue; if (STY == 1 && biome(t, 'meadow') > 0.35 && r() < 0.85) continue; // (the open meadow keeps its shrubs to the groves' edges, below: no freckles on the turf)
     const [s, sd] = siteDist(t, z); if (sd < s.r * 0.55) continue;
     const x = R * cos(t), y = R * sin(t); if (fbm(x * 0.03 + 5, y * 0.03, z * 0.03, 3) < -0.05 && r() < 0.8) continue;
     { const bi = floor(r() * 5); bushes[bi].list.push(frame(t, z, terrain(t, z) - 0.1, r() * TAU, (0.7 + r() * 0.8) * (bi == 4 ? 0.35 : 1)).clone()); }
@@ -329,15 +338,118 @@ export function buildVeg(scene, tex, colliders, blocked, MD, renderer) {
   };
   // two levels of detail per sector: full crowns near the walker, a few large cards beyond
   if (typeof location != 'undefined' && location.search.includes('treetris')) { const tc = g => g ? (g.index ? g.index.count : g.attributes.position.count) / 3 : 0; console.log('TREETRIS ' + kinds.map(k => (k.form || (k.pine ? 'pine' : 'x')) + ':' + [k.leaf, k.cards, k.trunk, k.lo, k.trunkLo].map(tc).join('/') + 'x' + k.list.length).join(' ')); }
-  { const rs = rng(4711); for (const s of TREESPOTS) { const ks = kinds.filter(q => q.form == s.form); if (ks.length) ks[floor(rs() * ks.length)].list.push(s.m); } } // the villages' own trees
+  const KTOW_ = STY == 1 && /[?&]ktow=1/.test(location.search); // (the karst towers: tried 12-02, the user kept the heaped boulders; ?ktow=1)
+  if (STY == 1) { // the karst towers dressed (see karstTowers): each wall clad in one sculpted shell of sandstone in level beds, a few metres
+    // each, every bed set back a little from the one below so a ledge runs round the tower at each, and every bed cut into broad flat
+    // facets some seven metres wide; its own random stream (rng 3131), so nothing else in the woods moves
+    let MHN = 0; const rk = rng(3131), pos = [], col = [], nor = [], Pv = new T.Vector3(), tops = [], foot = [], spots = [], ledgeS = [];
+    const sand = [0.32, 0.255, 0.155], ledgeG = [0.11, 0.16, 0.035];
+    for (const k of [...(KTOW_ && /[?&]kshell=1/.test(location.search) ? karstTowers() : []), ...(MARSHH && /[?&]mshell=1/.test(location.search) ? [MHILL] : [])]) { // (the towers' rock is the terrain itself, cut in big facets: a shell of beds read as stacked boxes; ?kshell=1) // (the marsh hill stays a wooded hill: no stone shell, ?mshell=1)
+      const N = max(10, Math.round(TAU * k.rmax / 10)), a0 = rk() * TAU, angs = [...Array(N)].map((_, i) => a0 + (i + (rk() - 0.5) * 0.8) / N * TAU); /* (facets of very unequal width) */
+      // along each bearing, the profile of the ground out from the tower's centre
+      const prof = angs.map(a => { const pr = []; for (let s = 0; s <= k.rmax * 1.5; s += 0.5) pr.push(terrain(k.t + cos(a) * s / R, k.z + sin(a) * s)); return pr; });
+      const peak = Math.max(...prof.map(p => p[0])), wallE = prof.map(pr => { let j = 0; while (j < pr.length - 1 && pr[j] > pr[0] * 0.18 + 0.82 * min(pr[0], pr[pr.length - 1]) * 0 + (pr[0] - pr[pr.length - 1]) * 0.0 + max(pr[pr.length - 1] + 1.5, pr[0] * 0.15)) j++; return j; }); // (along each bearing, where the wall has come down to its foot)
+      const rAt = (i, y) => { const pr = prof[i]; let o = -1; for (let j = 0; j <= wallE[i]; j++) if (pr[j] >= y) o = j; return o < 0 ? -1 : o * 0.5; }; // the outermost reach, within the wall, of ground at least this high
+      const footY = prof.map((pr, i) => pr[min(pr.length - 1, wallE[i] + 2)]), y0 = Math.min(...footY) - 0.5, beds = [y0]; let y = y0 + 2.5 + 2 * rk(); while (y < peak - 1.2) { beds.push(y); y += 3.2 + 6.5 * Math.pow(rk(), 1.4); } /* (beds of uneven thickness, thin courses between thick ones) */ beds.push(peak + 3);
+      const nb = beds.length - 1, ext = [...Array(nb)].map(() => 0.4 + 1.6 * rk()), tint = [...Array(nb)].map(() => 0.82 + 0.3 * rk()), col_ = angs.map(() => rk() < 0.4 ? -1.2 - 2.0 * rk() : 1.2 * rk()), dipA = rk() * TAU, dipK = (0.12 + 0.22 * rk()) * k.rmax; /* (the beds dip one way across the tower, and wander: never level rings stacked like drums) */
+      const BY = angs.map((a, i) => beds.map((yb, j) => j == 0 || j == beds.length - 1 ? yb : yb + dipK * cos(a - dipA) + (rk() - 0.5) * 2.2)); /* (here and there a whole column of the wall set back: the vertical clefts of a limestone tower) */
+      // the shell's corner points: bearing i, bed j; each bed stands out from the ground at its own foot, so the beds step back going up
+      const RR = angs.map((a, i) => BY[i].slice(0, nb).map((yb, j) => { const r0 = rAt(i, yb + 0.05); return r0 < 0 ? -1 : (r0 + 0.6 + max(0.3, ext[j] + col_[i] + 1.6 + (rk() < 0.18 ? 2.2 * rk() : 0))) / cos(PI / N) + 0.4 + (rk() - 0.5) * 2.4; })); /* (and here and there a bed bulges out of the wall) */ /* (the column's set-back never takes a face inside the rock it covers: at least 0.9 m out) */ /* (/cos: the flat face between two bearings sags inward at its middle) */
+      const inMax = (i, r) => { const pr = prof[i]; let m = -1e9; for (let j = 0; j <= min(pr.length - 1, max(0, Math.round(r / 0.5))); j++) m = max(m, pr[j]); return m; }; // (the highest ground within: the top a bed's crown meets)
+      const TP_ = angs.map(() => beds.map(() => 0.15 + 1.3 * rk())); // (each bed leans back a little, by its own amount at each corner: its facets tilt every way and catch the light differently)
+      const at = (i, rr, yy) => { const a = angs[(i + N) % N]; return P(k.t + cos(a) * rr / R, k.z + sin(a) * rr, yy, Pv).clone(); };
+      const qa_ = new T.Vector3(), qb_ = new T.Vector3(), qn_ = new T.Vector3(), qc_ = new T.Vector3(); // (each face turned to look out of the tower, or up for a ledge, whichever way its corners came)
+      const quad = (p0, p1, p2, p3, c, up) => { qn_.crossVectors(qa_.subVectors(p1, p0), qb_.subVectors(p2, p0)); qc_.copy(p0).add(p2).multiplyScalar(0.5); const ref = up ? qa_.set(-qc_.x, -qc_.y, 0) : qa_.copy(qc_).sub(P(k.t, k.z, qc_.length() > 0 ? R - Math.hypot(qc_.x, qc_.y) : 0, qb_)).setZ(qc_.z - k.z); if (qn_.dot(ref) < 0) { const tmp = p1; p1 = p3; p3 = tmp; } { qa_.subVectors(p2, p0); qb_.subVectors(p3, p1); qn_.crossVectors(qa_, qb_).normalize(); if (qn_.dot(ref) < 0) qn_.negate(); for (let q = 0; q < 6; q++) nor.push(qn_.x, qn_.y, qn_.z); } /* (one normal for the whole quad, from its diagonals: a facet is one plane of light, never folded paper creased along a diagonal) */ pos.push(p0.x, p0.y, p0.z, p1.x, p1.y, p1.z, p2.x, p2.y, p2.z, p0.x, p0.y, p0.z, p2.x, p2.y, p2.z, p3.x, p3.y, p3.z); for (let q = 0; q < 6; q++) col.push(...c); };
+      for (let i = 0; i < N; i++) { const i2 = (i + 1) % N;
+        for (let j = 0; j < nb; j++) { const ra = RR[i][j], rb = RR[i2][j]; if (ra < 0 || rb < 0) continue;
+          const gA = prof[i][min(prof[i].length - 1, Math.round(ra / 0.5) + 1)], gB = prof[i2][min(prof[i2].length - 1, Math.round(rb / 0.5) + 1)]; // the ground just outside
+          const ybA = j ? BY[i][j] : footY[i] - 1.2, ybB = j ? BY[i2][j] : footY[i2] - 1.2, topA = min(BY[i][j + 1], inMax(i, ra - 1.4) - 0.15), topB = min(BY[i2][j + 1], inMax(i2, rb - 1.4) - 0.15); // (a bed's top meets the ground just within it: no parapet)
+          if (topA <= ybA + 0.2 && topB <= ybB + 0.2) continue; if (k.steep) { const rt = rAt(i, topA), h_ = topA - ybA; if (rt < 0 || ra - rt > 1.4 * h_ + 1.5) continue; MHN++; } /* (on the marsh hill only its quarried, sheer faces are stone; its slopes stay wooded turf) */ const f = tint[j] * (0.86 + 0.24 * rk());
+          const raT = max(ra - TP_[i][j], (RR[i][j + 1] ?? -1) > 0 ? RR[i][j + 1] + 0.2 : ra - TP_[i][j]), rbT = max(rb - TP_[i2][j], (RR[i2][j + 1] ?? -1) > 0 ? RR[i2][j + 1] + 0.2 : rb - TP_[i2][j]);
+          quad(at(i, ra, ybA), at(i2, rb, ybB), at(i2, rbT, max(ybB, topB)), at(i, raT, max(ybA, topA)), sand.map(v => v * f)); // the face of the bed
+          const ra2 = j + 1 < nb ? RR[i][j + 1] : -1, rb2 = j + 1 < nb ? RR[i2][j + 1] : -1;
+          if (ra2 > 0 && rb2 > 0) quad(at(i, raT, max(ybA, topA)), at(i2, rbT, max(ybB, topB)), at(i2, rb2, max(ybB, topB)), at(i, ra2, max(ybA, topA)), rk() < 0.7 ? ledgeG.map(v => v * (0.9 + 0.2 * rk())) : sand.map(v => v * f * 1.05), true); // the ledge on top of it, mostly grassed
+          if (ra2 > 0 && ra - ra2 > 0.9 && rk() < 0.22) { const a = angs[i] + (angs[i2] - angs[i] + (i2 ? 0 : TAU)) * rk(), rm = (raT + ra2) / 2; ledgeS.push(frame(k.t + cos(a) * rm / R, k.z + sin(a) * rm, max(ybA, topA) - 0.05, rk() * TAU, 0.55 + 0.5 * rk()).clone()); } // (a shrub holds on here and there on a wide ledge)
+          else if (topA < BY[i][j + 1] - 0.3) { const ri = max(0, raT - 1.6), rj = max(0, rbT - 1.6); quad(at(i, raT, max(ybA, topA)), at(i2, rbT, max(ybB, topB)), at(i2, rj, max(ybB, topB) + 0.1), at(i, ri, max(ybA, topA) + 0.1), ledgeG, true); } } // (the rim where the top's grass comes to the edge)
+        // the foot: a few fallen blocks; the top: a grove
+        if (rk() < 0.55) { const a = angs[i], rf = (RR[i][0] > 0 ? RR[i][0] : k.r[0]) + 0.8 + 2.4 * rk(); foot.push([k.t + cos(a) * rf / R, k.z + sin(a) * rf, 0.5 + 0.9 * rk()]); } }
+      if (!k.steep) for (let q = 0; q < 140; q++) { const a = rk() * TAU, s = Math.sqrt(rk()) * 0.7, rr = s * k.r[floor(((a / TAU) % 1 + 1) % 1 * 16) % 16], tt = k.t + cos(a) * rr / R, zz = k.z + sin(a) * rr, hh = terrain(tt, zz); if (hh < peak - 0.18 * k.H) continue; spots.push([tt, zz, hh, rk()]); }
+      colliders.push({ t: k.t, z: k.z, r: k.r.reduce((p, q) => p + q, 0) / 16 * 0.85 }); }
+    for (const [kt, kz, ka, kb, kH, krot] of KNOLLS) { // a grove on each knoll's shoulder (to one side of its top, never a cap of trees), shrubs round its edge
+      const ga = krot + PI * (0.5 + rk()), gd = ka * (0.35 + 0.2 * rk()), gt = kt + cos(ga) * gd / R, gz = kz + sin(ga) * gd, gr = 7 + ka * 0.25, n = floor(6 + ka * 0.35);
+      for (let q = 0; q < n * 3; q++) { const a = rk() * TAU, d = Math.sqrt(rk()) * gr * 1.3, tt = gt + cos(a) * d / R, zz = gz + sin(a) * d * 0.8, v = rk(); if (abs(zz - pathZ(tt)) < 7 || blocked(tt, zz, 2)) continue; const h = terrain(tt, zz); if (h - waterLevel(tt, zz) < 1.5) continue;
+        spots.push([tt, zz, h, d > gr * 0.95 ? 0.72 + 0.28 * v : 0.36 + 0.3 * v]); } }
+    if (KTOW_ && !/[?&]kshell=1/.test(location.search)) for (const k of karstTowers()) for (let q = 0; q < 90 + k.rmax * 4; q++) { // the towers' flanks: shrubs and small trees cling all the way up, thick, so a tower is a green pillar with grey rock showing through
+      const a = rk() * TAU, rr = (0.55 + 0.5 * rk()) * ktR_(k, a), tt = k.t + cos(a) * rr / R, zz = k.z + sin(a) * rr, h = terrain(tt, zz), e = h - waterLevel(tt, zz), v = rk(); if (e < 3 || abs(zz - pathZ(tt)) < 5) continue;
+      const g = Math.hypot(terrain(tt + 1 / R, zz) - terrain(tt - 1 / R, zz), terrain(tt, zz + 1) - terrain(tt, zz - 1)) / 2; if (g < 0.62) continue; ledgeS.push(frame(tt, zz, h - 0.4, rk() * TAU, 0.9 + 1.3 * v).clone()); }
+    if (MARSHH) for (let t = MHILL.t - 70 / R; t < MHILL.t + 50 / R; t += 3.4 / R) for (let z = MHILL.z - 40; z < MHILL.z + 50; z += 3.4) { // the marsh hill's wood: close on its slopes, thinning at its foot to a fringe of shrubs
+      const tt = t + (rk() - 0.5) * 3.4 / R, zz = z + (rk() - 0.5) * 3.4, v = rk(); /* (a full cell of jitter: no rows) */ if (!inMH(tt, zz) || abs(zz - pathZ(tt)) < 7 || blocked(tt, zz, 2)) continue; const h = terrain(tt, zz), e = h - waterLevel(tt, zz); if (e < 2.2) continue;
+      const g = Math.hypot(terrain(tt + 1.5 / R, zz) - terrain(tt - 1.5 / R, zz), terrain(tt, zz + 1.5) - terrain(tt, zz - 1.5)) / 3; if (g > 0.62) continue; // (not on the cut faces)
+      const gv = fbm(R * cos(tt) * 0.035 + 17, R * sin(tt) * 0.035, zz * 0.035, 2); if (gv < -0.08 + 0.25 * sm(4, 2.2, e)) { if (gv > -0.2 && v < 0.35) spots.push([tt, zz, h, 0.72 + 0.28 * v]); continue; } /* (groves with glades between, shrubs at their edges) */
+      spots.push([tt, zz, h, e < 5 ? 0.72 + 0.28 * v : (gv > 0.12 ? 0.35 : 0) + v * 0.35]); }
+    if (typeof location != 'undefined' && location.search.includes('kmassdbg')) console.log('KTOW ' + (KTOW_ ? karstTowers().length : 0) + ' towers, marsh faces ' + MHN + ', shell tris ' + pos.length / 9 + ', H ' + karstTowers().map(k => k.H.toFixed(0)).join(','));
+    if (pos.length) { const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new T.Float32BufferAttribute(col, 3)); g.setAttribute('normal', new T.Float32BufferAttribute(nor, 3)); const m = new T.Mesh(g, patch(new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.95 }), { key: 'kshell' })); m.castShadow = m.receiveShadow = true; m.frustumCulled = false; scene.add(m); }
+    // the foot's fallen blocks, half sunk; the tops wooded close, as the karst of the Li River: trees with a ring of shrubs at the rim
+    { const KG2 = [1, 2, 3].map(j => facetRock(j + 60, 14).scale(0.55, 0.55, 0.55)), L = KG2.map(() => []); for (const [t, z, sc] of foot) { const s3 = sc * 3; L[floor(rk() * 3)].push(frame(t, z, terrain(t, z) - 0.3 * s3, rk() * TAU, s3).clone()); colliders.push({ t, z, r: s3 * 0.6 }); }
+      const C_ = new T.Color(); KG2.forEach((g, i) => { if (!L[i].length) return; const x = new T.InstancedMesh(g, rocks[0].mat, L[i].length); L[i].forEach((m, j) => { x.setMatrixAt(j, m); x.setColorAt(j, C_.setRGB(1.25, 1.02, 0.7)); }); x.castShadow = x.receiveShadow = true; scene.add(x); }); }
+    { const tk = kinds.filter(q => q.form == 'round' || q.form == 'multi' || q.form == 'camphor'), got = []; for (const [t, z, h, v] of spots) { if (Math.hypot(terrain(t + 1.5 / R, z) - terrain(t - 1.5 / R, z), terrain(t, z + 1.5) - terrain(t, z - 1.5)) / 3 > 0.62) continue; /* (none on a slope steeper than 32°: the rim of a tower is left to the shrubs on its ledges) */ if (got.some(([t2, z2]) => hypot(wrap(t - t2) * R, z - z2) < 4.4)) continue; got.push([t, z]); if (!tk.length) break;
+        if (v < 0.7) tk[floor(v / 0.7 * tk.length) % tk.length].list.push(frame(t, z, h - 0.1, v * 97 % TAU, 0.75 + 0.35 * ((v * 13.7) % 1)).clone()); else tops.push(frame(t, z, h - 0.1, v * 53 % TAU, 1 + 0.8 * ((v * 7.3) % 1)).clone()); colliders.push({ t, z, r: 0.5 }); }
+      for (const k of bushes.filter(b => b.list === bushes[0].list)) k.list.push(...tops, ...ledgeS); } }
+  { const rs = rng(4711), got = []; for (const s of TREESPOTS) { const e = s.m.elements, tt = Math.atan2(e[12], -e[13]), zz = e[14]; if (STY == 1 && (got.some(([t2, z2]) => hypot(wrap(tt - t2) * R, zz - z2) < 3.6) || !ok(tt, zz, 3.2))) continue; got.push([tt, zz]); const ks = kinds.filter(q => q.form == s.form); if (ks.length) ks[floor(rs() * ks.length)].list.push(s.m); } } // the villages' own trees (sty 1: none within 3.6 m of another, so no two trunks cross in an X)
   for (const k of kinds) if (k.painted && k.leaf) k.mat = crownPaintMat(); // painted crown masses (branchTree)
-  const IMP = renderer && STY == 1 && !/[?&]imp=0/.test(location.search), impK = [], IMPD = +(new URLSearchParams(location.search).get('impd2') || 65); /* (the impostors take over at 65 m: they hold up there, and the cards' cost ends sooner) */ // the far broadleaf trees as octahedral impostors (impostor.js); ?imp=0: the old far cards
+  const IMP = renderer && STY == 1 && /[?&]imp=1/.test(location.search) /* (off since 12-02: the user found the far impostors plainly fake once the haze was gone; ?imp=1) */, impK = [], IMPD = +(new URLSearchParams(location.search).get('impd2') || 65); /* (the impostors take over at 65 m: they hold up there, and the cards' cost ends sooner) */ // the far broadleaf trees as octahedral impostors (impostor.js); ?imp=0: the old far cards
   for (const k of kinds) { const D = LOW ? 34 : 55; if (k.sty && k.lod) { const D_ = 90; /* (pines too: their far version is the same painted clumps, fewer) */ if (k.cards) { const im = IMP && k.anime && !k.pine && k.list.length > 0 && !/^(young|column)$/.test(k.form), DI = im ? IMPD : D_; /* (birches keep their cards: a thin white bole is too few texels across in an impostor's view) */ inst(k.trunk, k.bmat, k.list, true, DI); if (!im) inst(k.trunkLo, k.bmat, k.list, false, -D_); const cm = k.needle ? needleCardMat() : k.anime ? clumpCardMat(k.hiCards ? 3 : k.ntex || 0) : leafCardMat(); inst(k.cards, cm, k.list, true, DI); if (im) impK.push({ ...k, cardMat: cm }); else if (k.anime) inst(k.loCards, clumpCardMat(4), k.list, false, -D_); if (k.hiCards) inst(k.hiCards, clumpCardMat(2), k.list, true, 24, 8, 128); if (!k.anime) inst(k.loCards, cm, k.list, false, -D_); } else inst(k.trunk, k.bmat, k.list, true, 0); inst(k.leaf, k.mat, k.list, true, D_); inst(k.lo, k.mat, k.list, false, -D_); continue; } if (k.sty) { inst(k.trunk, k.bmat, k.list, true, 0); inst(k.leaf, k.mat, k.list, true, 0); if (k.core) inst(k.core, k.bmat, k.list, true, 0); continue; } inst(k.leaf, k.mat, k.list, !LOW, D); inst(k.lo, k.mat, k.list, false, -D); inst(k.trunk, barkMat, k.list, true, D); inst(k.trunkLo, barkMat, k.list, false, -D); }
   if (impK.length) impostorWoods(renderer, scene, impK, nearMeshes, IMPD);
   for (const k of bushes) inst(k.leaf, k.mat || bushMat, k.list, true, 120);
   for (const k of rocks) inst(k.leaf, k.mat, k.list, true, 230);
   { const NK = 24; for (const k of ledges) { const bk = [...Array(NK)].map(() => []); for (const it of k.list) { const e = it[0].elements; bk[(((floor(Math.atan2(e[12], -e[13]) / TAU * NK) % NK) + NK) % NK)].push(it); }
       bk.forEach(b => { if (!b.length) return; const x = new T.InstancedMesh(k.g, rocks[0].mat, b.length); b.forEach(([m, c], i) => { x.setMatrixAt(i, m); x.setColorAt(i, c); }); x.castShadow = x.receiveShadow = true; scene.add(x); }); } } // (the cliffs shape the far skyline too: never culled by distance)
+  if (STY == 1 && KMASS) { // the karst hills of the bamboo reach, sculpted: each hill clad in a few great faceted masses of limestone,
+    // each a convex lump some twenty metres across that wraps its stretch of the hill and sinks into the ground at its foot; side by side
+    // they meet in creases and steps, so the hill reads as one carved body of stone in big flat planes (the rock of The Witness, w10),
+    // with grass on the planes that face the sky; no smooth hill skin between stones, no stones stuck on a bun
+    const rk = rng(9091), CS = 15, pts = new Map(), up = new T.Vector3(), Q = new T.Vector3(), nA = new T.Vector3(), nB = new T.Vector3(), F = new T.Vector3(), out = [];
+    const hw = (t, z) => terrain(t, z) - waterLevel(t, z);
+    for (let t = 4.52 - 0.62; t < 4.52 + 0.62; t += 2.2 / R) for (let z = -HW + 4; z < HW - 4; z += 2.2) { if (biome(t, 'bamboo') < 0.3) continue; const h = hw(t, z); if (h < 6) continue;
+      const g = (hw(t + 2 / R, z) - hw(t - 2 / R, z)) / 4, gz = (hw(t, z + 2) - hw(t, z - 2)) / 4; if (Math.hypot(g, gz) < 0.18 && h < 12) continue; // (the hills, not the raised plain)
+      const key = floor(t * R / CS) + ',' + floor(z / CS); (pts.get(key) ?? pts.set(key, []).get(key)).push([t, z]); }
+    const geos = [];
+    for (const [key, list] of pts) { if (list.length < 8) continue; const [ki, kj] = key.split(',').map(Number), cs = [];
+      // the cell's own samples and a margin round it, so neighbouring masses overlap and meet in creases, not in gaps
+      for (let t = (ki - 0.35) * CS / R; t < (ki + 1.35) * CS / R; t += 3.1 / R) for (let z = (kj - 0.35) * CS; z < (kj + 1.35) * CS; z += 3.1) { if (biome(t, 'bamboo') < 0.25) continue; const h = terrain(t, z), e = hw(t, z); if (e < 2) continue; cs.push([t + (rk() - 0.5) * 1.6 / R, z + (rk() - 0.5) * 1.6, h, e]); }
+      if (cs.length < 6) continue; const V = [], own = 3.5 * rk() - 0.8; /* (each mass stands proud of the hill by its own amount: they overlap in steps, not as one smooth hull) */
+      for (const [t, z, h, e] of cs) { const lift = e > 4 ? own + 0.5 + 2.2 * rk() : -0.6; V.push(P(t, z, h + lift, new T.Vector3())); } // (proud of the hill by a metre or two, so the planes stand clear of the ground between their corners; the low rim sunk into the soil)
+      // fewer corners: every other one dropped at random, so the planes come out big
+      const VV = V.filter((_, i) => i % 3 == 0 || rk() < 0.25); if (VV.length < 5) continue;
+      let g = new ConvexGeometry(VV); g.deleteAttribute('uv'); g = g.index ? g.toNonIndexed() : g; g.computeVertexNormals();
+      const p = g.attributes.position, c = new Float32Array(p.count * 3), tone = rk();
+      for (let i = 0; i < p.count; i += 3) { Q.fromBufferAttribute(p, i).add(nA.fromBufferAttribute(p, i + 1)).add(nB.fromBufferAttribute(p, i + 2)).multiplyScalar(1 / 3); up.set(-Q.x, -Q.y, 0).normalize();
+        nA.fromBufferAttribute(p, i + 1).sub(F.fromBufferAttribute(p, i)); nB.fromBufferAttribute(p, i + 2).sub(F); F.crossVectors(nA, nB).normalize(); const ny = F.dot(up);
+        const grass = ny > 0.72, k = grass ? 0.9 + 0.15 * rk() : (0.8 + 0.24 * sm(-0.3, 0.8, ny)) * (0.88 + 0.22 * tone);
+        const col = grass ? [0.12 * k, 0.17 * k, 0.035 * k] : [0.3 * k, 0.272 * k, 0.215 * k]; for (let q = 0; q < 3; q++) c.set(col, (i + q) * 3); }
+      g.setAttribute('color', new T.BufferAttribute(c, 3)); geos.push(g); }
+    if (geos.length) { const m = new T.Mesh(merge(geos), rocks[0].mat); m.castShadow = m.receiveShadow = true; m.frustumCulled = false; scene.add(m);
+      if (typeof location != 'undefined' && location.search.includes('kmassdbg')) console.log('KMASS ' + geos.length + ' masses, ' + m.geometry.attributes.position.count / 3 + ' tris'); } }
+  if (KPILE) { // the karst hills of the bamboo reach as The Witness heaps its rock (w10): the whole flank of each hill a pile of big
+    // rounded, faceted boulders of many sizes, packed shoulder to shoulder, each bedded along the slope it lies on and half sunk, so
+    // nothing of the smooth hill shows between them but dark clefts; warm buff limestone; the level tops left to the trees
+    const KG = [1, 2, 3, 4, 5].map(j => facetRock(j + 40, 14 + j % 4).scale(0.55, 0.55, 0.55)), tops = [], tops2 = []; // (split blocks: a few corners each, so big flat planes, hard edges; not the rounded river stones)
+    const rk = rng(6161), lists = KG.map(() => []), hw = (t, z) => terrain(t, z) - waterLevel(t, z), SP = 2.7, pA = new T.Vector3(), pB = new T.Vector3(), pC = new T.Vector3(), n = new T.Vector3(), u = new T.Vector3(), qt = new T.Quaternion(), qf = new T.Quaternion(), qy = new T.Quaternion(), sv = new T.Vector3(), AZ_ = new T.Vector3(0, 0, 1), AY_ = new T.Vector3(0, 1, 0), ub = new T.Vector3();
+    for (let t = 0; t < TAU; t += SP / R) for (let z = -HW + 3; z < HW - 3; z += SP) { const tt = t + (rk() - 0.5) * SP * 0.8 / R, zz = z + (rk() - 0.5) * SP * 0.8, r1 = rk(), r2 = rk(), r3 = rk(), r4 = rk();
+      const KA_ = biome(tt, 'bamboo') > 0.28; const SOFTB = biome(tt, 'marsh') + biome(tt, 'meadow') > 0.25; if (!KA_ && gorgeM(tt) > 0.5) continue; if (KA_ && KTOW_) continue; if (inMH(tt, zz)) continue; /* (the towers and the marsh hill have their own shells) */ /* (no boulders on the soft slopes of the marsh and the meadows) */ const e = hw(tt, zz); if (e < (KA_ ? 2.5 : 3.2)) continue; /* (the gorge keeps its walls of blocks) */
+      const h0 = terrain(tt, zz), g = (hw(tt + 1.5 / R, zz) - hw(tt - 1.5 / R, zz)) / 3, gz = (hw(tt, zz + 1.5) - hw(tt, zz - 1.5)) / 3, sl = Math.hypot(g, gz);
+      if (abs(zz - pathZ(tt)) < 4.5 || trailDist(tt, zz) < 3.5 || blocked(tt, zz, 1.5)) continue; /* (out of the karst only the steep faces: rock where a cliff is, grass where the slope holds it) */ // (the level tops and the walks stay clear)
+      if (KA_ && sl < 0.3 && e > 5 && r1 < 0.55) (r2 < 0.5 ? tops : tops2).push(frame(tt, zz, terrain(tt, zz) - 0.1, r3 * TAU, 1.1 + 1.3 * r4).clone()); /* the karst's tops thick with shrubs, as w10's crests are with trees */
+      if (sl < (KA_ ? 0.3 : SOFTB ? 1.15 : 0.74)) continue; /* (on the soft slopes of the marsh and meadows only the true cliffs, by the dam: no boulders strewn on grass) */
+      const sc = (KA_ ? 5 + 5.5 * Math.pow(r1, 1.2) : 4 + 5 * Math.pow(r1, 1.3)) * (e < 6 ? 0.8 : 1), i = floor(r2 * KG.length);
+      if (KA_ && e > 13 && ((r4 * 7.31) % 1) < 0.45) (((r4 * 3.17) % 1) < 0.5 ? tops : tops2).push(frame(tt, zz, h0 + 0.08 * sc, r3 * TAU, 1.5 + 1.4 * ((r1 * 3.7) % 1)).clone()); /* (and on the boulders of the upper flanks, shrubs in the clefts: the crest goes green, as w10's) */
+      P(tt, zz, h0, pA); P(tt + 1.5 / R, zz, terrain(tt + 1.5 / R, zz), pB); P(tt, zz + 1.5, terrain(tt, zz + 1.5), pC); u.set(-pA.x, -pA.y, 0).normalize();
+      n.crossVectors(pB.sub(pA), pC.sub(pA)).normalize(); if (n.dot(u) < 0) n.negate(); ub.copy(u).lerp(n, 0.65).normalize(); // (bedded mostly along the slope: a boulder leans on the face, it does not jut out of it)
+      qf.setFromAxisAngle(AZ_, tt).multiply(qy.setFromAxisAngle(AY_, r3 * TAU)); qt.setFromUnitVectors(u, ub); qf.premultiply(qt);
+      P(tt, zz, h0 - 0.24 * sc, sv); lists[i].push([new T.Matrix4().compose(sv, qf.clone(), new T.Vector3(sc, sc * (1.35 + 0.4 * r4), sc)), r4, biome(tt, 'alpine')]); colliders.push({ t: tt, z: zz, r: sc * 0.5 }); }
+    const C_ = new T.Color(); let nb = 0;
+    KG.forEach((kg, i) => { const L = lists[i]; if (!L.length) return; nb += L.length; const x = new T.InstancedMesh(kg, rocks[0].mat, L.length); L.forEach(([m, v, al], j) => { const f = 0.9 + 0.2 * v; x.setMatrixAt(j, m); x.setColorAt(j, C_.setRGB(lerp(1.28, 0.62, al) * f, lerp(1.02, 0.66, al) * f, lerp(0.66, 0.74, al) * f)); }); /* (slate in the snowy range) */ x.castShadow = x.receiveShadow = true; scene.add(x); EXROCK.push(...L.map(([m]) => [m, i])); }); for (const k of bushes.filter(b => b.list === bushes[0].list)) inst(k.leaf, k.mat || bushMat, tops, true, 150); { const b = branchTree(27, 'shrub', [0.1, 0.19, 0.035]); b.trunk.scale(0.75, 0.75, 0.75); scaleCards(b.cards, 0.75); inst(b.trunk, styM, tops2, true, 150); inst(b.cards, clumpCardMat(5), tops2, true, 150); } /* (half the crest's shrubs a warm sunlit yellow-green, as w10's, half the deep green) */ // (a warm buff limestone, as w10, against the grey of the river stones)
+    if (typeof location != 'undefined' && location.search.includes('kmassdbg')) console.log('KPILE ' + nb + ' boulders'); }
   { // bamboo groves along the path and around the villages
     const culm = [], leaves = [], rb = rng(5), V3 = new T.Vector3();
     for (let i = 0; i < 7; i++) {

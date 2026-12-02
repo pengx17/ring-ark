@@ -319,9 +319,9 @@ export function lpBamboo(seed, n = 9, lo = false, hs = 1) {
   const nc = n + 2, tops = [], culms = [];
   for (let k = 0; k < nc; k++) {
     const yg = r() < 0.15, a = r() * TAU, d = Math.sqrt(r()) * 2.1 * Math.sqrt(hs), h = (yg ? 7.5 + r() * 2.5 : 10.5 + r() * 4) * hs * (1 - 0.12 * sm(0.6, 1.9, d)), lean = 0.006 + 0.012 * r() * sm(0.2, 1.4, d), bow = (0.02 + 0.03 * r()) * sm(0.5, 2.0, d), /* (the outer culms bow outward as they rise, so the grove fans open under its canopy) */ rad = (yg ? 0.05 + 0.02 * r() : 0.08 + 0.05 * r()), /* (straight culms: a clean rhythm of verticals, as the bamboo of The Witness) */ /* culms of every age: young thin ones lower down, the outer ones leaning out (a clump fans open), not a palisade of equal posts */ yel = r(), g0 = 0.9 + 0.2 * r(), sr = r();
-    const yk = sm(0.55, 0.8, yel), col = [lerp(0.16, 0.72, yk) * g0, lerp(0.42, 0.6, yk) * g0, lerp(0.03, 0.07, yk) * g0], /* vivid bamboo green, and here and there a golden culm, as in The Witness */ inner = 0.36 + 0.64 * min(1, d / 1.3); /* jade green culms, a few old ones golden (The Witness' bamboo), and the ones within the clump in its shade */
-    const at = y => { const o = d + lean * y + bow * y * y / 6; return V3.set(cos(a) * o, y, sin(a) * o).clone(); }, seg = lo ? h / 2 : 1.3 + 0.3 * sr; let y = 0;
-    while (y < h * 0.97 - 1e-3) { const y1 = min(h * 0.97, y + seg), p0 = at(y), p1 = at(y1), tpr = q => (1 - 0.3 * q / h) * (1 - 0.45 * sm(h * 0.8, h, q)), /* (a gentle taper ending inside the canopy: no needle tips showing below it) */ L_ = p1.distanceTo(p0), c = new T.CylinderGeometry(rad * tpr(y1), rad * tpr(y), L_, lo ? 6 : 10, 1, true); /* (the culm tapers away to a whip at its top: no cut-off pipe in the air) */
+    const yk = sm(0.55, 0.8, yel) * (lo ? 0.55 : 1), /* (far off the golden culms only warm the green a little: a fine even screen of verticals, not a scatter of yellow and green sticks) */ col = [lerp(0.16, 0.72, yk) * g0, lerp(0.42, 0.6, yk) * g0, lerp(0.03, 0.07, yk) * g0], /* vivid bamboo green, and here and there a golden culm, as in The Witness */ inner = 0.36 + 0.64 * min(1, d / 1.3); /* jade green culms, a few old ones golden (The Witness' bamboo), and the ones within the clump in its shade */
+    const at = y => { const o = d + lean * y + bow * y * y / 6; return V3.set(cos(a) * o, y, sin(a) * o).clone(); }, seg = lo ? h / 5 : 1.3 + 0.3 * sr /* (far: enough joints that a bowed culm stays a smooth curve, not a kinked stick) */; let y = 0;
+    while (y < h * 0.97 - 1e-3) { const y1 = min(h * 0.97, y + seg), p0 = at(y), p1 = at(y1), tpr = q => (1 - 0.3 * q / h) * (1 - 0.45 * sm(h * 0.8, h, q)), /* (a gentle taper ending inside the canopy: no needle tips showing below it) */ L_ = p1.distanceTo(p0), c = new T.CylinderGeometry(rad * tpr(y1) * (lo ? 1.45 : 1), rad * tpr(y) * (lo ? 1.45 : 1), L_, lo ? 6 : 10, 1, true); /* (far: a little stouter, so a culm a pixel or two wide does not break up into a dotted, flickering line) */ /* (the culm tapers away to a whip at its top: no cut-off pipe in the air) */
       c.applyQuaternion(new T.Quaternion().setFromUnitVectors(new T.Vector3(0, 1, 0), p1.clone().sub(p0).normalize())); c.translate((p0.x + p1.x) / 2, (p0.y + p1.y) / 2, (p0.z + p1.z) / 2); c.userData.cy = (p0.y + p1.y) / 2;
       { const k0 = (0.62 + 0.38 * sm(0, h * 0.7, y)) * inner; parts.push(tint(c, [col[0] * k0, col[1] * k0, col[2] * k0])); }
       if (!lo && y1 < h * 0.7) { const nr = rad * 1.05 * tpr(y1), nd = new T.CylinderGeometry(nr, nr, 0.07, 10, 1, true); nd.translate(p1.x, p1.y, p1.z); { const k0 = 1.12 * inner; /* (a node is a faint pale ring (w07), not a black band cutting the culm) */ parts.push(tint(nd, [col[0] * k0, col[1] * k0, col[2] * k0])); } }
@@ -428,7 +428,7 @@ const FORMS = {
   multi:   { tl: [1.0, 1.5], lean: 0.08, bend: 0.14, forks: [3, 2, 2], ang: [0.38, 0.55, 0.5], lk: [7.5, 0.38, 0.55], up: 0.2, cr: [1.6, 2.0], fl: 0.74, lv: 3, tr: 0.5, sub: 2, stem: 0.6, fill: 1 },
   column:  { tl: [9, 12], lean: 0.05, bend: 0.08, side: 7, ang: [1.0], lk: [0.15], up: 0.45, cr: [1.2, 1.5], fl: 0.9, lv: 1, tr: 0.36, sub: 2 },
   young:   { tl: [2.0, 2.6], lean: 0.1, bend: 0.1, forks: [3, 2], ang: [0.6, 0.55], lk: [0.85, 0.65], up: 0.25, cr: [1.0, 1.3], fl: 0.8, lv: 2, tr: 0.22, sub: 2 },
-  lean:    { tl: [3.4, 4.4], lean: 0.55, bend: 0.24, forks: [2, 3], ang: [0.6, 0.6], lk: [0.75, 0.55], up: 0.3, cr: [1.6, 2.1], fl: 0.64, lv: 2, tr: 0.45, sub: 3, fill: 1 },
+  lean:    { tl: [2.6, 3.4], lean: 0.3, bend: 0.24, forks: [2, 3], ang: [0.6, 0.6], lk: [0.75, 0.55], up: 0.3, cr: [1.6, 2.1], fl: 0.64, lv: 2, tr: 0.36, sub: 3, fill: 1 }, // (leaning out over the water at some 17°, not a felled post)
   old:     { tl: [3.4, 4.0], lean: 0.08, bend: 0.22, forks: [4, 2], ang: [0.68, 0.55], lk: [1.1, 0.62], up: 0.2, cr: [2.3, 2.9], fl: 0.66, lv: 2, tr: 0.8, sub: 3, roots: 1, fill: 1 },
   maple:   { tl: [2.2, 3.0], lean: 0.35, bend: 0.22, forks: [3, 3], ang: [0.75, 0.65], lk: [1.3, 0.55], up: 0.08, cr: [1.5, 1.95], fl: 0.56, lv: 2, tr: 0.38, sub: 3, pads: 1 },
   topiary: { tl: [2.4, 3.0], lean: 0.1, bend: 0.2, forks: [3, 2], ang: [0.6, 0.55], lk: [1.0, 0.65], up: 0.2, cr: [1.6, 2.0], fl: 0.7, lv: 2, tr: 0.4, sub: 1, topi: 1 }, // a pruned garden tree: solid clipped pads
@@ -691,17 +691,17 @@ export const BIRCH_MARKS = `
 `;
 // scale clump cards with their clump centres and radii (the shader's ball and shadow lookups read them)
 export function scaleCards(g, sx, sy = sx, sz = sx) { g.scale(sx, sy, sz); const ce = g.attributes.cen; if (ce) { const a = ce.array, k = Math.cbrt(sx * sy * sz); for (let i = 0; i < a.length; i += 4) { a[i] *= sx; a[i + 1] *= sy; a[i + 2] *= sz; a[i + 3] *= k; } ce.needsUpdate = true; } return g; }
-export function facetRock(seed) {
+export function facetRock(seed, np = 0) {
   // a boulder as The Witness draws them: a long, rounded stone (a squat, egg-like mass, wider one way than the other) cut into a few
   // dozen facets of uneven size, so it reads as worn rock, not a box; warm light grey, each facet only a shade off its neighbours
-  const r = rng(seed * 59 + 7), pts = [], n = 22 + floor(r() * 10), sx = 1.2 + 0.45 * r(), sy = 0.68 + 0.22 * r(), sz = 0.9 + 0.25 * r(), l1 = r() * TAU, tone = r();
+  const r = rng(seed * 59 + 7), pts = [], n = np || 22 + floor(r() * 10), sx = 1.2 + 0.45 * r(), sy = 0.68 + 0.22 * r(), sz = 0.9 + 0.25 * r(), l1 = r() * TAU, tone = r(); /* (np: a few corners only, for a split block of big flat planes) */
   for (let i = 0; i < n; i++) { const u = r() * 2 - 1, a = r() * TAU, s = Math.sqrt(1 - u * u), q = 0.9 + 0.14 * r() + 0.08 * sin(a * 2 + l1);
     pts.push(new T.Vector3(cos(a) * s * q * sx, Math.max(-0.25, u) * q * sy * (u > 0 ? 1 : 0.7), sin(a) * s * q * sz)); }
   let g = new ConvexGeometry(pts); g.deleteAttribute('uv'); g = g.index ? g.toNonIndexed() : g; g.computeVertexNormals();
   const P = g.attributes.position, c = new Float32Array(P.count * 3), A = new T.Vector3(), B = new T.Vector3(), C = new T.Vector3(), N = new T.Vector3();
   for (let i = 0; i < P.count; i += 3) { A.fromBufferAttribute(P, i); B.fromBufferAttribute(P, i + 1); C.fromBufferAttribute(P, i + 2); N.crossVectors(B.sub(A), C.sub(A)).normalize();
     const k = 0.8 + 0.22 * sm(-0.4, 0.9, N.y); // (no random per-triangle tint: each plane's light alone sets it apart)
-    for (let q = 0; q < 3; q++) c.set([(0.225 + 0.02 * tone) * k, (0.21 + 0.015 * tone) * k, (0.18 + 0.01 * tone) * k], (i + q) * 3); } /* a mid grey, as w07's stones: in the sun their tops are a warm light grey, not white */
+    for (let q = 0; q < 3; q++) c.set([(0.235 + 0.02 * tone) * k, (0.214 + 0.015 * tone) * k, (0.176 + 0.01 * tone) * k], (i + q) * 3); } /* (a warm grey, of a piece with the buff limestone of the cliffs) */ /* a mid grey, as w07's stones: in the sun their tops are a warm light grey, not white */
   g.setAttribute('color', new T.BufferAttribute(c, 3)); g.translate(0, -0.08, 0); return g;
 }
 // bracken: a low clump of arching fronds; each frond is a curved strip carrying a pinnate frond texture
