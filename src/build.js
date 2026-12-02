@@ -21,7 +21,7 @@ function lamp(B, lamps, t, z, yaw) {
   for (const a of [0, PI / 2, PI, -PI / 2]) { B.push(0, 1.92, 0, a); B.box('beam', 0.035, 0.035, 0.2, 0, 0, 0.1, { rx: -0.8, c: W }); B.pop(); }
   B.box('lampGlow', 0.25, 0.38, 0.25, 0, 2.3, 0);
   for (const sx of [-1, 1]) for (const sz of [-1, 1]) B.box('beam', 0.03, 0.4, 0.03, sx * 0.135, 2.3, sz * 0.135, { c: W });
-  for (const a of [0, PI / 2, PI, -PI / 2]) { B.push(0, 2.3, 0, a); B.box('beam', 0.27, 0.018, 0.012, 0, 0.07, 0.132, { c: W }).box('beam', 0.27, 0.018, 0.012, 0, -0.1, 0.132, { c: W }).box('beam', 0.016, 0.38, 0.012, 0.045, 0, 0.132, { c: W }).box('beam', 0.016, 0.38, 0.012, -0.045, 0, 0.132, { c: W }); B.pop(); }
+  for (const a of [0, PI / 2, PI, -PI / 2]) { B.push(0, 2.3, 0, a); B.box('beam', 0.27, 0.026, 0.02, 0, 0.07, 0.136, { c: W }).box('beam', 0.27, 0.026, 0.02, 0, -0.1, 0.136, { c: W }).box('beam', 0.026, 0.38, 0.02, 0.045, 0, 0.136, { c: W }).box('beam', 0.026, 0.38, 0.02, -0.045, 0, 0.136, { c: W }); B.pop(); }
   B.box('beam', 0.33, 0.04, 0.33, 0, 2.51, 0, { c: W });
   B.add('roof', lampRoof.top.clone(), 0, 2.53, 0, { c: [0.7, 0.72, 0.76] }); B.add('beam', lampRoof.under.clone(), 0, 2.52, 0, { c: W });
   B.add('roof', new T.SphereGeometry(0.045, 8, 6), 0, 2.77, 0, { c: [0.6, 0.62, 0.66] });

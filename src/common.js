@@ -82,6 +82,7 @@ export function merge(list) {
 // as their own kinds: { form, m }
 export const TREESPOTS = [];
 const WHITE = [1, 1, 1];
+let PIECE = 0;
 export class Builder {
   constructor() { this.parts = {}; this.stack = [new T.Matrix4()]; this.r = rng(99); }
   get base() { return this.stack[this.stack.length - 1]; }
@@ -93,6 +94,8 @@ export class Builder {
   pop() { this.stack.pop(); return this; }
   add(mat, g, x = 0, y = 0, z = 0, o = {}) {
     const m = new T.Matrix4().compose(new T.Vector3(x, y, z), new T.Quaternion().setFromEuler(new T.Euler(o.rx || 0, o.ry || 0, o.rz || 0, 'YXZ')), new T.Vector3(1, 1, 1));
+    if (!/^(fall|glass)/.test(mat)) { // (each piece a few millimetres bigger than drawn, no two in a row by the same: where two pieces' faces were laid in one plane, the GPU showed now the one, now the other as the eye moved)
+      const off = 0.0005 + 0.006 * ((++PIECE * 0.7548776662) % 1); g.computeBoundingBox(); const b = g.boundingBox, c = b.getCenter(new T.Vector3()), z = b.getSize(new T.Vector3()), k = v => v > 1e-5 ? 1 + 2 * min(off, 0.12 * v) / v : 1; g.translate(-c.x, -c.y, -c.z); g.scale(k(z.x), k(z.y), k(z.z)); g.translate(c.x, c.y, c.z); }
     g.applyMatrix4(m.premultiply(this.base));
     if (!g.attributes.color) setColor(g, o.c || WHITE);
     (this.parts[mat] ??= []).push(g);
