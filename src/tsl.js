@@ -28,7 +28,7 @@ class PaintedLighting extends T.LightingModel {
     const sunK = mix(vec3(1), mix(vec3(1, 0.52, 0.24), vec3(1), smoothstep(0.02, 0.62, e)).mul(smoothstep(-0.05, 0.05, e)), inn); // the warm, failing sun at dusk
     const cl = float(1).sub(smoothstep(0.45, 0.75, vn(p.mul(0.03).add(vec3(U.uTime.mul(0.012), 0, U.uTime.mul(0.004))))).mul(0.08)); // drifting cloud shade
     const soft = mix(smoothstep(-0.02, 0.16, nl).mul(0.95), smoothstep(0, 1, nl).mul(1.08), 0.5); // (a soft, wrapped terminator, not a hard cel edge; the sunlit planes full strength, so a lit face and a shaded one stand two stops apart, as on a clear day in The Witness)
-    const painted = isSun ? mix(max(nl, 0), soft.mul(cl), inn) : max(nlL, 0).mul(mix(float(1), soft.mul(cl).div(max(nl, 0.05)), inn)); // (outside the drum: plain Lambert)
+    const painted = isSun ? mix(max(nl, 0), soft.mul(cl).mul(clamp(nl.div(0.05), 0, 1)), inn) /* (none on a face turned just away from the sun) */ : max(nlL, 0).mul(mix(float(1), soft.mul(cl).div(max(nl, 0.05)), inn)); // (outside the drum: plain Lambert)
     let irr = (isSun ? lightColor.mul(sunK) : lightColor).mul(painted).mul(mix(vec3(1), vec3(1.16, 1.03, 0.84).mul(vec3(1.08, 0.96, 0.78)), inn));
     if (o.directK) irr = irr.mul(o.directK());
     reflectedLight.directDiffuse.addAssign(irr.mul(BRDF_Lambert({ diffuseColor: diffuseColor.rgb })));

@@ -78,7 +78,7 @@ export function buildLife(scene, smokes) {
     const p = inst(pos, 3).add(aUp.mul(a.mul(mix(9, 5, aK)))).add(side.mul(a.mul(a).mul(5).mul(K).add(tSin(a.mul(9).add(aPh.mul(40))).mul(mix(0.35, 1.6, aK))))).add(vec3(0, 0, 1).mul(a.mul(mix(1.5, 5, aK)))), d = depth(p);
     const vA = vertexStage(smoothstep(0, 0.08, a).mul(a.oneMinus().pow(2)).mul(smoothstep(2, 11, d)).mul(mix(1, 0.6, aK)));
     const vL = vertexStage(mix(0.025, 1, smoothstep(-0.08, 0.3, dot(aUp, U.uSun))));
-    return pointQuads(n, { at: p, px: uPx.mul(uH).mul(a.mul(2.4).add(0.5)).mul(aK.mul(2.2).add(1)).div(d.max(1)), color: vec4(mix(vec3(0.55, 0.56, 0.58), vec3(0.95, 0.97, 1), vertexStage(aK)).mul(vL), texture(new T.CanvasTexture(sc), uv()).a.mul(vA).mul(0.8)) }); })();
+    return pointQuads(n, { at: p, px: uPx.mul(uH).mul(a.mul(2.4).add(0.5)).mul(aK.mul(2.2).add(1)).div(d.max(1)).min(511), /* (WebGL's points stopped at 511 px of themselves; unbounded, a puff near the eye veiled half the frame and cost the gorge 5 ms) */ color: vec4(mix(vec3(0.55, 0.56, 0.58), vec3(0.95, 0.97, 1), vertexStage(aK)).mul(vL), texture(new T.CanvasTexture(sc), uv()).a.mul(vA).mul(0.8)) }); })();
   smoke.renderOrder = 4; if (n) scene.add(smoke);
   // awning boats drifting on the lake and the Li River reach
   // awning boat: a solid lofted hull (gunwale, bilge, keel, with a deck closing it), ends swept up, arched mat cover on hoops, bow lantern

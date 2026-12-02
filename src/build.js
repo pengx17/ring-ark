@@ -368,7 +368,7 @@ export function buildWorld(scene, mats) {
   { // armillary sun: a glowing core inside three slowly turning bronze rings
     const core = new T.Mesh(new T.SphereGeometry(7, 32, 20), new T.MeshBasicMaterial({ color: new T.Color(7, 4.6, 2.2), fog: false })); scene.add(core);
     const halo = new T.Mesh(new T.SphereGeometry(10, 24, 16), new T.MeshBasicMaterial({ color: new T.Color(1.2, 0.7, 0.3), transparent: true, opacity: 0.25, blending: T.AdditiveBlending, depthWrite: false, fog: false })); scene.add(halo);
-    const rings = [[13, 0.55, 0.23, 0.4], [17.5, 0.7, -0.17, 1.2], [22, 0.85, 0.11, 2.3]].map(([rad, tube, sp, ph]) => { const g = new T.Group(); g.add(new T.Mesh(new T.TorusGeometry(rad, tube, 8, 72), mats.frame), new T.Mesh(new T.TorusGeometry(rad, tube * 0.45, 6, 72).rotateX(PI / 2), mats.frame)); scene.add(g); return { g, sp, ph }; });
+    const rings = [[13, 0.55, 0.23, 0.4], [17.5, 0.7, -0.17, 1.2], [22, 0.85, 0.11, 2.3]].map(([rad, tube, sp, ph]) => { const g = new T.Group(); g.add(new T.Mesh(setColor(new T.TorusGeometry(rad, tube, 8, 72), [0, 0, 0]), mats.frame), new T.Mesh(setColor(new T.TorusGeometry(rad, tube * 0.45, 6, 72).rotateX(PI / 2), [0, 0, 0]), mats.frame)); scene.add(g); return { g, sp, ph }; });
     anim.push(tm => { for (const k of rings) k.g.rotation.set(k.ph + tm * k.sp, k.ph * 2 + tm * k.sp * 0.7, tm * k.sp * 0.4); });
   }
   const meshes = B.finish(scene, mats, ['glass', 'winLit', 'lampGlow', 'strip', 'nav', 'fall', 'frameNS', 'strut']);
