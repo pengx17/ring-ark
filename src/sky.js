@@ -39,7 +39,7 @@ export function buildSky(scene, tex) {
   // the planet's own shadow across its rings
   const RINGM = { key: 'planet', tsl: { setup: n => { realLight(n, 0.04); const c = modelWorldMatrix.mul(vec4(0, 0, 0, 1)).xyz, q = positionWorld.sub(c), d = dot(q, U.uSunS), off = length(q.sub(U.uSunS.mul(d))), sh = smoothstep(PR * 0.97, PR * 1.03, off).oneMinus().mul(smoothstep(0, PR * 0.2, d.negate())); const tx = texture(n.map); n.colorNode = vec4(tx.rgb.mul(sh.mul(0.94).oneMinus()), tx.a); return n; } } };
   const worlds = new T.Group(); sky.add(worlds); // (turned, by face, so the planet stands behind the ship as the flight comes in)
-  const PR = 2600, RI = 1.3, RO = 1.75, pdir = new T.Vector3(0.3, 0.42, -1).normalize();
+  const PR = 3300, RI = 1.3, RO = 1.8, pdir = new T.Vector3(0.3, 0.42, -1).normalize();
   const rc = document.createElement('canvas'); rc.width = 512; rc.height = 4;
   { const x = rc.getContext('2d'), im = x.createImageData(512, 4); for (let i = 0; i < 512; i++) { const a = max(0, noise(i * 0.045, 1.5, 0) * 0.6 + noise(i * 0.2, 3, 0) * 0.4 + 0.45) * sm(0, 30, i) * sm(512, 470, i) * (i > 300 && i < 325 ? 0.1 : 1); for (let j = 0; j < 4; j++) { const k = (j * 512 + i) * 4; im.data[k] = 150; im.data[k + 1] = 135; im.data[k + 2] = 115; im.data[k + 3] = min(255, a * 190); } } x.putImageData(im, 0, 0); }
   const rt = new T.CanvasTexture(rc); rt.colorSpace = T.SRGBColorSpace;
@@ -72,7 +72,7 @@ export function buildSky(scene, tex) {
   body(ecl(0.42), 45, tex.moon_c);
   // turn the worlds about the axis, and the planet's rings so their sunlit face shows from the ship, all but edge on: so near a world the near half of a ring tipped
   // any more is seen well off the equator it lies over
-  const face = a => { worlds.rotation.z = a; const ax = new T.Vector3(0, 0, 1), c = pdir.clone().negate().applyAxisAngle(ax, a), n = sunDir.clone().addScaledVector(c, -sunDir.dot(c)).normalize().addScaledVector(c, 0.045); ring.quaternion.setFromUnitVectors(ax, n.applyAxisAngle(ax, -a));
+  const face = a => { worlds.rotation.z = a; const ax = new T.Vector3(0, 0, 1), c = pdir.clone().negate().applyAxisAngle(ax, a), n = sunDir.clone().addScaledVector(c, -sunDir.dot(c)).normalize().addScaledVector(c, 0.08); ring.quaternion.setFromUnitVectors(ax, n.applyAxisAngle(ax, -a));
     // (the rings lie over the planet's equator, so its bands run along with them; turned about its pole till the great storm is toward the ship)
     const Y = new T.Vector3(0, 1, 0), v = pdir.clone().negate(); planet.quaternion.setFromUnitVectors(Y, n.clone().normalize().negate()); v.applyQuaternion(planet.quaternion.clone().invert()); planet.quaternion.multiply(new T.Quaternion().setFromAxisAngle(Y, Math.atan2(v.x, v.z) - Math.atan2(-cos(1.955), sin(1.955)) + 0.5)); };
   return { sky, sun, starMat, sunDir, face };
