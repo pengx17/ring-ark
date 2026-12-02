@@ -76,27 +76,142 @@ export function pavilion(B, r, w, d, tiers, lamps) {
   }
 }
 
-// octagonal tower of stacked storeys, each with flared eaves, a gallery and lit lattice windows
-export function pagoda(B, r, tiers = 5) {
-  B.cyl('slab', 8.2, 8.4, 5.6, 0, -1.5, 0, { seg: 8, tile: 5 }).cyl('slab', 6.6, 6.7, 0.6, 0, 1.6, 0, { seg: 8, tile: 5 });
-  let y = 1.9, rad = 5.2;
-  for (let k = 0; k < tiers; k++) {
-    const h = 3.5 - k * 0.12;
-    B.cyl('lime', rad, rad, h, 0, y + h / 2, 0, { seg: 8, c: [0.9, 0.88, 0.82], tile: 3.5 });
-    for (let i = 0; i < 8; i++) {
-      const a = i / 8 * TAU + PI / 8, fa = i / 8 * TAU, fr = rad * cos(PI / 8);
-      B.cyl('beam', 0.2, 0.2, h, sin(a) * rad, y + h / 2, cos(a) * rad, { seg: 8, c: RED });
-      if (i % 2 == (k % 2)) lattice(B, r, sin(fa) * (fr + 0.04), y + h * 0.55, cos(fa) * (fr + 0.04), fa, rad * 0.55, h * 0.45);
-      B.box('beam', rad * 0.8, 0.07, 0.07, sin(fa) * (fr + 1.0), y + 0.95, cos(fa) * (fr + 1.0), { ry: fa, c: RED });
+function octFlyingRoof(B, y, rIn, rOut, rise, hornOut, hornLift, isTop, snow) {
+  const NA = 6, NR = 7, DARK_TILE = [0.42, 0.46, 0.52], RIDGE_C = [0.30, 0.33, 0.38], SNOW_C = [0.76, 0.80, 0.86];
+  const pt = (s, u, v, yOff = 0) => {
+    const a0 = s / 8 * TAU + PI / 8, a1 = (s + 1) / 8 * TAU + PI / 8;
+    const dx = lerp(sin(a0), sin(a1), u), dz = lerp(cos(a0), cos(a1), u);
+    const w = abs(2 * u - 1), rad = lerp(rIn, rOut, v) + hornOut * Math.pow(w, 2.6) * Math.pow(v, 2.0);
+    const yy = rise * Math.pow(1 - v, 1.55) + hornLift * Math.pow(w, 3.0) * Math.pow(v, 2.4) + yOff;
+    return [dx * rad, yy, dz * rad];
+  };
+  const mkShell = (v0, v1, yOff, flip) => {
+    const pos = [], uv = [], idx = [];
+    for (let s = 0; s < 8; s++) {
+      const base = pos.length / 3;
+      for (let j = 0; j <= NR; j++) {
+        const v = lerp(v0, v1, j / NR);
+        for (let i = 0; i <= NA; i++) {
+          const u = i / NA, [px, py, pz] = pt(s, u, v, yOff);
+          pos.push(px, py, pz); uv.push((s + u) * 1.8, v * 2.2);
+          if (j < NR && i < NA) {
+            const a = base + j * (NA + 1) + i, b = a + NA + 1;
+            flip ? idx.push(a, a + 1, b, a + 1, b + 1, b) : idx.push(a, b, a + 1, a + 1, b, b + 1);
+          }
+        }
+      }
     }
-    B.cyl('wood', rad + 1.1, rad + 1.1, 0.14, 0, y + 0.05, 0, { seg: 8, tile: 1.6 }).cyl('beam', rad + 0.3, rad + 0.1, 0.3, 0, y + h - 0.15, 0, { seg: 8, c: DARKW });
-    const er = rad + 2.3, pts = []; for (let q = 0; q <= 8; q++) { const u = q / 8; pts.push(new T.Vector2(lerp(er, rad * 0.78, u), 1.9 * Math.pow(u, 1.5) + 0.45 * Math.pow(1 - u, 4))); }
-    const lg = new T.LatheGeometry(pts, 8); lg.rotateY(PI / 8); { const uv = lg.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * 14, uv.getY(i) * 2); } lg.computeVertexNormals();
-    B.add('roofD', lg, 0, y + h, 0, { c: TILE });
-    for (let i = 0; i < 8; i++) { const a = i / 8 * TAU + PI / 8, lr = er - 0.25; B.box('beam', 0.03, 0.45, 0.03, sin(a) * lr, y + h + 0.1, cos(a) * lr, { c: DARKW }); B.cyl('lampGlow', 0.15, 0.15, 0.36, sin(a) * lr, y + h - 0.3, cos(a) * lr, { seg: 6, c: [1, 0.55, 0.3] }); }
-    y += h + 1.25; rad *= 0.86;
+    const g = new T.BufferGeometry();
+    g.setAttribute('position', new T.Float32BufferAttribute(pos, 3));
+    g.setAttribute('uv', new T.Float32BufferAttribute(uv, 2));
+    g.setIndex(idx); g.computeVertexNormals();
+    return g;
+  };
+  B.add('roofD', mkShell(0, 1, 0, false), 0, y, 0, { c: DARK_TILE });
+  B.add('beam', mkShell(0, 1, -0.14, true), 0, y, 0, { c: DARKW });
+  if (snow) B.add('paint', mkShell(isTop ? 0.14 : 0.04, 0.80, 0.075, false), 0, y, 0, { c: SNOW_C });
+  for (let s = 0; s < 8; s++) {
+    for (let k = 0; k < 5; k++) {
+      const p0 = pt(s, 0, k / 5, 0.09), p1 = pt(s, 0, (k + 1) / 5, 0.09);
+      const dx = p1[0] - p0[0], dy = p1[1] - p0[1], dz = p1[2] - p0[2], len = hypot(dx, dy, dz);
+      B.box('roof', 0.16, 0.16, len + 0.06, (p0[0] + p1[0]) / 2, y + (p0[1] + p1[1]) / 2, (p0[2] + p1[2]) / 2,
+        { ry: Math.atan2(dx, dz), rx: -Math.asin(dy / max(len, 1e-4)), c: RIDGE_C, tile: 0.8 });
+    }
   }
-  B.cyl('frame', 0.12, 0.5, 3.2, 0, y + 1.6, 0, { seg: 8 }); for (let k = 0; k < 4; k++) B.add('frame', new T.SphereGeometry(0.5 - k * 0.09, 10, 8), 0, y + 0.9 + k * 0.75, 0);
+}
+
+function archedNiche(B, x, y, z, ry, w, h, isDoor, lit) {
+  const CRIM = [0.58, 0.14, 0.10], REC = [0.12, 0.08, 0.06], AMBER = [0.82, 0.44, 0.12];
+  const rArch = w * 0.5, rectH = max(0.25, h - rArch);
+  B.push(x, y, z, ry);
+  const bgMat = isDoor ? 'winDark' : (lit ? 'winLit' : 'wood');
+  const bgCol = isDoor ? REC : (lit ? [0.95, 0.54, 0.18] : AMBER);
+  B.box(bgMat, w, rectH, 0.10, 0, -rArch * 0.5, 0.03, { c: bgCol });
+  B.cyl(bgMat, rArch, rArch, 0.10, 0, rectH * 0.5 - rArch * 0.5, 0.03, { seg: 10, rx: PI / 2, c: bgCol });
+  const tF = isDoor ? 0.16 : 0.12, dF = 0.18;
+  for (const sx of [-1, 1]) B.box('beam', tF, rectH + 0.04, dF, sx * (w * 0.5 + tF * 0.35), -rArch * 0.5, 0.06, { c: CRIM });
+  B.box('beam', w + tF * 1.4, tF, dF + 0.03, 0, -h * 0.5 - tF * 0.2, 0.07, { c: CRIM });
+  const nSeg = 5, cy = rectH * 0.5 - rArch * 0.5, rMid = rArch + tF * 0.35;
+  for (let k = 0; k < nSeg; k++) {
+    const a0 = k / nSeg * PI, a1 = (k + 1) / nSeg * PI, am = (a0 + a1) * 0.5;
+    const segL = rMid * (a1 - a0) + 0.06;
+    B.box('beam', segL, tF, dF, cos(am) * rMid, cy + sin(am) * rMid, 0.06, { rz: am - PI / 2, c: CRIM });
+  }
+  B.pop();
+}
+
+export function pagoda(B, r, tiers = 5) {
+  const snow = tiers >= 7;
+  const CRIM = [0.58, 0.14, 0.10], WALL = [0.91, 0.89, 0.83], BRZ = [0.36, 0.28, 0.18], BRZ_HI = [0.56, 0.44, 0.26];
+  const STONE_A = [0.76, 0.77, 0.78], STONE_B = [0.85, 0.86, 0.87];
+  // true 8-sided octagonal prism (Builder.cyl rounds anything with r > 0.6 m up to 24 sides)
+  const octPrism = (mat, rt, rb, h, yy, c, tl = 3.5) => {
+    const g = new T.CylinderGeometry(rt, rb, h, 8); g.rotateY(PI / 8);
+    const uv = g.attributes.uv, nr = g.attributes.normal, ps = g.attributes.position, cir = TAU * max(rt, rb) / tl;
+    for (let i = 0; i < uv.count; i++) {
+      if (abs(nr.getY(i)) > 0.9) uv.setXY(i, ps.getX(i) / tl, ps.getZ(i) / tl);
+      else uv.setXY(i, uv.getX(i) * cir, uv.getY(i) * h / tl);
+    }
+    B.add(mat, g, 0, yy, 0, { c });
+  };
+  let y = 0;
+  if (snow) {
+    octPrism('slab', 5.85, 6.25, 9.0, -4.5, STONE_A, 4);
+    for (let s = 0; s < 4; s++) {
+      const rs = 5.90 - s * 0.42, hs = 0.42;
+      octPrism('slab', rs, rs + 0.04, hs, y + hs * 0.5, s % 2 ? STONE_B : STONE_A, 4);
+      y += hs;
+    }
+  } else {
+    octPrism('slab', 6.2, 6.5, 5.2, -1.6, STONE_A, 4);
+    octPrism('slab', 5.2, 5.3, 0.65, 1.32, STONE_B, 4);
+    y = 1.65;
+  }
+
+  let rad = snow ? 4.05 : 4.25;
+  for (let k = 0; k < tiers; k++) {
+    const h = k == 0 ? (snow ? 3.85 : 3.45) : max(2.15, (snow ? 3.08 : 2.95) - k * 0.135);
+    const fr = rad * cos(PI / 8);
+    octPrism('lime', rad, rad * 1.008, h, y + h * 0.5, WALL, 3.5);
+    octPrism('beam', rad + 0.12, rad + 0.12, 0.22, y + 0.11, CRIM, 2);
+    octPrism('beam', rad + 0.24, rad + 0.14, 0.30, y + h - 0.15, CRIM, 2);
+    octPrism('beam', rad + 0.42, rad + 0.24, 0.24, y + h + 0.08, DARKW, 2);
+    for (let i = 0; i < 8; i++) {
+      const a = i / 8 * TAU + PI / 8, fa = i / 8 * TAU;
+      B.cyl('beam', 0.16, 0.17, h + 0.06, sin(a) * (rad + 0.02), y + h * 0.5, cos(a) * (rad + 0.02), { seg: 6, c: CRIM });
+      B.box('beam', 0.22, 0.22, 0.32, sin(fa) * (fr + 0.18), y + h - 0.02, cos(fa) * (fr + 0.18), { ry: fa, c: CRIM });
+      if (k == 0) {
+        if (i == 0 || i == 4) archedNiche(B, sin(fa) * (fr + 0.04), y + h * 0.40, cos(fa) * (fr + 0.04), fa, rad * 0.36, h * 0.68, true, false);
+      } else {
+        const nw = rad * 0.38, nh = h * 0.54;
+        archedNiche(B, sin(fa) * (fr + 0.04), y + h * 0.47, cos(fa) * (fr + 0.04), fa, nw, nh, false, (i + k) % 2 == 0);
+      }
+    }
+    const isTop = k == tiers - 1;
+    const rIn = isTop ? 0.0 : rad * 0.84;
+    const rOut = rad + (isTop ? 1.85 : 1.75);
+    const rise = isTop ? rad * 0.82 + 0.75 : 1.38 - k * 0.04;
+    const hornOut = isTop ? 0.78 : 0.72;
+    const hornLift = isTop ? 0.92 : 0.82;
+    octFlyingRoof(B, y + h + 0.14, rIn, rOut, rise, hornOut, hornLift, isTop, snow);
+    if (isTop) {
+      y += h + 0.14 + rise;
+    } else {
+      y += h + rise * 0.78;
+      rad *= snow ? 0.918 : 0.885;
+    }
+  }
+
+  const spH = snow ? 6.8 : 4.2, nRing = snow ? 7 : 4;
+  octPrism('frame', 0.42, 0.76, 0.65, y + 0.22, BRZ, 2);
+  octPrism('frame', 0.55, 0.36, 0.45, y + 0.72, BRZ_HI, 2);
+  B.cyl('frame', 0.045, 0.24, spH, 0, y + 0.85 + spH * 0.5, 0, { seg: 8, c: BRZ });
+  for (let k = 0; k < nRing; k++) {
+    const u = k / max(1, nRing - 1), rr = lerp(0.56, 0.26, u), ry = y + 1.35 + k * (snow ? 0.48 : 0.44);
+    B.cyl('frame', rr, rr * 1.06, 0.14, 0, ry, 0, { seg: 10, c: k % 2 ? BRZ_HI : BRZ });
+  }
+  const topY = y + 1.35 + nRing * (snow ? 0.48 : 0.44);
+  B.add('frame', new T.SphereGeometry(0.24, 10, 8), 0, topY + 0.15, 0, { c: BRZ_HI });
 }
 
 // (the Jiangnan water-town shop-houses are built by waterTown() in src/village.js)

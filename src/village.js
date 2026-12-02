@@ -4,7 +4,7 @@
 // corn and chillies under the eaves, a coop or a vegetable bed in a side yard, a fruit tree in a corner.
 import * as T from 'three';
 import { R, HW, PI, TAU, LOW, sin, cos, abs, max, min, hypot, floor, lerp, wrap, rng, frame, Builder, TREESPOTS } from './common.js';
-import { terrain, waterLevel, riverZ, riverW, pathZ, sites, bridges, TP, TD } from './terrain.js';
+import { terrain, waterLevel, riverZ, riverW, pathZ, sites, bridges, TD } from './terrain.js';
 import { lpBamboo } from './trees.js';
 
 const pick = (r, a) => a[floor(r() * a.length)];
@@ -842,7 +842,7 @@ function fits(t, z, yaw, W, D, o = {}) {
   }
   const ext = max(W, D) / 2;
   for (const b of bridges) { const rz = riverZ(b.t), bw = riverW(b.t); if (abs(wrap(t - b.t)) * R < 6 + ext && z > rz - bw - 11 - ext && z < rz + bw + 11 + ext) return null; }
-  if (works) for (const tq of [TP, TD]) if (abs(wrap(t - tq)) * R < 22 + ext) return null;
+  if (works) for (const tq of [TD]) if (abs(wrap(t - tq)) * R < 22 + ext) return null;
   for (const q of sites) if (q.k == 's' && hypot(wrap(t - q.t) * R, z - q.z) < q.r + 7 + ext) return null;
   const hp = gmax + 0.12; if (hp - gmin > maxDrop) return null; if (gall - hp > bury) return null;
   return { hp, drop: hp - gmin };
@@ -936,7 +936,7 @@ export function buildVillages(scene, mats, ctx) {
 export function waterTown(scene, mats, ctx) {
   const B = new Builder(), r = rng(515);
   for (let i = 0; i < 15; i++) {
-    const t = 3.095 + i * 0.0245, w = 5.4 + r() * 0.9, d = 5.4 + r() * 1.2, W = w + 0.35, D = d + 2.2, f = 3.0 + r() * 0.9;
+    const t = 3.0 + i * 0.0185, w = 5.4 + r() * 0.9, d = 5.4 + r() * 1.2, W = w + 0.35, D = d + 2.2, f = 3.0 + r() * 0.9;
     const sl = (pathZ(t + 0.5 / R) - pathZ(t - 0.5 / R)), z = pathZ(t) + f + D / 2, yaw = PI - Math.atan(sl) + (r() - 0.5) * 0.06;
     if (z > HW - 8 || ctx.blocked(t, z, 1) || sites.some(q => hypot(wrap(t - q.t) * R, z - q.z) < q.r + w / 2 + 3)) continue;
     const fit = fits(t, z, yaw, W, D, { maxDrop: 3.2, works: false }); if (!fit) continue;

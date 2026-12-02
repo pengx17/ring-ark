@@ -1,9 +1,10 @@
 import * as T from 'three';
 import { MarchingCubes } from 'three/examples/jsm/objects/MarchingCubes.js';
-import { R, PI, TAU, sin, cos, max, min, hypot, floor, sm, noise, rng, P, frame, patch, Builder, merge, setColor, U, crease } from './common.js';
+import { R, PI, TAU, sin, cos, max, min, hypot, floor, sm, lerp, noise, rng, P, frame, patch, Builder, merge, setColor, U, crease } from './common.js';
 import { Fn, vec3, vec4, uv, abs as tAbs, clamp, dot, length, mod, normalize, sin as tSin, smoothstep, cameraPosition } from 'three/tsl';
 import { pavilion } from './east.js';
 import { softPine } from './trees.js';
+import { pools } from './terrain.js';
 
 // 浮山, the floating mountain. Near the axis the spin barely holds anything down, so an island of rock hangs there, chained to the axle.
 // Its top faces the axis and is grassed; its rock underside tapers toward the land far below. Water spilling off the rim leaves with
@@ -54,6 +55,12 @@ export function buildWonder(scene, mats, lamps, smokes) {
     const cg = merge(links.map(l => { l.deleteAttribute('uv'); return l; })); cg.applyMatrix4(M); setColor(cg, [0, 0, 0]); /* (black iron) */ const cm = new T.Mesh(cg, mats.frame); cm.castShadow = true; scene.add(cm); }
 
   // the falls: three veils leave the rim and trail off against the spin, widening and thinning into spray
+  // and one that does reach the land: torn to spray by the turning air it comes down all but straight, into the topmost bowl of the stair on the mountainside
+  { const p = pools()[0], a = new T.Vector3(9, -2, -20).applyMatrix4(M), e = P(p.t, p.z, p.lv + 0.2, new T.Vector3()), tA = Math.atan2(a.x, -a.y), rA = hypot(a.x, a.y), tE = Math.atan2(e.x, -e.y), rE = hypot(e.x, e.y), n = 46, at = (u, o) => { const r_ = lerp(rA, rE, u), k = u * u * (3 - 2 * u); return P(lerp(tA, tE, k), lerp(a.z, e.z, k), R - r_, o); }, c = new T.Vector3(), d = new T.Vector3(), s1 = new T.Vector3(), s2 = new T.Vector3();
+    for (let q = 0; q < 5; q++) { const ps = [], uv = [], cl = [], id = [], an = q / 5 * PI; for (let k = 0; k <= n; k++) { const u = k / n; at(u, c); at(min(1, u + 0.02), d); if (u > 0.97) at(u - 0.02, d), d.sub(c).negate(); else d.sub(c); d.normalize(); s1.set(0, 0, 1).addScaledVector(d, -d.z).normalize(); s2.crossVectors(d, s1); const w = lerp(1.1, 3.4, Math.pow(u, 0.7)) * (1 + 0.15 * sin(u * 40 + q * 2)), al = (0.9 - 0.55 * sm(0.12, 0.5, u) + 0.2 * sm(0.8, 1, u)) * (q < 3 ? 1 : 0.6);
+        for (const sg of [-1, 1]) { ps.push(c.x + (s1.x * cos(an) + s2.x * sin(an)) * w * sg, c.y + (s1.y * cos(an) + s2.y * sin(an)) * w * sg, c.z + (s1.z * cos(an) + s2.z * sin(an)) * w * sg); uv.push(sg < 0 ? 0 : 1, 1 - u * 6); cl.push(al, al, al); } if (k < n) { const b = k * 2; id.push(b, b + 1, b + 2, b + 1, b + 3, b + 2); } }
+      const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(ps, 3)); g.setAttribute('uv', new T.Float32BufferAttribute(uv, 2)); g.setAttribute('color', new T.Float32BufferAttribute(cl, 3)); g.setIndex(id); g.computeVertexNormals(); const m = new T.Mesh(g, mats.fall); m.renderOrder = 1; m.frustumCulled = false; scene.add(m); }
+    for (let k = 0; k < 3; k++) smokes.push({ p: P(p.t + (k - 1) * 2.2 / R, p.z + (k % 2) * 1.5, p.lv + 0.6, new T.Vector3()), t: p.t, mist: 0.45 }); }
   { const fallMat = mats.fall, rim = [[-18, 6], [-14, -14], [9, 19]], parts = [], p0 = new T.Vector3(), c = new T.Vector3(), tg = new T.Vector3(), a = new T.Vector3(), b = new T.Vector3(), pa = new T.Vector3(), pb = new T.Vector3();
     for (const [x, z] of rim) {
       p0.set(x, -1.5, z).applyMatrix4(M); const r0 = hypot(p0.x, p0.y), t0 = Math.atan2(p0.x, -p0.y), z0 = p0.z, sMax = Math.sqrt(118 * 118 - r0 * r0);

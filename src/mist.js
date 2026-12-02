@@ -20,7 +20,7 @@ function mistMap() {
 const C0 = 78, C1 = 136, RC = R - 104;
 function cloudMap() {
   const w = 1024, h = 192, d = new Uint16Array(w * h * 4), th = new Float32Array(w * h), bs = new Float32Array(w * h).fill(C0 + 6), r = rng(4177), hf = T.DataUtils.toHalfFloat, kx = TAU * RC / w, kz = 2 * HW / h;
-  const N = 10; for (let c = 0; c < N; c++) { let tc = (c + 0.5 + (r() - 0.5) * 0.6) / N * TAU; if (tc > 2.9 && tc < 3.8) tc += 0.95; /* (none before the lake and the dam to begin with) */ const s0 = tc / TAU * w * kx, z0 = ((c % 2 ? 1 : -1) * (10 + 44 * r()) + (r() - 0.5) * 16), base = C0 + 4 + 16 * r(), L = 20 + 24 * r(), nb = 8 + Math.floor(5 * r()), big = 1.05 + 0.6 * r();
+  const N = 10; for (let c = 0; c < N; c++) { let tc = (c + 0.5 + (r() - 0.5) * 0.6) / N * TAU; if (tc > 2.05 && tc < 3.9) tc += 1.95; /* (none before the lake and the dam to begin with) */ const s0 = tc / TAU * w * kx, z0 = ((c % 2 ? 1 : -1) * (10 + 44 * r()) + (r() - 0.5) * 16), base = C0 + 4 + 16 * r(), L = 20 + 24 * r(), nb = 8 + Math.floor(5 * r()), big = 1.05 + 0.6 * r();
     for (let b = 0; b < nb; b++) { const f = nb > 1 ? b / (nb - 1) * 2 - 1 : 0, rad = big * (6.5 + 7 * r()) * (1 - 0.4 * f * f), sx = s0 + f * L + (r() - 0.5) * 5, zz = z0 + (r() - 0.5) * 11;
       for (let j = Math.max(0, Math.floor((zz - rad + HW) / kz)); j <= Math.min(h - 1, Math.ceil((zz + rad + HW) / kz)); j++) for (let i = Math.floor((sx - rad) / kx); i <= Math.ceil((sx + rad) / kx); i++) { const q = Math.hypot((i + 0.5) * kx - sx, (j + 0.5) * kz - HW - zz) / rad; if (q >= 1) continue;
         const k = j * w + ((i % w) + w) % w, v = Math.pow(1 - q * q, 0.8) * rad / 14; if (v > th[k]) th[k] = v; bs[k] = base; } }

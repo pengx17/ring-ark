@@ -5,44 +5,52 @@ import { terrainTSL, waterTSL } from './tsl_terrain.js';
 const NT = 1920, NZ = 208, UN = 542;
 // biomes around the ring: weight 0..1 for each, blending over ~25 m at the borders
 // order along the ring: lake -> dam and gorge -> village -> bamboo -> maple -> snowy peaks -> high meadow -> marsh -> back into the lake
-const BIO = { bamboo: [4.52, 0.46], maple: [5.5, 0.5], alpine: [0.22, 0.6], meadow: [1.42, 0.56], marsh: [2.5, 0.52] };
+const BIO = { bamboo: [4.52, 0.46], maple: [5.5, 0.5], alpine: [0.22, 0.6], meadow: [1.36, 0.48], marsh: [1.98, 0.28] };
 const BIOM = Object.fromEntries(Object.entries(BIO).map(([k, [c, hw]]) => [k, memo(t => sm(hw + 0.17, hw - 0.17, abs(wrap(t - c))))]));
 export const biome = (t, k) => BIOM[k](t);
 const rawZ = t => 30 * sin(2 * t - 0.317) + 12 * sin(5 * t - 0.79) + 9 * sin(9 * t - 1.43) + 5 * sin(16 * t - 1.6);
-const lin = t => -8 + (t - 3.5) * 24; // (the river's line through the dam: all but straight for the length of the basin below it)
-export const riverZ = memo(t => { const tt = ((t % TAU) + TAU) % TAU; return lerp(rawZ(t), lin(tt), sm(3.36, 3.47, tt) * (1 - sm(3.76, 4.06, tt))); }); // wide meanders; phases chosen so the lake sits mid-valley
-const lake = memo(t => sm(3.08, 3.15, t) * (1 - sm(3.4, 3.49, t)));
-const basin = memo(t => sm(3.43, 3.5, t) * (1 - sm(3.73, 3.86, t))); // (the broad pool below the dam)
+const lin = t => lerp(2, -8 + (t - 3.5) * 24, sm(3.28, 3.46, t)); // (the river's line through the dam: all but straight for the length of the basin below it)
+export const riverZ = memo(t => { const tt = ((t % TAU) + TAU) % TAU; return lerp(rawZ(t), lin(tt), sm(2.0, 2.24, tt) * (1 - sm(3.76, 4.06, tt))); }); // wide meanders; phases chosen so the lake sits mid-valley
+const lake = memo(t => sm(2.84, 2.9, t) * (1 - sm(3.47, 3.515, t)));
+const fjw = memo(t => sm(3.1, 3.21, t)), fjp = memo(t => sm(3.1, 3.2, t) * (1 - sm(TD - 0.05, TD + 0.0, t))); // (the lake's last reach, a fjord: narrower, between cliffs)
+const basin = memo(t => sm(3.45, 3.505, t) * (1 - sm(3.73, 3.86, t))); // (the broad pool below the dam)
 const jz = t => { const tt = ((t % TAU) + TAU) % TAU; return sm(3.53, 3.6, tt) * (1 - sm(3.97, 4.03, tt)); }; // the stepped colour pools below the dam
-export const riverW = memo(t => max(4.8, 8 + 1.5 * sin(7 * t) + 0.8 * sin(17 * t) + (1.6 * sin(11 * t + 1) + 1.1 * sin(29 * t + 2)) - 1.5 * chute(t)) + (46 + 5 * sin(23 * t) + 3 * sin(41 * t + 1)) * lake(t) + 6 * biome(t, 'marsh') + 6 * biome(t, 'bamboo') + 20 * basin(t) + (-1.2 * gorgeM(t)));
+export const riverW = memo(t => max(4.8, 8 + 1.5 * sin(7 * t) + 0.8 * sin(17 * t) + (1.6 * sin(11 * t + 1) + 1.1 * sin(29 * t + 2)) - 1.5 * chute(t)) + (46 + 5 * sin(23 * t) + 3 * sin(41 * t + 1)) * lake(t) * (1 - 0.2 * fjw(t)) + 6 * biome(t, 'marsh') + 6 * biome(t, 'bamboo') + 20 * basin(t) + (-1.2 * gorgeM(t)));
 export const gorgeM = memo(t => { const tt = ((t % TAU) + TAU) % TAU; return sm(TD + 0.03, TD + 0.06, tt) * (1 - sm(TD + 0.44, TD + 0.5, tt)); });
-export const pathZ = memo(t => min(HW - 10, riverZ(t) + riverW(t) + 14 + 12 * lake(t) + 3.5 * sin(3 * t + 1) + 1.5 * sin(9 * t) + 1 * sin(23 * t)));
+const pathZ0 = t => min(HW - 10, riverZ(t) + max(riverW(t), riverW(t - 0.035) * (1 - fjp(t))) + lerp(14 + 6 * lake(t) + 3.5 * sin(3 * t + 1) + 1.5 * sin(9 * t) + 1 * sin(23 * t), 4.2, fjp(t)));
+export const pathZ = memo(t => lerp(pathZ0(t), 58, sm(1.98, 2.24, t) * (1 - sm(2.88, 3.0, t)))); // (round the gorge's tableland by its near foot)
 // the autumn wood: in the maple reach the far bank, away from the path, is one block of colour (orange and red crowns over a floor of
 // fallen leaves and bracken), the way a region of a painted landscape holds one hue; the path side stays green meadow
-export const GINKGO = { t: 3.26, z: -33, top: 5.4 }; // the island of the great ginkgo in the lake (top: its height over the water); the ground beneath lies gold with its leaves
-export const autumn = (t, z) => abs(t - GINKGO.t) < 0.12 && t > 3 ? 0.95 * sm(25, 13, hypot(wrap(t - GINKGO.t) * R, z - GINKGO.z) + 2.5 * sin(z * 0.5 + t * 90)) : biome(t, 'maple') * sm(riverZ(t) - riverW(t) + 2.5, riverZ(t) - riverW(t) - 0.5, z + 2 * sin(t * 37 + z * 0.13));
+export const GINKGO = { t: 1.43, z: -17, top: 5.4, land: 1 }; // the island of the great ginkgo in the lake (top: its height over the water); the ground beneath lies gold with its leaves
+export const autumn = (t, z) => abs(wrap(t - GINKGO.t)) < 0.12 && z < riverZ(t) - riverW(t) ? 0.95 * sm(25, 13, hypot(wrap(t - GINKGO.t) * R, z - GINKGO.z) + 2.5 * sin(z * 0.5 + t * 90)) : biome(t, 'maple') * sm(riverZ(t) - riverW(t) + 2.5, riverZ(t) - riverW(t) - 0.5, z + 2 * sin(t * 37 + z * 0.13));
 
 // flattened sites: villages (v) and spoke stations (s)
 export const sites = [
-  { t: 0.42, r: 15, k: 'v' }, { t: 1.72, r: 14, k: 'v' }, { t: 2.86, r: 15, k: 'v' }, { t: 4.2, r: 14, k: 'v' }, { t: 5.42, r: 15, k: 'v' }, { t: 2.27, r: 13, k: 'v' }, { t: 4.84, r: 14, k: 'v' }, { t: 3.69, r: 13, k: 'v' }, { t: 6.0, r: 13, k: 'v' },
+  { t: 0.42, r: 15, k: 'v' }, { t: 1.72, r: 14, k: 'v' }, { t: 2.95, r: 15, k: 'v' }, { t: 4.2, r: 14, k: 'v' }, { t: 5.42, r: 15, k: 'v' }, { t: 2.0, r: 13, k: 'v' }, { t: 4.84, r: 14, k: 'v' }, { t: 3.69, r: 13, k: 'v' }, { t: 6.0, r: 13, k: 'v' },
   { t: 0.35, r: 13, k: 's' }, { t: 0.35 + TAU / 3, r: 13, k: 's' }, { t: 0.35 + 2 * TAU / 3, r: 13, k: 's' }, // the three spoke towers stand in the plane of the sun, 120° apart, and meet at its hoop
 ];
-export const bridges = [0.05, 1.38, 2.3, 3.75, 4.8, 5.8].map(t => ({ t }));
-export const falls = [0.78, 1.5, 2.55, 3.95, 5.05].map(t => ({ t }));
+export const bridges = [0.05, 1.38, 2.06, 3.75, 4.8, 5.8].map(t => ({ t }));
+export const falls = [0.78, 1.58, 1.88, 3.95, 5.05].map(t => ({ t }));
 export const fallC = (f, z) => 5 * sin(z * 0.13 + f.t * 7) * sm(-HW, -HW + 14, z);
-export const LIFT = 46, MID = 8, TP = 3.06, TD = 3.5; // pump station at TP lifts the river into the lake; the dam at TD drops it into a gorge
+export const LIFT = 46, MID = 8, TD = 3.5; // the dam at TD drops the lake into a gorge
+// From below the dam the river climbs, all the way round, so gently that no one sees it, till at G0 it stands a little over the lake; there it enters the gorge, a
+// tableland cut by four deep slots, and comes down through them in rapids into the lake at G1. So it runs round and round, and nothing lifts it
+export const G0 = 2.26, G1 = 2.86, GH = 54;
+export const ramp01 = x => { const e = 0.15, m = 1 / (1 - e); x = clamp(x, 0, 1); return x < e ? m * x * x / (2 * e) : x > 1 - e ? 1 - m * (1 - x) ** 2 / (2 * e) : m * (x - e / 2); };
+
 const norm = t => ((t % TAU) + TAU) % TAU;
 // water surface height along the river: lake level between pump and dam, then a staircase of rapids through the gorge
 // the river's water level all round the ring: the lake (highest) behind the dam, a big drop at the dam, rapids down the gorge,
 // then calm reaches broken by low rock sills, each dropping a little, down to the marsh; the pump station lifts it back into the lake
-export const STEPS = [[4.45, 1], [5.25, 1], [6.2, 1], [0.65, 1], [1.15, 0.8], [1.95, 0.8], [2.6, 0.4]]; const GORGE = 6, FJ = 12;
+export const STEPS = [[4.45, 1], [5.25, 1], [6.2, 1], [0.65, 1], [1.15, 0.8], [1.75, 1.2]]; const GORGE = 6, FJ = 12;
 export const riverLift = memo(riverLift0);
 function riverLift0(t) {
   const tt = norm(t);
-  if (tt >= TP - 0.006 && tt < TD) return LIFT * sm(TP - 0.006, TP + 0.006, tt);
+  if (tt >= G0 && tt < TD) { const q = (tt - G0) / (G1 - 0.02 - G0) * 8, k = floor(q); return q >= 8 ? LIFT : GH - (GH - LIFT) * (k + lerp(q - k, sm(0.34, 0.66, q - k), 0.9)) / 8; }
   const s = norm(tt - TD); let v = lerp(LIFT, MID, sm(0, 0.005, s)); /* (within the dam's own thickness) */
   for (let i = 0; i < 5; i++) { const c = 0.3 + i * 0.045; v -= (MID - GORGE) / 5 * sm(c - 0.005, c + 0.005, s); }
   for (const [c, d] of STEPS) { const sc = norm(c - TD); v -= d * sm(sc - 0.006, sc + 0.006, s); }
+  v += GH * ramp01((s - 0.75) / (norm(G0 - TD) - 0.75));
   return v;
 }
 const chute = memo(t => min(1, abs(riverLift(t + 0.008) - riverLift(t - 0.008)) * 1.5));
@@ -53,7 +61,7 @@ export const riverLvl = (t, z) => riverLift(warp(t, z));
 const meanLift = memo(tt => { let sr = 0; for (let k = -4; k <= 4; k++) sr += riverLift(tt + k * 0.03); return sr / 9; });
 function lift(t, z) {
   const tt = norm(t), rv = riverLvl(tt, z); const sr = meanLift(tt);
-  const plateau = tt > TP - 0.74 && tt < TD + 0.92 ? LIFT * sm(TP - 0.72, TP - 0.02, tt) * (1 - sm(TD + 0.03, TD + 0.9, tt)) : 0;
+  const plateau = tt > 2.9 && tt < TD + 0.92 ? LIFT * (1 - sm(TD + 0.03, TD + 0.9, tt)) : 0;
   const fjord = LIFT * sm(TD - 0.1, TD + 0.04, tt) * (1 - sm(TD + 0.3, TD + 0.72, tt)) + FJ * sm(TD + 0.04, TD + 0.27, tt) * (1 - sm(TD + 0.28, TD + 0.56, tt)), land = max(sr, plateau, fjord); // below the dam the tableland stays at the reservoir's level, and a little on stands above it, while the river cuts down through it: a fjord
   if (abs(land - rv) < 0.01) return land;
   const w = riverW(t), d = abs(z - riverZ(t)) + 1.6 * noise(R * cos(t) * 0.16, R * sin(t) * 0.16, z * 0.16);
@@ -67,9 +75,29 @@ export const waterLevel = (t, z) => WATER + riverLvl(t, z);
 // the raft's course: down the middle of the river, and over to the ship locks beside the dam and the pump station (LOCKZ, filled as they are built).
 // At the dam it turns aside early, through the gap in the line of floats, and lies straight from well before the first gate till well past the last
 export const SPLASH = []; // (where the dam's jets come down, {t, z}; filled as it is built)
-export const LOCKZ = [], LOCKDZ = DAMZ - 31; // (where the lock stands, at the basin's far edge)
+export const LOCKZ = [], LOCKDZ = DAMZ - 21; // (where the lock stands, at the basin's far edge)
 const lane = d => sm(-0.185, -0.045, d) * (1 - sm(0.1, 0.34, d));
-export const raftZ = t => { let z = riverZ(t); for (const l of LOCKZ) { const d = wrap(t - l.t); z = lerp(z, l.z, l.dam ? lane(wrap(t - TD)) : sm(-0.045, -0.016, d) * (1 - sm(0.016, 0.045, d))); } return z; };
+// the gorge's four slots: the river forks, and forks again, and each goes its own way to the lake. [t, z] along each
+const CHN = [[[2.2, 0], [2.27, -2], [2.35, -13], [2.46, -31], [2.58, -38], [2.7, -27], [2.8, -25], [2.92, -22]], [[2.2, 0], [2.27, 0], [2.35, 7], [2.45, 21], [2.57, 25], [2.69, 13], [2.8, 15], [2.92, 20]]];
+export const chZ = CHN.map(c => memo(t => { const n = c.length - 1; let k = 0; while (k < n - 1 && t > c[k + 1][0]) k++; const [t0, z0] = c[k], [t1, z1] = c[k + 1], a = c[max(0, k - 1)], b = c[min(n, k + 2)], dt = t1 - t0, u = clamp((t - t0) / dt, 0, 1), m0 = (z1 - a[1]) / (t1 - a[0] || 1) * dt, m1 = (b[1] - z0) / (b[0] - t0 || 1) * dt; return (2 * u ** 3 - 3 * u * u + 1) * z0 + (u ** 3 - 2 * u * u + u) * m0 + (3 * u * u - 2 * u ** 3) * z1 + (u ** 3 - u * u) * m1; }));
+export const chW = (i, t) => 6.6 + 1.3 * sin(t * 25 + i * 2.6) + 0.8 * sin(t * 57 + i) + 5 * (1 - sm(2.24, 2.33, t)) + (i ? 8 : 10) * sm(i ? 2.76 : 2.71, i ? 2.9 : 2.87, t);
+// metres from the nearest slot's edge (negative: over its water)
+export const gorgeD = (t, z) => { let d = 1e9; for (let i = 0; i < 2; i++) { const sl = (chZ[i](t + 0.004) - chZ[i](t - 0.004)) / (0.008 * R); d = min(d, abs(z - chZ[i](t)) / Math.sqrt(1 + sl * sl) - chW(i, t)); } return d; };
+export const inGorge = t => t > 2.2 && t < 2.94;
+// the tableland's rim: [metres in from the nearest slot's edge, metres in from its outer edge, how far its top swells]. The rock's face is cliffs.js's; the
+// ground itself rises behind it, RIM0 to RIM1 in from the edge
+export const RIM0 = 3.2, RIM1 = 4.3;
+export const BENCH = [0.13, 0.36, 0.66, 1], UPS = [0, 12, 26, 43], DNS = [0, 15, 31, 50], NRS = [0, 5, 11, 18], FRS = [0, 6, 13, 20]; // (the tableland comes down to its edges by benches: how high each stands, and how far in from the edge it begins, upstream, down by the lake, on the near side and the far)
+const rimOf = (t, z) => { const x = R * cos(t), y = R * sin(t), n1 = fbm(x * 0.02 + 7, y * 0.02, z * 0.02, 2), n2 = fbm(x * 0.06 + 19, y * 0.06, z * 0.05, 2), n3 = noise(x * 0.17 + 3, y * 0.17, z * 0.17 + 5), e = [], sheer = 1 - sm(2.29, 2.33, t) * (1 - sm(2.56, 2.6, t)), lk = -13 * Math.exp(-(((z + 4) / 16) ** 2)); /* (the point between the two mouths stands well back) */
+  for (let k = 0; k < 4; k++) { const a = fbm(x * 0.024 + 31 * k + 3, y * 0.024, z * 0.024 + 9 * k, 2), b = fbm(x * 0.024 + 3, y * 0.024 + 17 * k + 40, z * 0.024, 2), w = 3 * n2 + 1.4 * n3; e.push(max(11 - hypot((t - 0.35 - TAU / 3) * R, z) + w * 0.5, min((t - G0 - 0.01) * R - UPS[k] + 24 * a + w, (G1 + 0.012 - t) * R - DNS[k] + 34 * b + lk + w, 50.5 - NRS[k] * sheer + (3 + 8 * a * sheer) * min(1, n1 + a) + 2 * n2 - z, z + 75 - FRS[k] + 9 * b + w))); } /* (the spoke tower stands on the highest of it) */
+  return [gorgeD(t, z) + 1.1 * n2 + 0.9 * n3, e, n1]; };
+const benchH = (k, t, z, n1) => { const top = WATER + 86 + 5 * n1 + 5 * sm(-42, -64, z) + Math.round(2.4 * n1 + 0.8) * 1.5, Lm = WATER + lerp(GH, LIFT, clamp((t - G0) / (G1 - G0), 0, 1)); return Lm + BENCH[k] * (top - Lm); };
+export const benchTop = (k, t, z) => benchH(k, t, z, fbm(R * cos(t) * 0.02 + 7, R * sin(t) * 0.02, z * 0.02, 2));
+export const rims = (t, z) => { const r = rimOf(t, z), o = r[1].map(e => min(r[0], e)); o.bank = r[1][0] < r[0]; return o; }; // (.bank: here the edge is the outer one, whose lowest bench is a bank, not a face)
+export const rim = (t, z) => { const r = rimOf(t, z); return min(r[0], r[1][0]); };
+export const TIERS = [[2.5, 0.6], [1.8, 5.8], [1.15, 12.8], [0.55, 20.8], [0, 30]]; // (the face's beds, top down: how far in from the edge each stands, how far below the top it begins)
+export const raftLane = { i: 1 }; // (which of the two a raft goes down)
+export const raftZ = t => { let z = (t > 2.2 && t < 3.0 ? lerp(riverZ(t), chZ[raftLane.i](min(t, 2.9)), sm(2.2, 2.25, t) * (1 - sm(2.89, 3.0, t))) : riverZ(t)) + (GINKGO.land ? 0 : 15) * Math.exp(-(((t - GINKGO.t) / 0.12) ** 2)); /* (round the ginkgo's island) */ for (const l of LOCKZ) { const d = wrap(t - l.t); z = lerp(z, l.z, l.dam ? lane(wrap(t - TD)) : sm(-0.045, -0.016, d) * (1 - sm(0.016, 0.045, d))); } return z; };
 export const decks = []; // {t, hw, z0, z1, h0, h1, arch}
 
 // the meadow's long slope away from the path, its rise wandering along the contour; returns its height
@@ -90,19 +118,16 @@ function tribs() {
   return TRIB;
 }
 export function tribAt(f, z) { const T_ = tribs()[falls.indexOf(f)]; if (z > T_.z0) return T_.wl; const i = floor((T_.z0 - z) / 0.5); return i >= T_.q.length ? null : T_.q[i]; }
-// the first side stream comes down its last forty metres through a stair of nine basins, each spilling over its rim toward the next, left and right by turns
-export const POOLS_ON = location.search.includes('pools=1'); // (not finished yet: seen only with ?pools=1)
+// the first side stream comes down its last forty metres through a stair of bowls, each lapping over the next, left and right by turns
 let POOLS = null;
-export function pools() { if (POOLS) return POOLS; const f = falls[0], z0 = riverZ(f.t) - riverW(f.t), N = 9, zt = z0 - 42, top = (tribAt(f, zt - 2) ?? 20) - 0.5, bot = WATER + riverLift(f.t) + 1.7;
-  POOLS = []; for (let k = 0; k < N; k++) { const z = lerp(zt, z0 - 4.2, k / (N - 1)), sd = k % 2 ? -1 : 1; POOLS.push({ z, t: f.t + (fallC(f, z) + sd * (3.0 + 1.0 * sin(k * 2.3))) / R, lv: lerp(top, bot, k / (N - 1)) + 0.25 * sin(k * 1.7) * (k && k < N - 1 ? 1 : 0), rx: 8.2 + 1.3 * sin(k * 1.9 + 1), rz: 4.7, s: k * 1.31 }); }
-  POOLS.forEach((p, k) => { const q = POOLS[k + 1] || { t: p.t, z: p.z + 5, lv: bot - 1.7 }; p.lip = Math.atan2((q.z - p.z) / p.rz, wrap(q.t - p.t) * R / p.rx); p.lw = 0.4; p.drop = p.lv - q.lv; }); return POOLS; }
-export const poolR = (p, a) => 1 + 0.1 * sin(2 * a + p.s) + 0.06 * sin(3 * a + 2.1 * p.s);
-const poolQ = (p, t, z) => { const u = wrap(t - p.t) * R / p.rx, v = (z - p.z) / p.rz; return hypot(u, v) / poolR(p, Math.atan2(v, u)); };
-function layPools() { const f = falls[0], Pq = pools(), zA = Pq[0].z, zB = Pq[8].z, i0 = floor((f.t - 28 / R) / TAU * NT), i1 = Math.ceil((f.t + 28 / R) / TAU * NT);
-  for (let i = i0; i <= i1; i++) for (let j = 0; j <= NZ; j++) { const t = i / NT * TAU, z = -HW + j / NZ * W, a = i * N1 + j; if (z < zA - 9 || z > zB + 6) continue;
-    const x = wrap(t - f.t) * R - fallC(f, z), w = (1 - sm(13, 20, abs(x))) * sm(zA - 8.5, zA - 3.5, z) * (1 - sm(zB + 3, zB + 5.5, z)), k = clamp((z - zA) / (zB - zA) * 8, 0, 8), ki = min(7, floor(k)), L = lerp(Pq[ki].lv, Pq[ki + 1].lv, k - ki) - (z > zB ? (z - zB) * 0.45 : 0);
-    if (w > 0) HF[a] = lerp(HF[a], L + 0.15 + 0.45 * noise(x * 0.2, z * 0.2, 3) + 0.03 * max(0, abs(x) - 8) ** 2, w);
-    for (const p of Pq) { const q = poolQ(p, t, z); if (q < 1.06) { HF[a] = min(HF[a], p.lv - 0.5 - 1.1 * (1 - sm(0.45, 1.0, q))); break; } } } }
+export function pools() { if (POOLS) return POOLS; const f = falls[0], z0 = riverZ(f.t) - riverW(f.t), N = 12, zt = z0 - 45, top = tribAt(f, zt - 3) ?? 20, bot = WATER + riverLift(f.t) + 1.5;
+  POOLS = []; for (let k = 0; k < N; k++) { const z = lerp(zt, z0 - 3.2, k / (N - 1)), sd = k % 2 ? 1 : -1, big = [1, 0.8, 1.1, 0.9, 1.15, 0.78][k % 6]; POOLS.push({ z, sd, t: f.t + (fallC(f, z) + sd * (3.1 + 0.9 * sin(k * 2.3))) / R, lv: lerp(top - 0.6, bot, k / (N - 1)), rx: 6.5 * big, rz: 4.5 * (0.9 + 0.15 * big), s: k * 1.31 }); }
+  POOLS.forEach((p, k) => { const q = POOLS[k + 1] || { t: p.t - p.sd * 3 / R, z: p.z + 5, lv: bot - 1.6 }; p.lip = Math.atan2((q.z - p.z) / p.rz, wrap(q.t - p.t) * R / p.rx) + p.sd * 0.12; p.lw = 0.36 + 0.06 * sin(k * 1.7); p.drop = p.lv - q.lv; }); return POOLS; }
+export const poolR = (p, a) => 1 + 0.09 * sin(2 * a + p.s) + 0.06 * sin(3 * a + 2.1 * p.s);
+function layPools() { const f = falls[0], Pq = pools(), n_ = Pq.length, zA = Pq[0].z, zB = Pq[n_ - 1].z, i0 = floor((f.t - 34 / R) / TAU * NT), i1 = Math.ceil((f.t + 34 / R) / TAU * NT);
+  for (let i = i0; i <= i1; i++) for (let j = 0; j <= NZ; j++) { const t = i / NT * TAU, z = -HW + j / NZ * W, a = i * N1 + j; if (z < zA - 9 || z > zB + 7) continue;
+    const x = abs(wrap(t - f.t) * R - fallC(f, z) + 0.9 * noise(z * 0.2, t * 60, 3)), k = clamp((z - zA) / (zB - zA), 0, 1) * (n_ - 1), ki = min(n_ - 2, floor(k)), L = lerp(Pq[ki].lv, Pq[ki + 1].lv, k - ki) - (z > zB ? (z - zB) * 0.5 : 0), e = sm(zA - 8.5, zA - 5, z) * (1 - sm(zB + 3, zB + 6, z)), inner = 1 - sm(9.5, 12.5, x);
+    HF[a] = lerp(HF[a], lerp(lerp(L + 0.9 + 0.05 * max(0, x - 13), HF[a], sm(16, 30, x)), L - 2.9, inner), e); } }
 export const tribSpan = f => { const T_ = tribs()[falls.indexOf(f)]; return [T_.zEnd, T_.z0]; };
 // the walking path is graded: its height along the ring is the natural ground smoothed and held to a walkable gradient,
 // and the land within a few metres of it is blended onto that grade
@@ -169,19 +194,26 @@ function rawH(t, z, noTrib, noGrade) {
     const hs = WATER - 0.6 + 0.62 * (d - w) + 1.6 * rough; h = lerp(h, min(h, max(hs, WATER - 10)), lk * sm(w + 40, w + 22, d)); } } // steep valley sides plunge into deep water
   // playable heights: summits are cut off into broad, gently rolling tops (higher on the snowy range), so high ground is somewhere to stand
   { const cap = 22 + 14 * fbm(x * 0.008 + 91, y * 0.008, z * 0.008, 2) + 70 * bA; if (h > cap) h = cap + (h - cap) * 0.22; } // the snowy range keeps its peaks
+  { const tt = ((t % TAU) + TAU) % TAU, far = z < rz, fj = sm(3.13, 3.23, tt) * (far ? 1 - sm(TD + 0.1, TD + 0.28, tt) : 1 - sm(TD - 0.02, TD + 0.02, tt)); // the fjord's walls: rock straight up out of the water, in a few great steps, bitten into by clefts; on the near side the walk keeps to its foot
+    if (fj > 0.001) { const u0 = far ? z - (riverZ(t) - riverW(t)) : pathZ(t) + 3.2 - z, cl = fbm(x * 0.045 + 3, y * 0.045, z * 0.015, 3), u = -u0 - (far ? 0.8 + 15 * sm(TD, TD + 0.035, tt) : 0) + 3.4 * cl, H = (far ? 60 : 54) * (0.84 + 0.36 * fbm(x * 0.016 + 61, y * 0.016, 3, 2) + 0.12 * ridge), run = 13;
+      if (u > 0) { const v = min(1, u / run) * 3, i = min(2, floor(v)), f = v - i, S = min(1, (i + 0.1 * f + 0.9 * sm(0.05, 0.5, f)) / 3); h = max(h, lerp(h, max(h, 2) * 0.35 + H * S, fj)); } } }
   if (z < rz && !noTrib) for (const f of falls) { const ds = abs(wrap(t - f.t) * R - fallC(f, z)); if (ds > (f === falls[0] ? 24 : 17)) continue;
     const lv = tribAt(f, z); if (lv == null) continue; const la = lift(t, z), wd = (1.7 + 1.3 * sm(rz - w - 12, rz - w, z)) * (f === falls[0] ? 2.6 : 1), bed = lv - 1.0 - la, bank = max(h, lv + 0.45 + 0.18 * max(0, ds - wd) - la);
     const cv = lerp(bed, lerp(bank, h, sm(wd + 6, wd + 14, ds)), sm(wd - 0.4, wd + 1.2, ds)); h = z > rz - w - 1.5 ? min(h, cv) : cv; } // at the mouth the stream may only deepen the river, never fill it
   { const u0 = wrap(t - GINKGO.t) * R, v0 = z - GINKGO.z, d = hypot(u0, v0); if (d < 52) { const a = Math.atan2(v0, u0), rr = 23.5 + 2.6 * sin(a * 2 + 0.7) + 1.6 * sin(a * 3 + 2) + 1.0 * sin(a * 5 + 1), q = d / rr; // the great ginkgo's island: a mound of earth, its shore wandering, a beach before the deep water
-      h = max(h, WATER + (q < 1 ? GINKGO.top * Math.pow(1 - q * q, 0.9) : -0.3 * (d - rr) - 0.6 * max(0, d - rr - 3))); } }
-  for (const [it, iz, ir, ih] of [[3.21, 27, 10, 4.6], [3.34, 8, 6, 3.6]]) { const dd = hypot(wrap(t - it) * R, z - iz - riverZ(it)); if (dd < ir) h = lerp(h, WATER + 0.35 * ih, 1 - sm(ir * 0.5, ir, dd)); }
+      if (GINKGO.land) { if (q < 1.15) h += 4.2 * Math.pow(1 - min(1, q / 1.15) ** 2, 1.4) * sm(w + 1, w + 9, abs(z - rz)); } else h = max(h, WATER + (q < 1 ? GINKGO.top * Math.pow(1 - q * q, 0.9) : -0.3 * (d - rr) - 0.6 * max(0, d - rr - 3))); } }
+  for (const [it, iz, ir, ih] of [[3.08, 31, 6, 3.6]]) { const dd = hypot(wrap(t - it) * R, z - iz - riverZ(it)); if (dd < ir) h = lerp(h, WATER + 0.35 * ih, 1 - sm(ir * 0.5, ir, dd)); }
   // the ranges stand free of the end walls: they fall away to low ground before the glass instead of being sliced by it
-  { const wf = sm(HW - 1.5, HW - 30, abs(z)), base = 1.4 + 1.6 * crag; if (h > base) h = lerp(base, h, wf * wf * (3 - 2 * wf)); }
+  { const wf = sm(HW - 1.5, HW - 30, abs(z)), base = 1.4 + 1.6 * crag, tw = ((t % TAU) + TAU) % TAU, fk = sm(3.13, 3.23, tw) * (1 - sm(TD + 0.1, TD + 0.28, tw)), wq = lerp(wf, sm(HW - 1.5, HW - 24, abs(z)), fk); if (h > base) h = lerp(base, h, wq * wq * (3 - 2 * wq)); } // (the fjord's walls stand nearer the glass)
   { const d = wrap(t - TD); if (d > -0.28 && d < 0.35) { const c = lerp(riverZ(t), LOCKDZ, lane(d)), k = sm(5.6, 3.6, d > 0.03 && z > c && z < riverZ(t) ? 0 : abs(z - c)); if (k > 0) h = min(h, lerp(h, WATER + riverLvl(t, z) - 2.4 - lift(t, z), k)); } } // (the boats' way to the dam's lock and out of it, dredged; below, a slot through the rock)
   { const e = wrap(t - TD) * R - sag(LOCKDZ) - 1; if (e > -5.6 && e < 11 && abs(z - LOCKDZ) < 3.7) return min(h + lift(t, z), WATER + MID - 3); } // (the dam's lock chamber, dug down to the basin's bed)
-  { const e = wrap(t - TD) * R - sag(z), a = abs(z - DAMZ); if (abs(e) < 16 && a > 24) { const k = sm(15, 5, abs(e + 1)) * sm(24, 34, a) * sm(5.5, 9, abs(z - lerp(riverZ(t), LOCKDZ, lane(wrap(t - TD))))), top = WATER + LIFT + 4.1 - lift(t, z); if (k > 0 && h > WATER + LIFT - 6 - lift(t, z)) h = lerp(h, max(h, top), k); } } // (the ground at the dam's two ends stands up to its road)
-  { const ds = wrap(t - TP) * R + 6.5, dz = z - riverZ(TP); if (abs(ds) < 7.8 && abs(dz) < 3.4) return min(h + lift(t, z), WATER - 3); } // the pump station's lock chamber is dug down to the low river's bed
-  if (!noGrade) { const dp = abs(z - pathZ(t)); if (dp < 13) return lerp(pathGrade(t), h + lift(t, z), sm(3, 13, dp)) - 0.13 * (1 - sm(0.7, 1.9, dp)); } /* (the path is worn a hand's depth into the ground) */ // a wide, gentle bank either side of the path, never a narrow step
+  { const e = wrap(t - TD) * R - sag(z), a = abs(z - DAMZ); if (abs(e) < 16 && a > 24) { const k = sm(15, 5, abs(e + 1)) * sm(24, 34, a) * sm(5.5, 9, abs(z - lerp(riverZ(t), LOCKDZ, lane(wrap(t - TD))))), top = WATER + LIFT + 3.3 - lift(t, z); if (k > 0 && h > WATER + LIFT - 6 - lift(t, z)) h = lerp(h, max(h, top), k); } } // (the ground at the dam's two ends stands up to its road)
+  if (inGorge(t)) { // the gorge: a tableland of rock with grass on it, sheer on every side, and the slots cut through it to the river
+    const L = WATER + riverLift(t), [d, e, n1] = rimOf(t, z), base = h + lift(t, z);
+    let q = base; for (let k = 0; k < 4; k++) { const f = k ? sm(RIM0, RIM1, e[k]) : sm(-1, 11, e[0]); if (f > 0) q = max(q, lerp(q, benchH(k, t, z, n1), f)); } /* (the lowest a green bank, the others sheer) */ const on = sm(2.22, 2.25, t) * (1 - sm(2.89, 2.93, t));
+    if (d < RIM1 && on > 0) { const c = d < RIM0 ? L - 1.5 - 0.9 * clamp(-d / 3, 0, 1) : lerp(L - 1.5, q, sm(RIM0, RIM1, d)); q = lerp(q, min(q, c), on); }
+    h = q - lift(t, z); }
+  if (!noGrade) { const dp = abs(z - pathZ(t)); if (dp < 13) return lerp(pathGrade(t), h + lift(t, z), sm(3, lerp(13, 5, fjp(t)), dp)) - 0.13 * (1 - sm(0.7, 1.9, dp)); } /* (the path is worn a hand's depth into the ground) */ // a wide, gentle bank either side of the path, never a narrow step
   return h + lift(t, z);
 }
 for (const s of sites) { s.z = s.k == 'v' ? min(max(pathZ(s.t), riverZ(s.t) + riverW(s.t) + 16), HW - 17) : 0; s.h = max(rawH(s.t, s.z), waterLevel(s.t, s.z) + 1.4); }
@@ -196,7 +228,7 @@ function carveTrails() {
   const wl = (i, j) => waterLevel(((i * S) % NT) / NT * TAU, -HW + j * S / NZ * W);
   const starts = [];
   for (const b of bridges) starts.push({ t: b.t, z: riverZ(b.t) - riverW(b.t) - 4.5, side: -1 });
-  for (let k = 0; k < 8; k++) { const t = (k + 0.5) / 8 * TAU; if (sites.some(s => abs(wrap(t - s.t)) * R < 30) || abs(wrap(t - TP)) * R < 30 || abs(wrap(t - TD)) * R < 40) continue; starts.push({ t, z: pathZ(t) + 3, side: 1 }); }
+  for (let k = 0; k < 8; k++) { const t = (k + 0.5) / 8 * TAU; if (sites.some(s => abs(wrap(t - s.t)) * R < 30) || inGorge(t) || abs(wrap(t - TD)) * R < 40) continue; starts.push({ t, z: pathZ(t) + 3, side: 1 }); }
   TRD = new Float32Array((NT + 1) * N1).fill(99); const TH = new Float32Array((NT + 1) * N1);
   for (const st of starts) {
     const i0 = Math.round(st.t / TAU * ni), j0 = Math.round((st.z + HW) / W * NZ / S), span = 70, ilo = i0 - span, w = 2 * span + 1, N = w * nj;
@@ -244,7 +276,7 @@ function terrainH(t, z) {
   let h = rawH(t, z);
   for (const s of sites) {
     const d = hypot(wrap(t - s.t) * R, z - s.z);
-    if (d < s.r * 1.25) h = lerp(h, s.h, (1 - sm(s.r * 0.7, s.r * 1.25, d)) * sm(riverW(t) + 1, riverW(t) + 5, abs(z - riverZ(t))) * (s.k == 'v' ? max(1 - sm(s.r * 0.45, s.r * 0.9, d), sm(2.5, 6, abs(z - pathZ(t)))) : 1)); // the path keeps its grade through a village's edge // a village levels its ground but never fills the riverbed
+    if (d < s.r * 1.25 && !inGorge(s.t)) h = lerp(h, s.h, (1 - sm(s.r * 0.7, s.r * 1.25, d)) * sm(riverW(t) + 1, riverW(t) + 5, abs(z - riverZ(t))) * (s.k == 'v' ? max(1 - sm(s.r * 0.45, s.r * 0.9, d), sm(2.5, 6, abs(z - pathZ(t)))) : 1)); // the path keeps its grade through a village's edge // a village levels its ground but never fills the riverbed
   }
   return h;
 }
@@ -263,10 +295,11 @@ let FACETN = null;
 export const grassMask = (t, z) => sample(GM, t, z);
 export function ground(t, z) {
   let g = terrain(t, z);
+  if (inGorge(t)) { const fs = rims(t, z); for (let k = 3; k >= 0; k--) { const f = fs[k]; if (f >= RIM1 || !k && fs.bank) break; if (f <= 0) continue; const T_ = max(terrain(t + 4 / R, z), terrain(t - 4 / R, z), terrain(t, z + 4), terrain(t, z - 4)); if (T_ - g > 5) for (const [o, dn] of TIERS) if (f > o) { g = max(g, T_ - dn); break; } break; } } // (on the beds of its cliffs, or up against them)
   for (const d of decks) {
     if (abs(wrap(t - d.t)) * R < d.hw && z > d.z0 && z < d.z1) {
       const u = (z - d.z0) / (d.z1 - d.z0);
-      g = max(g, lerp(d.h0, d.h1, u) + d.arch * (1 - (2 * u - 1) ** 2));
+      g = max(g, lerp(d.h0, d.h1, u) + d.arch * (1 - (2 * u - 1) ** 2) - (d.rope ? 0.4 * sin(PI * u) : 0)); // (a rope bridge gives under the foot)
     }
   }
   return g;
@@ -324,7 +357,7 @@ export function buildTerrain(scene, tex) {
       return sh / sw; }; })();
   for (let i = 0; i <= NT; i++) for (let j = 0; j <= NZ; j++) {
     const t = (i % NT) / NT * TAU, z = -HW + j / NZ * W, a = i * N1 + j, h = HF[a], [s, sd] = siteDist(t, z);
-    let m = sm(1.5, 5, h - waterLevel(t, z)) * sm(5, 11, abs(z - pathZ(t))) * sm(s.r * 1.1, s.r * 1.7, sd) * sm(12, 30, abs(wrap(t - TP)) * R) * sm(12, 30, abs(wrap(t - TD)) * R) * (1 - sm(TD - 0.02, TD + 0.05, t) * (1 - sm(TD + 0.5, TD + 0.62, t)));
+    let m = sm(1.5, 5, h - waterLevel(t, z)) * sm(5, 11, abs(z - pathZ(t))) * sm(s.r * 1.1, s.r * 1.7, sd) * (inGorge(t) ? 0 : 1) * sm(12, 30, abs(wrap(t - TD)) * R) * (1 - sm(TD - 0.02, TD + 0.05, t) * (1 - sm(TD + 0.5, TD + 0.62, t)));
     for (const b of bridges) m *= sm(10, 22, abs(wrap(t - b.t)) * R);
     m *= 1 - max(biome(t, 'meadow'), biome(t, 'marsh'));
     if (z < riverZ(t)) for (const f of falls) { const [zs] = tribSpan(f); if (z > zs - 4) m *= sm(4, 14, abs(wrap(t - f.t) * R - fallC(f, z))); } // stream gullies keep their full detail
@@ -332,7 +365,7 @@ export function buildTerrain(scene, tex) {
     const wT = sm(2.5, 6, h - waterLevel(t, z)) * sm(7, 14, abs(z - pathZ(t))) * (1 - gorgeM(t) * sm(riverW(t) + 30, riverW(t) + 6, abs(z - riverZ(t)))) * (1 - biome(t, 'bamboo')); // the karst towers of the bamboo reach keep their own rounded, wooded shapes
     HF[a] = lerp(h, TIER(t, z), m * wT);
   }
-  carveTrails(); if (POOLS_ON) layPools();
+  carveTrails(); layPools();
   // rock faces in big planes, as The Witness cuts its cliffs: steep ground away from paths, trails, water and works is laid on a coarse
   // lattice (8 cells, ~7 m) split along the same diagonal as the fine mesh, so each facet is exactly flat; a vertex is moved only when
   // every coarse cell round it is faceted, so the faceted ground meets the smooth ground along whole cell edges (no saw-teeth), and the
@@ -340,7 +373,7 @@ export function buildTerrain(scene, tex) {
   FACETN = null; { const S = 8, NCI = NT / S, NCJ = NZ / S, O = Float32Array.from(HF), cm = new Uint8Array(NCI * NCJ), at = (i, j) => O[((i % NT + NT) % NT) * N1 + j];
     for (let ci = 0; ci < NCI; ci++) for (let cj = 0; cj < NCJ; cj++) { const i0 = ci * S, j0 = cj * S, h00 = at(i0, j0), h10 = at(i0 + S, j0), h01 = at(i0, j0 + S), h11 = at(i0 + S, j0 + S), L = S * W / NZ;
       const sl = max(abs(h10 - h00), abs(h01 - h00), abs(h11 - h10), abs(h11 - h01), abs(h11 - h00) / 1.41) / L, t = (i0 + S / 2) / NT * TAU, z = -HW + (j0 + S / 2) / NZ * W, hm = (h00 + h10 + h01 + h11) / 4, [s_, sd_] = siteDist(t, z);
-      if (sl < 0.5 || (wrap(t - TD) > -0.1 && wrap(t - TD) < 0.4 && z > LOCKDZ - 12 && z < riverZ(t) + riverW(t)) || hypot(wrap(t - 3.013) * R, (z + 60) * 0.9) < 66 || hm < waterLevel(t, z) + 2.5 || abs(z - pathZ(t)) < 10 || trailDist(t, z) < 6 || sd_ < s_.r * 1.4 || abs(wrap(t - TP)) * R < 30 || abs(wrap(t - TD)) * R < 30 || abs(z) > HW - 6) continue;
+      if (sl < 0.5 || inGorge(t) || (wrap(t - TD) > -0.1 && wrap(t - TD) < 0.4 && z > LOCKDZ - 12 && z < riverZ(t) + riverW(t)) || hypot(wrap(t - 3.013) * R, (z + 60) * 0.9) < 66 || hm < waterLevel(t, z) + 2.5 || abs(z - pathZ(t)) < 10 || trailDist(t, z) < 6 || sd_ < s_.r * 1.4 ||  abs(wrap(t - TD)) * R < 30 || abs(z) > HW - 6) continue;
       if (bridges.some(b => abs(wrap(t - b.t)) * R < 20) || (z < riverZ(t) && falls.some(f => abs(wrap(t - f.t)) * R < 16))) continue;
       cm[ci * NCJ + cj] = 1; }
     const isF = (ci, cj) => cj >= 0 && cj < NCJ && cm[(((ci % NCI) + NCI) % NCI) * NCJ + cj] == 1;
@@ -371,7 +404,7 @@ export function buildTerrain(scene, tex) {
     if (s.k == 'v') dirt = max(dirt, (1 - sm(s.r * 0.6, s.r * 0.95, sd + 2 * n1)) * 0.75);
     const wl = waterLevel(t, z);
     dirt = max(dirt, (1 - sm(wl + 0.05, wl + 0.4, h + 0.1 * n1)) * (1 - sm(0.75, 1.1, slope))); /* grass runs nearly to the water, as on the banks of The Witness */ /* (a cliff goes straight into the water: no strip of earth, which on a steep face only shows as a row of yellow teeth) */
-    let rock = sm(1.15, 1.6, slope + 0.15 * n1) * (1 - biome(t, 'bamboo') * 0.3); rock *= 1 - sm(0.78, 0.5, abs(wrap(t - 3))) * (1 - sm(8, 12, slope) * (1 - sm(52, 40, hypot(wrap(t - 3.013) * R, (z + 60) * 0.9)))); // (the marsh and lake reach: grass on its slopes, bare rock only on true cliffs; as the fragment's mar_) // Li River hills stay clothed in green, with bare limestone only in patches
+    let rock = sm(1.15, 1.6, slope + 0.15 * n1) * (1 - biome(t, 'bamboo') * 0.3); // (the marsh and lake reach: grass on its slopes, bare rock only on true cliffs; as the fragment's mar_) // Li River hills stay clothed in green, with bare limestone only in patches
     dirt *= 1 - pave; rock *= 1 - pave; rock *= 1 - dirt * (h < wl + 0.6 ? 0.3 : 1);
     const lkR = lake(t); // the reservoir's drawdown band: bare pale rock a couple of metres up from the waterline, as round any working reservoir
     if (lkR > 0.3) { const band = (1 - sm(wl + 1.1, wl + 1.6, h + 0.25 * n1)) * sm(wl - 0.6, wl - 0.1, h) * sm(0.12, 0.3, slope); dirt *= 1 - band; rock = max(rock, band); }
@@ -463,20 +496,23 @@ export function buildWater(scene, tex, foam) {
   for (let i = 0; i <= n; i++) for (let j = 0; j <= m; j++) {
     const t = i / n * TAU, w0 = riverW(t), w = w0 + 3.5 + 20 * lake(t) + 22 * basin(t), q = j / m * 2 - 1; // over the reservoir the water sheet runs wide and the hillsides decide where the shore is
     const zq_ = riverZ(t) + q * w, tq = t + min(14, sag(zq_)) / R * sm(TD - 0.14, TD - 0.03, t) * (1 - sm(TD + 0.05, TD + 0.26, t)); // (by the dam the rows of the sheet follow its arc, so the drop falls between two of them)
-    push(tq, zq_, i / n * 272, q * w / 6, (0.25 + 1.5 / w0 + min(3.2, abs(riverLift(t + 0.006) - riverLift(t - 0.006)) * 3.2) + 1.5 * gorgeM(t)) * (1 - 0.75 * q * q));
-    const dP = abs(wrap(t - TP)) * R, dD = wrap(t - TD) * R, zq = riverZ(t) + q * w; // no river surface inside the pump wall, nor inside the dam's lock chamber (it has its own water)
-    if (i < n && j < m && !(dP < 4.5) && !(t <= TD + 0.004 && (i + 1) / n * TAU > TD) /* (no sheet across the dam's drop) */ && !(wrap(t - TP) * R > -13 && wrap(t - TP) * R < 1 && abs(zq - riverZ(TP)) < 3.6) && !(wrap(tq - TD) * R - sag(LOCKDZ) - 1 > -8 && wrap(tq - TD) * R - sag(LOCKDZ) - 1 < 8 && abs(zq - LOCKDZ) < 4.4)) { const a = i * (m + 1) + j, c = a + m + 1; idx.push(a, a + 1, c, a + 1, c + 1, c); }
+    push(tq, zq_, i / n * 272, q * w / 6, (0.25 + 1.5 / w0 + min(3.2, abs(riverLift(t + 0.006) - riverLift(t - 0.006)) * 3.2) + 1.5 * gorgeM(t) + 0.9 * basin(t) + 0.45 * fjw(t) * lake(t)) * (1 - 0.75 * q * q));
+    const dD = wrap(t - TD) * R, zq = riverZ(t) + q * w; // no river surface inside the pump wall, nor inside the dam's lock chamber (it has its own water)
+    if (i < n && j < m && !((i + 1) / n * TAU > G0 - 0.02 && t < G1 + 0.012) /* (the gorge's slots have their own) */ && !(t <= TD + 0.004 && (i + 1) / n * TAU > TD) /* (no sheet across the dam's drop) */ && !(wrap(tq - TD) * R - sag(LOCKDZ) - 1 > -8 && wrap(tq - TD) * R - sag(LOCKDZ) - 1 < 8 && abs(zq - LOCKDZ) < 4.4)) { const a = i * (m + 1) + j, c = a + m + 1; idx.push(a, a + 1, c, a + 1, c + 1, c); }
   }
   for (const f of falls) {
-    const [zs, z0] = tribSpan(f), z1 = POOLS_ON && f === falls[0] ? pools()[0].z - 2.2 : riverZ(f.t) - riverW(f.t) * 0.5, base = pos.length / 3, nz = Math.ceil((z1 - zs) / 0.5), mm = 6;
+    const [zs, z0] = tribSpan(f), z1 = f === falls[0] ? pools()[0].z - 3.4 : riverZ(f.t) - riverW(f.t) * 0.5, base = pos.length / 3, nz = Math.ceil((z1 - zs) / 0.5), mm = 6;
     for (let i = 0; i <= nz; i++) for (let j = 0; j <= mm; j++) {
       const z = zs + 0.25 + (z1 - zs - 0.25) * i / nz, q = j / mm * 2 - 1, wd = (1.7 + 1.3 * sm(z0 - 12, z0, z)) * (f === falls[0] ? 2.6 : 1), off = fallC(f, z) + q * (wd + 0.3), lv = tribAt(f, z) ?? WATER + riverLift(f.t), drop = abs((tribAt(f, z - 1) ?? lv) - (tribAt(f, z + 1) ?? lv)) / 2;
       push(f.t + off / R, z, z / 6, off / 6, (0.5 + min(2.6, drop * 2.4)) * (1 - 0.4 * q * q), lv + 0.12 * min(1, drop));
       if (i < nz && j < mm) { const a = base + i * (mm + 1) + j, c = a + mm + 1; idx.push(a, c, a + 1, a + 1, c, c + 1); }
     }
   }
-  for (const p of POOLS_ON ? pools() : []) { const base = pos.length / 3, nr = 5, na = 40; // the basins' water
-    for (let i = 0; i <= nr; i++) for (let k = 0; k <= na; k++) { const an = k / na * TAU, q = i / nr * 1.05 * poolR(p, an), x = cos(an) * p.rx * q, zz = sin(an) * p.rz * q; push(p.t + x / R, p.z + zz, (p.z + zz) / 6, x / 6, 0.3 + 0.5 * Math.exp(-2 * (1 - i / nr)), p.lv);
+  { const t0 = G0 - 0.0215, nt = Math.ceil((G1 + 0.0135 - t0) * R / 1.5), za = -68, nz = 120, base = pos.length / 3, st = (G1 + 0.0135 - t0) / nt, D = new Float32Array((nt + 1) * (nz + 1)); // the slots' water
+    for (let i = 0; i <= nt; i++) for (let j = 0; j <= nz; j++) { const t = t0 + i * st, z = za + j; D[i * (nz + 1) + j] = gorgeD(t, z); const fl = min(2.2, abs(riverLift(t + 0.006) - riverLift(t - 0.006)) * 3), on = sm(G0 - 0.02, G0 + 0.03, t) * (1 - sm(G1 - 0.05, G1 + 0.01, t)); push(t, z, t * 43, z / 6, (0.8 + 0.8 * on + fl) * (1 - 0.3 * clamp((D[i * (nz + 1) + j] + 4) / 5, 0, 1))); }
+    for (let i = 0; i < nt; i++) for (let j = 0; j < nz; j++) { const a = i * (nz + 1) + j, c = a + nz + 1; if (min(D[a], D[a + 1], D[c], D[c + 1]) < 6.5 || max(dep[base + a], dep[base + a + 1], dep[base + c], dep[base + c + 1]) > -0.4) idx.push(base + a, base + a + 1, base + c, base + a + 1, base + c + 1, base + c); } }
+  for (const p of pools()) { const base = pos.length / 3, nr = 5, na = 40; // the bowls' water
+    for (let i = 0; i <= nr; i++) for (let k = 0; k <= na; k++) { const an = k / na * TAU, q = i / nr * 1.03 * poolR(p, an), xx = cos(an) * p.rx * q, zz = sin(an) * p.rz * q; push(p.t + xx / R, p.z + zz, (p.z + zz) / 6, xx / 6, 0.3 + 0.4 * Math.exp(-2 * (1 - i / nr)), p.lv);
       if (i < nr && k < na) { const a = base + i * (na + 1) + k, c = a + na + 1; idx.push(a, a + 1, c, a + 1, c + 1, c); } } }
   const g = new T.BufferGeometry();
   g.setAttribute('position', new T.Float32BufferAttribute(pos, 3));

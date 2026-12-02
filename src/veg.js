@@ -1,10 +1,11 @@
 import * as T from 'three';
 import { LOW, R, HW, PI, TAU, sin, cos, abs, max, min, hypot, floor, sm, lerp, wrap, noise, fbm, rng, P, frame, patch, TREESPOTS } from './common.js';
 import { birchHooks, grassHooks, blobNodes } from './tsl_foliage.js';
+import { buildCliffs } from './cliffs.js';
 import { lpBamboo, branchTree, clumpCardMat, facetRock, cliffBlock, scaleCards, barkPaint } from './trees.js';
 import { woodSkin } from './wood.js';
 import { ginkgoForm } from './ginkgo.js';
-import { KNOLLS, stamp, terrain, grassMask, siteDist, waterLevel, TD, TP, biome, riverZ, riverW, pathZ, falls, fallC, trailDist, autumn, gorgeM, groundCol, raftZ, GINKGO, pools, POOLS_ON } from './terrain.js';
+import { KNOLLS, stamp, terrain, grassMask, siteDist, waterLevel, TD, pools, gorgeD, inGorge, rim, chZ, chW, G0, G1, biome, riverZ, riverW, pathZ, falls, fallC, trailDist, autumn, gorgeM, groundCol, raftZ, GINKGO } from './terrain.js';
 
 // grass as in The Witness: a tuft of narrow curved blades whose normals all point straight up, so the grass takes exactly the light
 // of the ground it grows from and melts into it; dark at the root, lighter at the tip
@@ -77,7 +78,7 @@ export function buildVeg(scene, tex, colliders, blocked) {
   const EXROCK = [], HEAP = [], LEANS = []; // (EXROCK: stones placed after the rocks were instanced: see inRock)
   // the marsh hill by the pump station: a wooded hill whose end toward the dam was quarried away (its sheer cut faces dressed as the towers'
   // walls, its slopes clothed in a wood); see the forest below and inMH (no strewn boulders, ledges or coarse facets on it)
-  const MHILL = { t: 3.013, z: -60 }, inMH = (t, z) => hypot(wrap(t - MHILL.t) * R, (z - MHILL.z) * 0.9) < 62;
+  const MHILL = { t: 3.013, z: -60 }, inMH = (t, z) => !inGorge(t) && hypot(wrap(t - MHILL.t) * R, (z - MHILL.z) * 0.9) < 62;
   { const b0 = blocked; blocked = (t, z, r) => b0(t, z, r) || trailDist(t, z) < r + 1.4; } // nothing grows or lies on the mountain trails
   const r = rng(42);
   const styM = patch(new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.92 }), { key: 'sty', sway: [0.0011, 4], ...birchHooks() });
@@ -94,7 +95,7 @@ export function buildVeg(scene, tex, colliders, blocked) {
   // the autumn wood's floor: low rounded shrubs of small leaves, drawn like the crowns (long flat fern strips read as orange wedges)
   for (const [sd, tn] of [[26, [0.74, 0.18, 0.012]], [27, [0.6, 0.07, 0.015]], [28, [0.82, 0.36, 0.02]]]) { const b = shrub(sd, tn, 0.8, 0.75, 0.8), l = []; bushes.push({ leaf: b.trunk, mat: styM, list: l, fern: 1 }, { leaf: b.cards, mat: clumpCardMat(5), list: l, fern: 2 }); }
   const slopeDeg = (t, z, d = 1.5) => Math.atan(Math.hypot((terrain(t + d / R, z) - terrain(t - d / R, z)) / (2 * d), (terrain(t, z + d) - terrain(t, z - d)) / (2 * d))) * 57.3;
-  const inFall = (t, z) => z < riverZ(t) && falls.some((f, i) => abs(wrap(t - f.t) * R - fallC(f, z)) < (i || !POOLS_ON ? 6 : 15)); // (the first comes down through its basins)
+  const inFall = (t, z) => z < riverZ(t) && falls.some((f, i) => abs(wrap(t - f.t) * R - fallC(f, z)) < 6);
   const stp = (t, z, d = 1.2) => abs(terrain(t + d / R, z) - terrain(t - d / R, z)) + abs(terrain(t, z + d) - terrain(t, z - d));
   // seat a rock: lowest ground under its footprint, then bury a little, so no edge ever hangs in the air
   const seat = (t, z, sc) => { let g = terrain(t, z); for (let k = 0; k < 6; k++) { const a = k / 6 * TAU; g = min(g, terrain(t + cos(a) * sc * 0.8 / R, z + sin(a) * sc * 0.8)); } return g - 0.1 * sc; };
@@ -113,6 +114,7 @@ export function buildVeg(scene, tex, colliders, blocked) {
     if (abs(z) > HW - 7 && r() < 0.85) continue; // not a row of trees along the glass end wall
     const x = R * cos(t), y = R * sin(t), f = fbm(x * 0.022 + 11, y * 0.022, z * 0.022, 3), h = terrain(t, z);
     const bB = biome(t, 'bamboo'), bMp = biome(t, 'maple'), bA = biome(t, 'alpine'), bMs = biome(t, 'marsh'), bF = biome(t, 'meadow');
+    if (abs(wrap(t - falls[0].t) * R - fallC(falls[0], z)) < 15 && z > pools()[0].z - 8 && z < riverZ(t) || inGorge(t) && (gorgeD(t, z) < 9 || z > -82 && z < 52)) continue; // (the stair of bowls, the rapids, the cradle's way)
     if (hypot(wrap(t - GINKGO.t) * R, z - GINKGO.z) < 30) continue; // (nothing else grows on the ginkgo's island but grass and a few bushes)
     const aut = autumn(t, z), dens0 = (1 - 0.45 * bA * sm(30, 8, abs(z - pathZ(t)))) * max(0.012 + 0.06 * bMp, 0.85 * sm(-0.05, 0.22, f)) * sm(3, 9, abs(z - pathZ(t))) * (1 - 0.55 * bB) * (1 - 0.93 * bMs) * (1 - bF * sm(-HW + 2, -HW + 10, z));
     const dens = max(dens0, (0.16 + 0.5 * sm(-0.12, 0.18, fbm(x * 0.022 + 210, y * 0.022, z * 0.03, 2))) * sm(0.4, 0.8, aut)); // (thick stands and open glades by turns)
@@ -137,7 +139,7 @@ export function buildVeg(scene, tex, colliders, blocked) {
     if (h - waterLevel(t, z) > 6) { // on the hills trees grow only in a few compact groves on the lower slopes, never on tops or shelves' edges
       if (fbm(x * 0.03 + 123, y * 0.03, z * 0.03, 2) < (pine ? -0.05 : aut > 0.4 ? -0.28 : 0.12) || hw > (pine ? 26 : aut > 0.4 ? 30 : 16) || (!cliffPine && sl > (aut > 0.4 ? 36 : 30))) continue; // (the maple wood climbs its hill)
       if (!pine && aut < 0.4) { let top = true; for (let q = 0; q < 6; q++) { const a = q / 6 * TAU; if (terrain(t + cos(a) * 6 / R, z + sin(a) * 6) > h + 0.8) { top = false; break; } } if (top) continue; } }
-    if (bA > 0.4 && h > 17) continue; // tree line: the snowy tops stay bare // soil does not hold a big tree on a cliff, and trees do not stand in water
+    if (bA > 0.4 && hw > 17) continue; // tree line: the snowy tops stay bare // soil does not hold a big tree on a cliff, and trees do not stand in water
     if (pine && r() < 0.35) continue;
     placed.push([t, z]);
     const spN = Math.min(0.999, Math.max(0, 0.5 + 0.9 * fbm(x * 0.025 + 500, y * 0.025, z * 0.025, 2) + 0.12 * (r() - 0.5)));
@@ -165,7 +167,10 @@ export function buildVeg(scene, tex, colliders, blocked) {
     let b = null; for (let t = 1.2; t < 1.66; t += 0.005) for (let z = pathZ(t) + 16; z < HW - 24; z += 2.5) { const h = terrain(t, z); if (slopeDeg(t, z) > 14 || blocked(t, z, 12) || placed.some(p => hypot(wrap(t - p[0]) * R, z - p[1]) < 9)) continue; if (!b || h > b.h) b = { t, z, h }; }
     if (b) { const k = kinds.find(q => q.form == 'old'), S = 2.1; k.list.push(frame(b.t, b.z, b.h - 0.2, 0.7, S).clone()); colliders.push({ t: b.t, z: b.z, r: k.rad * S + 0.2 }); stamp(b.t, b.z, 9, 0.5, 0.35); } }
   const atTemple = (t, z) => abs(wrap(t - 3.74)) < 0.075 && z > -22 && z < 6; // (the bare rock the hanging temple stands against)
-  const walls = t => { const a = wrap(t - TP); const b = wrap(t - TD); return gorgeM(t) > 0.5 || (a > -0.34 && a < 0.004) || (b > 0.008 && b < 0.07); }; // (the gorge, and the river's last reach before the pump station: deep between rock)
+  const walls = t => { const b = wrap(t - TD); return inGorge(t) || (b > -0.36 && b < 0.12) || gorgeM(t) > 0.5 || (b > 0.008 && b < 0.07); }; // (the gorge, and the river's last reach before the pump station: deep between rock)
+  { // the gorge's tableland: pines in groves on its grass, a few birches, standing back from the edges
+    const rg = rng(4242), got = [], bk = kinds.filter(q => q.form == 'round' || q.form == 'multi'), pk = kinds.filter(q => q.form == 'pine'), yk = kinds.filter(q => q.form == 'young'), ck = kinds.filter(q => q.form == 'cloud'); for (let i = 0; i < 6000 && got.length < 300; i++) { const t = 2.24 + 0.68 * rg(), z = -72 + 122 * rg(), h = terrain(t, z), hw = h - waterLevel(t, z), lowB = hw < 20; if (hw < 2.2 || hw > 2.2 && rim(t, z) < 1 || slopeDeg(t, z) > 24 || blocked(t, z, 3) || abs(z - pathZ(t)) < 6 || got.some(p => hypot(wrap(t - p[0]) * R, z - p[1]) < 4)) continue; const gv = fbm(R * cos(t) * 0.03 + 5, R * sin(t) * 0.03, z * 0.03, 2); if (gv < (lowB ? -0.05 : 0.06) && rg() > 0.06) continue; got.push([t, z]); const ls = lowB ? (rg() < 0.75 ? bk : yk) : gv > 0.22 ? yk : rg() < 0.12 ? ck : pk, k = ls[floor(rg() * ls.length)], sc = 0.62 + 0.4 * rg(); k.list.push(frame(t, z, h - 0.1, rg() * TAU, sc).clone()); colliders.push({ t, z, r: k.rad * sc + 0.1 }); } }
+  const cliffLedges = buildCliffs(scene, styF);
   const ledges = [1, 2, 3, 4].map(sd => ({ g: cliffBlock(sd), list: [] }));
   { // the gorge's walls: on steep ground, courses of tall blocks set level into the face, each standing a little proud of the slope
     // below it and sunk into the slope above (never a slab overhanging the air), side by side along the contours, so a cliff reads as
@@ -174,8 +179,8 @@ export function buildVeg(scene, tex, colliders, blocked) {
     const grad = (t, z) => { const gu = (terrain(t + D_ / R, z) - terrain(t - D_ / R, z)) / (2 * D_), gz = (terrain(t, z + D_) - terrain(t, z - D_)) / (2 * D_); return [gu, gz, hypot(gu, gz)]; }, TL = new T.Matrix4();
     for (let iu = 0; iu < NU; iu++) for (let z0 = -HW + 3; z0 < HW - 3; z0 += STEP) { rr = rng(777 + iu * 131 + Math.round((z0 + HW) / STEP) * 7919); /* (each place its own random stream: a change to one rule no longer reshuffles every block after it) */
       let t = 0, z = 0, g = [0, 0, 0]; for (let q = 0; q < 4; q++) { const tq = (iu + rr()) / NU * TAU, zq = z0 + rr() * STEP, gq = grad(tq, zq); if (gq[2] > g[2]) { t = tq; z = zq; g = gq; } } // the steepest of a few tries: a sheer wall has little ground to land on
-      if (abs(z - riverZ(t)) - riverW(t) > 31 || rr() > 0.8 || atTemple(t, z)) continue; /* (the walls of the gorge only: the mountain above them is great split boulders, as elsewhere) */ if ((inMH(t, z) && !(g[2] > 1.1 && abs(z - riverZ(t)) < riverW(t) + 44)) || biome(t, 'bamboo') > 0.25 || !walls(t)) continue; // (the karst and the other cliffs out of the gorge are heaped boulders, below)
-      const [gu, gz, tn] = g; if (tn < 0.62) continue; /* (in the gorge its walls are rock all over, gentler ones too) */ const sl = Math.atan(tn) * 57.3, h = terrain(t, z); // (40°)
+      if (inGorge(t) || abs(z - riverZ(t)) - riverW(t) > 31 || rr() > 0.8 || atTemple(t, z)) continue; /* (the walls of the gorge only: the mountain above them is great split boulders, as elsewhere) */ if ((inMH(t, z) && !(g[2] > 1.1 && abs(z - riverZ(t)) < riverW(t) + 44)) || biome(t, 'bamboo') > 0.25 || !walls(t)) continue; // (the karst and the other cliffs out of the gorge are heaped boulders, below)
+      const [gu, gz, tn] = g; if (tn < (inGorge(t) ? 2.2 : 0.62)) continue; /* (in the gorge its walls are rock all over, gentler ones too) */ const sl = Math.atan(tn) * 57.3, h = terrain(t, z); // (40°)
       const gentle = tn < 1.15; if (gentle && rr() > 0.2 || tn < 1.7 && rr() > 0.6) continue; /* (gentler slopes: a few great outcrops, not a litter of slabs) */
       if (h < waterLevel(t, z) + 1.2 || blocked(t, z, gentle ? 4 : 0.8) || /* (the big blocks stay off the gentle banks by the water: no lone slab in the grass at the shore) */ trailDist(t, z) < 3.5 || abs(z - pathZ(t)) < 4 || (sl < 52 && noise(t * R * 0.05, h * 0.3, z * 0.05) < -0.12)) continue; /* gentler rock: in beds along the contours, not strewn evenly */
       const du = -gu / tn, dz = -gz / tn; let foot = h; for (let d = 1; d <= 14; d += 1) { const hh = terrain(t + du * d / R, z + dz * d); if (hh > foot - 0.35 * 1) { break; } foot = hh; } // down the face to where it eases: a sheer wall is faced from its foot to its top
@@ -183,14 +188,24 @@ export function buildVeg(scene, tex, colliders, blocked) {
       const T_ = min(tn, 3.4), v0 = 0.92 + 0.14 * rr(), gk = 1 - 0.18 * gorgeM(t); let topY = min(h + 0.75 * 1.9 * T_ - 0.15 + (rr() - 0.4) * 1.2, terrain(t - du * 2.6 / R, z - dz * 2.6) + 0.7), dd = 0; // (never a parapet standing over the ground behind it)
       for (let c = 0; c < 7; c++) { const bk = gentle ? 2.3 : 1, D = (1.6 + 1.3 * rr()) * bk, W = (5.6 + 6 * rr()) * (gentle ? 1.6 : 1), /* (long beds, overlapping into continuous ledges) */ full = tn > 1.6 ? topY - foot + 0.6 : 0, H = c == 0 && full < 10 ? max(D * T_ * 1.25 + 2.2 + rr(), full) : min(full, 7 + 6 * rr()); if (H < 2) break;
         if (c) while (dd < 14 && terrain(t + du * dd / R, z + dz * dd) > topY - 0.35 * H) dd += 0.25;
-        const tc = t + du * (dd - D / 4) / R, zc = z + dz * (dd - D / 4); if (abs(zc - pathZ(tc)) > 3.4 + D / 2) {
+        const tc = t + du * (dd - D / 4) / R, zc = z + dz * (dd - D / 4); if (abs(zc - pathZ(tc)) > 3.4 + D / 2 && !(inGorge(t) && gorgeD(tc, zc) < 0.9 + D * 0.5)) {
           const M = frame(tc, zc, topY - H / 2, Math.atan2(du, dz) + (rr() - 0.5) * 0.35).clone().multiply(TL.makeRotationX((rr() - 0.3) * 0.22)).multiply(new T.Matrix4().makeScale(W / 2, H / 2, D / 2)); // each block a little askew: no level row of tops
           const hb = Math.abs(Math.sin(floor((topY - 2) / 3.2 + noise(t * 9, z * 0.05, 1)) * 12.9898) * 43758.5) % 1;
           Cw.setRGB(...(hb < 0.4 ? [0.72, 0.66, 0.56] : hb < 0.75 ? [0.76, 0.66, 0.52] : [0.8, 0.75, 0.64]).map(x => x * v0 * gk * 0.6)); /* the same warm grey as the rock of the slope they are set in (lighter blocks read as a pile of boxes) */ /* warm greys and ochres, as the rock of The Witness */
           ledges[floor(rr() * ledges.length)].list.push([M, Cw.clone()]); }
         if (full < 10) break; topY -= H * (0.72 + 0.2 * rr()); if (topY - foot < 1.5) break; } } }
-  if (POOLS_ON) { // the basins' stair: great stones at its bends and along the far side, bushes between
-    const rb = rng(771), f = falls[0], Pq = pools(); for (let k = 0; k < 26; k++) { const z = lerp(Pq[0].z - 3, Pq[8].z + 2, rb()), sd = rb() < 0.5 ? -1 : 1, x = fallC(f, z) + sd * (sd < 0 ? 16 + 1.6 * rb() : 13 + 3 * rb()), t = f.t + x / R, sc = 0.7 + 1.5 * rb() * rb(); if (k % 3) rocks[floor(rb() * 5)].list.push(frame(t, z, seat(t, z, sc) - 0.1, rb() * TAU, sc).clone()); else for (const b of bushes.filter(q => q.list === bushes[0].list).slice(0, 1)) b.list.push(frame(t, z, terrain(t, z) - 0.1, rb() * TAU, 0.8 + 0.5 * rb()).clone()); } }
+  { // on the cliffs' ledges: shrubs spilling over, a few small pines
+    const rl = rng(6161), b0 = bushes.filter(b => b.list === bushes[0].list), pk = kinds.filter(q => q.form == 'cloud' || q.form == 'young'); for (const [t, z, y, ti, ox, oz] of cliffLedges) { const v = rl(), w = rl(); if (fbm(t * R * 0.05, z * 0.05, y * 0.1, 2) < -0.05 && v > 0.1 || y < waterLevel(t, z) + 2.5 || blocked(t, z, 1.6)) continue; const tt = t - ox * 0.7 / R, zz = z - oz * 0.7;
+      if (v < 0.34) for (const k of b0) k.list.push(frame(tt, zz, y - 0.4, w * TAU, 0.45 + 0.4 * rl()).clone()); else if (v < 0.4 && ti < 4) pk[floor(w * pk.length)].list.push(frame(tt, zz, y - 0.1, w * 40 % TAU, 0.2 + 0.14 * rl()).clone()); } }
+  { // the slots: boulders shouldered out from the walls at every rapid, the middle left open for the raft
+    const rs = rng(5150), span = (G1 - 0.02 - G0) / 8; for (let i = 0; i < 2; i++) for (let k = 0; k < 8; k++) for (let q = 0; q < 4; q++) { const t = G0 + (k + 0.28 + 0.5 * rs()) * span, sd = q % 2 ? 1 : -1, hw = chW(i, t), sc = 0.9 + 1.1 * rs(), z = chZ[i](t) + sd * (hw - 0.5 - 0.5 * rs() * sc), g = gorgeD(t, z); if (t < G0 + 0.06 || g < -2.2 || [0, 1].some(j => abs(z - chZ[j](t)) < 3 + sc)) continue; rocks[floor(rs() * 5)].list.push(frame(t, z, waterLevel(t, z) - 0.25 * sc, rs() * TAU, sc * 1.5).clone()); } }
+  { // the two ends of the gorge: fallen rock about the cliffs' feet, and reefs standing in the water of the mouths, well off the rafts' ways
+    const rs = rng(8128), got = []; for (let i = 0; i < 9000 && got.length < 230; i++) { const lakeEnd = rs() < 0.6, t = lakeEnd ? 2.68 + 0.27 * rs() : 2.2 + 0.2 * rs(), z = -66 + 116 * rs(), f = rim(t, z), h = terrain(t, z), wl = waterLevel(t, z); if (f > -0.6 || f < -7 || h < wl - 3.2 || [0, 1].some(j => abs(z - chZ[j](t)) < 6) || abs(z - pathZ(t)) < 5 || blocked(t, z, 2)) continue; const sc = 0.9 + 2.4 * rs() * rs() * sm(-7, -1, f), g = got.some(p => hypot(wrap(t - p[0]) * R, z - p[1]) < 1.2 + sc * 0.9); if (g) continue; got.push([t, z]); rocks[floor(rs() * 5)].list.push(frame(t, z, max(h, wl - 0.8) - 0.4 * sc, rs() * TAU, sc * 1.5).clone()); if (sc > 1) colliders.push({ t, z, r: sc }); }
+    for (const [t, z, sc] of [[2.905, -2, 4.2], [2.915, 2.5, 2.6], [2.893, -5, 2.2], [2.94, -46, 3.4], [2.93, -43, 2], [2.925, 41, 3], [2.94, 37, 1.8], [2.955, 0, 1.5]]) rocks[floor(rs() * 5)].list.push(frame(t, z, max(terrain(t, z), waterLevel(t, z) - 1.2) - 0.1 * sc, rs() * TAU, sc * 1.5).clone()); }
+  { // the stair of bowls: great stones against its flanks, bushes between; and boulders standing in the main river's rapids
+    const rb = rng(771), f = falls[0]; for (const p of pools()) for (let q = 0; q < 3; q++) { const z = p.z + (rb() - 0.5) * 4, x = fallC(f, z) + (q == 2 ? -p.sd : p.sd) * (11 + 2.5 * rb()), t = f.t + x / R, sc = 0.9 + 1.7 * rb() * rb(); rocks[floor(rb() * 5)].list.push(frame(t, z, terrain(t, z) - 0.35 * sc, rb() * TAU, sc).clone());
+      if (rb() < 0.5) { const z2 = p.z + (rb() - 0.5) * 4, t2 = f.t + (fallC(f, z2) + p.sd * (15 + 3 * rb())) / R; for (const k of bushes.filter(b => b.list === bushes[0].list).slice(0, 1)) k.list.push(frame(t2, z2, terrain(t2, z2) - 0.1, rb() * TAU, 0.7 + 0.6 * rb()).clone()); } }
+  }
   { // the bare banks: here and there a group of stones that has come down to the water, one large and a few small about it, with a low bush behind
     const rb = rng(20261), got = [];
     for (let i = 0; i < 14000 && got.length < 320; i++) { const t = rb() * TAU, sd = rb() < 0.5 ? 1 : -1, z = riverZ(t) + sd * (riverW(t) - 0.6 + 4.6 * Math.pow(rb(), 1.6)), wl = waterLevel(t, z), h = terrain(t, z);
@@ -213,7 +228,7 @@ export function buildVeg(scene, tex, colliders, blocked) {
     // stream banks of The Witness are lined with rock), here and there along both banks; never one stone alone on the grass
     const t0 = r() * TAU, side = r() < 0.5 ? -1 : 1, n = 4 + floor(r() * 9); if (noise(t0 * R * 0.02, side * 3, 7) < -0.05) continue; let tt = t0;
     for (let j = 0; j < n; j++) { const sc = (0.9 + 0.7 * r()) * (r() < 0.15 ? 1.7 : 1), z = riverZ(tt) + side * (riverW(tt) - 0.4 + 0.9 * (r() - 0.5)), t = tt; tt += sc * (1.05 + 0.35 * r()) / R; /* shoulder to shoulder */
-      if (blocked(t, z, 1) || abs(z - pathZ(t)) < 2.5 || stp(t, z) > 1.6 + sc * 0.5) continue; const [s_, sd_] = siteDist(t, z); if (sd_ < s_.r) continue;
+      if (inGorge(t) || blocked(t, z, 1) || abs(z - pathZ(t)) < 2.5 || stp(t, z) > 1.6 + sc * 0.5) continue; const [s_, sd_] = siteDist(t, z); if (sd_ < s_.r) continue;
       const wl = waterLevel(t, z); rocks[floor(r() * 5)].list.push(frame(t, z, max(wl - 0.45 * sc, terrain(t, z) - 0.45 * sc), r() * TAU, sc * 1.4).clone()); if (sc > 0.9) colliders.push({ t, z, r: sc * 0.8 }); } }
   for (let i = 0; i < 2400; i++) { // the path's verges: a few small flat stones in little groups, half sunk at its edges
     const t = r() * TAU, side = r() < 0.5 ? -1 : 1, z = pathZ(t) + side * (1.4 + 0.5 * r()); if (noise(t * R * 0.08, z * 0.08, 13) < -0.05 || blocked(t, z, 0.8)) continue; const [s_, sd_] = siteDist(t, z); if (sd_ < s_.r) continue;
@@ -227,7 +242,7 @@ export function buildVeg(scene, tex, colliders, blocked) {
     const t = r() * TAU, z = (r() * 2 - 1) * (HW - 2), h = terrain(t, z), wl = waterLevel(t, z);
     if (h < wl + 7 || blocked(t, z, 3)) continue;
     const s = stp(t, z, 1.5); if (s < 1.6 || s > 9) continue;
-    if (inFall(t, z) || (biome(t, 'alpine') > 0.4 && h > 17)) continue;
+    if (inFall(t, z) || (biome(t, 'alpine') > 0.4 && h - waterLevel(t, z) > 17)) continue;
     kinds[floor(r() * nP)].list.push(frame(t, z, h - 0.5, r() * TAU, 0.3 + r() * 0.25).clone()); n++;
   }
   const nearMeshes = [];
@@ -264,7 +279,7 @@ export function buildVeg(scene, tex, colliders, blocked) {
     const KG = [1, 2, 3, 4, 5].map(j => facetRock(j + 40, 14 + j % 4).scale(0.55, 0.55, 0.55)), tops = [], tops2 = []; // (split blocks: a few corners each, so big flat planes, hard edges; not the rounded river stones)
     const rk = rng(6161), lists = KG.map(() => []), hw = (t, z) => terrain(t, z) - waterLevel(t, z), SP = 2.7, pA = new T.Vector3(), pB = new T.Vector3(), pC = new T.Vector3(), n = new T.Vector3(), u = new T.Vector3(), qt = new T.Quaternion(), qf = new T.Quaternion(), qy = new T.Quaternion(), sv = new T.Vector3(), AZ_ = new T.Vector3(0, 0, 1), AY_ = new T.Vector3(0, 1, 0), ub = new T.Vector3();
     for (let t = 0; t < TAU; t += SP / R) for (let z = -HW + 3; z < HW - 3; z += SP) { const tt = t + (rk() - 0.5) * SP * 0.8 / R, zz = z + (rk() - 0.5) * SP * 0.8, r1 = rk(), r2 = rk(), r3 = rk(), r4 = rk();
-      const KA_ = biome(tt, 'bamboo') > 0.28; const SOFTB = biome(tt, 'marsh') + biome(tt, 'meadow') > 0.25; if (atTemple(tt, zz)) continue; if (!KA_ && walls(tt) && abs(zz - riverZ(tt)) - riverW(tt) < 33) continue; if (inMH(tt, zz)) continue; /* (the towers and the marsh hill have their own shells) */ /* (no boulders on the soft slopes of the marsh and the meadows) */ const e = hw(tt, zz); if (e < (KA_ ? 2.5 : 3.2)) continue; /* (the gorge keeps its walls of blocks) */
+      const KA_ = biome(tt, 'bamboo') > 0.28; const SOFTB = biome(tt, 'marsh') + biome(tt, 'meadow') > 0.25; if (atTemple(tt, zz)) continue; if (inGorge(tt) || !KA_ && walls(tt) && abs(zz - riverZ(tt)) - riverW(tt) < 33) continue; if (inMH(tt, zz)) continue; /* (the towers and the marsh hill have their own shells) */ /* (no boulders on the soft slopes of the marsh and the meadows) */ const e = hw(tt, zz); if (e < (KA_ ? 2.5 : 3.2)) continue; /* (the gorge keeps its walls of blocks) */
       const h0 = terrain(tt, zz), g = (hw(tt + 1.5 / R, zz) - hw(tt - 1.5 / R, zz)) / 3, gz = (hw(tt, zz + 1.5) - hw(tt, zz - 1.5)) / 3, sl = Math.hypot(g, gz);
       if (abs(zz - pathZ(tt)) < 4.5 || trailDist(tt, zz) < 3.5 || blocked(tt, zz, 1.5)) continue; /* (out of the karst only the steep faces: rock where a cliff is, grass where the slope holds it) */ // (the level tops and the walks stay clear)
       if (KA_ && sl < 0.3 && e > 5 && r1 < 0.55) (r2 < 0.5 ? tops : tops2).push(frame(tt, zz, terrain(tt, zz) - 0.1, r3 * TAU, 1.1 + 1.3 * r4).clone()); /* the karst's tops thick with shrubs, as w10's crests are with trees */
@@ -284,7 +299,7 @@ export function buildVeg(scene, tex, colliders, blocked) {
     const buried = m => { B_.setFromMatrixPosition(m); const l = hypot(B_.x, B_.y); for (const up of [0.7, 1.5]) for (const q of solid) { V_.set(B_.x * (1 - up / l), B_.y * (1 - up / l), B_.z); if (V_.distanceToSquared(q.c) > q.rr) continue; V_.applyMatrix4(q.inv); if (q.h) { V_.sub(q.o); if ((V_.x / q.h.x) ** 2 + (V_.y / q.h.y) ** 2 + (V_.z / q.h.z) ** 2 < 0.9) return true; } else if (max(abs(V_.x), abs(V_.y), abs(V_.z)) < 0.95) return true; } return false; };
     let n0 = 0, n1 = 0; for (const k of kinds) { n0 += k.list.length; k.list = k.list.filter(m => !buried(m)); n1 += k.list.length; } if (typeof window != 'undefined') window.__buried = [n0, n0 - n1]; }
   { // the great ginkgo: its wood one solid, its crown some eighty masses of gold leaves, each a whole crown of the clump cards
-    const G_ = GINKGO, f = ginkgoForm(), M0 = frame(G_.t, G_.z, waterLevel(G_.t, G_.z) + G_.top - 0.15, 0).clone(), bp = barkPaint(false), v5 = new T.Vector3();
+    const G_ = GINKGO, f = ginkgoForm(), M0 = frame(G_.t, G_.z, terrain(G_.t, G_.z) - 0.15, 0).clone(), bp = barkPaint(false), v5 = new T.Vector3();
     const wg = woodSkin(f.limbs, 77, { flute: 0.3, gnarl: 0.5, paint: (v, o) => bp(v5.set(v.x, v.y + 0.6, v.z), 0.35 + 0.65 * o).map((c, i) => c * [1.5, 1.4, 1.25][i]) }); wg.scale(f.K, f.K, f.K);
     const wm = new T.Mesh(wg, patch(new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.92 }), { key: 'ginkgo', ...birchHooks() })); wm.applyMatrix4(M0); wm.castShadow = wm.receiveShadow = true; scene.add(wm);
     const vs = [[91, 'round', [0.9, 0.5, 0.03]], [93, 'camphor', [0.92, 0.56, 0.04]], [95, 'autumn', [0.86, 0.43, 0.02]]].map(([sd, fm, tn]) => [branchTree(sd, fm, tn).cards, branchTree(sd, fm, tn, true).cards].map(g => { g.computeBoundingBox(); const c = g.boundingBox.getCenter(new T.Vector3()), z = g.boundingBox.getSize(new T.Vector3()), k = 2 / max(z.x, z.z); g.translate(-c.x, -c.y, -c.z); const a = g.attributes.cen.array; for (let i = 0; i < a.length; i += 4) { a[i] -= c.x; a[i + 1] -= c.y; a[i + 2] -= c.z; } return scaleCards(g, k); }));

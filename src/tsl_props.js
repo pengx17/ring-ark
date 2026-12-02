@@ -1,9 +1,10 @@
 // Props of the painted scene as node materials: points drawn as camera-facing quads (stars, fireflies, pollen, chimney
 // smoke), the thin air around the planets, the bow in the spray, and the hooks of the village's plain surfaces (main.js mats)
 import * as T from 'three';
-import { Fn, float, vec2, vec3, vec4, mix, smoothstep, clamp, dot, normalize, max, abs, pow, fract, length, texture, uv, cameraPosition, cameraViewMatrix, positionWorld, modelWorldMatrix, normalGeometry, normalView, screenDPR, vertexStage, instancedBufferAttribute, materialRoughness, materialReference, normalMap, vertexColor } from 'three/tsl';
+import { Fn, float, vec2, vec3, vec4, mix, smoothstep, clamp, dot, normalize, max, abs, pow, sin, fract, length, texture, uv, cameraPosition, cameraViewMatrix, positionLocal, positionWorld, modelWorldMatrix, normalGeometry, normalView, screenDPR, vertexStage, instancedBufferAttribute, materialRoughness, materialReference, normalMap, vertexColor } from 'three/tsl';
 import { U, R } from './common.js';
 import { vn, vWp, sunE, insideF, macroK, baseColor, lampGate, setShare } from './tsl.js';
+import { softDepthFade } from './tsl_terrain.js';
 
 // smoothstep whose edges may run downward (WGSL leaves smoothstep(hi, lo, x) undefined)
 export const sstep = (a, b, x) => a < b ? smoothstep(a, b, x) : smoothstep(b, a, x).oneMinus();
@@ -35,12 +36,68 @@ const roofColor = Fn(() => {
   const tile = mix(vec3(0.15, 0.155, 0.168), vec3(0.18, 0.185, 0.198), smoothstep(0.3, 0.7, vn(vWp.mul(0.08).add(4)))).mul(smoothstep(0.62, 0.95, rw).mul(-0.22).add(1));
   return vec4(tile, 1);
 });
-// falling water: three sheets of foam running down at their own speeds, thin at the edges of the fall, fading with the vertex colour
+const fallPos = Fn(() => {
+  const u = uv(), drop = clamp(float(1.0).sub(u.y), 0.0, 1.15);
+  const vcR = vertexColor().r, t = U.uTime, p = positionLocal;
+  const upW = vec3(normalize(p.xy.negate()), 0);
+  const nUp = abs(dot(normalize(normalGeometry), upW));
+  const isCap = smoothstep(0.58, 0.86, nUp).mul(smoothstep(0.48, 0.56, vcR)).mul(sstep(0.94, 0.84, vcR));
+  const amp = smoothstep(0.08, 0.78, drop).mul(smoothstep(0.02, 0.22, abs(u.y))).mul(clamp(vcR, 0.0, 1.0)).mul(0.24);
+  const wv = sin(u.y.mul(14.0).add(t.mul(10.5)).add(p.z.mul(0.45)).add(p.x.mul(0.35)))
+    .add(sin(u.y.mul(25.0).add(t.mul(16.0)).sub(p.y.mul(0.4))).mul(0.45));
+  const capLift = smoothstep(0.58, 0.96, u.y).mul(sin(p.x.mul(1.8).add(t.mul(8.5))).mul(0.45).add(sin(p.z.mul(2.1).sub(t.mul(11.0))).mul(0.35)).add(0.45)).mul(0.55);
+  return p.add(normalGeometry.mul(wv.mul(amp).mul(isCap.oneMinus()))).add(upW.mul(capLift.mul(isCap)));
+});
 const fallColor = foam => n => Fn(() => {
-  const u = uv(), t = U.uTime, f = (a, b) => texture(foam, vec2(a, b)).r;
-  const a = f(u.y.mul(1.4).add(t.mul(0.55)), u.x.mul(1.3)).mul(0.55).add(f(u.y.mul(3.1).add(t.mul(0.95)), u.x.mul(2.7).add(0.3)).mul(0.45)).toVar();
-  const b = f(u.y.mul(0.7).add(t.mul(0.32)), u.x.mul(0.6).add(0.7)), ed = smoothstep(0, 0.14, u.x).mul(sstep(1, 0.86, u.x));
-  return vec4(vec3(0.72, 0.84, 0.88).add(a.mul(0.28)), clamp(a.mul(0.75).add(0.35).mul(b.mul(0.6).add(0.55)), 0, 1).mul(ed).mul(vertexColor().r));
+  const u = uv(), t = U.uTime, p = vWp, vcR = vertexColor().r;
+  const f = (a, b) => texture(foam, vec2(a, b)).r;
+  const upW = vec3(normalize(p.xy.negate()), 0);
+  const nW = normalize(modelWorldMatrix.mul(vec4(normalGeometry, 0)).xyz);
+  const nUp = abs(dot(nW, upW));
+  const isCap = smoothstep(0.58, 0.86, nUp).mul(smoothstep(0.48, 0.56, vcR)).mul(sstep(0.94, 0.84, vcR));
+  const depthSoft = softDepthFade(mix(float(0.50), float(0.75), isCap));
+
+  const drop = clamp(float(1.0).sub(u.y), 0.0, 1.15);
+  const vWarp = u.y.mul(float(1.0).sub(drop.mul(0.24)));
+  const s1 = f(vWarp.mul(1.35).add(t.mul(1.85)), u.x.mul(1.65).add(vn(p.mul(0.24).add(vec3(0, 0, t.mul(0.45)))).mul(0.18)));
+  const s2 = f(vWarp.mul(3.10).add(t.mul(2.85)), u.x.mul(3.40).add(0.37));
+  const s3 = f(vWarp.mul(0.70).add(t.mul(1.05)), u.x.mul(0.90).add(0.71));
+  const streak = s1.mul(0.50).add(s2.mul(0.35)).add(s3.mul(0.15)).toVar();
+
+  const coreX = clamp(float(1.0).sub(abs(u.x.sub(0.5)).mul(2.0)), 0.0, 1.0);
+  const edgeW = mix(float(0.24), float(0.15), smoothstep(0.0, 0.25, drop));
+  const ed = smoothstep(0.0, edgeW, u.x).mul(smoothstep(0.0, edgeW, float(1.0).sub(u.x)));
+  const entryFade = smoothstep(0.01, 0.07, drop).add(sstep(0.0, -0.05, u.y));
+  const isSkirt = sstep(0.75, 0.50, vcR);
+  const coherent = sstep(0.65, 0.02, drop).mul(isSkirt.oneMinus());
+  const aerate = clamp(smoothstep(0.02, 0.52, drop).mul(0.56).add(streak.mul(0.86)).add(isSkirt.mul(0.42)).sub(coherent.mul(0.24).mul(coreX)), 0.0, 1.0);
+
+  const deepJade = vec3(0.09, 0.36, 0.40);
+  const midTurq = vec3(0.28, 0.62, 0.66);
+  const brightFoam = vec3(0.82, 0.88, 0.91);
+  const jetCol = mix(mix(deepJade, midTurq, smoothstep(0.05, 0.42, aerate)), brightFoam, smoothstep(0.30, 0.72, aerate)).toVar();
+
+  const V = normalize(cameraPosition.sub(p));
+  const fres = pow(float(1.0).sub(abs(dot(nW, V))), 2.2);
+  const backSun = pow(clamp(dot(V.negate(), U.uSun), 0.0, 1.0), 2.5);
+  jetCol.addAssign(vec3(0.10, 0.34, 0.38).mul(fres.mul(0.28).add(backSun.mul(0.22))).mul(smoothstep(-0.05, 0.25, sunE(p))));
+
+  const skirtGate = mix(float(1.0), smoothstep(0.06, 0.32, drop), isSkirt);
+  const coreSolid = coherent.mul(smoothstep(0.12, 0.50, coreX)).mul(0.82);
+  const lowerBody = smoothstep(0.35, 0.95, drop).mul(0.24).mul(isSkirt.oneMinus());
+  const sprayAlpha = clamp(streak.mul(0.86).add(0.20).add(lowerBody).mul(s3.mul(0.52).add(0.54)), 0.0, 1.0);
+  const jetAlpha = clamp(max(coreSolid, sprayAlpha), 0.0, 0.94).mul(ed).mul(clamp(entryFade, 0.0, 1.0)).mul(skirtGate).mul(clamp(vcR.mul(1.12), 0.0, 1.0));
+
+  const bN1 = vn(p.mul(0.95).sub(upW.mul(t.mul(3.8))));
+  const bN2 = vn(p.mul(2.35).add(vec3(t.mul(2.6), t.mul(-2.1), t.mul(1.7))));
+  const boilF = smoothstep(0.22, 0.68, bN1.mul(0.55).add(bN2.mul(0.45)));
+  const radSoft = smoothstep(0.58, 0.88, u.y.add(bN2.sub(0.5).mul(0.16)));
+  const capCol = mix(vec3(0.55, 0.76, 0.80), vec3(0.96, 0.99, 1.0), boilF.mul(0.75).add(0.25));
+  const capAlpha = radSoft.mul(boilF.mul(0.68).add(0.28)).mul(clamp(vcR.mul(1.15), 0.0, 0.92));
+
+  const outCol = mix(jetCol, capCol, isCap);
+  const outA = mix(jetAlpha, capAlpha, isCap).mul(depthSoft);
+  return vec4(outCol, outA);
 })();
 
 // ---- true materials (the ship's metal, the worlds outside; o.real or key 'planet'): three's own physical light, with the painted light's
@@ -96,7 +153,7 @@ export function dressMats(mats) {
     if (o.real) realLight(n); else if (o.macro == 'plain') n.colorNode = plainColor(n);
     if (!o.real && SHEEN.some(k => mats[k] == n)) outsideLight(n);
     if (o.key == 'roof') n.colorNode = roofColor();
-    if (o.key == 'fall') { n.colorNode = fallColor(n.map)(n); o.indirectK = () => float(1.5); }
+    if (o.key == 'fall') { n.positionNode = fallPos(); n.colorNode = fallColor(n.map)(n); o.indirectK = () => float(1.18); }
     if (o.key == 'glass') o.directK = () => smoothstep(-0.05, 0.25, sunE(vWp)); // (the glazing catches no sun on the night side)
   }
 }
