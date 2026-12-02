@@ -3,7 +3,7 @@ import { R, HW, W, PI, TAU, WATER, sin, cos, abs, max, min, exp, hypot, floor, s
 
 export const NT = 1920, NZ = 208, UN = 542;
 const SSRMISS_ = typeof location != 'undefined' && /[?&]ssrmiss=1/.test(location.search) ? 1 : 0; // (a reflected ray that leaves the frame takes what it was heading for, as the photographic water does: no blank hole in the mirror under an arch)
-const KTOW = STY == 1 && typeof location != 'undefined' && /[?&]ktow=1/.test(location.search); const TERR = typeof location != 'undefined' && /[?&]terr=1/.test(location.search); const KCOL = STY == 1 && typeof location != 'undefined' && /[?&]kcol=1/.test(location.search); const KARST2 = typeof location != 'undefined' && /[?&]karst=1/.test(location.search); const KTIER = typeof location != 'undefined' && /[?&]ktier=1/.test(location.search); // (the bamboo reach's karst carved into tiers of rock and ledge)
+const WASH = +(typeof location != 'undefined' && new URLSearchParams(location.search).get('wash') || 0); const KTOW = STY == 1 && typeof location != 'undefined' && /[?&]ktow=1/.test(location.search); const TERR = typeof location != 'undefined' && /[?&]terr=1/.test(location.search); const KCOL = STY == 1 && typeof location != 'undefined' && /[?&]kcol=1/.test(location.search); const KARST2 = typeof location != 'undefined' && /[?&]karst=1/.test(location.search); const KTIER = typeof location != 'undefined' && /[?&]ktier=1/.test(location.search); // (the bamboo reach's karst carved into tiers of rock and ledge)
 // biomes around the ring: weight 0..1 for each, blending over ~25 m at the borders
 // order along the ring: lake -> dam and gorge -> village -> bamboo -> maple -> snowy peaks -> high meadow -> marsh -> back into the lake
 const BIO = { bamboo: [4.52, 0.46], maple: [5.5, 0.5], alpine: [0.22, 0.6], meadow: [1.42, 0.56], marsh: [2.5, 0.52] };
@@ -406,7 +406,7 @@ export function buildTerrain(scene, tex) {
     if (s.k == 'v') dirt = max(dirt, (1 - sm(s.r * 0.6, s.r * 0.95, sd + 2 * n1)) * 0.75);
     const wl = waterLevel(t, z);
     dirt = max(dirt, (1 - sm(wl + 0.05, wl + (STY == 1 ? 0.4 : 0.55), h + 0.1 * n1)) * (STY == 1 ? 1 - sm(0.75, 1.1, slope) : 1)); /* grass runs nearly to the water, as on the banks of The Witness */ /* (a cliff goes straight into the water: no strip of earth, which on a steep face only shows as a row of yellow teeth) */
-    let rock = sm(STY == 1 ? 1.15 : 0.6, STY == 1 ? 1.6 : 1.0, slope + 0.15 * n1) * (1 - biome(t, 'bamboo') * (STY == 1 ? 0.3 : 0.55 + 0.4 * sm(-0.1, 0.25, n2))); if (STY == 1) rock *= 1 - sm(0.78, 0.5, abs(wrap(t - 3))) * (1 - sm(4, 6, slope)); // (the marsh and lake reach: grass on its slopes, bare rock only on true cliffs; as the fragment's mar_) // Li River hills stay clothed in green, with bare limestone only in patches
+    let rock = sm(STY == 1 ? 1.15 : 0.6, STY == 1 ? 1.6 : 1.0, slope + 0.15 * n1) * (1 - biome(t, 'bamboo') * (STY == 1 ? 0.3 : 0.55 + 0.4 * sm(-0.1, 0.25, n2))); if (STY == 1) rock *= 1 - sm(0.78, 0.5, abs(wrap(t - 3))) * (1 - sm(8, 12, slope) * (1 - sm(52, 40, hypot(wrap(t - 3.013) * R, (z + 60) * 0.9)))); // (the marsh and lake reach: grass on its slopes, bare rock only on true cliffs; as the fragment's mar_) // Li River hills stay clothed in green, with bare limestone only in patches
     dirt *= 1 - pave; rock *= 1 - pave; rock *= 1 - dirt * (h < wl + 0.6 ? 0.3 : 1);
     const lkR = STY == 1 ? lake(t) : 0; // the reservoir's drawdown band: bare pale rock a couple of metres up from the waterline, as round any working reservoir
     if (lkR > 0.3) { const band = (1 - sm(wl + 1.1, wl + 1.6, h + 0.25 * n1)) * sm(wl - 0.6, wl - 0.1, h) * sm(0.12, 0.3, slope); dirt *= 1 - band; rock = max(rock, band); }
@@ -429,6 +429,9 @@ export function buildTerrain(scene, tex) {
   const g = new T.BufferGeometry();
   g.setAttribute('position', new T.Float32BufferAttribute(pos, 3));
   g.setAttribute('uv', new T.Float32BufferAttribute(uv, 2));
+  COL = new Float32Array(col); if (STY == 1 && WASH > 0) for (let i = 0; i <= NT; i++) for (let j = 0; j <= NZ; j++) { // watercolour washes: broad soft patches of warmer and cooler, lighter and deeper green laid over the land, some tens of metres across, so a slope reads as painted in washes and not as one flat colour (the grass takes them too: groundCol)
+    const t = (i % NT) / NT * TAU, z = -HW + j / NZ * W, x = R * cos(t), y = R * sin(t), a = (i * N1 + j) * 3, w1 = fbm(x * 0.022 + 5, y * 0.022, z * 0.022, 3), w2 = fbm(x * 0.05 - 17, y * 0.05, z * 0.05, 2), k = WASH;
+    const warm = sm(-0.25, 0.35, w1), lt = 1 + k * (0.14 * w2 + 0.06 * (warm - 0.5)); COL[a] *= lt * (1 + k * 0.12 * (warm - 0.5)); COL[a + 1] *= lt; COL[a + 2] *= lt * (1 - k * 0.22 * (warm - 0.5)); }
   COL = new Float32Array(col); if (STY == 1) for (let i = 0; i <= NT; i++) { const tn = turfTone((i % NT) / NT * TAU); for (let j = 0; j <= NZ; j++) { const a = (i * N1 + j) * 3; COL[a] *= tn[0]; COL[a + 1] *= tn[1]; COL[a + 2] *= tn[2]; } }
   g.setAttribute('color', new T.BufferAttribute(COL, 3));
   g.setAttribute('splat', new T.BufferAttribute(SP, 3)); g.setAttribute('aut', new T.BufferAttribute(AUT, 1)); g.setAttribute('skyv', new T.BufferAttribute(SKY, 1));
@@ -543,7 +546,7 @@ export function buildTerrain(scene, tex) {
           { vec3 upW_ = vec3(normalize(-vWp.xy), 0.); float up_ = dot(normalize(vWn), upW_) + (vn_(vWp * .35) - .5) * .06; // material follows the smooth slope, so grass/rock/snow edges are curves, not saw-teeth of single triangles
             float hgS_ = ${R.toFixed(1)} - length(vWp.xy), thS_ = atan(vWp.x, -vWp.y), dA_ = abs(mod(thS_ - .22 + 3.14159, 6.28318) - 3.14159), alp_ = smoothstep(.8, .45, dA_);
             float dB_ = abs(mod(thS_ - 4.52 + 3.14159, 6.28318) - 3.14159), bam_ = smoothstep(.66, .3, dB_); // the karst towers by the bamboo are clothed in green, with rock only on the sheerest faces
-            float mar_ = smoothstep(.78, .5, abs(mod(thS_ - 3. + 3.14159, 6.28318) - 3.14159)); /* (the marsh: its slopes stay grass, rock only on true cliffs) */ float rockF_ = max(1. - smoothstep(.7 - .5 * bam_ - .52 * mar_ , .76 - .5 * bam_ - .52 * mar_, up_), bam_ * smoothstep(5., 7., hgS_) * (1. - smoothstep(.93, .965, up_))) * (gBw.x + gBw.z), /* (the karst's flanks under their boulders a dark cleft-stone, so no lit hill skin shows between them) */ snowLine_ = mix(1e3, 21. + 6. * (hs_ - .5) + 6. * vn_(vWp * .03) + 5. * (vn_(vWp * .21 + 13.) - .5), alp_), /* (a ragged edge: no smooth cream contour) */ snow_ = smoothstep(snowLine_ - .8, snowLine_ + .8, hgS_) * smoothstep(.3, .38, up_ + .25 * step(snowLine_ + 14., hgS_)) * (gBw.x + gBw.z); // snow lies on every face it can hold on above the snow line, and caps the summits
+            float mar_ = smoothstep(.78, .5, abs(mod(thS_ - 3. + 3.14159, 6.28318) - 3.14159)); /* (the marsh: its slopes stay grass, rock only on true cliffs) */ float rockF_ = max(1. - smoothstep(.7 - .5 * bam_ - .7 * mar_ , .76 - .5 * bam_ - .7 * mar_, up_), bam_ * smoothstep(5., 7., hgS_) * (1. - smoothstep(.93, .965, up_))) * (gBw.x + gBw.z), /* (the karst's flanks under their boulders a dark cleft-stone, so no lit hill skin shows between them) */ snowLine_ = mix(1e3, 21. + 6. * (hs_ - .5) + 6. * vn_(vWp * .03) + 5. * (vn_(vWp * .21 + 13.) - .5), alp_), /* (a ragged edge: no smooth cream contour) */ snow_ = smoothstep(snowLine_ - .8, snowLine_ + .8, hgS_) * smoothstep(.3, .38, up_ + .25 * step(snowLine_ + 14., hgS_)) * (gBw.x + gBw.z); // snow lies on every face it can hold on above the snow line, and caps the summits
             // slate in the snowy range, warm grey elsewhere; linear values, so they read as mid-dark rock after the light
             // rock faces are banded by height, like the 3.2 m terraces they are the risers of, so steep faces read as strata, not as vertical streaks
             float bdF_ = hgS_ / (3.2 + 2.4 * vn_(vWp * .02 + 3.)) + 1.2 * vn_(vWp * .04), bdH_ = fract(sin(floor(bdF_) * 12.9898) * 43758.5); // beds of uneven thickness that wander, so slopes never read as a striped cone
@@ -602,7 +605,7 @@ export function foamTex() {
 export function buildWater(scene, tex, foam) {
   const n = NT / 2, m = 40, pos = [], uv = [], col = [], dep = [], flow = [], idx = [], v = new T.Vector3();
   const push = (t, z, u, w, fl, lvO) => {
-    const lv = lvO ?? WATER + lift(t, z);
+    const lv = lvO ?? WATER + min(lift(t, z), riverLift(norm(t))); // (never the bank's rise: by the pump station the mesh's outer edge reached the tableland's lift and stood up into the hill)
     P(t, z, lv, v); pos.push(v.x, v.y, v.z); uv.push(u, w);
     const d = lv - terrain(t, z), ab = 1 - Math.exp(-max(d, 0) * 0.9);
     dep.push(d); flow.push(fl);

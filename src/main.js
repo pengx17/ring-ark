@@ -248,6 +248,18 @@ async function main() {
           vec3 best = acc / ws;
           gl_FragColor = vec4(best, 1.); }` }));
   }
+  if (SSR && U.uPaint.value && qn('dsoft', 0)) { // the far land laid in softly, as a painter lays in the distance: a gentle, depth-weighted soft blur that grows
+    // from nothing at ~40 m to a few pixels far off and mixes only with what lies at about the same depth (no halo of the near over the far)
+    composer.addPass(new ShaderPass({ uniforms: { tDiffuse: { value: null }, tDepth: REFL.sd, uNF: REFL.nf, uK: { value: qn('dsoft', 0) } },
+      vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
+      fragmentShader: `uniform sampler2D tDiffuse, tDepth; uniform vec3 uNF; uniform float uK; varying vec2 vUv;
+        float linZ(float d){ return uNF.z > .5 ? uNF.x * uNF.y / (uNF.x + d * (uNF.y - uNF.x)) : uNF.x * uNF.y / (uNF.y - d * (uNF.y - uNF.x)); }
+        void main(){ vec2 ts = vec2(textureSize(tDiffuse, 0)), px = 1. / ts; float z = linZ(texture2D(tDepth, vUv).r); vec3 c0 = texture2D(tDiffuse, vUv).rgb;
+          float rad = smoothstep(40., 260., z) * 2.6 * uK * ts.y / 945.; if (rad < .3) { gl_FragColor = vec4(c0, 1.); return; }
+          vec3 acc = c0; float ws = 1.;
+          for (int k = 0; k < 12; k++) { float a = float(k) * 2.39996, r = sqrt((float(k) + .5) / 12.) * rad; vec2 u = vUv + vec2(cos(a), sin(a)) * r * px; float zk = linZ(texture2D(tDepth, u).r), w = smoothstep(.25, .05, abs(zk - z) / z); acc += texture2D(tDiffuse, u).rgb * w; ws += w; }
+          gl_FragColor = vec4(acc / ws, 1.); }` }));
+  }
   const bloom = new UnrealBloomPass(new T.Vector2(1, 1), qn('bls', 0.2), qn('blt', 0.62), U.uPaint.value ? 3 : 1.2); /* (a soft glow off the brightest light: the sunlit crowns and water haze over a little, as in the Witness) */ composer.addPass(bloom); // painted look: only lamps and windows glow, not sparkles
   composer.addPass(new OutputPass());
   const grade = new ShaderPass({
