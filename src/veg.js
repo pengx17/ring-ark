@@ -2,7 +2,7 @@ import * as T from 'three';
 import { LOW, R, HW, PI, TAU, sin, cos, abs, max, min, hypot, floor, sm, lerp, wrap, noise, fbm, rng, P, frame, patch, TREESPOTS } from './common.js';
 import { birchHooks, grassHooks, blobNodes } from './tsl_foliage.js';
 import { lpBamboo, branchTree, clumpCardMat, facetRock, cliffBlock, scaleCards } from './trees.js';
-import { KNOLLS, stamp, terrain, grassMask, siteDist, waterLevel, TD, biome, riverZ, riverW, pathZ, falls, fallC, trailDist, autumn, gorgeM, groundCol } from './terrain.js';
+import { KNOLLS, stamp, terrain, grassMask, siteDist, waterLevel, TD, biome, riverZ, riverW, pathZ, falls, fallC, trailDist, autumn, gorgeM, groundCol, raftZ } from './terrain.js';
 
 // grass as in The Witness: a tuft of narrow curved blades whose normals all point straight up, so the grass takes exactly the light
 // of the ground it grows from and melts into it; dark at the root, lighter at the tip
@@ -164,7 +164,7 @@ export function buildVeg(scene, tex, colliders, blocked) {
     for (let q = 0; q < 1 + floor(r() * 3); q++) { const sc = 0.35 + 0.35 * r(), a = r() * TAU, d = q ? 0.35 + 0.4 * r() : 0, t2 = t + cos(a) * d / R, z2 = z + sin(a) * d; if (abs(z2 - pathZ(t2)) < 1.05) continue; rocks[floor(r() * 5)].list.push(frame(t2, z2, terrain(t2, z2) - 0.35 * sc, r() * TAU, sc).clone()); } }
   for (let i = 0; i < 260; i++) { // boulders in the rapids below the dam
     const t = TD + 0.02 + r() * 0.5, w = riverW(t), z = riverZ(t) + (r() * 2 - 1) * (w + 1), sc = 0.5 + r() * 1.3;
-    rocks[floor(r() * 5)].list.push(frame(t, z, seat(t, z, sc * 1.4), r() * TAU, sc * 1.4).clone());
+    const rl = rocks[floor(r() * 5)].list, ya = r() * TAU; if (abs(z - raftZ(t)) > 2.1 + sc * 1.4) rl.push(frame(t, z, seat(t, z, sc * 1.4), ya, sc * 1.4).clone()); // (the middle of the stream left open for the raft)
   }
   for (let i = 0; i < 1040; i++) r(); // (nor crags at the cliffs' feet: the cliffs have their own stone beds)
   for (let i = 0, n = 0; LOW && i < 60000 && n < 200; i++) { // (the light scene: a few pines on ledges and tops of the cliffs)

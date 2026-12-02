@@ -50,6 +50,10 @@ function lift(t, z) {
   return lerp(rv, land, sm(w + 1.2, w + 5.8, d));
 }
 export const waterLevel = (t, z) => WATER + riverLift(t);
+// the raft's course: down the middle of the river, and over to the ship locks beside the dam and the pump station (LOCKZ, filled as they are built).
+// At the dam it turns aside early, through the gap in the line of floats, and lies straight from well before the first gate till well past the last
+export const LOCKZ = [];
+export const raftZ = t => { let z = riverZ(t); for (const l of LOCKZ) { const d = wrap(t - l.t); z = lerp(z, l.z, l.dam ? sm(-0.13, -0.045, d) * (1 - sm(0.028, 0.075, d)) : sm(-0.045, -0.016, d) * (1 - sm(0.016, 0.045, d))); } return z; };
 export const decks = []; // {t, hw, z0, z1, h0, h1, arch}
 
 // the meadow's long slope away from the path, its rise wandering along the contour; returns its height

@@ -1,8 +1,8 @@
 import * as T from 'three';
-import { R, PI, ALPHA, sin, cos, abs, max, sm, lerp, rng, P, wrap, frame, patch, merge, setColor, crease, U, AX } from './common.js';
+import { R, PI, ALPHA, sin, cos, abs, max, sm, lerp, rng, P, wrap, frame, patch, merge, setColor, crease, U, AX, min, floor } from './common.js';
 import { float, vec3, vec4, uniform, texture, uv, clamp, cross, dot, fract, mix, mod, normalize, pow, sin as tSin, smoothstep, cameraPosition, cameraViewMatrix, vertexStage } from 'three/tsl';
 import { pointQuads, inst, disc, sstep } from './tsl_props.js';
-import { waterLevel, riverZ, riverW } from './terrain.js';
+import { waterLevel, riverZ, riverW, terrain } from './terrain.js';
 
 export const makeBoatGeo = () => {
     // a wupeng boat of the water towns: a long slender hull of dark oiled planks, its sheer sweeping up at bow and stern, a pale
@@ -85,14 +85,28 @@ export function buildLife(scene, smokes) {
   const boatGeo = makeBoatGeo(), raftGeo = makeRaftGeo();
   const NBT = 9, boats = new T.InstancedMesh(boatGeo, patch(new T.MeshLambertMaterial({ vertexColors: true, side: T.DoubleSide })), NBT); boats.frustumCulled = false; scene.add(boats);
   // three boats on the reservoir, each keeping to its own stretch of water clear of the islands, so they never bunch up; the rest drift on the river reaches
-  const LAKE = [[3.165, -16, 5], [3.29, 20, 6], [3.405, -10, 5]], RIVT = [4.18, 4.62, 4.9, 5.5, 1.7, 0.45];
-  const fleet = [...Array(NBT)].map((_, i) => i < 3 ? { lake: 1, t0: LAKE[i][0], z0: LAKE[i][1] * 2, rad: LAKE[i][2], sp: (i % 2 ? 1 : -1) * 0.35, ph: i * 1.7 } : { t0: RIVT[i - 3], sp: i % 2 ? 1 : -1, ph: i * 2.1, off: (i % 2 ? 1 : -1) * 2.2 });
+  const LAKE = [[3.165, -16, 5], [3.29, 20, 6], [3.37, -10, 5]], RIVT = [4.18, 4.62, 4.9, 5.5, 1.7, 0.45];
+  const fleet = [...Array(NBT)].map((_, i) => i < 3 ? { lake: 1, t0: LAKE[i][0], z0: LAKE[i][1] * 2, rad: LAKE[i][2], sp: (i % 2 ? 1 : -1) * 0.35, ph: i * 1.7 } : { t0: RIVT[i - 3], sp: i % 2 ? 1 : -1, ph: i * 2.1, k: 0 });
+  // how far to one side of the stream's middle a boat may go and still float, its whole length over water deep enough (worked out once along each reach)
+  const room = (t, side) => { let o = 0; for (let q = 0.4; q < 9; q += 0.2) { let ok = true; for (const ds of [-3.6, 0, 3.6]) { const tt = t + ds / R, zz = riverZ(t) + (riverZ(tt) - riverZ(t)) + side * (q + 0.9); if (terrain(tt, zz) > waterLevel(tt, zz) - 0.4) ok = false; } if (!ok) break; o = q; } return o; };
+  for (const f of fleet) if (!f.lake) { f.room = []; for (let j = 0; j <= 40; j++) { const t = f.t0 + 0.11 * (j / 20 - 1); f.room.push([room(t, -1), room(t, 1)]); } }
+  const roomAt = (f, t, side) => { const x = min(39.999, max(0, ((t - f.t0) / 0.11 + 1) * 20)), j = floor(x), k = side < 0 ? 0 : 1; return f.room[j][k] + (f.room[j + 1][k] - f.room[j][k]) * (x - j); };
+  // it turns where the stream is widest at either end of its reach; where that is too narrow for its length it does not turn there but drifts back as it lies
+  for (const f of fleet) if (!f.lake) { const best = (a, b) => { let bt = f.t0, bw = -1; for (let q = 0; q <= 30; q++) { const t = f.t0 + a + (b - a) * q / 30, w = min(roomAt(f, t, -1), roomAt(f, t, 1)); if (w > bw) { bw = w; bt = t; } } return [bt, bw]; }, [ta, wa] = best(-0.1, -0.035), [tb, wb] = best(0.035, 0.1); f.tm0 = (ta + tb) / 2; f.amp = (tb - ta) / 2; f.turns = min(wa, wb) > 3.7; }
+  // a boat's place: the lake's go round in slow ovals, the river's up one side of the stream and down the other, turning at the ends as they drift
+  const placeBoat = (f, tm, me, o) => {
+    if (f.lake) { const a = f.ph + tm * f.sp / f.rad * 0.9; o.t = f.t0 + cos(a) * f.rad / R; o.z = riverZ(f.t0) + f.z0 * 0.5 + sin(a) * f.rad * 0.7; return o; }
+    const a = tm * 0.012 * f.sp + f.ph, s = sin(a), c = cos(a); o.t = f.tm0 + f.amp * s; const side = c >= 0 ? 1 : -1, w = min(2, roomAt(f, o.t, side) * 0.55); let off = f.turns ? side * w * min(1, abs(c) * 4) : min(2.2, roomAt(f, o.t, 1) * 0.6) * 0.7;
+    // meeting the visitor's raft, which keeps to the middle, it goes over to the side with more water and lets it by; where the stream is too narrow it waits there close by the bank
+    if (me) { const dS = abs(wrap(o.t - me.t)) * R, k = sm(40, 16, dS); if (k > 0) { const l = roomAt(f, o.t, -1), rr = roomAt(f, o.t, 1), sd = f.sd || (f.sd = off >= 0 ? (rr > 2.2 || rr >= l ? 1 : -1) : (l > 2.2 || l >= rr ? -1 : 1)), far = sd * min(3.4, sd < 0 ? l : rr); off += (far - off) * k; } else f.sd = 0; }
+    o.z = riverZ(o.t) + off; return o; };
+  const b0 = {}, b1 = {};
   return {
-    boatGeo, raftGeo, boatMat: boats.material,
+    boatGeo, raftGeo, boatMat: boats.material, fleet, placeBoat,
     resize(px, h) { uPx.value = px; uH.value = h * px * 0.9; },
     update(tm, phi, me, cp) {
       for (let i = 0; i < NB; i++) {
-        const b = birds[i], t = b.t0 + tm * b.sp + 0.03 * sin(tm * 0.21 + b.ph), z = b.z0 + 9 * sin(tm * 0.13 + b.ph), h = b.h0 + 4 * sin(tm * 0.17 + b.ph * 2);
+        const b = birds[i], t = b.t0 + tm * b.sp + 0.03 * sin(tm * 0.21 + b.ph), z = b.z0 + 9 * sin(tm * 0.13 + b.ph), h = max(b.h0 + 4 * sin(tm * 0.17 + b.ph * 2), terrain(t, z) + 9, terrain(t + 8 / R, z) + 7, terrain(t - 8 / R, z) + 7); // (over the hills, not through them)
         const day = sm(0.05, 0.3, sin(ALPHA) * sin(phi - t)), s = 1.5 * day * (cp ? sm(12, 40, P(t, z, h, BP_).distanceTo(cp)) : 1); // (a bird that passes close to the eye shrinks away rather than sweep across the view as a black wedge)
         frame(t, z, h, 0.3 * cos(tm * 0.13 + b.ph), s, m);
         const fa = sin(tm * (7 + b.a) + b.ph) * 0.7 + 0.15;
@@ -100,11 +114,9 @@ export function buildLife(scene, smokes) {
       }
       wl.instanceMatrix.needsUpdate = wr.instanceMatrix.needsUpdate = true;
       for (let i = 0; i < NBT; i++) {
-        const f = fleet[i]; let t, z, yaw;
-        if (f.lake) { const a = f.ph + tm * f.sp / f.rad * 0.9, d = Math.sign(f.sp); t = f.t0 + cos(a) * f.rad / R; z = riverZ(f.t0) + f.z0 * 0.5 + sin(a) * f.rad * 0.7; yaw = Math.atan2(-sin(a) * d, cos(a) * 0.7 * d); }
-        else { const s = sin(tm * 0.012 + f.ph); t = f.t0 + 0.07 * s; z = riverZ(t) + f.off; yaw = (cos(tm * 0.012 + f.ph) > 0 ? PI / 2 : -PI / 2);
-          // a boat meeting the walker's raft keeps to the far side of the river and passes it there, never alongside
-          if (me) { const dS = abs(wrap(t - me.t)) * R, k = sm(34, 14, dS), side = me.z > riverZ(t) ? -1 : 1, w = riverW(t); z = lerp(z, riverZ(t) + side * Math.max(2.2, w - 1.5), k); if (dS < 8 && abs(z - me.z) < 4.5) z = me.z + side * 4.5; } }
+        const f = fleet[i]; placeBoat(f, tm - 0.6, me, b0); placeBoat(f, tm, me, b1); const { t, z } = b1; // it points the way it goes, turning as a boat turns; meeting the raft it lies along the stream
+        { const ds = wrap(b1.t - b0.t) * R, dz = b1.z - b0.z, along = Math.atan2(R * 0.02, riverZ(t + 0.01) - riverZ(t - 0.01)), way = f.turns === false ? along : Math.hypot(ds, dz) > 1e-4 ? Math.atan2(ds, dz) : f.yaw ?? along; f.yaw ??= way; let d = wrap(way - f.yaw); const dtm = min(0.1, max(0, tm - (f.tm ?? tm))); f.tm = tm; if (dtm == 0) f.yaw = way; else f.yaw += max(-0.25 * dtm, min(0.25 * dtm, d * dtm)); }
+        const yaw = f.yaw;
         frame(t, z, waterLevel(t, z) - 0.06 + 0.025 * sin(tm * 1.3 + i), yaw, 1.15, m); boats.setMatrixAt(i, m);
       }
       boats.instanceMatrix.needsUpdate = true;

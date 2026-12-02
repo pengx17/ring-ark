@@ -55,23 +55,24 @@ export function buildSky(scene) {
     o[0] = lerp(0.2, 0.86, q) * (0.9 + 0.1 * st); o[1] = lerp(0.36, 0.8, q); o[2] = lerp(0.5, 0.72, q * q);
   });
   const WORLD = { key: 'planet', tsl: { setup: n => realLight(n, 0.04) } }; // (the worlds outside: plainly lit, their night sides all but black)
+  const worlds = new T.Group(); worlds.rotation.z = -2.18; sky.add(worlds); // (turned so the planet stands behind the ship as the flight comes in)
   const PR = 3300, pdir = new T.Vector3(0.3, 0.42, -1).normalize();
   const planet = new T.Mesh(new T.SphereGeometry(PR, 64, 40), patch(new T.MeshStandardMaterial({ map: pt, roughness: 1, fog: false }), WORLD));
-  planet.position.copy(pdir).multiplyScalar(D); planet.rotation.set(0.4, 0, 0.3); sky.add(planet);
+  planet.position.copy(pdir).multiplyScalar(D); planet.rotation.set(0.4, 0, 0.3); worlds.add(planet);
   const atmo = new T.Mesh(new T.SphereGeometry(PR * 1.045, 64, 40), atmoMat(vec3(0.35, 0.6, 1)));
-  atmo.position.copy(planet.position); sky.add(atmo);
+  atmo.position.copy(planet.position); worlds.add(atmo);
   const rc = document.createElement('canvas'); rc.width = 512; rc.height = 4;
   { const x = rc.getContext('2d'), im = x.createImageData(512, 4); for (let i = 0; i < 512; i++) { const a = max(0, noise(i * 0.045, 1.5, 0) * 0.6 + noise(i * 0.2, 3, 0) * 0.4 + 0.45) * sm(0, 30, i) * sm(512, 470, i) * (i > 300 && i < 325 ? 0.1 : 1); for (let j = 0; j < 4; j++) { const k = (j * 512 + i) * 4; im.data[k] = 150; im.data[k + 1] = 135; im.data[k + 2] = 115; im.data[k + 3] = min(255, a * 190); } } x.putImageData(im, 0, 0); }
   const rg = new T.RingGeometry(PR * 1.4, PR * 2.05, 128, 1), ruv = rg.attributes.uv, rp = rg.attributes.position;
   for (let i = 0; i < ruv.count; i++) ruv.setXY(i, (Math.hypot(rp.getX(i), rp.getY(i)) - PR * 1.4) / (PR * 0.65), 0.5);
   const rt = new T.CanvasTexture(rc); rt.colorSpace = T.SRGBColorSpace;
   const ring = new T.Mesh(rg, patch(new T.MeshStandardMaterial({ map: rt, transparent: true, side: T.DoubleSide, fog: false, depthWrite: false, roughness: 1 }), WORLD));
-  ring.position.copy(planet.position); ring.rotation.set(1.25, 0.35, 0); sky.add(ring);
+  ring.position.copy(planet.position); ring.rotation.set(1.25, 0.35, 0); ring.quaternion.setFromUnitVectors(new T.Vector3(0, 0, 1), new T.Vector3(0.843, 0.154, 0.514).normalize().applyAxisAngle(new T.Vector3(0, 0, 1), 2.18)); worlds.add(ring) /* (its sunlit face towards the ship, seen aslant) */;
   // more worlds of this system
   const body = (dir, rad, fn, atmoC) => {
     const mesh = new T.Mesh(new T.SphereGeometry(rad, 48, 32), patch(new T.MeshStandardMaterial({ map: canvasTex(512, 256, fn), roughness: 1, fog: false }), WORLD));
-    mesh.position.copy(new T.Vector3(...dir).normalize()).multiplyScalar(D); mesh.rotation.set(r() * 3, r() * 3, 0); sky.add(mesh);
-    if (atmoC) { const a = new T.Mesh(new T.SphereGeometry(rad * 1.05, 48, 32), atmoMat(atmoC)); a.position.copy(mesh.position); sky.add(a); }
+    mesh.position.copy(new T.Vector3(...dir).normalize()).multiplyScalar(D); mesh.rotation.set(r() * 3, r() * 3, 0); worlds.add(mesh);
+    if (atmoC) { const a = new T.Mesh(new T.SphereGeometry(rad * 1.05, 48, 32), atmoMat(atmoC)); a.position.copy(mesh.position); worlds.add(a); }
     return mesh;
   };
   const craters = [...Array(60)].map(() => { const v = new T.Vector3(r() - 0.5, r() - 0.5, r() - 0.5).normalize(); return [v.x, v.y, v.z, 0.03 + r() * r() * 0.16]; });
