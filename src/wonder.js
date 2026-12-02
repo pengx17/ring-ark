@@ -1,6 +1,7 @@
 import * as T from 'three';
 import { MarchingCubes } from 'three/examples/jsm/objects/MarchingCubes.js';
-import { R, PI, TAU, sin, cos, abs, max, min, hypot, floor, sm, lerp, noise, rng, P, frame, patch, Builder, merge, U, SMOOTH, crease } from './common.js';
+import { R, PI, TAU, sin, cos, max, min, hypot, floor, sm, noise, rng, P, frame, patch, Builder, merge, setColor, U, crease } from './common.js';
+import { Fn, vec3, vec4, uv, abs as tAbs, clamp, dot, length, mod, normalize, sin as tSin, smoothstep, cameraPosition } from 'three/tsl';
 import { pavilion } from './east.js';
 import { softPine } from './trees.js';
 
@@ -11,7 +12,7 @@ import { softPine } from './trees.js';
 export function buildWonder(scene, mats, lamps, smokes) {
   const T0 = 0.6, Z0 = -48, RI = 44, M = frame(T0, Z0, R - RI, 0).clone().multiply(new T.Matrix4().makeScale(1.45, 1.45, 1.45)); // island top lies RI metres from the axis
   const r = rng(7171), Q = new T.Vector3();
-  const rockM = patch(new T.MeshStandardMaterial({ vertexColors: true, flatShading: !SMOOTH, roughness: 0.95, fog: false }), { key: 'wonder' }); // a hero object near the axis: kept clear of the distance haze
+  const rockM = patch(new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, fog: false }), { key: 'wonder' }); // a hero object near the axis: kept clear of the distance haze
 
   // the island body: a density field turned into a surface, flat-shaded; local +y points to the axis
   const N = 52, S = 70, top = (x, z) => 1.6 * noise(x * 0.06 + 3, 1, z * 0.06) + 5 * sm(14, 2, hypot(x - 4, z + 3)) + 2.5 * sm(9, 1, hypot(x + 9, z - 6));
@@ -40,7 +41,7 @@ export function buildWonder(scene, mats, lamps, smokes) {
   B.push(4, top(4, -3) - 0.2, -3, 0.5); pavilion(B, r, 6, 5, 2, lamps); B.pop();
   B.add('slab', new T.CylinderGeometry(1.6, 1.6, 0.4, 10), -9, top(-9, 6) + 0.2, 6, { c: [0.7, 0.68, 0.62] });
   const fb = B.finish(scene, mats); for (const k in fb) { fb[k].castShadow = true; }
-  { const kinds = [1, 2, 3].map(sd => softPine(sd + 40, [0.065, 0.2, 0.13])), pm = patch(new T.MeshStandardMaterial({ vertexColors: true, flatShading: !SMOOTH, roughness: 0.92 }), { key: 'wpine' });
+  { const kinds = [1, 2, 3].map(sd => softPine(sd + 40, [0.065, 0.2, 0.13])), pm = patch(new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.92 }), { key: 'wpine' });
     const lists = kinds.map(() => []);
     for (let i = 0; i < 70; i++) { const a = r() * TAU, rr = 6 + r() * 15, x = cos(a) * rr, z = sin(a) * rr; if (hypot(x - 4, z + 3) < 7 || prof(0) * 0.95 < hypot(x, z * 1.08)) continue; lists[floor(r() * 3)].push(M.clone().multiply(new T.Matrix4().compose(Q.set(x, top(x, z) - 0.3, z), new T.Quaternion().setFromAxisAngle(new T.Vector3(0, 1, 0), r() * TAU), new T.Vector3().setScalar(0.35 + r() * 0.35)))); }
     kinds.forEach((k, j) => { for (const part of [k.leaf, k.trunk]) { const im = new T.InstancedMesh(part, pm, lists[j].length); lists[j].forEach((m, i) => im.setMatrixAt(i, m)); im.castShadow = true; im.frustumCulled = false; scene.add(im); } }); }
@@ -50,7 +51,7 @@ export function buildWonder(scene, mats, lamps, smokes) {
     for (const [x, z, za] of [[13, 11, 22], [-13, 11, 22], [13, -11, -22], [-13, -11, -22]]) {
       A.set(x, top(x, z) - 0.5, z); Bv.set(0, (RI - 2.6) / 1.45, za / 1.45); d.subVectors(Bv, A); const L = d.length(), nL = floor(L / 0.95); d.normalize(); q.setFromUnitVectors(up, d);
       for (let i = 0; i < nL; i++) { const u = (i + 0.5) / nL, sag = sin(u * PI) * 2.2; const g2 = linkG.clone(); g2.rotateY(PI / 2); if (i % 2) g2.rotateZ(PI / 2); g2.applyQuaternion(q); g2.translate(A.x + d.x * L * u, A.y + d.y * L * u - sag, A.z + d.z * L * u); links.push(g2); } }
-    const cg = merge(links.map(l => { l.deleteAttribute('uv'); return l; })); cg.applyMatrix4(M); const cm = new T.Mesh(cg, mats.frame); cm.castShadow = true; scene.add(cm); }
+    const cg = merge(links.map(l => { l.deleteAttribute('uv'); return l; })); cg.applyMatrix4(M); setColor(cg, [0, 0, 0]); /* (black iron) */ const cm = new T.Mesh(cg, mats.frame); cm.castShadow = true; scene.add(cm); }
 
   // the falls: three veils leave the rim and trail off against the spin, widening and thinning into spray
   { const fallMat = mats.fall, rim = [[-18, 6], [-14, -14], [9, 19]], parts = [], p0 = new T.Vector3(), c = new T.Vector3(), tg = new T.Vector3(), a = new T.Vector3(), b = new T.Vector3(), pa = new T.Vector3(), pb = new T.Vector3();
@@ -67,13 +68,11 @@ export function buildWonder(scene, mats, lamps, smokes) {
     const fm = new T.Mesh(merge(parts), fallMat); fm.frustumCulled = false; scene.add(fm); }
 
   // a bow in the spray when the sun is behind the viewer
-  { const bc = P(T0 + 0.55, Z0, R - 85), bow = new T.Mesh(new T.PlaneGeometry(70, 70), new T.ShaderMaterial({ uniforms: { uSun: U.uSun, uCamDay: U.uCamDay, uC: { value: bc } }, transparent: true, depthWrite: false, blending: T.AdditiveBlending,
-      vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
-      fragmentShader: `uniform vec3 uSun, uC; uniform float uCamDay; varying vec2 vUv;
-        vec3 hue(float h){ return clamp(abs(mod(h * 6. + vec3(0., 4., 2.), 6.) - 3.) - 1., 0., 1.); }
-        void main(){ float r = length(vUv - .5) * 2., b = (r - .74) / .14; if (b < 0. || b > 1. || vUv.y < .5) discard;
-          float k = sin(b * 3.1416) * smoothstep(.5, .62, vUv.y) * uCamDay * smoothstep(.0, .4, -dot(normalize(uC - cameraPosition), uSun)) * .12;
-          gl_FragColor = vec4(hue(.82 * (1. - b)) * k, 1.); }` }));
+  { const bc = P(T0 + 0.55, Z0, R - 85), bm = new T.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, fog: false, blending: T.AdditiveBlending });
+    bm.colorNode = Fn(() => { const q = uv(), b = length(q.sub(0.5)).mul(2).sub(0.74).div(0.14).toVar(); b.lessThan(0).or(b.greaterThan(1)).or(q.y.lessThan(0.5)).discard();
+      const k = tSin(b.mul(3.1416)).mul(smoothstep(0.5, 0.62, q.y)).mul(U.uCamDay).mul(smoothstep(0, 0.4, dot(normalize(vec3(bc.x, bc.y, bc.z).sub(cameraPosition)), U.uSun).negate())).mul(0.12);
+      return vec4(clamp(tAbs(mod(b.oneMinus().mul(0.82 * 6).add(vec3(0, 4, 2)), 6).sub(3)).sub(1), 0, 1).mul(k), 1); })(); // (the hue runs round the band)
+    bm.aoK = 0; const bow = new T.Mesh(new T.PlaneGeometry(70, 70), bm);
     bow.position.copy(bc); bow.frustumCulled = false; bow.onBeforeRender = (r_, s_, cam) => { bow.quaternion.copy(cam.quaternion); bow.updateMatrixWorld(); }; scene.add(bow); }
 
   return { t: T0, z: Z0, ri: RI };

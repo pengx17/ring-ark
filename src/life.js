@@ -1,7 +1,8 @@
 import * as T from 'three';
-import { R, HW, PI, TAU, ALPHA, sin, cos, abs, max, min, sm, rng, frame, patch, U, AX } from './common.js';
-import { waterLevel, riverZ, riverW, biome } from './terrain.js';
-import { merge, setColor, P, wrap, STY, crease, lerp } from './common.js';
+import { R, PI, ALPHA, sin, cos, abs, max, sm, lerp, rng, P, wrap, frame, patch, merge, setColor, crease, U, AX } from './common.js';
+import { float, vec3, vec4, uniform, texture, uv, clamp, cross, dot, fract, mix, mod, normalize, pow, sin as tSin, smoothstep, cameraPosition, cameraViewMatrix, vertexStage } from 'three/tsl';
+import { pointQuads, inst, disc, sstep } from './tsl_props.js';
+import { waterLevel, riverZ, riverW } from './terrain.js';
 
 export const makeBoatGeo = () => {
     // a wupeng boat of the water towns: a long slender hull of dark oiled planks, its sheer sweeping up at bow and stern, a pale
@@ -58,56 +59,27 @@ export function buildLife(scene, smokes) {
   const NB = 90, wing = s => { const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute([0.16, 0, 0, -0.2, 0, 0, -0.06, 0, s * 0.62, 0.16, 0, 0, -0.06, 0, s * 0.62, 0.05, 0.02, s * 0.3], 3)); g.computeVertexNormals(); return g; };
   const bm = patch(new T.MeshLambertMaterial({ color: 0x1c1c20, side: T.DoubleSide }));
   const wl = new T.InstancedMesh(wing(1), bm, NB), wr = new T.InstancedMesh(wing(-1), bm, NB);
-  wl.frustumCulled = wr.frustumCulled = false; if (!(typeof location != 'undefined' && location.search.includes('nobird'))) scene.add(wl, wr);
+  wl.frustumCulled = wr.frustumCulled = false; scene.add(wl, wr);
   const birds = [...Array(NB)].map((_, i) => { const f = i % 6; return { f, t0: f * 1.05 + r() * 0.12, z0: (r() - 0.5) * 30 + (f % 2 ? 14 : -12), h0: 26 + f * 5 + r() * 9, ph: r() * 9, sp: 0.03 + 0.004 * f, a: 0.5 + r() }; });
   const m = new T.Matrix4(), rot = new T.Matrix4(), mm = new T.Matrix4(), BP_ = new T.Vector3();
+  const uPx = uniform(1), uH = uniform(900), rnd = (n, k) => { const a = new Float32Array(n * 3); for (let i = 0; i < a.length; i++) a[i] = Math.random() * k; return inst(a, 3); };
+  const around = (p, k) => mod(p.sub(cameraPosition).add(k / 2), k).sub(k / 2).add(cameraPosition), depth = p => cameraViewMatrix.mul(vec4(p, 1)).z.negate(); // (a box of points that goes with the camera, each wrapping round to the far side)
   // ---- fireflies
-  const fl = new T.Points(new T.BufferGeometry(), new T.ShaderMaterial({
-    uniforms: { uTime: U.uTime, uCamDay: U.uCamDay, uPx: { value: 1 } }, transparent: true, depthWrite: false, blending: T.AdditiveBlending,
-    vertexShader: `uniform float uTime, uPx; varying float vA;
-      void main(){ vec3 ph = fract(position * .731) * 6.283; vec3 p = position + vec3(sin(uTime * .5 + ph.x), sin(uTime * .37 + ph.y), sin(uTime * .43 + ph.z)) * 1.6;
-        p = mod(p - cameraPosition + 22., 44.) - 22. + cameraPosition;
-        vec4 mv = viewMatrix * vec4(p, 1.); gl_Position = projectionMatrix * mv; float d = -mv.z;
-        gl_PointSize = uPx * clamp(60. / d, 1.5, 7.); vA = smoothstep(22., 14., d) * smoothstep(.5, 2., d) * pow(.5 + .5 * sin(uTime * 1.7 + ph.x * 3.), 3.); }`,
-    fragmentShader: `uniform float uCamDay; varying float vA; void main(){ float d = length(gl_PointCoord - .5); gl_FragColor = vec4(vec3(.75, 1., .3) * 3. * smoothstep(.5, 0., d) * vA * (1. - smoothstep(.05, .4, uCamDay)), 1.); }`,
-  }));
-  { const a = new Float32Array(500 * 3); for (let i = 0; i < a.length; i++) a[i] = Math.random() * 44; fl.geometry.setAttribute('position', new T.BufferAttribute(a, 3)); }
-  fl.frustumCulled = false; scene.add(fl);
-  // ---- pollen and seed fluff drifting on the wind by day, catching the sun
-  const pol = new T.Points(new T.BufferGeometry(), new T.ShaderMaterial({
-    uniforms: { uTime: U.uTime, uCamDay: U.uCamDay, uPx: fl.material.uniforms.uPx }, transparent: true, depthWrite: false, blending: T.AdditiveBlending,
-    vertexShader: `uniform float uTime, uPx; varying float vA;
-      void main(){ vec3 ph = fract(position * .913) * 6.283; float th = atan(cameraPosition.x, -cameraPosition.y); vec3 wind = vec3(cos(th), sin(th), 0.);
-        vec3 p = position + wind * uTime * 1.1 + vec3(sin(uTime * .31 + ph.x), sin(uTime * .23 + ph.y), sin(uTime * .27 + ph.z)) * 1.2;
-        p = mod(p - cameraPosition + 18., 36.) - 18. + cameraPosition;
-        vec4 mv = viewMatrix * vec4(p, 1.); gl_Position = projectionMatrix * mv; float d = -mv.z;
-        gl_PointSize = uPx * clamp(26. / d, 1., 3.5); vA = smoothstep(18., 9., d) * smoothstep(.6, 2.5, d) * .45; }`,
-    fragmentShader: `uniform float uCamDay; varying float vA; void main(){ float d = length(gl_PointCoord - .5); gl_FragColor = vec4(vec3(1., .95, .8) * .9 * smoothstep(.5, .1, d) * vA * smoothstep(.3, .7, uCamDay), 1.); }`,
-  }));
-  { const a = new Float32Array(350 * 3); for (let i = 0; i < a.length; i++) a[i] = Math.random() * 36; pol.geometry.setAttribute('position', new T.BufferAttribute(a, 3)); }
-  pol.frustumCulled = false; if (STY != 1) scene.add(pol); // (sty 1: no specks of light drifting about: noise, read as white pinholes)
+  const fl = (() => { const q = rnd(500, 44), t = U.uTime, ph = fract(q.mul(0.731)).mul(6.283);
+    const p = around(q.add(vec3(tSin(t.mul(0.5).add(ph.x)), tSin(t.mul(0.37).add(ph.y)), tSin(t.mul(0.43).add(ph.z))).mul(1.6)), 44), d = depth(p);
+    const vA = vertexStage(sstep(22, 14, d).mul(smoothstep(0.5, 2, d)).mul(pow(tSin(t.mul(1.7).add(ph.x.mul(3))).mul(0.5).add(0.5), 3)));
+    return pointQuads(500, { at: p, px: clamp(float(60).div(d), 1.5, 7).mul(uPx), color: vec4(vec3(0.75, 1, 0.3).mul(3).mul(sstep(0.5, 0, disc())).mul(vA).mul(sstep(0.4, 0.05, U.uCamDay)), 1), blending: T.AdditiveBlending }); })();
+  scene.add(fl);
   // ---- chimney smoke
   const NP = 14, n = smokes.length * NP, pos = new Float32Array(n * 3), up = new Float32Array(n * 3), ph = new Float32Array(n), kd = new Float32Array(n);
   smokes.forEach((s, i) => { const u = s.p.clone().set(-sin(s.t), cos(s.t), 0); for (let k = 0; k < NP; k++) { const j = i * NP + k; pos.set([s.p.x, s.p.y, s.p.z], j * 3); up.set([u.x, u.y, u.z], j * 3); ph[j] = k / NP + r() * 0.05 + i * 0.37; kd[j] = s.mist || 0; } });
-  const sg = new T.BufferGeometry(); sg.setAttribute('position', new T.BufferAttribute(pos, 3)); sg.setAttribute('aUp', new T.BufferAttribute(up, 3)); sg.setAttribute('aPh', new T.BufferAttribute(ph, 1)); sg.setAttribute('aK', new T.BufferAttribute(kd, 1));
   const sc = document.createElement('canvas'); sc.width = sc.height = 64; { const x = sc.getContext('2d'), g = x.createRadialGradient(32, 32, 0, 32, 32, 32); g.addColorStop(0, 'rgba(255,255,255,.55)'); g.addColorStop(0.5, 'rgba(255,255,255,.22)'); g.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = g; x.fillRect(0, 0, 64, 64); }
-  const smoke = new T.Points(sg, new T.ShaderMaterial({
-    uniforms: { uTime: U.uTime, uSun: U.uSun, uSunT: U.uSunT, uTube: U.uTube, uPx: { value: 1 }, uH: { value: 900 }, tMap: { value: new T.CanvasTexture(sc) } }, transparent: true, depthWrite: false,
-    vertexShader: `attribute vec3 aUp; attribute float aPh, aK; varying float vK; uniform float uTime, uPx, uH, uSunT, uTube; uniform vec3 uSun; varying float vA, vL;
-      void main(){ vK = aK; float a = fract(uTime * mix(.07, .16, aK) + aPh); vec3 side = normalize(cross(aUp, vec3(0., 0., 1.)));
-        vec3 p = position + aUp * (a * mix(9., 5., aK)) + side * (a * a * 5. * (1. - aK) + sin(a * 9. + aPh * 40.) * mix(.35, 1.6, aK)) + vec3(0., 0., 1.) * a * mix(1.5, 5., aK);
-        vec4 mv = viewMatrix * vec4(p, 1.); gl_Position = projectionMatrix * mv;
-        gl_PointSize = uPx * uH * (.5 + 2.4 * a) * (1. + 2.2 * aK) / max(1., -mv.z); vA = smoothstep(0., .08, a) * (1. - a) * (1. - a) * smoothstep(2., 11., -mv.z) * mix(1., .6, aK);
-        float ta_ = (atan(-aUp.x, aUp.y) - uSunT) * uTube; vec3 sl_ = vec3(cos(ta_) * uSun.x - sin(ta_) * uSun.y, sin(ta_) * uSun.x + cos(ta_) * uSun.y, uSun.z); vL = mix(.025, 1., smoothstep(-.08, .3, dot(aUp, sl_))); }`,
-    fragmentShader: `uniform sampler2D tMap; varying float vA, vL, vK; void main(){ gl_FragColor = vec4(mix(vec3(.55, .56, .58), vec3(.95, .97, 1.), vK) * vL, texture2D(tMap, gl_PointCoord).a * vA * .8); }`,
-  }));
-  smoke.frustumCulled = false; smoke.renderOrder = 4; scene.add(smoke);
-  // koi circling under the surface of the lake
-  const NK = STY == 1 ? 0 : 46, // koi belong in ponds; from the reservoir's banks they read as specks of litter on the water
-   _nk = 0, kg = new T.SphereGeometry(1, 8, 6); kg.scale(0.07, 0.06, 0.28);
-  { const p = kg.attributes.position; for (let i = 0; i < p.count; i++) if (p.getZ(i) < -0.2) { p.setX(i, p.getX(i) * 0.2); p.setY(i, p.getY(i) * 2.2); p.setZ(i, p.getZ(i) - 0.1); } kg.computeVertexNormals(); }
-  const koi = new T.InstancedMesh(kg, patch(new T.MeshLambertMaterial()), NK), kc = new T.Color(); koi.frustumCulled = false; scene.add(koi);
-  const fish = [...Array(NK)].map((_, i) => { const t0 = 3.14 + r() * 0.3, w = riverW(t0); koi.setColorAt(i, kc.set([0xff7a2a, 0xf4f0e6, 0xd8361e, 0xffb04a, 0x33302c][i % 5])); return { t0, z0: riverZ(t0) + (r() * 2 - 1) * (w - 9), rad: 1.5 + r() * 4, sp: (0.25 + r() * 0.4) * (r() < 0.5 ? 1 : -1), ph: r() * 9, d: 0.22 + r() * 0.4, s: 0.8 + r() * 0.9 }; });
+  const smoke = (() => { const aUp = inst(up, 3), aPh = inst(ph, 1), aK = inst(kd, 1), a = fract(U.uTime.mul(mix(0.07, 0.16, aK)).add(aPh)), K = aK.oneMinus(), side = normalize(cross(aUp, vec3(0, 0, 1)));
+    const p = inst(pos, 3).add(aUp.mul(a.mul(mix(9, 5, aK)))).add(side.mul(a.mul(a).mul(5).mul(K).add(tSin(a.mul(9).add(aPh.mul(40))).mul(mix(0.35, 1.6, aK))))).add(vec3(0, 0, 1).mul(a.mul(mix(1.5, 5, aK)))), d = depth(p);
+    const vA = vertexStage(smoothstep(0, 0.08, a).mul(a.oneMinus().pow(2)).mul(smoothstep(2, 11, d)).mul(mix(1, 0.6, aK)));
+    const vL = vertexStage(mix(0.025, 1, smoothstep(-0.08, 0.3, dot(aUp, U.uSun))));
+    return pointQuads(n, { at: p, px: uPx.mul(uH).mul(a.mul(2.4).add(0.5)).mul(aK.mul(2.2).add(1)).div(d.max(1)), color: vec4(mix(vec3(0.55, 0.56, 0.58), vec3(0.95, 0.97, 1), vertexStage(aK)).mul(vL), texture(new T.CanvasTexture(sc), uv()).a.mul(vA).mul(0.8)) }); })();
+  smoke.renderOrder = 4; if (n) scene.add(smoke);
   // awning boats drifting on the lake and the Li River reach
   // awning boat: a solid lofted hull (gunwale, bilge, keel, with a deck closing it), ends swept up, arched mat cover on hoops, bow lantern
   const boatGeo = makeBoatGeo(), raftGeo = makeRaftGeo();
@@ -115,37 +87,18 @@ export function buildLife(scene, smokes) {
   // three boats on the reservoir, each keeping to its own stretch of water clear of the islands, so they never bunch up; the rest drift on the river reaches
   const LAKE = [[3.165, -16, 5], [3.29, 20, 6], [3.405, -10, 5]], RIVT = [4.18, 4.62, 4.9, 5.5, 1.7, 0.45];
   const fleet = [...Array(NBT)].map((_, i) => i < 3 ? { lake: 1, t0: LAKE[i][0], z0: LAKE[i][1] * 2, rad: LAKE[i][2], sp: (i % 2 ? 1 : -1) * 0.35, ph: i * 1.7 } : { t0: RIVT[i - 3], sp: i % 2 ? 1 : -1, ph: i * 2.1, off: (i % 2 ? 1 : -1) * 2.2 });
-  // sea of clouds over the Huangshan reach: a drifting deck half-way up the peaks, seen from below as a soft ceiling and from afar as peaks standing out of cloud
-  const cg = (() => { const NT_ = 90, NZ_ = 20, pos = [], idx = [], v = new T.Vector3(); for (let i = 0; i <= NT_; i++) for (let j = 0; j <= NZ_; j++) { P(0.22 + (i / NT_ * 2 - 1) * 0.74, (j / NZ_ * 2 - 1) * (HW - 1), 31, v); pos.push(v.x, v.y, v.z); if (i < NT_ && j < NZ_) { const a = i * (NZ_ + 1) + j, c = a + NZ_ + 1; idx.push(a, a + 1, c, a + 1, c + 1, c); } } const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); g.setIndex(idx); return g; })();
-  const cloud = new T.Mesh(cg, new T.ShaderMaterial({ uniforms: { uTime: U.uTime, uSun: U.uSun, uSunT: U.uSunT, uTube: U.uTube }, transparent: true, depthWrite: false, side: T.DoubleSide,
-    vertexShader: 'varying vec3 vW; void main(){ vW = position; gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.); }',
-    fragmentShader: `uniform float uTime, uSunT, uTube; uniform vec3 uSun; varying vec3 vW;
-      float h3(vec3 p){ p = fract(p * .3183099 + .1); p *= 17.; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
-      float vn(vec3 x){ vec3 i = floor(x), f = fract(x); f = f * f * (3. - 2. * f); return mix(mix(mix(h3(i), h3(i + vec3(1,0,0)), f.x), mix(h3(i + vec3(0,1,0)), h3(i + vec3(1,1,0)), f.x), f.y), mix(mix(h3(i + vec3(0,0,1)), h3(i + vec3(1,0,1)), f.x), mix(h3(i + vec3(0,1,1)), h3(i + vec3(1,1,1)), f.x), f.y), f.z); }
-      void main(){ float th = atan(vW.x, -vW.y), e = 1. - smoothstep(.45, .74, abs(th - .22)); vec3 q = vW * .022 + vec3(uTime * .012, 0., uTime * .008);
-        float n = vn(q) * .55 + vn(q * 2.3) * .3 + vn(q * 5.1) * .15; float a = smoothstep(.5, .72, n) * e * smoothstep(${(HW - 1).toFixed(1)}, ${(HW - 22).toFixed(1)}, abs(vW.z));
-        float ta_ = (th - uSunT) * uTube; vec2 sl_ = vec2(cos(ta_) * uSun.x - sin(ta_) * uSun.y, sin(ta_) * uSun.x + cos(ta_) * uSun.y); float day = smoothstep(-.08, .3, dot(normalize(-vW.xy), sl_)); vec3 c = mix(vec3(.05, .07, .1), mix(vec3(.8, .84, .9), vec3(1., .93, .82), n), day);
-        gl_FragColor = vec4(c, a * .6); }` }));
-  cloud.renderOrder = 5; cloud.frustumCulled = false; // not added: from below the deck read as a flat white slab
   return {
     boatGeo, raftGeo, boatMat: boats.material,
-    noAO: [fl, smoke, pol],
-    resize(px, h) { fl.material.uniforms.uPx.value = px; smoke.material.uniforms.uPx.value = px; smoke.material.uniforms.uH.value = h * px * 0.9; },
+    resize(px, h) { uPx.value = px; uH.value = h * px * 0.9; },
     update(tm, phi, me, cp) {
       for (let i = 0; i < NB; i++) {
         const b = birds[i], t = b.t0 + tm * b.sp + 0.03 * sin(tm * 0.21 + b.ph), z = b.z0 + 9 * sin(tm * 0.13 + b.ph), h = b.h0 + 4 * sin(tm * 0.17 + b.ph * 2);
-        const day = sm(0.05, 0.3, sin(ALPHA) * sin(phi.tube != null ? phi.tube : phi - t)), s = 1.5 * day * (cp ? sm(12, 40, P(t, z, h, BP_).distanceTo(cp)) : 1); // (a bird that passes close to the eye shrinks away rather than sweep across the view as a black wedge)
+        const day = sm(0.05, 0.3, sin(ALPHA) * sin(phi - t)), s = 1.5 * day * (cp ? sm(12, 40, P(t, z, h, BP_).distanceTo(cp)) : 1); // (a bird that passes close to the eye shrinks away rather than sweep across the view as a black wedge)
         frame(t, z, h, 0.3 * cos(tm * 0.13 + b.ph), s, m);
         const fa = sin(tm * (7 + b.a) + b.ph) * 0.7 + 0.15;
         wl.setMatrixAt(i, mm.multiplyMatrices(m, rot.makeRotationAxis(AX, -fa))); wr.setMatrixAt(i, mm.multiplyMatrices(m, rot.makeRotationAxis(AX, fa)));
       }
       wl.instanceMatrix.needsUpdate = wr.instanceMatrix.needsUpdate = true;
-      for (let i = 0; i < NK; i++) {
-        const f = fish[i], a = f.ph + tm * f.sp / f.rad * 1.2, rr = f.rad * (1 + 0.25 * sin(tm * 0.2 + f.ph)), dir = Math.sign(f.sp);
-        const t = f.t0 + cos(a) * rr / R, z = f.z0 + sin(a) * rr;
-        frame(t, z, waterLevel(t, z) - f.d, Math.atan2(-sin(a) * dir, cos(a) * dir) + 0.25 * sin(tm * 6 + f.ph), f.s, m); koi.setMatrixAt(i, m);
-      }
-      koi.instanceMatrix.needsUpdate = true;
       for (let i = 0; i < NBT; i++) {
         const f = fleet[i]; let t, z, yaw;
         if (f.lake) { const a = f.ph + tm * f.sp / f.rad * 0.9, d = Math.sign(f.sp); t = f.t0 + cos(a) * f.rad / R; z = riverZ(f.t0) + f.z0 * 0.5 + sin(a) * f.rad * 0.7; yaw = Math.atan2(-sin(a) * d, cos(a) * 0.7 * d); }

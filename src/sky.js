@@ -1,5 +1,7 @@
 import * as T from 'three';
-import { PI, TAU, ALPHA, sin, cos, abs, max, min, exp, sm, lerp, noise, fbm, rng, U, patch } from './common.js';
+import { PI, TAU, ALPHA, sin, cos, abs, max, min, exp, sm, lerp, noise, fbm, rng, patch } from './common.js';
+import { uniform, vec3, vec4 } from 'three/tsl';
+import { pointQuads, inst, disc, sstep, atmoMat, realLight } from './tsl_props.js';
 
 function canvasTex(w, h, fn) {
   const c = document.createElement('canvas'); c.width = w; c.height = h;
@@ -26,14 +28,9 @@ export function buildSky(scene) {
     const m = Math.pow(r(), 9), tc = r(), b = 0.28 + 3.6 * m;
     col.set([b * lerp(1, 0.7, tc), b * lerp(0.82, 0.85, tc), b * lerp(0.65, 1.0, tc)], i * 3); size[i] = 0.8 + 2.2 * m;
   }
-  const sg = new T.BufferGeometry();
-  sg.setAttribute('position', new T.BufferAttribute(pos, 3)); sg.setAttribute('col', new T.BufferAttribute(col, 3)); sg.setAttribute('size', new T.BufferAttribute(size, 1));
-  const starMat = new T.ShaderMaterial({
-    uniforms: { uB: { value: 1 }, uPx: { value: 1 } }, transparent: true, depthWrite: false, blending: T.AdditiveBlending,
-    vertexShader: 'attribute float size; attribute vec3 col; uniform float uPx; varying vec3 vC; void main(){ vC = col; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); gl_PointSize = size * uPx; }',
-    fragmentShader: 'uniform float uB; varying vec3 vC; void main(){ float d = length(gl_PointCoord - .5); float a = smoothstep(.5, .05, d); gl_FragColor = vec4(vC * uB * a * a, 1.); }',
-  });
-  const stars = new T.Points(sg, starMat); stars.frustumCulled = false; stars.renderOrder = -9; sky.add(stars);
+  const uB = uniform(1), uPx = uniform(1), fall = sstep(0.5, 0.05, disc());
+  const stars = pointQuads(n, { at: inst(pos, 3), px: inst(size, 1).mul(uPx), color: vec4(inst(col, 3).mul(uB).mul(fall).mul(fall), 1), blending: T.AdditiveBlending });
+  const starMat = stars.material; starMat.uniforms = { uB, uPx }; stars.renderOrder = -9; sky.add(stars);
   // milky way
   const mw = canvasTex(1024, 512, (x, y, z, o) => {
     const b = x * GN.x + y * GN.y + z * GN.z, d = exp(-((b / 0.2) ** 2)), f = fbm(x * 3, y * 3, z * 3, 5), dust = sm(-0.05, 0.3, fbm(x * 6 + 5, y * 6, z * 6, 4));
@@ -57,27 +54,24 @@ export function buildSky(scene) {
     const q = sm(0.2, 0.8, b + st * 0.25);
     o[0] = lerp(0.2, 0.86, q) * (0.9 + 0.1 * st); o[1] = lerp(0.36, 0.8, q); o[2] = lerp(0.5, 0.72, q * q);
   });
+  const WORLD = { key: 'planet', tsl: { setup: n => realLight(n, 0.04) } }; // (the worlds outside: plainly lit, their night sides all but black)
   const PR = 3300, pdir = new T.Vector3(0.3, 0.42, -1).normalize();
-  const planet = new T.Mesh(new T.SphereGeometry(PR, 64, 40), patch(new T.MeshStandardMaterial({ map: pt, roughness: 1, fog: false }), { key: 'planet', light: 'reflectedLight.indirectDiffuse *= .04;' }));
+  const planet = new T.Mesh(new T.SphereGeometry(PR, 64, 40), patch(new T.MeshStandardMaterial({ map: pt, roughness: 1, fog: false }), WORLD));
   planet.position.copy(pdir).multiplyScalar(D); planet.rotation.set(0.4, 0, 0.3); sky.add(planet);
-  const atmo = new T.Mesh(new T.SphereGeometry(PR * 1.045, 64, 40), new T.ShaderMaterial({
-    uniforms: { uSun: U.uSun }, side: T.BackSide, transparent: true, blending: T.AdditiveBlending, depthWrite: false,
-    vertexShader: 'varying vec3 vN, vV; void main(){ vN = normalize(mat3(modelMatrix) * normal); vec4 wp = modelMatrix * vec4(position, 1.); vV = normalize(cameraPosition - wp.xyz); gl_Position = projectionMatrix * viewMatrix * wp; }',
-    fragmentShader: 'uniform vec3 uSun; varying vec3 vN, vV; void main(){ float d = abs(dot(normalize(vN), normalize(vV))); float f = smoothstep(0., .28, d) * pow(1. - d, 2.2) * 2.4; float l = smoothstep(-.25, .5, dot(normalize(vN), uSun)); gl_FragColor = vec4(vec3(.35, .6, 1.) * f * l * .9, 1.); }',
-  }));
+  const atmo = new T.Mesh(new T.SphereGeometry(PR * 1.045, 64, 40), atmoMat(vec3(0.35, 0.6, 1)));
   atmo.position.copy(planet.position); sky.add(atmo);
   const rc = document.createElement('canvas'); rc.width = 512; rc.height = 4;
   { const x = rc.getContext('2d'), im = x.createImageData(512, 4); for (let i = 0; i < 512; i++) { const a = max(0, noise(i * 0.045, 1.5, 0) * 0.6 + noise(i * 0.2, 3, 0) * 0.4 + 0.45) * sm(0, 30, i) * sm(512, 470, i) * (i > 300 && i < 325 ? 0.1 : 1); for (let j = 0; j < 4; j++) { const k = (j * 512 + i) * 4; im.data[k] = 150; im.data[k + 1] = 135; im.data[k + 2] = 115; im.data[k + 3] = min(255, a * 190); } } x.putImageData(im, 0, 0); }
   const rg = new T.RingGeometry(PR * 1.4, PR * 2.05, 128, 1), ruv = rg.attributes.uv, rp = rg.attributes.position;
   for (let i = 0; i < ruv.count; i++) ruv.setXY(i, (Math.hypot(rp.getX(i), rp.getY(i)) - PR * 1.4) / (PR * 0.65), 0.5);
   const rt = new T.CanvasTexture(rc); rt.colorSpace = T.SRGBColorSpace;
-  const ring = new T.Mesh(rg, patch(new T.MeshStandardMaterial({ map: rt, transparent: true, side: T.DoubleSide, fog: false, depthWrite: false, roughness: 1 }), { key: 'planet', light: 'reflectedLight.indirectDiffuse *= .04;' }));
+  const ring = new T.Mesh(rg, patch(new T.MeshStandardMaterial({ map: rt, transparent: true, side: T.DoubleSide, fog: false, depthWrite: false, roughness: 1 }), WORLD));
   ring.position.copy(planet.position); ring.rotation.set(1.25, 0.35, 0); sky.add(ring);
   // more worlds of this system
   const body = (dir, rad, fn, atmoC) => {
-    const mesh = new T.Mesh(new T.SphereGeometry(rad, 48, 32), patch(new T.MeshStandardMaterial({ map: canvasTex(512, 256, fn), roughness: 1, fog: false }), { key: 'planet', light: 'reflectedLight.indirectDiffuse *= .04;' }));
+    const mesh = new T.Mesh(new T.SphereGeometry(rad, 48, 32), patch(new T.MeshStandardMaterial({ map: canvasTex(512, 256, fn), roughness: 1, fog: false }), WORLD));
     mesh.position.copy(new T.Vector3(...dir).normalize()).multiplyScalar(D); mesh.rotation.set(r() * 3, r() * 3, 0); sky.add(mesh);
-    if (atmoC) { const a = new T.Mesh(new T.SphereGeometry(rad * 1.05, 48, 32), atmo.material.clone()); a.material.uniforms.uSun = U.uSun; a.material.fragmentShader = a.material.fragmentShader.replace('vec3(.35, .6, 1.)', atmoC); a.position.copy(mesh.position); sky.add(a); }
+    if (atmoC) { const a = new T.Mesh(new T.SphereGeometry(rad * 1.05, 48, 32), atmoMat(atmoC)); a.position.copy(mesh.position); sky.add(a); }
     return mesh;
   };
   const craters = [...Array(60)].map(() => { const v = new T.Vector3(r() - 0.5, r() - 0.5, r() - 0.5).normalize(); return [v.x, v.y, v.z, 0.03 + r() * r() * 0.16]; });
@@ -94,12 +88,12 @@ export function buildSky(scene) {
   body(ecl(2.05), 120, (x, y, z, o, lat) => {
     const f = fbm(x * 2.2, y * 2.2, z * 2.2, 5), g = fbm(x * 6 + 3, y * 6, z * 6, 4), dk = sm(0.0, 0.28, fbm(x * 1.4 + 8, y * 1.4, z * 1.4, 4)), cap = sm(1.25, 1.42, abs(lat) + 0.1 * g);
     o[0] = lerp(lerp(0.72, 0.4, dk) + 0.12 * f, 0.92, cap); o[1] = lerp(lerp(0.4, 0.2, dk) + 0.1 * f + 0.04 * g, 0.9, cap); o[2] = lerp(lerp(0.22, 0.12, dk) + 0.05 * g, 0.88, cap);
-  }, 'vec3(.9, .55, .35)');
+  }, vec3(0.9, 0.55, 0.35));
   const ice = body(ecl(-1.25), 95, (x, y, z, o) => {
     const f = fbm(x * 2, y * 2, z * 2, 4), cr = 1 - sm(0.0, 0.035, abs(fbm(x * 4 + 2, y * 4, z * 4, 4))), cr2 = 1 - sm(0.0, 0.02, abs(fbm(x * 9 + 5, y * 9, z * 9, 3)));
     const v = 0.74 + 0.16 * f - 0.3 * cr - 0.15 * cr2;
     o[0] = v * 0.82; o[1] = v * 0.93; o[2] = v;
-  }, 'vec3(.5, .8, 1.)');
+  }, vec3(0.5, 0.8, 1));
   { const g2 = new T.RingGeometry(95 * 1.5, 95 * 1.9, 96, 1), u2 = g2.attributes.uv, p2 = g2.attributes.position; for (let i = 0; i < u2.count; i++) u2.setXY(i, (Math.hypot(p2.getX(i), p2.getY(i)) - 95 * 1.5) / (95 * 0.4), 0.5);
     const r2 = new T.Mesh(g2, ring.material); r2.position.copy(ice.position); r2.rotation.set(1.9, 0.5, 0); sky.add(r2); }
   body(moonAt(4.4, 3.6), 140, (x, y, z, o) => { const f = fbm(x * 3, y * 3, z * 3, 4); o[0] = 0.5 + 0.2 * f; o[1] = 0.42 + 0.15 * f; o[2] = 0.36 + 0.1 * f; });

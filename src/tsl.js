@@ -1,0 +1,152 @@
+// The painted look as node materials. patch() in common.js hands each material and its options here:
+// - PaintedLighting: the soft wrapped sun with its warm dusk tint, the cool sky shade from above and warm bounce from below, the
+//   night darkening of the far side, the faint rim
+// - o.sway, o.translucent: leaves and grass that move in the wind, leaves that glow against the sun
+// - o.tsl: each material's own hooks ({ color, opacity, position, normal, emissive, setup })
+import * as T from 'three';
+import { Fn, float, vec3, vec4, mix, smoothstep, clamp, dot, normalize, max, min, abs, pow, sin, cos, atan, fract, floor, length, positionWorld, positionLocal, positionGeometry, positionView, normalView, cameraViewMatrix, diffuseColor, attribute, BRDF_Lambert, texture, materialReference, materialEmissive, normalMap, vertexColor, reference, exp, step, cameraPosition, distance, modelWorldMatrix, referenceAttribute, varyingProperty } from 'three/tsl';
+import { U, R } from './common.js';
+
+// ---- shared helpers -------------------------------------------------------------------------------
+export const vWp = positionWorld;
+const h3 = Fn(([p]) => { const q = fract(p.mul(0.3183099).add(0.1)).mul(17.); return fract(q.x.mul(q.y).mul(q.z).mul(q.x.add(q.y).add(q.z))); });
+export const vn = Fn(([x]) => { const i = floor(x), f = fract(x), u = f.mul(f).mul(f.mul(-2).add(3));
+  const a = h3(i), b = h3(i.add(vec3(1, 0, 0))), c = h3(i.add(vec3(0, 1, 0))), d = h3(i.add(vec3(1, 1, 0))), e = h3(i.add(vec3(0, 0, 1))), f1 = h3(i.add(vec3(1, 0, 1))), g = h3(i.add(vec3(0, 1, 1))), h = h3(i.add(vec3(1, 1, 1)));
+  return mix(mix(mix(a, b, u.x), mix(c, d, u.x), u.y), mix(mix(e, f1, u.x), mix(g, h, u.x), u.y), u.z); });
+export const insideF = Fn(([p]) => float(length(p.xy).lessThan(R + 1.5)).mul(float(abs(p.z).lessThan(88.605))));
+export const sunE = Fn(([p]) => dot(normalize(p.xy.negate().add(1e-4)), U.uSun.xy));
+export const dayF = Fn(([p]) => smoothstep(-0.08, 0.3, sunE(p)));
+
+// ---- the painted light ---------------------------------------------------------------------------------------------------------
+class PaintedLighting extends T.LightingModel {
+  constructor(o) { super(); this.o = o; }
+  direct({ lightDirection, lightColor, reflectedLight, lightNode }) {
+    // (a lamp is scaled by the sun's terminator over its Lambert, as the first painted release had it: a lamp shows on faces turned to the
+    // sun's side. The dusk tint sunK is the sun's alone)
+    const isSun = !!lightNode?.light?.isDirectionalLight;
+    const o = this.o, p = vWp, e = sunE(p), inn = insideF(p), nlL = dot(normalView, lightDirection), nl = isSun ? nlL : dot(normalView, normalize(cameraViewMatrix.mul(vec4(U.uSun, 0)).xyz));
+    const sunK = mix(vec3(1), mix(vec3(1, 0.52, 0.24), vec3(1), smoothstep(0.02, 0.62, e)).mul(smoothstep(-0.05, 0.05, e)), inn); // the warm, failing sun at dusk
+    const cl = float(1).sub(smoothstep(0.45, 0.75, vn(p.mul(0.03).add(vec3(U.uTime.mul(0.012), 0, U.uTime.mul(0.004))))).mul(0.08)); // drifting cloud shade
+    const soft = mix(smoothstep(-0.02, 0.16, nl).mul(0.95), smoothstep(0, 1, nl).mul(1.08), 0.5); // (a soft, wrapped terminator, not a hard cel edge; the sunlit planes full strength, so a lit face and a shaded one stand two stops apart, as on a clear day in The Witness)
+    const painted = isSun ? mix(max(nl, 0), soft.mul(cl), inn) : max(nlL, 0).mul(mix(float(1), soft.mul(cl).div(max(nl, 0.05)), inn)); // (outside the drum: plain Lambert)
+    let irr = (isSun ? lightColor.mul(sunK) : lightColor).mul(painted).mul(mix(vec3(1), vec3(1.16, 1.03, 0.84).mul(vec3(1.08, 0.96, 0.78)), inn));
+    if (o.directK) irr = irr.mul(o.directK());
+    reflectedLight.directDiffuse.addAssign(irr.mul(BRDF_Lambert({ diffuseColor: diffuseColor.rgb })));
+    if (o.translucent && isSun) { // light through the leaves when looking toward the sun
+      const back = pow(clamp(dot(positionView.normalize(), lightDirection.add(normalView.mul(0.35))), 0, 1), 3); // (the view ray runs on toward the light, through the leaf)
+      reflectedLight.directDiffuse.addAssign(diffuseColor.rgb.mul(vec3(0.6, 0.7, 0.2)).mul(back).mul(o.translucent).mul(mix(float(1), dayF(p), insideF(p))).mul(smoothstep(-0.02, 0.2, e)));
+    }
+  }
+  indirect({ context }) {
+    const o = this.o, p = vWp, e = sunE(p), inn = insideF(p), dk = mix(float(1), smoothstep(-0.08, 0.3, e), inn);
+    const upV = normalize(cameraViewMatrix.mul(vec4(p.xy.negate(), 0, 0)).xyz), hm = dot(normalView, upV).mul(0.5).add(0.5);
+    const nf = mix(float(0.65), float(1), dk).mul(mix(mix(vec3(0.42, 0.6, 1), vec3(0.56, 0.66, 0.88), U.uFogK.oneMinus()), vec3(1), dk));
+    const hemi = mix(vec3(0.62, 0.58, 0.38).mul(0.62), vec3(0.5, 0.6, 0.92).mul(1.04), hm); // cool sky light from above, a warm bounce from the land below
+    const sv = o.sky ? attribute('skyv', 'float') : float(1);
+    let ind = diffuseColor.rgb.mul(hemi).mul(nf).mul(sv.mul(0.72).add(0.28)).mul(mix(float(1), float(0.72), dk)); // (by day less sky fill in the shade, so it is a clear cool dark, not an overcast grey)
+    const outside = diffuseColor.rgb.mul(vec3(0.42, 0.44, 0.48)); // (seen from space: a dim, even fill)
+    ind = mix(outside, ind, inn);
+    if (!o.noRim) { const nlS = dot(normalView, normalize(cameraViewMatrix.mul(vec4(U.uSun, 0)).xyz)), rim = pow(float(1).sub(max(dot(normalView, positionView.normalize().negate()), 0)), 3).mul(smoothstep(-0.35, 0.25, nlS));
+      ind = ind.add(diffuseColor.rgb.mul(vec3(1, 0.88, 0.66)).mul(rim).mul(0.3).mul(dk).mul(inn)); }
+    if (o.indirectK) ind = ind.mul(o.indirectK());
+    context.reflectedLight.indirectDiffuse.addAssign(ind);
+  }
+}
+
+// ---- sway: leaves and grass move in the wind, and gusts roll along the ring as bands: every plant in a band leans the same way at once -----
+// the instance's matrix (identity on a plain mesh), as `instanceMatrix` under USE_INSTANCING. (referenceAttribute: read from whichever
+// mesh is drawn, so one material serves many instanced meshes)
+export const IM = referenceAttribute('instanceMatrix', 'mat4'); // (one node for all: each makes four vertex attributes of its own, and there are sixteen in all)
+export const instM = b => b.object?.isInstancedMesh ? IM : null;
+// the instance's origin in the world
+export const instOrigin = Fn((_, b) => { const I = instM(b); return modelWorldMatrix.mul(I ? I.mul(vec4(0, 0, 0, 1)) : vec4(0, 0, 0, 1)).xyz; });
+// the sway in the plant's own frame (local displacement, so it scales with the instance; one phase and one gust
+// a plant); returns [swayed position in the mesh's space, the gust as a varying, set while the position is worked out]. shrink: [near, far] a plant shrinks to nothing between these distances
+export function localSway(k, gk, shrink) {
+  const vG = varyingProperty('float', 'vGust'), gust = w => { const th = atan(w.x, w.y.negate()), s = th.mul(R), t = U.uTime;
+    const gn = sin(s.mul(0.045).add(w.z.mul(0.02)).sub(t.mul(1.25))).mul(0.5).add(0.5), gm = sin(s.mul(0.011).sub(w.z.mul(0.013)).sub(t.mul(0.21))).mul(0.5).add(0.5);
+    return pow(gn, 3).mul(gm.mul(0.65).add(0.35)); };
+  const pos = Fn((_, b) => { const I = instM(b), ip = I ? I.mul(vec4(0, 0, 0, 1)).xyz : vec3(0), t = U.uTime, ph = dot(ip, vec3(0.31, 0.17, 0.23)), p = vec3(positionGeometry).toVar(), sw = p.y.mul(p.y).mul(k).toVar(), calm = 0.4, w = instOrigin().toVar();
+    vG.assign(gust(w)); const g = vG.mul(sw).mul(gk).toVar();
+    p.x.addAssign(sin(t.mul(1.3).add(ph)).add(sin(t.mul(3.1).add(ph.mul(2.3))).mul(0.4)).mul(sw).mul(calm)); p.z.addAssign(cos(t.mul(1.1).add(ph.mul(1.7))).mul(sw).mul(0.7).mul(calm));
+    const th = atan(w.x, w.y.negate()), tn = vec3(cos(th), sin(th), 0), wl = I ? normalize(vec3(dot(I.mul(vec4(1, 0, 0, 0)).xyz, tn), dot(I.mul(vec4(0, 1, 0, 0)).xyz, tn), dot(I.mul(vec4(0, 0, 1, 0)).xyz, tn))) : vec3(1, 0, 0);
+    p.x.addAssign(wl.x.mul(g)); p.z.addAssign(wl.z.mul(g)); p.y.subAssign(g.mul(0.25));
+    if (shrink) p.mulAssign(float(1).sub(smoothstep(shrink[0], shrink[1], distance(cameraPosition, w))));
+    return I ? I.mul(vec4(p, 1)).xyz : p; });
+  return [pos, vG];
+}
+
+// ---- generic patch options ------------------------------------------------------------------------
+// a photo map is read from its smallest mips, so the surface keeps the map's tone and none of its grain
+const MAPBIAS = 12.6;
+// macro: a slow, large light-and-dark variation over the surface (o.macro === true)
+export const macroK = Fn(() => { const mc = vn(vWp.mul(0.4)).mul(0.6).add(vn(vWp.mul(1.9)).mul(0.4)); return mc.mul(0.44).add(0.78); });
+// the base colour (before the vertex colour, which three multiplies in after colorNode):
+// hooks build on it, e.g. color: n => baseColor(n, o).mul(vec4(tint, 1))
+export function baseColor(n, o = n.userData.patch || {}, m = n) {
+  // (references bound to this material: the shadow pass borrows colorNode into its own material, which has no colour)
+  const col = vec4(materialReference('color', 'color', n), 1);
+  let c = n.map ? texture(n.map).mul(col) : col;
+  if (n.map && !(m.alphaTest > 0) && o.key != 'planet') c = texture(n.map).bias(MAPBIAS).mul(col);
+  if (o.macro === true) c = c.mul(vec4(macroK(), macroK(), macroK(), 1));
+  return c;
+}
+// leaf cards fade out as they turn edge-on to the eye (as The Witness' foliage does), so a card never shows as a streak; the true
+// face normal from screen derivatives, since the shading normal is borrowed from the crown. Multiply it into a card's opacity
+export const edgeFade = Fn(() => smoothstep(0.12, 0.42, abs(dot(normalize(positionView.dFdx().cross(positionView.dFdy())), normalize(positionView)))))();
+// night: lit windows and lamps glow only on the night side
+const nightK = Fn(() => max(0.004, float(1).sub(smoothstep(0.02, 0.22, sunE(vWp)))))();
+
+// ---- the air ------------------------------------------------------------------------------------------
+// inside the drum there is none (uFogK 0, at the user's word: the far side seen clear); under water (uFogK 1) the murk, the cool distance
+// and the pale watercolour veil all come back; outside the drum only a trace of haze. A mist band hugs the valley floor (uAlp).
+// (smoothstep with its edges reversed is undefined in WGSL: every falling ramp is written 1 - smoothstep)
+function paintFog(builder, out, o) {
+  const f = builder.scene && builder.scene.fog; if (!f || !(f.isFogExp2 || f.isFog)) return out;
+  const dens = reference('density', 'float', f), p = vWp, z = positionView.z.negate(), e = sunE(p), inn = insideF(p), K = U.uFogK, PT = !(o.real || o.key == 'planet'); // (true materials: without the paint's air)
+  const hg = float(R).sub(length(p.xy)), mr = U.uAlp.mul(6).add(10);
+  const mb = U.uAlp.mul(0.5).add(0.34).mul(float(1).sub(smoothstep(2, mr, abs(hg.sub(30).sub(vn(p.mul(0.02).add(U.uTime.mul(0.01))).mul(6)))))).mul(vn(p.mul(0.035).add(vec3(U.uTime.mul(0.02), 0, 0)))).mul(step(abs(hg.sub(30)), 23)); // (the noise only inside the band's reach)
+  const mist = float(1).sub(exp(z.mul(-0.007))).mul(smoothstep(-1.5, 9, hg).oneMinus().mul(0.42).add(mb)).mul(inn);
+  const nm = o.noMist === 0 ? 0 : o.noMist ? 0.25 : 1;
+  let ff = float(1).sub(exp(dens.mul(dens).mul(z).mul(z).negate())).oneMinus().mul(float(1).sub(mist.mul(nm))).oneMinus();
+  ff = min(ff, PT ? 0.22 : 0.62).mul(mix(float(1), K, inn));
+  const fd = mix(smoothstep(-0.3, 0.45, e), U.uCamDay, 0.35), sg = pow(max(dot(normalize(p.sub(cameraPosition)), U.uSun), 0), 3);
+  let fgc = mix(vec3(U.uFogDay), PT ? vec3(0.3, 0.46, 0.66) : vec3(0.5, 0.62, 0.78), smoothstep(120, 520, z).mul(PT ? 0.9 : 0.6)); if (PT) fgc = mix(fgc, vec3(0.42, 0.56, 0.7), smoothstep(60, 260, z));
+  const c = out.rgb.toVar(), lm = v => dot(v, vec3(0.3, 0.6, 0.1));
+  { const ap = inn.mul(float(1).sub(exp(z.mul(-0.0013)))).mul(K), air = mix(vec3(0.02, 0.035, 0.07), mix(vec3(0.6, 0.74, 0.92), vec3(U.uFogDay), 0.35), fd), l = lm(c);
+    c.assign(mix(mix(c, vec3(l), ap.mul(0.2)), PT ? air.mul(vec3(0.62, 0.8, 1)) : air, ap.mul(PT ? 0.28 : 0.45))); } // distance cools and fades a little
+  if (PT) { const lay = inn.mul(smoothstep(90, 480, z)).mul(0.4).mul(K), l = lm(c), cc = mix(vec3(l), c, 1.25);
+    c.assign(mix(c, cc.mul(mix(vec3(0.6, 0.66, 0.8), vec3(0.86, 0.95, 1.1), fd)).add(mix(vec3(0, 0.01, 0.03), vec3(0.04, 0.08, 0.14), fd)), lay)); } // far land a little bluer and lighter but more saturated, so regions keep their colour
+  if (PT) { const aw = inn.mul(smoothstep(120, 480, z)).mul(K), hz = mix(vec3(U.uFogNight).mul(1.5), mix(vec3(0.76, 0.78, 0.9), vec3(U.uFogDay).mul(1.15), 0.2), fd), l2 = lm(c);
+    c.assign(mix(c, mix(mix(c, vec3(l2), 0.35), hz, 0.55), aw)); } // watercolour distance: everything melts toward a pale, faintly violet air
+  c.assign(mix(c, mix(vec3(U.uFogNight), fgc.mul(0.8).add(vec3(0.5, 0.3, 0.12).mul(sg).mul(smoothstep(0.25, 0.7, e).oneMinus())), fd), ff));
+  return vec4(c, out.a);
+}
+
+// ---- conversion ----------------------------------------------------------------------------------------------------------------
+const SKIP = new Set(['uuid', 'id', 'type', 'name', 'version', 'userData', 'isMaterial', 'defines', 'onBeforeCompile']);
+export function toNode(m, o = {}) {
+  const Base = m.isMeshLambertMaterial ? T.MeshLambertNodeMaterial : m.isMeshPhysicalMaterial ? T.MeshPhysicalNodeMaterial : T.MeshStandardNodeMaterial;
+  const lit = !o.real;
+  class Mat extends Base { setupLightingModel(b) { return lit ? new PaintedLighting(o) : super.setupLightingModel(b); } setupEnvironment(b) { return lit && this.setupLightingModel === Mat.prototype.setupLightingModel ? null : super.setupEnvironment(b); /* (the painted light never reads the environment map; a light model of a material's own may) */ } setupFog(b, out) { return this.fog ? paintFog(b, out, o) : out; } }
+  const n = new Mat();
+  for (const k of Object.keys(m)) { if (SKIP.has(k) || k.startsWith('_') || typeof m[k] == 'function') continue; if (k in n) { try { n[k] = m[k]; } catch (e) {} } }
+  for (const k of ['alphaTest', 'transmission', 'clearcoat', 'sheen', 'iridescence', 'anisotropy', 'dispersion']) if (m[k] > 0 && k in n) n[k] = m[k]; // (accessors: three keeps them as _alphaTest and so on, which the loop above skips)
+  n.userData = { ...m.userData, patch: o }; n.name = o.key || m.name;
+  if (o.sway) { n.positionNode = localSway(...o.sway)[0](); n.castShadowPositionNode = positionLocal; } // (the shadow is cast at rest: the map is only redrawn now and then, a swaying caster would make it jump)
+  // the generic options; a hook of the same slot replaces them (and may build on baseColor)
+  if ((n.map && !(m.alphaTest > 0) && o.key != 'planet') || o.macro === true) n.colorNode = baseColor(n, o, m);
+  if (n.normalMap) n.normalNode = normalMap(texture(n.normalMap), materialReference('normalScale', 'vec2').mul(0.1125)); // (bump maps all but flat)
+  if (o.night) n.emissiveNode = n.vertexColors ? materialEmissive.mul(nightK).mul(vertexColor().rgb) : materialEmissive.mul(nightK);
+  if (m.alphaToCoverage && n.map) n.maskShadowNode = texture(n.map).a.greaterThan(0.5); // (the shadow pass cuts every alpha-to-coverage card at 0.5, whatever its own alphaTest: at 0.08 a canopy casts nearly solid shade)
+  // the contact shade (AO) is for solid ground, walls, rocks and trunks: leaf cards, grass, water, glass and glows are kept out of it
+  if (m.alphaTest > 0 || m.alphaToCoverage || m.transparent || m.blending == T.AdditiveBlending) n.aoK = 0;
+  // hooks
+  if (o.tsl?.color) n.colorNode = o.tsl.color(n);
+  if (o.tsl?.opacity) n.opacityNode = o.tsl.opacity(n);
+  if (o.tsl?.position) n.positionNode = o.tsl.position(n);
+  if (o.tsl?.normal) n.normalNode = o.tsl.normal(n);
+  if (o.tsl?.emissive) n.emissiveNode = o.tsl.emissive(n);
+  if (o.tsl?.setup) o.tsl.setup(n);
+  return n;
+}

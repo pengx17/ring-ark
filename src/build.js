@@ -1,73 +1,13 @@
 import * as T from 'three';
-import { R, HW, W, PI, TAU, WATER, sin, cos, abs, max, min, hypot, floor, tan, sm, lerp, wrap, noise, rng, P, frame, patch, Builder, setColor, merge, U, STY } from './common.js';
+import { float } from 'three/tsl';
+import { dressMats } from './tsl_props.js';
+import { R, HW, W, PI, TAU, WATER, sin, cos, abs, max, min, hypot, sm, lerp, wrap, noise, rng, P, frame, patch, Builder, setColor, merge } from './common.js';
 import { pavilion, pagoda, eastRoof } from './east.js';
 import { facetRock } from './trees.js';
 import { buildVillages, waterTown } from './village.js';
-import { terrain, sites, bridges, decks, falls, fallC, LIFT, MID, TP, TD, STEPS, TRAILS, waterLevel, riverLift, riverZ, riverW, pathZ } from './terrain.js';
+import { terrain, sites, bridges, decks, LIFT, MID, TP, TD, STEPS, TRAILS, waterLevel, riverLift, riverZ, riverW, pathZ } from './terrain.js';
 
-const DARK = [0.32, 0.25, 0.2], pick = (r, a) => a[floor(r() * a.length)];
-const WALLS = [[0.84, 0.8, 0.73], [0.78, 0.74, 0.66], [0.8, 0.79, 0.76], [0.74, 0.7, 0.64], [0.76, 0.77, 0.74]];
-const NORD = [[1.0, 0.3, 0.22], [1.0, 0.3, 0.22], [0.28, 0.26, 0.25], [0.28, 0.26, 0.25], [1.0, 0.72, 0.36], [0.8, 0.8, 0.8], [0.5, 0.56, 0.6]]; // falu red, tar black, ochre, bare grey, slate blue
-const ROOFS = [[1, 0.98, 0.95], [0.9, 0.93, 0.98], [0.98, 0.92, 0.86], [0.86, 0.87, 0.9], [0.95, 0.95, 0.95]];
-const SHUT = [[0.16, 0.24, 0.3], [0.2, 0.28, 0.2], [0.36, 0.17, 0.13], [0.42, 0.34, 0.22], [0.26, 0.26, 0.28]];
-
-const WT = 0.24, FH = 2.6;
-function opening(B, r, o, sh) { // on a wall whose outer face is z=0; x centre, y bottom
-  const { x, y, w, h } = o, cy = y + h / 2;
-  if (o.door) {
-    const dc = pick(r, SHUT), dk = [dc[0] * 0.6, dc[1] * 0.6, dc[2] * 0.6];
-    B.box('paint', w, h, 0.07, x, cy, -0.13, { c: dc });
-    for (let k = 1; k < 4; k++) B.box('paint', 0.02, h, 0.02, x - w / 2 + k * w / 4, cy, -0.09, { c: dk });
-    for (const yy of [0.35, h - 0.35]) B.box('metalDark', w * 0.7, 0.06, 0.02, x - w * 0.12, y + yy, -0.085);
-    B.box('metalDark', 0.05, 0.14, 0.06, x + w * 0.36, y + h * 0.48, -0.07);
-    B.box('wood', w + 0.4, 0.2, WT + 0.1, x, y + h + 0.1, -WT / 2 + 0.05, { c: DARK });
-    for (const s of [-1, 1]) B.box('wood', 0.16, h, WT + 0.06, x + s * (w / 2 + 0.08), cy, -WT / 2 + 0.03, { c: DARK });
-    const lx = x + w / 2 + 0.5;
-    B.box('metalDark', 0.035, 0.035, 0.3, lx, y + h - 0.18, 0.15).box('metalDark', 0.2, 0.03, 0.2, lx, y + h - 0.24, 0.26).box('lampGlow', 0.14, 0.2, 0.14, lx, y + h - 0.36, 0.26).box('metalDark', 0.18, 0.03, 0.18, lx, y + h - 0.47, 0.26);
-    return;
-  }
-  if (r() < 0.24) { const k = 0.3 + r() * 0.9, wt = r(); B.box('winLit', w, h, 0.04, x, cy, -WT + 0.04, { c: [k, k * (0.62 + 0.2 * wt), k * (0.3 + 0.3 * wt)] }); }
-  else B.box('winDark', w, h, 0.04, x, cy, -WT + 0.04);
-  const fc = [1.25, 1.22, 1.15];
-  for (const s of [-1, 1]) B.box('wood', 0.07, h, 0.1, x + s * (w / 2 - 0.035), cy, -WT + 0.11, { c: fc }).box('wood', w, 0.07, 0.1, x, cy + s * (h / 2 - 0.035), -WT + 0.11, { c: fc });
-  B.box('wood', 0.045, h, 0.06, x, cy, -WT + 0.1, { c: fc }).box('wood', w, 0.045, 0.06, x, y + h * 0.6, -WT + 0.1, { c: fc });
-  B.box('stone', w + 0.3, 0.08, WT + 0.14, x, y - 0.04, -WT / 2 + 0.07, { c: [0.85, 0.85, 0.85] });
-  B.box('wood', w + 0.34, 0.15, 0.09, x, y + h + 0.075, 0.025, { c: DARK });
-  if (sh) for (const s of [-1, 1]) {
-    const sx = x + s * (w * 0.75 + 0.07), ang = (r() - 0.5) * 0.06;
-    B.box('paint', w * 0.5, h, 0.045, sx, cy, 0.035, { c: sh, rz: ang });
-    for (let k = 0; k < 7; k++) B.box('paint', w * 0.4, 0.025, 0.02, sx, y + 0.12 + k * (h - 0.24) / 6, 0.065, { c: [sh[0] * 0.65, sh[1] * 0.65, sh[2] * 0.65], rz: ang });
-    for (const yy of [0.2, h - 0.2]) B.box('metalDark', 0.12, 0.03, 0.02, sx - s * w * 0.2, y + yy, 0.07);
-  }
-  if (r() < 0.3) {
-    B.box('wood', w + 0.1, 0.18, 0.22, x, y - 0.2, 0.13, { c: DARK });
-    for (let k = 0; k < 3; k++) B.add('ivy', new T.PlaneGeometry(0.6, 0.5), x - 0.3 + k * 0.3, y + 0.05, 0.12 + k * 0.03, { c: [0.8, 0.95, 0.7], rz: (r() - 0.5) * 0.8, rx: -0.3 });
-  }
-}
-function wall(B, r, len, ops, mat, c, sh, grime) {
-  ops.sort((a, b) => a.x - b.x); let x0 = -len / 2;
-  const tl = mat == 'stone' ? 2.6 : mat == 'wood' ? 2.4 : 3.5, GB = 0.75;
-  const P = (w, h, x, y, g) => {
-    if (w < 0.01 || h < 0.01) return;
-    const y0 = y - h / 2, y1 = y + h / 2;
-    if (g && y0 < GB - 0.01) { const m = min(y1, GB); B.box(mat, w, m - y0, WT, x, (m + y0) / 2, -WT / 2, { c, tile: tl, grime: 0.5 + 0.5 * (y0 / GB), gtop: 0.5 + 0.5 * (m / GB) }); if (y1 > GB + 0.01) B.box(mat, w, y1 - GB, WT, x, (y1 + GB) / 2, -WT / 2, { c, tile: tl }); }
-    else B.box(mat, w, h, WT, x, y, -WT / 2, { c, tile: tl });
-  };
-  for (const o of ops) {
-    const l = o.x - o.w / 2, top = o.y + o.h;
-    P(l - x0, FH, (l + x0) / 2, FH / 2, grime); P(o.w, o.y, o.x, o.y / 2, grime); P(o.w, FH - top, o.x, (FH + top) / 2, 0);
-    opening(B, r, o, sh); x0 = o.x + o.w / 2;
-  }
-  P(len / 2 - x0, FH, (len / 2 + x0) / 2, FH / 2, grime);
-}
-function ivy(B, r, len, hgt) {
-  const x0 = (r() - 0.5) * len * 0.7, n = 9 + floor(r() * 9);
-  for (let k = 0; k < n; k++) {
-    const u = k / n, s = 1.0 + r() * 0.9, g = 0.6 + r() * 0.5;
-    B.add('ivy', new T.PlaneGeometry(s, s), x0 + (r() - 0.5) * (1.8 - u), 0.3 + u * hgt * (0.5 + 0.4 * r()), 0.06 + (k % 4) * 0.025, { c: [0.5 * g, 0.62 * g, 0.42 * g], rz: (r() - 0.5) * 2.4, rx: (r() - 0.5) * 0.25 });
-  }
-}
-
+const DARK = [0.32, 0.25, 0.2];
 // (village houses are built in src/village.js)
 
 // garden lantern post: stone plinth, chamfered timber post, lattice lantern under a small hipped tile roof
@@ -109,8 +49,9 @@ function lockAt(B, scene, mats, t, zl, lo, hi, crest) {
 }
 
 export function buildWorld(scene, mats) {
+  dressMats(mats);
   const locks = [];
-  const B = new Builder(), r = rng(7), colliders = [], lamps = [], anim = [], smokes = [], props = { barrel_03: [], ceramic_vase_03: [], chinese_tea_table: [], chinese_stool: [], brass_pot_01: [] };
+  const B = new Builder(), r = rng(7), colliders = [], lamps = [], anim = [], smokes = [];
   { // material routing: structural timber gets its own grain-aligned beam material, painted parts become tinted planks
     const box0 = B.box.bind(B), cyl0 = B.cyl.bind(B), rr = rng(31);
     const route = (mat, o) => {
@@ -124,7 +65,7 @@ export function buildWorld(scene, mats) {
   const rects = [];
   const addRect = (t, z, hw, hd, yaw) => { const c = { t, z, hw, hd, yaw, rr: hypot(hw, hd) }; colliders.push(c); rects.push(c); };
   let fixed = [];
-  // keep-out test used when scattering trees, rocks and props: buildings, towers, wells, lamps, bridges, the dam and the pump station
+  // keep-out test used when scattering trees and rocks: buildings, towers, wells, lamps, bridges, the dam and the pump station
   const blocked = (t, z, rad) => {
     for (const c of rects) if (hypot(wrap(t - c.t) * R, z - c.z) < c.rr + rad) return true;
     for (const c of fixed) if (hypot(wrap(t - c.t) * R, z - c.z) < c.r + rad) return true;
@@ -146,7 +87,7 @@ export function buildWorld(scene, mats) {
     lamp(B, lamps, t, z, side > 0 ? PI : 0); colliders.push({ t, z, r: 0.2 });
   }
   {
-    const n = STY == 1 ? 520 : 900; let prev = null;
+    const n = 520; let prev = null;
     for (let i = 0; i <= n; i++) {
       const t = i / n * TAU, z = pathZ(t) - 2.6, x = R * cos(t), y = R * sin(t);
       const on = noise(x * 0.025, y * 0.025, 3.3) > 0.02 && !sites.some(s => hypot(wrap(t - s.t) * R, z - s.z) < s.r * 1.05) && !bridges.some(b => abs(wrap(t - b.t)) * R < 3);
@@ -158,8 +99,7 @@ export function buildWorld(scene, mats) {
           const ds = (t - prev.t) * R, dz = z - prev.z, len = hypot(ds, dz), mt = (t + prev.t) / 2, mz = (z + prev.z) / 2, mh = (h + prev.h) / 2, sl = Math.atan2(h - prev.h, len);
           B.at(frame(mt, mz, mh, Math.atan2(ds, dz)));
           for (const y of [0.9, 0.22]) B.cyl('wood', 0.028, 0.028, len + 0.2, 0.05, y, 0, { seg: 6, rx: PI / 2 - sl, c: BM, tile: 1 });
-          const nb = STY == 1 ? 0 : 5, bw = len / max(nb, 1), dl = hypot(bw, 0.68) + 0.14, da = Math.atan2(0.68, bw); // the low-poly look: plain post-and-rail, the crossed braces read as a row of saw-teeth from afar
-          for (let k = 0; k < nb; k++) for (const s of [-1, 1]) B.cyl('wood', 0.017, 0.02, dl, s * 0.022, 0.56 + ((k + 0.5) / nb - 0.5) * (h - prev.h), (k + 0.5 - nb / 2) * bw, { seg: 5, rx: PI / 2 - s * da - sl, c: s > 0 ? BM : BM2, tile: 1 });
+          // (plain post-and-rail: crossed braces read as a row of saw-teeth from afar)
         }
         prev = { t, z, h };
       } else prev = null;
@@ -192,7 +132,7 @@ export function buildWorld(scene, mats) {
     // open-spandrel segmental arch after the Anji (Zhaozhou) bridge: one long flat arch, a thin deck riding on its crown, two small arches on each haunch
     const e0 = terrain(b.t, z0) + 0.1, e1 = terrain(b.t, z1) + 0.1, rise = 0.9 + L * 0.03, yb = wl - 1.8, TH = 0.7;
     const top = u => lerp(e0, e1, u / L + 0.5) + rise * (1 - (2 * u / L) ** 2), sh = new T.Shape();
-    const ha = L * 0.4, yc = top(0) - TH - 0.45, f = min(max(yc - (wl + 0.15), 0.36 * ha), 0.95 * ha), Rc = (ha * ha + f * f) / (2 * f), cy = yc - Rc, ys = yc - f, phi0 = Math.asin(ha / Rc);
+    const ha = L * 0.4, yc = top(0) - TH - 0.45, f = min(max(yc - (wl + 0.15), 0.36 * ha), 0.95 * ha), Rc = (ha * ha + f * f) / (2 * f), cy = yc - Rc, phi0 = Math.asin(ha / Rc);
     const arcY = (x, e = 0) => cy + Math.sqrt(max(0, (Rc + e) ** 2 - x * x));
     sh.moveTo(-L / 2, yb); for (let i = 0; i <= 32; i++) { const u = -L / 2 + L * i / 32; sh.lineTo(u, top(u)); } sh.lineTo(L / 2, yb);
     sh.lineTo(ha, yb); for (let i = 0; i <= 32; i++) { const ph = lerp(phi0, -phi0, i / 32); sh.lineTo(Rc * sin(ph), cy + Rc * cos(ph)); } sh.lineTo(-ha, yb); sh.closePath();
@@ -289,7 +229,7 @@ export function buildWorld(scene, mats) {
     }
     decks.push({ t: TD, hw: 1.55, z0: zc + mid - span / 2, z1: zc + mid + span / 2, h0: top, h1: top, arch: 0 });
     locks.push(lockAt(B, scene, mats, TD, zc - G - 4.6, LO, RES, top)); B.at(frame(TD, zc + mid, 0, PI / 2));
-    if (STY == 1) { // reservoir works: a boom of floats across the water before the dam, open where boats head for the lock
+    { // reservoir works: a boom of floats across the water before the dam, open where boats head for the lock
       const FLT = new T.CapsuleGeometry(0.2, 1.1, 3, 10).rotateX(PI / 2).scale(1, 0.85, 1), RPE = new T.CylinderGeometry(0.03, 0.03, 2.2, 5).rotateX(PI / 2);
       for (let k = 0, tb = TD - 0.07; k < 40; k++) { const z = riverZ(tb) - 40 + k * 2.2; if (terrain(tb, z) > RES - 0.6 || abs(z - (zc - G - 4.6)) < 7) continue; /* a gap for boats heading into the lock */ B.at(frame(tb, z, RES - 0.07, 0)); B.add('paint', FLT.clone(), 0, 0, 0, { c: k % 2 ? [0.52, 0.22, 0.11] : [0.62, 0.58, 0.5] }).add('paint', RPE.clone(), 0, 0.06, 0, { c: [0.14, 0.12, 0.1] }); } /* a boom: long floats lying along the line, strung on a rope, not balls bobbing on their own */
       B.at(frame(TD, zc + mid, 0, PI / 2)); }
@@ -306,7 +246,7 @@ export function buildWorld(scene, mats) {
       for (const sx of [-1, 1]) B.cyl('metalDark', 0.35, 0.35, 3, sx * (hw - 2), hy + hh + 3.2, 0, { seg: 8 }); }
     for (let k = -2; k <= 2; k++) if (k) B.box('ashlar', 1.6, PH + 1.5, 10.2, k * sp2 / 4.6, botP + (PH + 1.5) / 2, 0, { tile: 6, c: [0.55, 0.56, 0.6] });
     for (let k = -1; k <= 1; k += 2) {
-      const x = k * sp2 / 4.6 * 1.0 + sp2 / 9.2 * (k == 0 ? 0 : 0); const xo = (k) * sp2 / 4.6 + (k == 0 ? 0 : -Math.sign(k) * 0) ;
+      const xo = k * sp2 / 4.6;
       B.box('winDark', sp2 / 6.2, 3.4, 0.3, xo + sp2 / 9.2, WATER + 1.2, -4.6).box('winDark', sp2 / 6.2, 3.4, 0.3, xo - sp2 / 9.2, WATER + 1.2, -4.6);
       for (let q = -3; q <= 3; q++) B.box('metalDark', 0.12, 3.6, 0.2, xo + q * 0.9, WATER + 1.2, -4.75);
       B.cyl('frame', 1.05, 1.05, ptop + 1.6 - (WATER - 1.5), xo, (ptop + 1.6 + WATER - 1.5) / 2, -5.9, { seg: 14 }).cyl('frame', 1.05, 1.05, 13.9, xo, ptop + 1.6, 0, { seg: 14, rx: PI / 2 }).cyl('frame', 1.05, 1.05, ptop + 1.6 - (RES - 1.5), xo, (ptop + 1.6 + RES - 1.5) / 2, 5.9, { seg: 14 });
@@ -343,7 +283,7 @@ export function buildWorld(scene, mats) {
     if (marsh) { B.at(frame(marsh.t, marsh.z, marsh.h - 0.6, 0.9)); B.cyl('stone', 4.2, 4.8, 7, 0, 2.5, 0, { seg: 8, tile: 3, c: [0.78, 0.76, 0.72] }); B.at(frame(marsh.t, marsh.z, marsh.h + 5.4, 0.9)); pagoda(B, r, 3); fixed.push({ t: marsh.t, z: marsh.z, r: 10 }); colliders.push({ t: marsh.t, z: marsh.z, r: 8.5 }); LANDMARKS.push(['tower', marsh]); }
     // a temple hung on the gorge wall: a deep timber platform on long struts out over the cliff, lit at night
     { let b = null; for (let t = TD + 0.1; t < TD + 0.45; t += 0.004) { const rz = riverZ(t), w = riverW(t); for (let z = rz - w - 8; z > rz - w - 30; z -= 1) { const h = terrain(t, z), sl = slopeAt(t, z); if (sl < 45 || h < 14 || blocked(t, z, 10)) continue; const sc = h + 0.6 * sl; if (!b || sc > b.sc) b = { t, z, h, sc }; } }
-      if (b) { const yaw = PI / 2 + Math.atan2(0, 1), ins = 7; B.at(frame(b.t, b.z - 3, b.h - 0.2, 0)); // facing the river (+z)
+      if (b) { const ins = 7; B.at(frame(b.t, b.z - 3, b.h - 0.2, 0)); // facing the river (+z)
         B.box('beam', 14, 0.5, 11, 0, 0, ins - 4, { c: [0.32, 0.2, 0.14] });
         for (let x = -6; x <= 6; x += 3) for (let k = 0; k < 2; k++) { const zz = ins - 4 + 4.5 - k * 2.2, L = 9 + 3 * k; B.box('beam', 0.35, L, 0.35, x, -L / 2 * 0.9, zz - L * 0.22, { rx: -0.45, c: [0.45, 0.16, 0.12] }); }
         B.box('beam', 14.2, 0.18, 0.18, 0, 1.0, ins + 1.4, { c: [0.45, 0.16, 0.12] }); for (let x = -7; x <= 7; x += 1.4) B.box('beam', 0.12, 1, 0.12, x, 0.5, ins + 1.4, { c: [0.45, 0.16, 0.12] });
@@ -358,32 +298,19 @@ export function buildWorld(scene, mats) {
   waterTown(scene, mats, { blocked, addRect, lamps, smokes });
 
   // ---- spray where the rapids step down through the gorge
-  { const rr = rng(77); for (const [st, d] of STEPS) { const rz = riverZ(st), w = riverW(st); // rock sills: a broken line of boulders across each step, mist where the water spills over
+  { const rr = rng(77); for (const [st] of STEPS) { const rz = riverZ(st), w = riverW(st); // rock sills: a broken line of boulders across each step
       for (let k = 0; k < 9; k++) { if (rr() < 0.3) continue; const z = rz + (k / 8 * 2 - 1) * (w + 0.5), sc = 0.6 + rr() * 0.9, g = facetRock(k * 7 + 3).clone(); g.setAttribute("uv", new T.BufferAttribute(new Float32Array(g.attributes.position.count * 2), 2)); g.scale(sc * 1.3, sc * 1.1, sc); B.at(frame(st + (rr() - 0.5) * 1.2 / R, z, WATER + riverLift(st - 0.012) - 0.05, rr() * TAU)); B.add('paint', g, 0, 0, 0); } /* (vertex-coloured: a normal-mapped stone material needs real uvs) */
-      B.at(new T.Matrix4()); if (STY != 1) for (let k = -1; k <= 1; k++) smokes.push({ p: P(st + 0.01, rz + k * w * 0.5, WATER + riverLift(st + 0.02) + 0.4), t: st, mist: 0.3 * d }); } } // (sty 1: no puffs of steam over the little weirs: they stood up as white posts)
+      B.at(new T.Matrix4()); } } // (no puffs of steam over the little weirs: they stood up as white posts)
   for (let i = 0; i < 5; i++) { const t = TD + 0.07 + i * 0.09, rz = riverZ(t); for (let k = -1; k <= 1; k++) smokes.push({ p: P(t + 0.008, rz + k * 2.2, WATER + riverLift(t + 0.02) + 0.5), t, mist: 0.45 }); }
 
   // ---- spoke stations
   for (const s of sites.filter(s => s.k == 's')) {
     const fm = frame(s.t, s.z, s.h - 0.2, 0, 1.6); B.at(fm);
     const L = (R - s.h - (abs(s.z) < 26 ? 26.1 : 2.6)) / 1.6; // near the sun the top stops 25 m from the axis, on the hoop
-    B.cyl('slab', STY == 1 ? 3.3 : 7.2, STY == 1 ? 3.6 : 7.4, STY == 1 ? 0.5 : 0.9, 0, STY == 1 ? -0.05 : 0.25, 0, { seg: 8, tile: 5, c: STY == 1 ? [0.5, 0.47, 0.41] : [0.8, 0.8, 0.78] }).cyl('slab', STY == 1 ? 2.7 : 6.4, STY == 1 ? 2.8 : 6.5, 0.3, 0, STY == 1 ? 0.3 : 0.8, 0, { seg: 8, tile: 5, ...(STY == 1 ? { c: [0.6, 0.56, 0.49] } : {}) }); // (sty 1: a plinth of warm grey stone, not a white concrete disc glaring through the trees)
-    B.cyl(STY == 1 ? 'tower' : 'metal', STY == 1 ? 0.8 : 2.3, STY == 1 ? 0.8 : 2.3, L, 0, L / 2 + 0.8, 0, { seg: 20, tile: 4, c: STY == 1 ? [0.5, 0.42, 0.31] : [0.85, 0.87, 0.9] }); // (sty 1: a slender bronze shaft in the painted light, so the air softens it with distance like the land behind it)
-    B.cyl(STY == 1 ? 'tower' : 'metal', STY == 1 ? 1.6 : 3.1, STY == 1 ? 2.1 : 3.4, STY == 1 ? 2.6 : 4.2, 0, STY == 1 ? 1.6 : 2.9, 0, { seg: STY == 1 ? 16 : 8, tile: 4, c: STY == 1 ? [0.46, 0.39, 0.29] : [0.7, 0.72, 0.76] }); // (sty 1: a plain bronze foot flaring into the plinth, no industrial drum with lit windows, rails and strips)
-    if (STY != 1) { B.cyl('metalDark', 5.6, 5.6, 0.3, 0, 5.1, 0, { seg: 8 });
-    for (let i = 0; i < 8; i++) { const a = i / 8 * TAU; B.box('strip', 1.6, 0.05, 0.18, cos(a) * 4.6, 4.93, sin(a) * 4.6, { ry: PI / 2 - a }); } }
-    if (STY != 1) for (let i = 0; i < 8; i++) {
-      const a = i / 8 * TAU + PI / 8;
-      B.cyl('metalDark', 0.14, 0.14, 4.2, cos(a) * 5.2, 2.9, sin(a) * 5.2, { seg: 6 });
-      if (i % 2 == 0) { B.push(cos(a) * 3.28, 0, sin(a) * 3.28, PI / 2 - a); B.box('winLit', 1.5, 2.3, 0.08, 0, 2.2, 0).box('metalDark', 1.8, 0.15, 0.2, 0, 3.42, 0); B.pop(); }
-    }
-    if (STY != 1) for (let i = 0; i < 4; i++) { const a = i / 4 * TAU + PI / 4; B.box('metalDark', 0.22, L - 4, 0.22, cos(a) * 3.3, L / 2 + 3, sin(a) * 3.3); }
-    if (STY == 1) for (let y = 24; y < L; y += 24) B.add('tower', new T.TorusGeometry(0.95, 0.1, 6, 24).rotateX(PI / 2), 0, y, 0, { c: [0.7, 0.58, 0.4] }); // (a few plain bands, no cage of rails and stripes)
-    else for (let y = 9; y < L; y += 8) {
-      B.add('metalDark', new T.TorusGeometry(3.35, 0.1, 5, 20).rotateX(PI / 2), 0, y, 0);
-      for (let i = 0; i < 4; i++) { const a = i / 4 * TAU; B.box('strip', 0.12, 0.7, 0.05, cos(a) * 2.34, y + 1.5, sin(a) * 2.34, { ry: PI / 2 - a }); }
-      for (let i = 0; i < 4; i++) { const a = i / 4 * TAU + PI / 2, b = PI / 4; B.box('metalDark', 0.07, 9.2, 0.07, cos(a + b) * 2.36 + 0, y - 4, sin(a + b) * 2.36, { ry: -a - b, rz: ((y / 8) | 0) % 2 ? 0.52 : -0.52 }); }
-    }
+    B.cyl('slab', 3.3, 3.6, 0.5, 0, -0.05, 0, { seg: 8, tile: 5, c: [0.5, 0.47, 0.41] }).cyl('slab', 2.7, 2.8, 0.3, 0, 0.3, 0, { seg: 8, tile: 5, c: [0.6, 0.56, 0.49] }); // (a plinth of warm grey stone, not a white concrete disc glaring through the trees)
+    B.cyl('tower', 0.8, 0.8, L, 0, L / 2 + 0.8, 0, { seg: 20, tile: 4, c: [0.5, 0.42, 0.31] }); // (a slender bronze shaft in the painted light, so the air softens it with distance like the land behind it)
+    B.cyl('tower', 1.6, 2.1, 2.6, 0, 1.6, 0, { seg: 16, tile: 4, c: [0.46, 0.39, 0.29] }); // (a plain bronze foot flaring into the plinth, no industrial drum with lit windows, rails and strips)
+    for (let y = 24; y < L; y += 24) B.add('tower', new T.TorusGeometry(0.95, 0.1, 6, 24).rotateX(PI / 2), 0, y, 0, { c: [0.7, 0.58, 0.4] });
     if (abs(s.z) < 26) { // near the sun the tower cannot reach the axle through the turning rings: it lands on a fixed bronze hoop round the sun, which is braced to the axle beyond it
       B.at(new T.Matrix4()); const zh = s.z, rh = 24.4; if (!buildWorld.hoop) { buildWorld.hoop = 1; B.add('frameNS', new T.TorusGeometry(rh, 1.1, 8, 96), 0, 0, zh); }
       const a0 = new T.Vector3(), a1 = new T.Vector3(), mid = new T.Vector3(), dir = new T.Vector3(), q = new T.Quaternion();
@@ -407,7 +334,7 @@ export function buildWorld(scene, mats) {
     const zf = s * (HW + 0.6), fl = s < 0 ? 1 : 0;
     B.band('hull', R + 4, s * HW, R - 3.2, s * HW, { tile: 6, flip: fl }).band('hull', R - 3.2, s * HW, R - 3.2, s * (HW + 1.2), { flip: fl }).band('hull', R - 3.2, s * (HW + 1.2), R + 4, s * (HW + 1.2), { tile: 8, flip: fl });
     // the end wall is a full glazed disc from the rim to the axis: the habitat is one closed drum, not a tube
-    B.band('glass', R - 3.2, zf, 0.5, zf, {});
+    B.band('glass', R - 3.2, zf - s * 0.02, 0.5, zf - s * 0.02, {}); // (a hair inside the rim plane, where the light counts as the drum's: insideF ends exactly at zf)
     for (const h of HS) B.add('strut', new T.TorusGeometry(R - h, h == WH ? 0.8 : 0.32, 6, 240), 0, 0, zf);
     for (const rr of [165, 132, 98, 64, 34, 14]) B.add('strut', new T.TorusGeometry(rr, rr == 14 ? 1.3 : rr % 3 == 0 ? 0.7 : 0.45, 6, 160), 0, 0, zf);
     for (let i = 0; i < 48; i++) { B.at(frame(i / 48 * TAU, zf, R - (WT + (i % 3 ? 64 : 14)) / 2)); B.box('strut', i % 3 ? 0.4 : 0.9, WT - (i % 3 ? 64 : 14), i % 3 ? 0.5 : 1.2, 0, 0, i % 3 ? 0 : s * 0.3); }
@@ -444,9 +371,9 @@ export function buildWorld(scene, mats) {
     const rings = [[13, 0.55, 0.23, 0.4], [17.5, 0.7, -0.17, 1.2], [22, 0.85, 0.11, 2.3]].map(([rad, tube, sp, ph]) => { const g = new T.Group(); g.add(new T.Mesh(new T.TorusGeometry(rad, tube, 8, 72), mats.frame), new T.Mesh(new T.TorusGeometry(rad, tube * 0.45, 6, 72).rotateX(PI / 2), mats.frame)); scene.add(g); return { g, sp, ph }; });
     anim.push(tm => { for (const k of rings) k.g.rotation.set(k.ph + tm * k.sp, k.ph * 2 + tm * k.sp * 0.7, tm * k.sp * 0.4); });
   }
-  const meshes = B.finish(scene, mats, ['glass', 'winLit', 'lampGlow', 'strip', 'beacon', 'nav', 'fall', 'frameNS', 'strut']);
+  const meshes = B.finish(scene, mats, ['glass', 'winLit', 'lampGlow', 'strip', 'nav', 'fall', 'frameNS', 'strut']);
   { // water lilies (flat notched pads, small star flowers) and lotus (cupped leaves and many-petalled flowers held above the water)
-    const rl = rng(88), V = new T.Vector3();
+    const rl = rng(88);
     const vein = (() => { const n = 256, c = document.createElement('canvas'); c.width = c.height = n; const x = c.getContext('2d'), g = x.createRadialGradient(128, 128, 4, 128, 128, 128);
       g.addColorStop(0, '#9fc27a'); g.addColorStop(0.15, '#5f9447'); g.addColorStop(0.8, '#3f7436'); g.addColorStop(1, '#2f5a2c'); x.fillStyle = g; x.fillRect(0, 0, n, n);
       x.strokeStyle = 'rgba(170,205,130,.22)'; for (let k = 0; k < 22; k++) { const a = k / 22 * TAU; x.lineWidth = k % 2 ? 1 : 1.8; x.beginPath(); x.moveTo(128, 128); x.lineTo(128 + cos(a) * 126, 128 + sin(a) * 126); x.stroke(); }
@@ -466,7 +393,7 @@ export function buildWorld(scene, mats) {
     const leafUp = (() => { const g = disc(0.55, 0.16, 0), st = new T.CylinderGeometry(0.014, 0.02, 0.5, 5); g.translate(0, 0.5, 0); st.translate(0, 0.25, 0); { const uv = st.attributes.uv; for (let k = 0; k < uv.count; k++) uv.setXY(k, 0.97, 0.5); } return merge([g, st]); })();
     const pads = [], lilies = [], lotusL = [], lotusF = []; const padCells = new Set();
     for (let i = 0; i < 20000 && pads.length + lotusL.length < 1300; i++) {
-      const q = rl() * 0.85, t = q < (STY == 1 ? 0 : 0.5) ? 3.1 + rl() * 0.38 : 2.5 + (rl() * 2 - 1) * 0.52, w = riverW(t), z = riverZ(t) + (rl() * 2 - 1) * (w - 0.6), wl = waterLevel(t, z), x = R * cos(t), y = R * sin(t);
+      const q = rl() * 0.85, t = 2.5 + (rl() * 2 - 1) * 0.52, w = riverW(t), z = riverZ(t) + (rl() * 2 - 1) * (w - 0.6), wl = waterLevel(t, z), x = R * cos(t), y = R * sin(t);
       if (riverLift(t) > 0.05 && riverLift(t) < LIFT - 0.5) continue;
       const dep = wl - terrain(t, z), nz = noise(x * 0.09, y * 0.09, z * 0.09);
       if (dep < 0.35 || nz < (q >= 0.5 && q < 0.85 ? -0.1 : 0.12) || blocked(t, z, 0.5)) continue;
@@ -474,10 +401,10 @@ export function buildWorld(scene, mats) {
         lotusL.push(frame(t, z, wl - 0.12 + rl() * 0.25, rl() * TAU, 0.8 + rl() * 0.8).clone()); if (rl() < 0.22) lotusF.push(frame(t + 0.4 / R, z + 0.3, wl, rl() * TAU, 0.9 + rl() * 0.5).clone());
       } else { const key = Math.round(t * R / 1.15) + ':' + Math.round(z / 1.15); if (padCells.has(key)) continue; padCells.add(key); pads.push(frame(t, z, wl + 0.052 + rl() * 0.012, rl() * TAU, 0.6 + rl() * 0.75).clone()); if (rl() < 0.1) lilies.push(frame(t, z, wl + 0.07, rl() * TAU, 0.8 + rl() * 0.5).clone()); }
     }
-    const leafMat = patch(new T.MeshStandardMaterial({ map: vein, roughness: 0.55, side: T.DoubleSide }), { key: 'lilypad' }), flMat = patch(new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.6, side: T.DoubleSide }), { key: 'lotus', light: 'reflectedLight.indirectDiffuse *= 1.3;' });
+    const leafMat = patch(new T.MeshStandardMaterial({ map: vein, roughness: 0.55, side: T.DoubleSide }), { key: 'lilypad' }), flMat = patch(new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.6, side: T.DoubleSide }), { key: 'lotus', indirectK: () => float(1.3) });
     const mk = (g, mat, list, sh) => { if (!list.length) return; const im = new T.InstancedMesh(g, mat, list.length); list.forEach((mm, i) => im.setMatrixAt(i, mm)); im.receiveShadow = true; im.castShadow = !!sh; im.renderOrder = 3; scene.add(im); };
     mk(disc(0.42, 0.0, 0.22), leafMat, pads); mk(flower(9, 0.13, 0.035, 0.0), flMat, lilies); mk(leafUp, leafMat, lotusL, 1); mk(flower(12, 0.17, 0.06, 0.62), flMat, lotusF, 1);
   }
   fixed = colliders.filter(c => c.r);
-  return { colliders, lamps, anim, blocked, meshes, smokes, props, locks, LANDMARKS };
+  return { colliders, lamps, anim, blocked, meshes, smokes, locks, LANDMARKS };
 }
