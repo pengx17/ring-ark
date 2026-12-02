@@ -22,7 +22,7 @@ export const disc = () => length(uv().sub(0.5)); // distance from the point's mi
 export const atmoMat = col => {
   const m = new T.MeshBasicNodeMaterial({ side: T.BackSide, transparent: true, blending: T.AdditiveBlending, depthWrite: false, fog: false });
   const N = normalize(vertexStage(normalize(modelWorldMatrix.mul(vec4(normalGeometry, 0)).xyz))), d = abs(dot(N, normalize(cameraPosition.sub(positionWorld))));
-  const f = smoothstep(0, 0.28, d).mul(pow(d.oneMinus(), 2.2)).mul(2.4), l = smoothstep(-0.25, 0.5, dot(N, U.uSun));
+  const f = smoothstep(0, 0.28, d).mul(pow(d.oneMinus(), 2.2)).mul(2.4), l = smoothstep(-0.25, 0.5, dot(N, U.uSunS));
   m.colorNode = vec4(col.mul(f).mul(l).mul(0.9), 1); m.aoK = 0; return m;
 };
 
@@ -49,7 +49,7 @@ class RealLighting extends T.PhysicalLightingModel {
   constructor(k) { super(); this.k = k; }
   direct(a, builder) {
     const e = sunE(vWp), sunK = mix(vec3(1), mix(vec3(1, 0.52, 0.24), vec3(1), smoothstep(0.02, 0.62, e)).mul(smoothstep(-0.05, 0.05, e)), insideF(vWp));
-    super.direct(a.lightNode.light.isDirectionalLight ? { ...a, lightColor: a.lightColor.mul(sunK) } : a, builder);
+    super.direct(a.lightNode.light.isDirectionalLight ? { ...a, lightColor: a.lightColor.mul(sunK), ...(this.k < 1 ? { lightDirection: normalize(cameraViewMatrix.mul(vec4(U.uSunS, 0)).xyz) } : {}) } : a, builder); // (the worlds outside, k < 1: the sun without its steps, so the line of dusk does not tremble)
   }
   indirect(builder) {
     super.indirect(builder);

@@ -196,6 +196,7 @@ async function main() {
   const setSun = () => {
     const phiQ = Math.round(phi / 0.006) * 0.006; // the sun moves in tiny steps rather than every frame, so shadow edges do not crawl and shimmer
     U.uSun.value.set(sin(ALPHA) * cos(phiQ), sin(ALPHA) * sin(phiQ), cos(ALPHA));
+    sky.rotation.z = phi; U.uSunS.value.set(sin(ALPHA) * cos(phi), sin(ALPHA) * sin(phi), cos(ALPHA)); // (the heavens turn every frame, not only when the shadows are redrawn: the planet went in jerks)
     // shadow frustum follows the camera (snapped to texels); wide and coarse when viewing from outside
     if (LOW && shadowTick++ % 3) return;
     const cp = cam.position, far_ = hypot(cp.x, cp.y) > R + 3 || abs(cp.z) > HW + 1, half = far_ ? R + 40 : SH, sc = sun.shadow.camera;
@@ -205,7 +206,6 @@ async function main() {
     { const k = a1.toFixed(2) + ':' + a2.toFixed(2) + ':' + a3.toFixed(1) + ':' + half; const now_ = performance.now(); if (phiQ == shadowPhi && k == shadowKey && !(shadowDirty && now_ - shadowAt > 1500)) return; if (shadowKey && now_ - shadowAt < 1500 && k.endsWith(':' + half) && abs(phiQ - shadowPhi) < 0.03) return; shadowAt = now_; shadowDirty = false; shadowKey = k; shadowPhi = phiQ; sun.shadow.needsUpdate = true; } // (redrawn at most every 1.5 s for small changes: each redraw is a heavy frame, and a run of them shows as a stutter) // redrawn only when the sun steps or the shadowed area shifts by a texel
     sun.target.position.set(0, 0, 0).addScaledVector(ux, a1).addScaledVector(uy, a2).addScaledVector(sd, a3);
     sun.position.copy(sun.target.position).addScaledVector(sd, 750);
-    sky.rotation.z = phi;
   };
   setSun();
 
@@ -454,7 +454,7 @@ async function main() {
         // averages above 17 ms, which must not drag the image down to a blocky half resolution)
         if (ms > 30 && dynK > 0.81) { if (tm - ad.hold < 6) ad.failAt = tm; dynK = max(0.8, dynK - 0.1); ad.hold = tm; refit = true; }
         else if (ms < 24 && dynK < 0.99 && tm - ad.hold > 10 && tm - ad.failAt > 45) { dynK = min(1, dynK + 0.1); ad.hold = tm; refit = true; } } }
-    if (Q.has('dbg')) window.__scene = scene;
+    if (Q.has('dbg')) { window.__scene = scene; window.__sun = sun; window.__dynK = dynK; }
     if (++frames == 3) document.title = 'ready';
     if (Q.has('hide') && frames < 30) { const hs = Q.get('hide').split(','); scene.traverse(o => { if (o.isMesh && o.material && o.material.name) { const k = o.material.name; if (hs.some(h => k.startsWith(h))) o.material.visible = false; } }); } // (profiling: hide materials by key)
     if (Q.has('stats') && frames == 12) { const agg = {}; scene.traverse(o => { if (!o.isMesh || !o.visible) return; const g = o.geometry, n = (g.index ? g.index.count : g.attributes.position.count) / 3 * (o.isInstancedMesh ? o.count : 1), k = (o.material.name || o.material.type) + (o.isInstancedMesh ? '*' : ''); agg[k] = (agg[k] || 0) + n; }); window.__top = Object.entries(agg).sort((x, y) => y[1] - x[1]).slice(0, 12).map(([k, n]) => k + '=' + (n / 1e6).toFixed(2) + 'M').join(' '); console.log('TOP ' + Object.entries(agg).sort((x, y) => y[1] - x[1]).slice(0, 9).map(([k, n]) => k + '=' + (n / 1e6).toFixed(2) + 'M').join(' ')); }
