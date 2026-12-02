@@ -20,7 +20,7 @@ function mistMap() {
 const C0 = 78, C1 = 136, RC = R - 104;
 function cloudMap() {
   const w = 1024, h = 192, d = new Uint16Array(w * h * 4), th = new Float32Array(w * h), bs = new Float32Array(w * h).fill(C0 + 6), r = rng(4177), hf = T.DataUtils.toHalfFloat, kx = TAU * RC / w, kz = 2 * HW / h;
-  const N = 10; for (let c = 0; c < N; c++) { let tc = (c + 0.5 + (r() - 0.5) * 0.6) / N * TAU; if (tc > 2.05 && tc < 3.9) tc += 1.95; /* (none before the lake and the dam to begin with) */ const s0 = tc / TAU * w * kx, z0 = ((c % 2 ? 1 : -1) * (10 + 44 * r()) + (r() - 0.5) * 16), base = C0 + 4 + 16 * r(), L = 20 + 24 * r(), nb = 8 + Math.floor(5 * r()), big = 1.05 + 0.6 * r();
+  const N = 10; for (let c = 0; c < N; c++) { let tc = (c + 0.5 + (r() - 0.5) * 0.6) / N * TAU; if (tc > 1.6 && tc < 3.9) tc += 2.3; /* (none before the lake and the dam to begin with) */ const s0 = tc / TAU * w * kx, z0 = ((c % 2 ? 1 : -1) * (10 + 44 * r()) + (r() - 0.5) * 16), base = C0 + 4 + 16 * r(), L = 20 + 24 * r(), nb = 8 + Math.floor(5 * r()), big = 1.05 + 0.6 * r();
     for (let b = 0; b < nb; b++) { const f = nb > 1 ? b / (nb - 1) * 2 - 1 : 0, rad = big * (6.5 + 7 * r()) * (1 - 0.4 * f * f), sx = s0 + f * L + (r() - 0.5) * 5, zz = z0 + (r() - 0.5) * 11;
       for (let j = Math.max(0, Math.floor((zz - rad + HW) / kz)); j <= Math.min(h - 1, Math.ceil((zz + rad + HW) / kz)); j++) for (let i = Math.floor((sx - rad) / kx); i <= Math.ceil((sx + rad) / kx); i++) { const q = Math.hypot((i + 0.5) * kx - sx, (j + 0.5) * kz - HW - zz) / rad; if (q >= 1) continue;
         const k = j * w + ((i % w) + w) % w, v = Math.pow(1 - q * q, 0.8) * rad / 14; if (v > th[k]) th[k] = v; bs[k] = base; } }
@@ -63,7 +63,7 @@ export function mist({ cam, sDep, front, front2, nearM, uFar, uFarOn, rev, lz, s
     for (let i = 0; i < steps; i++) { const a = float(i).add(jit).div(steps), t = pow(a, 1.7).mul(L), dt = pow(max(a, 0.02), 0.7).mul(1.7).mul(L).div(steps), p = ro.add(rd.mul(t)).toVar();
       const rr = length(p.xy), h = float(R).sub(rr), th = atan(p.x, p.y.negate()), m = texture(map, vec2(th.div(TAU), p.z.add(HW).div(2 * HW))).level(0).toVar(), e = dot(normalize(p.xy.negate().add(1e-4)), U.uSun.xy);
       const dawn = smoothstep(-0.16, 0.06, e).mul(smoothstep(0.2, 0.5, e).oneMinus()), s = th.mul(R), puff = sin(s.mul(0.13).add(U.uTime.mul(0.22)).add(p.z.mul(0.07))).mul(sin(p.z.mul(0.19).sub(U.uTime.mul(0.13)).add(s.mul(0.05)))).mul(0.45).add(0.75);
-      const den = m.g.add(m.b.mul(dawn)).mul(exp(max(h.sub(m.r), 0).div(m.a).negate())).mul(puff).mul(uK), T_ = exp(den.mul(dt).negate()).toVar();
+      const den = m.g.add(m.b.mul(dawn)).mul(exp(max(h.sub(m.r), 0).div(m.a).negate())).mul(puff).mul(uK).mul(smoothstep(R - 2, R + 1, rr).oneMinus()).mul(smoothstep(HW - 2, HW + 1, abs(p.z)).oneMinus()), /* (none out in space) */ T_ = exp(den.mul(dt).negate()).toVar();
       const sunC = mix(vec3(1, 0.5, 0.24), vec3(1, 0.92, 0.78), smoothstep(0.05, 0.55, e)).mul(smoothstep(-0.03, 0.14, e)).mul(2.6), sky = mix(vec3(0.02, 0.032, 0.06), vec3(0.3, 0.38, 0.5), smoothstep(-0.12, 0.35, e));
       acc.addAssign(tr.mul(T_.oneMinus()).mul(sunC.mul(ph).mul(sunVis(p)).add(sky))); tr.mulAssign(T_); }
     if (clouds) { // the shell the clouds lie in, crossed once on this side of the axis and once on the other

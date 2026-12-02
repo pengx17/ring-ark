@@ -3,11 +3,11 @@ import { Fn, pass, rtt, sample, sqrt, normalView, select, textureSize, mrt, outp
 import { ao } from 'three/addons/tsl/display/GTAONode.js';
 import { bloom } from 'three/addons/tsl/display/BloomNode.js';
 import { smaa } from 'three/addons/tsl/display/SMAANode.js';
-import { LOW, R, HW, EYE, PI, TAU, ALPHA, sin, cos, abs, max, min, hypot, floor, sm, lerp, clamp, wrap, P, AX, AY, AZ, U, patch, frame } from './common.js';
+import { LOW, R, HW, WATER, EYE, PI, TAU, ALPHA, sin, cos, abs, max, min, hypot, floor, sm, lerp, clamp, wrap, P, AX, AY, AZ, U, patch, frame } from './common.js';
 import { terrainCheck, reportText } from './check.js';
 import { buildWonder } from './wonder.js';
 import { buildRopes, ROPES, WALK } from './ropes.js';
-import { raftLane, GINKGO, TRAILS, buildTerrain, buildWater, foamTex, waterLevel, biome, terrain, ground, pathZ, riverZ, riverW, TD, STEPS, riverLift, gorgeM, raftZ } from './terrain.js';
+import { LIFT, raftLane, GINKGO, TRAILS, buildTerrain, buildWater, foamTex, waterLevel, biome, terrain, ground, pathZ, riverZ, riverW, TD, STEPS, riverLift, gorgeM, raftZ } from './terrain.js';
 import { waterOver } from './tsl_terrain.js';
 import { mist } from './mist.js';
 import { aoShare } from './tsl.js';
@@ -328,10 +328,10 @@ async function main() {
     // from space to the lake, then low over the water: across the lake, over the dam, down the gorge, out to the path
     // approach the spoked front wheel off-axis, thread its hub, pass the armillary, drop through the gate ring to the lake
         const thN = ((th % TAU) + TAU) % TAU, T0 = 3.04, T1 = thN - 0.02, avg = (f, t, w) => { let a = 0; for (let k = -4; k <= 4; k++) a += f(t + k * w / 4); return a / 9; };
-    const hgt = t => waterLevel(t, 0) + lerp(lerp(44, 18, sm(T0, 3.16, t)), 7.5, sm(3.2, 3.42, t)) + 34 * Math.exp(-(((t - 3.525) / 0.075) ** 2)); // glide high over the lake for the wide view, down toward the water, up over the roofs of the dam and down into the gorge
+    const RES_ = WATER + LIFT, hgt = t => t < TD ? RES_ + lerp(lerp(lerp(44, 18, sm(T0, 3.16, t)), 9, sm(3.2, 3.36, t)), 15, sm(3.34, TD, t)) : lerp(RES_ + 15, waterLevel(t, 0) + 7.5, sm(0, 0.36, t - TD)); // glide high over the lake for the wide view, down toward the water, up over the dam's road and down a long slant into the gorge (never a plunge: looking straight down the view spins)
     // through the hub and down a long slant round the drum, always going forward (a plunge straight down to the lake had the eye look along its own up, and
     // the view spun)
-    const at = (a, r, zz) => new T.Vector3(sin(a) * r, -cos(a) * r, zz), hub = [new T.Vector3(0, 0, HW + 52), new T.Vector3(0, 0, HW - 4), at(T0 - 1.2, 13, HW - 27), at(T0 - 1.06, 44, 39), at(T0 - 0.84, 84, 25), at(T0 - 0.6, 124, 15), at(T0 - 0.36, 148, 9), at(T0 - 0.14, 162, 6)], Bp = [];
+    const at = (a, r, zz) => new T.Vector3(sin(a) * r, -cos(a) * r, zz), hub = [new T.Vector3(0, 0, HW + 52), new T.Vector3(0, 0, HW - 4), at(T0 - 1.2, 13, HW - 27), at(T0 - 1.06, 44, 39), at(T0 - 0.84, 84, 25), at(T0 - 0.6, 118, 14), at(T0 - 0.36, 138, 8), at(T0 - 0.14, 156, 5)], Bp = [];
     for (let t = T0; t < T1; t += 0.02) {
       const k = sm(T1 - 0.2, T1, t);
       const zz = lerp(avg(riverZ, t, 0.045) + (GINKGO.land ? 0 : 20) * Math.exp(-(((t - 3.1) / 0.11) ** 2)), z, k); /* (giving the great ginkgo a wide berth) */ let gmax = -99; for (let q = -2; q <= 2; q++) gmax = max(gmax, terrain(t + q * 0.012, zz), terrain(t, zz + q * 2));
@@ -340,8 +340,11 @@ async function main() {
     Bp.push(P(th, z, hf + EYE));
     // in flight there is no up: the eye's frame is carried along the route without twist, back from where it stands on the raft, through the hub, out into
     // space, and the approach is laid out by it. Only on the raft is there a ground to stand on
-    const carry = (c, n, u1) => { const ups = [], p = new T.Vector3(), q = new T.Vector3(), t0 = new T.Vector3(), t1 = new T.Vector3(), up = new T.Vector3(), qq = new T.Quaternion(); c.getPointAt(u1, p); c.getTangentAt(u1, t0); up.set(-p.x, -p.y, 0).normalize(); up.addScaledVector(t0, -up.dot(t0)).normalize(); ups[n] = up.clone();
-      for (let i = n - 1; i >= 0; i--) { c.getTangentAt(u1 * i / n, t1); qq.setFromUnitVectors(t0, t1); up.applyQuaternion(qq).normalize(); ups[i] = up.clone(); t0.copy(t1); } return ups; };
+    // (once down among the land, though, the ground is below: from where the route comes within some 130 m of it the eye keeps level)
+    const carry = (c, n, u1) => { const ups = [], p = new T.Vector3(), t0 = new T.Vector3(), t1 = new T.Vector3(), up = new T.Vector3(), qq = new T.Quaternion(), level = i => { c.getPointAt(u1 * i / n, p); c.getTangentAt(u1 * i / n, t0); up.set(-p.x, -p.y, 0).normalize(); return up.addScaledVector(t0, -up.dot(t0)).normalize().clone(); };
+      let i0 = n; for (let i = 0; i <= n; i++) { c.getPointAt(u1 * i / n, p); if (abs(p.z) < HW - 4 && hypot(p.x, p.y) > R - 130) { i0 = i; break; } }
+      for (let i = n; i >= i0; i--) ups[i] = level(i);
+      up.copy(ups[i0]); c.getTangentAt(u1 * i0 / n, t0); for (let i = i0 - 1; i >= 0; i--) { c.getTangentAt(u1 * i / n, t1); qq.setFromUnitVectors(t0, t1); up.applyQuaternion(qq).normalize(); ups[i] = up.clone(); t0.copy(t1); } return ups; };
     const inside = new T.CatmullRomCurve3([...hub, ...Bp], false, 'centripetal'); inside.arcLengthDivisions = 12000;
     const ua = carry(inside, 1200, 1)[0].clone(); ua.z = 0; ua.normalize(); faceWorlds(Math.atan2(ua.y, ua.x) + 1.582);
     const p0 = new T.Vector3(0, 0, 1150).addScaledVector(ua, -520).applyAxisAngle(ua, 0.5), A = [p0, new T.Vector3(0, 0, HW + 330).addScaledVector(ua, -60), ...hub];

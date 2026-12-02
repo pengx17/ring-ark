@@ -29,7 +29,7 @@ export const sites = [
   { t: 0.42, r: 15, k: 'v' }, { t: 1.72, r: 14, k: 'v' }, { t: 2.95, r: 15, k: 'v' }, { t: 4.2, r: 14, k: 'v' }, { t: 5.42, r: 15, k: 'v' }, { t: 2.0, r: 13, k: 'v' }, { t: 4.84, r: 14, k: 'v' }, { t: 3.69, r: 13, k: 'v' }, { t: 6.0, r: 13, k: 'v' },
   { t: 0.35, r: 13, k: 's' }, { t: 0.35 + TAU / 3, r: 13, k: 's' }, { t: 0.35 + 2 * TAU / 3, r: 13, k: 's' }, // the three spoke towers stand in the plane of the sun, 120° apart, and meet at its hoop
 ];
-export const bridges = [0.05, 1.38, 2.06, 3.75, 4.8, 5.8].map(t => ({ t }));
+export const bridges = [0.05, 1.38, 2.06, 4.8, 5.8].map(t => ({ t }));
 export const falls = [0.78, 1.58, 1.88, 3.95, 5.05].map(t => ({ t }));
 export const fallC = (f, z) => 5 * sin(z * 0.13 + f.t * 7) * sm(-HW, -HW + 14, z);
 export const LIFT = 46, MID = 8, TD = 3.5; // the dam at TD drops the lake into a gorge
@@ -91,7 +91,7 @@ export const BENCH = [0.13, 0.36, 0.66, 1], UPS = [0, 12, 26, 43], DNS = [0, 15,
 const rimOf = (t, z) => { const x = R * cos(t), y = R * sin(t), n1 = fbm(x * 0.02 + 7, y * 0.02, z * 0.02, 2), n2 = fbm(x * 0.06 + 19, y * 0.06, z * 0.05, 2), n3 = noise(x * 0.17 + 3, y * 0.17, z * 0.17 + 5), e = [], sheer = 1 - sm(2.29, 2.33, t) * (1 - sm(2.56, 2.6, t)), lk = -13 * Math.exp(-(((z + 4) / 16) ** 2)); /* (the point between the two mouths stands well back) */
   for (let k = 0; k < 4; k++) { const a = fbm(x * 0.024 + 31 * k + 3, y * 0.024, z * 0.024 + 9 * k, 2), b = fbm(x * 0.024 + 3, y * 0.024 + 17 * k + 40, z * 0.024, 2), w = 3 * n2 + 1.4 * n3; e.push(max(11 - hypot((t - 0.35 - TAU / 3) * R, z) + w * 0.5, min((t - G0 - 0.01) * R - UPS[k] + 24 * a + w, (G1 + 0.012 - t) * R - DNS[k] + 34 * b + lk + w, 50.5 - NRS[k] * sheer + (3 + 8 * a * sheer) * min(1, n1 + a) + 2 * n2 - z, z + 75 - FRS[k] + 9 * b + w))); } /* (the spoke tower stands on the highest of it) */
   return [gorgeD(t, z) + 1.1 * n2 + 0.9 * n3, e, n1]; };
-const benchH = (k, t, z, n1) => { const top = WATER + 86 + 5 * n1 + 5 * sm(-42, -64, z) + Math.round(2.4 * n1 + 0.8) * 1.5, Lm = WATER + lerp(GH, LIFT, clamp((t - G0) / (G1 - G0), 0, 1)); return Lm + BENCH[k] * (top - Lm); };
+const benchH = (k, t, z, n1) => { const top = WATER + 86 + 5 * n1 + 5 * sm(-42, -64, z) + 3 * n1, Lm = WATER + lerp(GH, LIFT, clamp((t - G0) / (G1 - G0), 0, 1)); return Lm + BENCH[k] * (top - Lm); };
 export const benchTop = (k, t, z) => benchH(k, t, z, fbm(R * cos(t) * 0.02 + 7, R * sin(t) * 0.02, z * 0.02, 2));
 export const rims = (t, z) => { const r = rimOf(t, z), o = r[1].map(e => min(r[0], e)); o.bank = r[1][0] < r[0]; return o; }; // (.bank: here the edge is the outer one, whose lowest bench is a bank, not a face)
 export const rim = (t, z) => { const r = rimOf(t, z); return min(r[0], r[1][0]); };
