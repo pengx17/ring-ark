@@ -8,6 +8,7 @@ import { terrainCheck, reportText } from './check.js';
 import { buildWonder } from './wonder.js';
 import { TRAILS, buildTerrain, buildWater, foamTex, waterLevel, biome, terrain, ground, pathZ, riverZ, riverW, TD, STEPS, riverLift, gorgeM, raftZ } from './terrain.js';
 import { waterOver } from './tsl_terrain.js';
+import { aoShare } from './tsl.js';
 import { buildWorld } from './build.js';
 import { buildVeg } from './veg.js';
 import { buildSky } from './sky.js';
@@ -156,7 +157,7 @@ async function main() {
   T.Material.prototype.aoK = 1; Object.defineProperty(T.Material.prototype, 'aoW', { get() { return this.transparent && !this.depthWrite ? 0 : 1; }, configurable: true });
   // (aoK is blended by aoW: a veil that writes no depth, such as smoke, glass, a glow, leaves what stands behind it as it was)
   { const w = materialReference('aoW', 'float'); // (the material's own blending, so only veils blend: blending on every material's pixels turned off the GPU's hidden-surface removal and cost 16 ms a frame)
-    scenePass.setMRT(mrt({ output, aoK: vec4(vec3(materialReference('aoK', 'float'), normalView.xy.mul(0.5).add(0.5)).mul(w), w) }).setBlendMode('aoK', new T.BlendMode(T.MaterialBlending))); } { const t = scenePass.getTexture('aoK'); t.type = T.UnsignedByteType; t.format = T.RGBAFormat; t.colorSpace = T.NoColorSpace; } // (aoK: in r, 0 where the contact shade does not belong: leaf cards, grass, water, glass; see toNode; in gb the view normal)
+    scenePass.setMRT(mrt({ output, aoK: vec4(vec3(materialReference('aoK', 'float').mul(aoShare.mul(0.5).add(0.5)), normalView.xy.mul(0.5).add(0.5)).mul(w), w) }).setBlendMode('aoK', new T.BlendMode(T.MaterialBlending))); } { const t = scenePass.getTexture('aoK'); t.type = T.UnsignedByteType; t.format = T.RGBAFormat; t.colorSpace = T.NoColorSpace; } // (aoK: in r, 0 where the contact shade does not belong: leaf cards, grass, water, glass; see toNode; in gb the view normal)
   const sCol = scenePass.getTextureNode('output'), sDep = scenePass.getTextureNode('depth'), sAoK = scenePass.getTextureNode('aoK');
   let hdr = sCol.rgb.max(0).min(64); // (a stray negative or huge pixel would otherwise be smeared across the screen by the bloom)
   // the water in a pass of its own, over the finished land: its shader reads the scene's resolved colour and depth (contact foam, reflections)
@@ -165,7 +166,7 @@ async function main() {
     // (the AO's own depth, at half size: where a leaf card, a blade of grass, water or glass stands, as far as the sky, so they neither take
     // the contact shade nor cast it; then a small blur that stays within one surface, for the few taps' noise)
     const half = { format: T.RedFormat, minFilter: T.NearestFilter, magFilter: T.NearestFilter, depthBuffer: false, resolutionScale: 0.5 };
-    const aoDep = rtt(vec4(select(sAoK.r.lessThan(0.5), float(0), sDep.r), 0, 0, 1), null, null, { ...half, type: T.FloatType });
+    const aoDep = rtt(vec4(select(sAoK.r.lessThan(0.25), float(0), sDep.r), 0, 0, 1), null, null, { ...half, type: T.FloatType });
     const aoNor = sample(u => { const xy = sAoK.sample(u).gb.mul(2).sub(1); return vec3(xy, sqrt(tmax(float(1).sub(dot(xy, xy)), 0))); }); /* (the surface's own normal, from the mask's spare channels: rebuilt from the half-size depth it striped the walls) */
     const aoN = ao(aoDep, aoNor, cam); aoN.resolutionScale = 0.5; // (half size: a soft contact shade needs no more, and costs a quarter)
     aoN.radius.value = 1.1; aoN.distanceExponent.value = 1.4; aoN.thickness.value = qn('aot', 0.5); aoN.scale.value = 1.15; aoN.samples.value = 16; aoN.distanceFallOff.value = 1;
@@ -173,9 +174,15 @@ async function main() {
     const aoB = rtt(Fn(() => { const px = vec2(1).div(vec2(textureSize(aoDep, 0))), z0 = lz(aoDep.sample(screenUV).r).toVar(), acc = float(0).toVar(), ws = float(0).toVar();
       for (let i = -2; i < 3; i++) for (let j = -2; j < 3; j++) { const u = screenUV.add(px.mul(vec2(i, j))), /* (5 x 5: the AO's noise tile, so its pattern cancels out) */ w = smoothstep(0.02, 0.06, tabs(lz(aoDep.sample(u).r).sub(z0)).div(z0)).oneMinus().add(1e-4); acc.addAssign(aoT.sample(u).r.mul(w)); ws.addAssign(w); }
       return vec4(acc.div(ws), 0, 0, 1); })(), null, null, { ...half, type: T.HalfFloatType, minFilter: T.LinearFilter, magFilter: T.LinearFilter });
-    hdr = hdr.mul(mix(float(1), aoB.sample(screenUV).r, sAoK.r.mul(0.8)));
+    hdr = hdr.mul(mix(float(1), aoB.sample(screenUV).r, tclamp(sAoK.r.sub(0.5).mul(2), 0, 1).mul(qn('aok', 0.95)))); // (only the sky's part of the light is dimmed, never the sun's)
   }
-  hdr = hdr.add(bloom(hdr, 3 * qn('bls', 0.2), qn('blt', 0.62), 3)); // (only lamps and windows glow; times 3, as UnrealBloomPass did inside)
+  // the glow starts from an average of four taps weighed by how dim each is (Karis): one bright speck of water or glass no longer flares and goes out
+  // from frame to frame as it crosses a pixel
+  const hdrT = rtt(vec4(hdr, 1), null, null, { type: T.HalfFloatType, depthBuffer: false }), glow = bloom(hdrT, 3 * qn('bls', 0.2), qn('blt', 0.62), 3); // (only lamps and windows glow; times 3, as UnrealBloomPass did inside)
+  glow.highPassFn = Fn(({ threshold, smoothWidth }) => { const px = vec2(1).div(vec2(textureSize(hdrT, 0))), acc = vec3(0).toVar(), ws = float(0).toVar();
+    for (const [x, y] of [[-0.5, -0.5], [0.5, -0.5], [-0.5, 0.5], [0.5, 0.5]]) { const c = hdrT.sample(screenUV.add(px.mul(vec2(x, y).mul(1.0)))).rgb, w = float(1).div(dot(c, vec3(0.2126, 0.7152, 0.0722)).add(1)); acc.addAssign(c.mul(w)); ws.addAssign(w); }
+    const c = acc.div(ws), l = dot(c, vec3(0.2126, 0.7152, 0.0722)); return vec4(c.mul(smoothstep(threshold, threshold.add(smoothWidth), l)), 1); });
+  hdr = hdrT.rgb.add(glow);
   const ldr = renderOutput(hdr, renderer.toneMapping, T.SRGBColorSpace); // (explicit: the pipeline turns the renderer's tone mapping off while it draws)
   const gE = uniform(0.5), gLk = 0.35, ign = Fn(([p]) => fract(fract(dot(p, vec2(0.06711056, 0.00583715))).mul(52.9829189)));
   const gradeF = Fn(([c0]) => { // the grade: cool shade, warm light, a gentle S-curve and a little more colour; rosy-gold near sunrise and sunset, clear at noon, blue at night

@@ -3,7 +3,7 @@
 import * as T from 'three';
 import { Fn, float, vec2, vec3, vec4, mix, smoothstep, clamp, dot, normalize, max, abs, pow, fract, length, texture, uv, cameraPosition, cameraViewMatrix, positionWorld, modelWorldMatrix, normalGeometry, normalView, screenDPR, vertexStage, instancedBufferAttribute, materialRoughness, materialReference, normalMap, vertexColor } from 'three/tsl';
 import { U, R } from './common.js';
-import { vn, vWp, sunE, insideF, macroK, baseColor, lampGate } from './tsl.js';
+import { vn, vWp, sunE, insideF, macroK, baseColor, lampGate, setShare } from './tsl.js';
 
 // smoothstep whose edges may run downward (WGSL leaves smoothstep(hi, lo, x) undefined)
 export const sstep = (a, b, x) => a < b ? smoothstep(a, b, x) : smoothstep(b, a, x).oneMinus();
@@ -46,6 +46,7 @@ const fallColor = foam => n => Fn(() => {
 // ---- true materials (the ship's metal, the worlds outside; o.real or key 'planet'): three's own physical light, with the painted light's
 // warm failing sun at dusk, night darkening and cool fill laid over it
 class RealLighting extends T.PhysicalLightingModel {
+  finish(builder) { super.finish(builder); setShare(builder.context.reflectedLight); }
   constructor(k) { super(); this.k = k; }
   direct(a, builder) {
     const e = sunE(vWp), sunK = mix(vec3(1), mix(vec3(1, 0.52, 0.24), vec3(1), smoothstep(0.02, 0.62, e)).mul(smoothstep(-0.05, 0.05, e)), insideF(vWp));

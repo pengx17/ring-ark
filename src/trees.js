@@ -73,7 +73,7 @@ const FORMS = {
   multi:   { tl: [1.0, 1.5], lean: 0.08, bend: 0.14, forks: [3, 2, 2], ang: [0.38, 0.55, 0.5], lk: [7.5, 0.38, 0.55], up: 0.2, cr: [1.6, 2.0], fl: 0.74, lv: 3, tr: 0.5, sub: 2, fill: 1 },
   young:   { tl: [2.0, 2.6], lean: 0.1, bend: 0.1, forks: [3, 2], ang: [0.6, 0.55], lk: [0.85, 0.65], up: 0.25, cr: [1.0, 1.3], fl: 0.8, lv: 2, tr: 0.22, sub: 2 },
   lean:    { tl: [2.6, 3.4], lean: 0.3, bend: 0.24, forks: [2, 3], ang: [0.6, 0.6], lk: [0.75, 0.55], up: 0.3, cr: [1.6, 2.1], fl: 0.64, lv: 2, tr: 0.36, sub: 3, fill: 1 }, // (leaning out over the water at some 17°, not a felled post)
-  old:     { tl: [4.6, 5.2], lean: 0.08, bend: 0.22, forks: [4, 2], ang: [0.68, 0.55], lk: [1.1, 0.62], up: 0.2, cr: [2.3, 2.9], fl: 0.66, lv: 2, tr: 0.8, sub: 3, roots: 1, fill: 1 },
+  old:     { tl: [4.6, 5.2], lean: 0.08, bend: 0.22, forks: [5, 3], ang: [0.72, 0.6], lk: [0.78, 0.6], up: 0.2, cr: [2.4, 2.9], fl: 0.66, lv: 2, tr: 0.8, sub: 3, roots: 1, fill: 1 },
   maple:   { tl: [2.2, 3.0], lean: 0.35, bend: 0.22, forks: [3, 3], ang: [0.75, 0.65], lk: [1.3, 0.55], up: 0.08, cr: [1.5, 1.95], fl: 0.56, lv: 2, tr: 0.38, sub: 3, pads: 1 },
   topiary: { tl: [2.4, 3.0], lean: 0.1, bend: 0.2, forks: [3, 2], ang: [0.6, 0.55], lk: [1.0, 0.65], up: 0.2, cr: [1.6, 2.0], fl: 0.7, lv: 2, tr: 0.4, sub: 1, topi: 1 }, // a pruned garden tree: solid clipped pads
   shrub:   { tl: [0.12, 0.2], lean: 0.1, bend: 0.1, forks: [6], ang: [1.2], lk: [4.6], up: 0.04, cr: [0.6, 0.8], fl: 0.62, lv: 1, tr: 0.08, sub: 2, shrub: 1 }, // a shrub is not a small tree: many stems from the ground, a low dense mound of small dark leaves // a garden shrub: a few stems, a low mound of clumps

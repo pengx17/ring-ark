@@ -4,7 +4,7 @@
 // - o.sway, o.translucent: leaves and grass that move in the wind, leaves that glow against the sun
 // - o.tsl: each material's own hooks ({ color, opacity, position, normal, emissive, setup })
 import * as T from 'three';
-import { Fn, If, float, vec3, vec4, mix, smoothstep, clamp, dot, normalize, max, min, abs, pow, sin, cos, atan, fract, floor, length, positionWorld, positionLocal, positionGeometry, positionView, normalView, cameraViewMatrix, diffuseColor, attribute, BRDF_Lambert, texture, materialReference, materialEmissive, normalMap, vertexColor, reference, exp, step, cameraPosition, distance, modelWorldMatrix, referenceAttribute, varyingProperty } from 'three/tsl';
+import { Fn, If, float, vec3, vec4, mix, smoothstep, clamp, dot, normalize, max, min, abs, pow, sin, cos, atan, fract, floor, length, positionWorld, positionLocal, positionGeometry, positionView, normalView, cameraViewMatrix, diffuseColor, attribute, BRDF_Lambert, texture, materialReference, materialEmissive, normalMap, vertexColor, reference, exp, step, cameraPosition, distance, modelWorldMatrix, referenceAttribute, varyingProperty, property } from 'three/tsl';
 import { U, R } from './common.js';
 
 // ---- shared helpers -------------------------------------------------------------------------------
@@ -21,6 +21,9 @@ export const dayF = Fn(([p]) => smoothstep(-0.08, 0.3, sunE(p)));
 // the lamps (village, boat) stay in the scene's list of lights day and night, so the shaders need never be made again at dusk (that froze the
 // picture for seconds on Windows); by day one test of a uniform skips all their work
 export const lampGate = (lightNode, f) => { if (lightNode?.light?.userData.lamp) If(U.uLamps.greaterThan(0.5), () => { f(); }); else f(); };
+// how much of a pixel's light is the sky's and not the sun's: the contact shade dims only that part (main.js), so a sunlit face stays clear and bright
+export const aoShare = property('float', 'aoShare');
+export const setShare = l => { const k = vec3(0.3, 0.59, 0.11), i = dot(l.indirectDiffuse, k), d = dot(l.directDiffuse, k); aoShare.assign(clamp(i.div(i.add(d).add(1e-4)), 0, 1)); };
 class PaintedLighting extends T.LightingModel {
   constructor(o) { super(); this.o = o; }
   direct(a) { lampGate(a.lightNode, () => this.lit(a)); }
@@ -55,6 +58,7 @@ class PaintedLighting extends T.LightingModel {
     if (o.indirectK) ind = ind.mul(o.indirectK());
     context.reflectedLight.indirectDiffuse.addAssign(ind);
   }
+  finish(builder) { setShare(builder.context.reflectedLight); }
 }
 
 // ---- sway: leaves and grass move in the wind, and gusts roll along the ring as bands: every plant in a band leans the same way at once -----
