@@ -286,28 +286,38 @@ export function buildWorld(scene, mats) {
     // pump station: intakes on the low side, three riser pipes over the crest that discharge under the reservoir surface
     const zp = riverZ(TP), wp = riverW(TP), sp2 = 2 * (wp + 13), botP = WATER - 2.6, ptop = RES + 5.5, PH = ptop - botP;
     B.at(frame(TP, zp, 0, PI / 2));
-    for (const [xa, xb] of [[-sp2 / 2, -4.2], [4.2, sp2 / 2]]) for (let y = WATER + 6; y < ptop - 2; y += 5.6) for (const sz of [-1, 1]) B.box('slab', xb - xa, 0.7, 0.6, (xa + xb) / 2, y, sz * 4.6, { tile: 6, c: [0.86, 0.86, 0.86] }); // (string courses, so the wall's height can be counted)
-    for (const [xa, xb] of [[-sp2 / 2, -4.2], [4.2, sp2 / 2]]) B.box('slab', xb - xa, PH, 9, (xa + xb) / 2, botP + PH / 2, 0, { tile: 6, c: [0.72, 0.74, 0.78] });
-    B.box('slab', sp2 + 3, 1.2, 10.4, 0, ptop + 0.4, 0, { tile: 6, c: [0.6, 0.62, 0.66] });
-    { // the pump hall on the crest: whitewashed walls with tall windows and a tiled hipped roof, so it reads as a building, not a second dam
-      const hw = sp2 * 0.26, hy = ptop + 1, hh = 4.6; B.box('lime', 2 * hw, hh, 6.4, 0, hy + hh / 2, 0, { c: [0.92, 0.9, 0.85], tile: 3 }).box('beam', 2 * hw + 0.3, 0.35, 6.7, 0, hy + hh, 0, { c: [0.3, 0.2, 0.15] });
-      for (let x = -hw + 1.6; x < hw - 1; x += 2.6) for (const sz of [-1, 1]) B.box('winDark', 1.1, 2.4, 0.1, x, hy + 2.5, sz * 3.22).box('beam', 1.3, 0.12, 0.14, x, hy + 1.25, sz * 3.24, { c: [0.45, 0.16, 0.12] });
-      const rf = eastRoof(hw + 1.2, 4.2, hw - 1.5, 2.4, 0.7); B.add('roof', rf.top, 0, hy + hh + 0.15, 0, { c: [0.82, 0.86, 0.9] }); B.add('beam', rf.under, 0, hy + hh, 0, { c: [0.3, 0.22, 0.18] });
-      for (const sx of [-1, 1]) B.cyl('metalDark', 0.35, 0.35, 3, sx * (hw - 2), hy + hh + 3.2, 0, { seg: 8 }); }
-    for (let k = -2; k <= 2; k++) if (k) B.box('slab', 1.6, PH + 1.5, 10.2, k * sp2 / 4.6, botP + (PH + 1.5) / 2, 0, { tile: 6, c: [0.55, 0.56, 0.6] });
-    for (let k = -1; k <= 1; k += 2) {
-      const xo = k * sp2 / 4.6;
-      for (const s2 of [-1, 1]) { let xa = xo + s2 * sp2 / 9.2 - sp2 / 12.4, xb = xa + sp2 / 6.2; if (k > 0) xa = max(xa, 5); else xb = min(xb, -5); if (xb - xa > 0.5) B.box('winDark', xb - xa, 3.4, 0.3, (xa + xb) / 2, WATER + 1.2, -4.6); } // (the lock's mouth between them kept clear)
-      for (let q = -3; q <= 3; q++) B.box('metalDark', 0.12, 3.6, 0.2, xo + q * 0.9, WATER + 1.2, -4.75);
-      B.cyl('frame', 1.05, 1.05, ptop + 1.6 - (WATER - 1.5), xo, (ptop + 1.6 + WATER - 1.5) / 2, -5.9, { seg: 14 }).cyl('frame', 1.05, 1.05, 13.9, xo, ptop + 1.6, 0, { seg: 14, rx: PI / 2 }).cyl('frame', 1.05, 1.05, ptop + 1.6 - (RES - 1.5), xo, (ptop + 1.6 + RES - 1.5) / 2, 5.9, { seg: 14 });
-      for (const zz of [-5.9, 5.9]) B.add('frame', new T.SphereGeometry(1.12, 14, 10), xo, ptop + 1.6, zz);
-      for (const yy of [WATER + 2.5, (WATER + ptop) / 2, ptop - 1]) B.cyl('metalDark', 1.2, 1.2, 0.35, xo, yy, -5.9, { seg: 14 });
-      B.box('metalDark', 3.2, 2.2, 2.6, xo, WATER + 0.6, -5.9);
-      const pf = new T.SphereGeometry(1, 14, 8); pf.scale(3.4, 0.12, 3); B.add('fall', pf, xo, RES + 0.04, 6.6, { c: [0.5, 0.5, 0.5] });
-      B.box('strip', 3, 0.12, 0.12, xo, ptop + 0.2, 5.25);
-    }
-    for (const sz of [-1, 1]) { B.box('metalDark', sp2 + 3, 0.08, 0.08, 0, ptop + 2.1, sz * 5, {}).box('metalDark', sp2 + 3, 0.06, 0.06, 0, ptop + 1.55, sz * 5, {}); for (let x = -sp2 / 2 - 1; x <= sp2 / 2 + 1; x += 3) B.box('metalDark', 0.08, 1.1, 0.08, x, ptop + 1.55, sz * 5); }
-    for (const sx of [-1, 1]) { B.cyl('frame', 1.3, 1.3, PH + 6, sx * (sp2 / 2 - 2), botP + (PH + 6) / 2, -5.6, { seg: 14 }); B.box('nav', 0.4, 0.4, 0.4, sx * (sp2 / 2 - 2), ptop + 6.4, -5.6); }
+    for (const [xa, xb] of [[-sp2 / 2, -4.2], [4.2, sp2 / 2]]) B.box('slab', xb - xa, PH, 8, (xa + xb) / 2, botP + PH / 2, 0.5, { c: DEEP });
+    B.box('slab', sp2 + 3, 1.2, 11.4, 0, ptop + 0.4, 0, { c: SILL }); for (const sz of [-1, 1]) B.box('slab', sp2 + 3, 1.0, 0.4, 0, ptop + 1.5, sz * 5.3, { c: PALE }).box('slab', sp2 + 3.1, 0.16, 0.6, 0, ptop + 2.06, sz * 5.3, { c: SILL });
+    // the lift: on either side of the lock a tall arch, and in it four great water wheels one above the other, each raising the river a stage to the basin
+    // of the next, till it runs out into the lake
+    const A0 = 4.5, A1 = 17.2, AC = 10.9, WR = 4.75, stage = k => WATER + 3.7 + k * 10.05, wheelM = [];
+    B.push(0, 0, 0, PI); // (from here +Z is toward the low river)
+    for (const sx of [-1, 1]) { const ua = sx > 0 ? A0 : -A1, ub = sx > 0 ? A1 : -A0;
+      archPanel(ua, ub, botP, ptop - 0.4, 3.2, 6.9, 1.1, PALE); B.box('slab', A1 - A0 + 0.8, 0.8, 4.4, sx * AC, ptop - 0.5, 4.9, { c: SILL }); B.box('slab', A1 - A0 + 1.2, 3.4 - botP + WATER - 1.6, 4.6, sx * AC, (botP + WATER + 1.8) / 2 - 0.4, 4.2, { c: FACE });
+      B.box('slab', sp2 / 2 - A1, PH, 2.2, sx * (A1 + sp2 / 2) / 2, botP + PH / 2, 4.6, { c: FACE }); for (let y = WATER + 8; y < ptop - 3; y += 9) B.box('slab', sp2 / 2 - A1 + 0.1, 0.7, 2.8, sx * (A1 + sp2 / 2) / 2, y, 4.6, { c: SILL });
+      for (let k = 0; k < 4; k++) { const y = stage(k);
+        wheelM.push(new T.Matrix4().copy(B.base).multiply(new T.Matrix4().makeTranslation(sx * AC, y, 5.4)));
+        B.cyl('beam', 0.28, 0.28, 4.6, sx * AC, y, 5.4, { rx: PI / 2, seg: 10, c: DARK });
+        if (k) { const yb = y - WR - 0.15; B.box('slab', A1 - A0 - 2.1, 0.5, 3.6, sx * AC, yb - 0.25, 5.0, { c: SILL }).box('slab', A1 - A0 - 2.1, 0.7, 0.35, sx * AC, yb + 0.15, 6.65, { c: PALE });
+          const f = new T.PlaneGeometry(1.3, 4.6, 2, 8), p = f.attributes.position; for (let q = 0; q < p.count; q++) { const dr = 2.3 - p.getY(q); p.setZ(q, 0.5 * Math.sqrt(max(0, dr))); } f.computeVertexNormals(); B.add('fall', f, sx * AC + sx * 4.0, yb - 2.1, 6.85); } }
+      house(sx * (sp2 / 2 - 3.6), 0.6, 7.6, 8.6, ptop + 1.0, 3.6);
+      // out into the lake
+      B.box('slab', 5.2, 3.0, 2.4, sx * AC, RES + 1.6, -5.4, { c: PALE }); B.box('winDark', 3.2, 1.6, 0.2, sx * AC, RES + 1.9, -6.56);
+      const f2 = new T.PlaneGeometry(3.0, 2.3, 3, 6), p2 = f2.attributes.position; for (let q = 0; q < p2.count; q++) { const dr = 1.15 - p2.getY(q); p2.setZ(q, -0.9 * Math.sqrt(max(0, dr))); } f2.computeVertexNormals(); B.add('fall', f2, sx * AC, RES + 0.9, -6.6); const pf = new T.SphereGeometry(1, 14, 8); pf.scale(3.0, 0.12, 2.2); B.add('fall', pf, sx * AC, RES + 0.04, -8.4, { c: [0.5, 0.5, 0.5] }); }
+    for (const sx of [-1, 1]) B.box('slab', 1.4, PH, 3.6, sx * 4.7, botP + PH / 2, 5.6, { c: PALE });
+    B.pop();
+    { // the wheels: two rims, spokes, floats between; they turn slowly, one way and the other by turns
+      const g = [], bx = (w, h, d, x, y, z, rz) => g.push(setColor(new T.BoxGeometry(w, h, d).rotateZ(rz).translate(x, y, z), [0.62, 0.42, 0.28])), n = 16; for (const z of [-0.85, 0.85]) { g.push(setColor(new T.TorusGeometry(WR - 0.25, 0.14, 6, 40).translate(0, 0, z), [0.5, 0.33, 0.22]), setColor(new T.TorusGeometry(WR * 0.62, 0.1, 6, 32).translate(0, 0, z), [0.5, 0.33, 0.22])); }
+      for (let k = 0; k < n; k++) { const a = k / n * TAU; for (const z of [-0.85, 0.85]) bx(WR - 0.3, 0.16, 0.13, cos(a) * (WR - 0.3) / 2, sin(a) * (WR - 0.3) / 2, z, a); bx(0.95, 0.1, 1.75, cos(a) * (WR - 0.1), sin(a) * (WR - 0.1), 0, a + 0.35); }
+      const wg = merge(g), im = new T.InstancedMesh(wg, mats.beam, wheelM.length), m = new T.Matrix4(); im.castShadow = im.receiveShadow = true; im.frustumCulled = false; scene.add(im);
+      anim.push(tm => { for (let k = 0; k < wheelM.length; k++) im.setMatrixAt(k, m.makeRotationZ(tm * 0.32 * (k % 2 ? -1 : 1) + k * 0.7).premultiply(wheelM[k])); im.instanceMatrix.needsUpdate = true; }); }
+    { // the hall on the crest
+      const hw = sp2 * 0.2, hy = ptop + 1, hh = 4.2, RED_ = [0.95, 0.36, 0.26]; B.box('lime', 2 * hw, hh, 6.4, 0, hy + hh / 2, 0, { c: [0.95, 0.93, 0.88], tile: 3 });
+      for (let x = -hw + 1.6; x < hw - 1; x += 2.9) for (const sz of [-1, 1]) B.box('winLit', 1.3, 2.0, 0.14, x, hy + 2.3, sz * 3.22, { c: [0.9, 0.6, 0.3] }).box('beam', 1.6, 0.14, 0.18, x, hy + 1.22, sz * 3.26, { c: [0.45, 0.16, 0.12] });
+      for (let k = 0; k <= 6; k++) for (const sz of [-1, 1]) B.cyl('beam', 0.18, 0.2, hh, -hw + 2 * hw * k / 6, hy + hh / 2, sz * 3.3, { seg: 8, c: RED_ }); for (const sz of [-1, 1]) B.box('beam', 2 * hw + 0.4, 0.3, 0.3, 0, hy + hh - 0.1, sz * 3.3, { c: DARK });
+      const r1 = eastRoof(hw + 2, 5.2, hw - 2.6, 1.9, 0.9, 10); B.add('roof', r1.top, 0, hy + hh, 0, { c: [0.8, 0.84, 0.88] }); B.add('beam', r1.under, 0, hy + hh - 0.15, 0, { c: [0.42, 0.36, 0.32] });
+      const h2 = 2.6, y2 = hy + hh + 1.25, a2 = hw * 0.58; B.box('lime', 2 * a2, h2, 3.8, 0, y2 + h2 / 2, 0, { c: [0.95, 0.93, 0.88], tile: 3 }); for (const sz of [-1, 1]) for (let k = -2; k <= 2; k++) B.box(k % 2 ? 'winDark' : 'winLit', a2 * 0.24, 1.2, 0.14, k * a2 * 0.38, y2 + 1.4, sz * 1.93, { c: k % 2 ? [1, 1, 1] : [0.9, 0.6, 0.3] });
+      const r2 = eastRoof(a2 + 1.9, 3.8, a2 - 1.6, 2.2, 1.0, 10); B.add('roof', r2.top, 0, y2 + h2, 0, { c: [0.8, 0.84, 0.88] }); B.add('beam', r2.under, 0, y2 + h2 - 0.15, 0, { c: [0.42, 0.36, 0.32] }); B.box('roof', 2 * a2 - 3, 0.34, 0.36, 0, y2 + h2 + 2.3, 0, { c: [0.6, 0.63, 0.68] }); }
     decks.push({ t: TP, hw: 4.6, z0: zp - sp2 / 2 - 1.5, z1: zp + sp2 / 2 + 1.5, h0: ptop + 1.0, h1: ptop + 1.0, arch: 0 });
     locks.push(lockAt(B, scene, mats, TP - 6.5 / R, zp, WATER, RES, ptop - 0.2)); LOCKZ.push({ t: TP - 6.5 / R, z: zp });
   }
