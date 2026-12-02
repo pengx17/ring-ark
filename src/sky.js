@@ -1,6 +1,6 @@
 import * as T from 'three';
-import { PI, TAU, ALPHA, sin, cos, abs, max, min, exp, sm, lerp, noise, fbm, rng, patch } from './common.js';
-import { uniform, vec3, vec4 } from 'three/tsl';
+import { PI, TAU, ALPHA, sin, cos, abs, max, min, exp, sm, lerp, noise, fbm, rng, patch, U } from './common.js';
+import { uniform, vec3, vec4, mix, pow, dot, normalize, smoothstep, texture, normalWorld, positionWorld, cameraPosition } from 'three/tsl';
 import { pointQuads, inst, disc, sstep, atmoMat, realLight } from './tsl_props.js';
 
 export function buildSky(scene, tex) {
@@ -31,9 +31,11 @@ export function buildSky(scene, tex) {
   sun.position.copy(sunDir).multiplyScalar(D); sun.scale.setScalar(820); sky.add(sun);
   // planet + rings
   const WORLD = { key: 'planet', tsl: { setup: n => realLight(n, 0.04) } }; // (the worlds outside: plainly lit, their night sides all but black)
+  // (the gas giant: its cloud tops darken and redden toward the limb, where one looks through more of its air, and glow amber along the line of dusk)
+  const GIANT = { key: 'planet', tsl: { setup: n => { realLight(n, 0.04); const mu = dot(normalWorld, normalize(cameraPosition.sub(positionWorld))).clamp(0, 1), l = dot(normalWorld, U.uSunS); n.colorNode = vec4(texture(n.map).rgb.mul(mix(vec3(0.46, 0.4, 0.38), vec3(1), pow(mu, 0.5))).mul(mix(vec3(1.05, 0.6, 0.38), vec3(1), smoothstep(0, 0.32, l))), 1); return n; } } };
   const worlds = new T.Group(); sky.add(worlds); // (turned, by face, so the planet stands behind the ship as the flight comes in)
   const PR = 3300, pdir = new T.Vector3(0.3, 0.42, -1).normalize();
-  const planet = new T.Mesh(new T.SphereGeometry(PR, 64, 40), patch(new T.MeshStandardMaterial({ map: tex.giant_c, roughness: 1, fog: false }), WORLD));
+  const planet = new T.Mesh(new T.SphereGeometry(PR, 160, 96), patch(new T.MeshStandardMaterial({ map: tex.giant_c, roughness: 1, fog: false }), GIANT));
   planet.position.copy(pdir).multiplyScalar(D); planet.rotation.set(0.4, 0, 0.3); worlds.add(planet);
   const atmo = new T.Mesh(new T.SphereGeometry(PR * 1.045, 64, 40), atmoMat(vec3(0.35, 0.6, 1)));
   atmo.position.copy(planet.position); worlds.add(atmo);

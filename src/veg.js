@@ -2,17 +2,51 @@ import * as T from 'three';
 import { LOW, R, HW, PI, TAU, sin, cos, abs, max, min, hypot, floor, sm, lerp, wrap, noise, fbm, rng, P, frame, patch, TREESPOTS } from './common.js';
 import { birchHooks, grassHooks, blobNodes } from './tsl_foliage.js';
 import { lpBamboo, branchTree, clumpCardMat, facetRock, cliffBlock, scaleCards } from './trees.js';
-import { KNOLLS, stamp, terrain, grassMask, siteDist, waterLevel, TD, biome, riverZ, riverW, pathZ, falls, fallC, trailDist, autumn, gorgeM, groundCol, raftZ } from './terrain.js';
+import { KNOLLS, stamp, terrain, grassMask, siteDist, waterLevel, TD, TP, biome, riverZ, riverW, pathZ, falls, fallC, trailDist, autumn, gorgeM, groundCol, raftZ } from './terrain.js';
 
 // grass as in The Witness: a tuft of narrow curved blades whose normals all point straight up, so the grass takes exactly the light
 // of the ground it grows from and melts into it; dark at the root, lighter at the tip
-function witnessTuft(seed) {
-  const r = rng(seed * 13 + 5), pos = [], nor = [], col = [], bt = [], n = 20, NSEG = 3; // fine, short blades that bend over: a soft carpet, not a stand of paper wedges
-  for (let k = 0; k < n; k++) { const a = r() * TAU, d = Math.sqrt(r()) * 0.42, ox = cos(a) * d, oz = sin(a) * d, hh = 0.1 + 0.14 * r(), w = 0.006 + 0.005 * r(), /* short fine blades */ b = r() * TAU, lean = 0.04 + 0.1 * r() /* standing nearly upright, as the turf of The Witness: a close pile of short vertical strokes, not long combed hay */, px = -sin(b) * w, pz = cos(b) * w;
-    const P = t => [ox + cos(b) * hh * lean * 1.3 * t * t, hh * t * (1 - 0.18 * lean * t * t), oz + sin(b) * hh * lean * 1.3 * t * t], W = t => 1 - 0.9 * Math.pow(t, 2.2); /* a strap that keeps its width and tapers only near the tip, arching over */
-    for (let s = 0; s < NSEG; s++) { const t0 = s / NSEG, t1 = (s + 1) / NSEG, a0 = P(t0), a1 = P(t1), w0 = W(t0), w1 = W(t1), L0 = [a0[0] - px * w0, a0[1], a0[2] - pz * w0], R0 = [a0[0] + px * w0, a0[1], a0[2] + pz * w0], L1 = [a1[0] - px * w1, a1[1], a1[2] - pz * w1], R1 = [a1[0] + px * w1, a1[1], a1[2] + pz * w1];
-      const q = [[L0, t0], [R0, t0], [R1, t1], [L0, t0], [R1, t1], [L1, t1]]; for (const [p, t] of q) { pos.push(...p); nor.push(0, 1, 0); bt.push(t); const k = 0.9 + 0.12 * t; col.push(0.1764 * k, 0.2184 * k, 0.021 * k); /* the ground's own colour (gB * 2.1 in the terrain shader); the instance colour adds the ground's tint at the spot */ /* the ground's own olive, a shade lighter at the tip */ /* (measured against The Witness' turf: a deeper olive, almost no blue) */ /* (a gentle root-to-tip shading only: a strong one made the turf look lighter from above and darker from the side, like a sheen that moved with the eye) */ /* dark at the root, in its own shade, warm and light at the tip */ } } }
-  const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new T.Float32BufferAttribute(nor, 3)); g.setAttribute('color', new T.Float32BufferAttribute(col, 3)); g.setAttribute('bt', new T.Float32BufferAttribute(bt, 1)); return g;
+function witnessTuft(seed, rich = false) {
+  const r = rng(seed * 13 + 5), pos = [], nor = [], col = [], bt = [], n = rich ? 10 : 8;
+  const ts = [0, 0.36, 0.72, 1], ws = [1, 0.88, 0.48, 0];
+  for (let k = 0; k < n; k++) {
+    const outer = (k & 1) === 1;
+    const a = (k + 0.15 + 0.7 * r()) / n * TAU;
+    const d = outer ? 0.21 + 0.27 * r() : 0.04 + 0.17 * r();
+    const ox = cos(a) * d, oz = sin(a) * d;
+    const hh = outer ? 0.16 + 0.12 * r() : (rich ? 0.27 : 0.23) + 0.16 * r();
+    const w = outer ? 0.024 + 0.013 * r() : 0.018 + 0.010 * r();
+    const b = a + (r() - 0.5) * 1.15, fa = b + (r() - 0.5) * 0.55;
+    const lean = outer ? 0.50 + 0.42 * r() : 0.34 + 0.36 * r();
+    const px = -sin(fa) * w, pz = cos(fa) * w;
+    // per-blade painterly value/warmth kicks in above the root so t=0 stays an exact 1.0x ground match
+    const bv = outer ? 0.90 + 0.14 * r() : 0.96 + 0.16 * r();
+    const bw = (r() - 0.45) * 0.10;
+    const tr = bv * (1 + bw), tg = bv * (1 + bw * 0.35), tb = bv * (1 - bw * 1.1);
+    const pt = t => [ox + cos(b) * hh * lean * Math.pow(t, 1.65), hh * (t - 0.28 * lean * t * t * t), oz + sin(b) * hh * lean * Math.pow(t, 1.65)];
+    const pts = ts.map(pt);
+    const pushV = (p, t) => {
+      pos.push(p[0], p[1], p[2]); nor.push(0, 1, 0); bt.push(t);
+      const u = sm(0, 0.65, t);
+      col.push(0.1764 * lerp(1, tr, u), 0.2184 * lerp(1, tg, u), 0.021 * lerp(1, tb, u));
+    };
+    for (let s = 0; s < 2; s++) {
+      const a0 = pts[s], a1 = pts[s + 1], w0 = ws[s], w1 = ws[s + 1];
+      const L0 = [a0[0] - px * w0, a0[1], a0[2] - pz * w0], R0 = [a0[0] + px * w0, a0[1], a0[2] + pz * w0];
+      const L1 = [a1[0] - px * w1, a1[1], a1[2] - pz * w1], R1 = [a1[0] + px * w1, a1[1], a1[2] + pz * w1];
+      pushV(L0, ts[s]); pushV(R0, ts[s]); pushV(R1, ts[s + 1]);
+      pushV(L0, ts[s]); pushV(R1, ts[s + 1]); pushV(L1, ts[s + 1]);
+    }
+    const a2 = pts[2], tp = pts[3], w2 = ws[2];
+    const L2 = [a2[0] - px * w2, a2[1], a2[2] - pz * w2], R2 = [a2[0] + px * w2, a2[1], a2[2] + pz * w2];
+    pushV(L2, ts[2]); pushV(R2, ts[2]); pushV(tp, 1);
+  }
+  const g = new T.BufferGeometry();
+  g.setAttribute('position', new T.Float32BufferAttribute(pos, 3));
+  g.setAttribute('normal', new T.Float32BufferAttribute(nor, 3));
+  g.setAttribute('color', new T.Float32BufferAttribute(col, 3));
+  g.setAttribute('bt', new T.Float32BufferAttribute(bt, 1));
+  return g;
 }
 // a wildflower: a few thin stems of the turf's own colour (the instance colour is the ground's), each with a five-petalled head, white or (seed 8) yellow
 function flowerGeo(seed) {
@@ -22,7 +56,7 @@ function flowerGeo(seed) {
     const px = -sin(b) * w, pz = cos(b) * w;
     const bl = [ox - px, 0, oz - pz], br = [ox + px, 0, oz + pz], ml = [ox - px * 0.7 + lx * 0.35, hh * 0.55, oz - pz * 0.7 + lz * 0.35], mr = [ox + px * 0.7 + lx * 0.35, hh * 0.55, oz + pz * 0.7 + lz * 0.35], tp = [ox + lx, hh, oz + lz];
     const tris = [bl, br, mr, bl, mr, ml, ml, mr, tp], cs = [0, 0, 0.55, 0, 0.55, 0.55, 0.55, 0.55, 1];
-    tris.forEach((p, i) => { pos.push(...p); nor.push(lx * 0.6, 1, lz * 0.6); const q = cs[i]; col.push(0.1764 * (0.9 + 0.12 * q), 0.2184 * (0.9 + 0.12 * q), 0.021 * (0.9 + 0.12 * q)); });
+    tris.forEach((p, i) => { pos.push(...p); nor.push(lx * 0.6, 1, lz * 0.6); const q = cs[i]; col.push(0.1764 * (1.0 + 0.08 * q), 0.2184 * (1.0 + 0.08 * q), 0.021 * (1.0 + 0.08 * q)); });
     const s = 0.035;
     for (let m = 0; m < 5; m++) {
       const a0 = m / 5 * TAU, a1 = (m + 1) / 5 * TAU;
@@ -48,7 +82,7 @@ export function buildVeg(scene, tex, colliders, blocked) {
   const Gs = [[0.15, 0.26, 0.07], [0.12, 0.23, 0.08], [0.18, 0.28, 0.07], [0.11, 0.21, 0.09]]; // sage and olive greens, as the olive groves of The Witness, a shade darker and greyer than the grass
   // broadleaf woods of many forms (see branchTree): each stand's species picks one of these, and no two trees of a form are alike
   const BF = ['camphor', 'round', 'multi', 'young', 'young', 'lean', 'camphor', 'round'], /* (no 'column': a pole hung with balls, which the user rejected) */ bt = (sd, f, tn) => { const g = branchTree(sd, f, tn), l = branchTree(sd, f, tn, true); return { ...g, loCards: l.cards, trunkLo: l.trunk, form: f, list: [] }; }, nP = 6; // (nP conifers come first)
-  const kinds = [...[1, 2, 3, 4].map(sd => bt(sd + 60, 'pine', [0.045 + 0.006 * (sd % 2), 0.165 - 0.01 * (sd % 3), 0.095])), bt(5, 'cloud', [0.07, 0.2, 0.12]), bt(6, 'cloud', [0.06, 0.18, 0.13]), ...BF.map((f, i) => bt(11 + i * 3, f, Gs[i % 4].map((v, j) => v * (i > 3 ? [0.92, 1.04, 1.12][j] : 1)))), bt(15, 'autumn', [0.86, 0.2, 0.015]), bt(16, 'maple', [0.68, 0.07, 0.02]), bt(17, 'autumn', [0.88, 0.34, 0.015]), bt(19, 'old', [0.06, 0.25, 0.07]), bt(31, 'topiary', [0.06, 0.2, 0.05]), bt(33, 'topiary', [0.05, 0.18, 0.06]), bt(41, 'shrub', [0.035, 0.12, 0.06]), bt(43, 'shrub', [0.045, 0.13, 0.05]), bt(45, 'bloom', [0.42, 0.17, 0.22]), bt(47, 'bloom', [0.4, 0.38, 0.32])];
+  const kinds = [...[1, 2, 3, 4].map(sd => bt(sd + 60, 'pine', [0.045 + 0.006 * (sd % 2), 0.165 - 0.01 * (sd % 3), 0.095])), bt(5, 'cloud', [0.07, 0.2, 0.12]), bt(6, 'cloud', [0.06, 0.18, 0.13]), ...BF.map((f, i) => bt(11 + i * 3, f, Gs[i % 4].map((v, j) => v * (i > 3 ? [0.92, 1.04, 1.12][j] : 1)))), bt(15, 'autumn', [0.86, 0.2, 0.015]), bt(16, 'maple', [0.68, 0.07, 0.02]), bt(17, 'autumn', [0.88, 0.34, 0.015]), ...[[51, 'wideaut', [0.55, 0.035, 0.02], 0], [53, 'maple', [0.5, 0.03, 0.03], 0], [55, 'tallaut', [0.72, 0.11, 0.012], 1], [57, 'round', [0.78, 0.14, 0.012], 1], [59, 'wideaut', [0.9, 0.27, 0.012], 2], [61, 'tallaut', [0.92, 0.46, 0.03], 3], [63, 'multi', [0.9, 0.52, 0.05], 3], [65, 'young', [0.94, 0.58, 0.06], 3]].map(([sd, f, tn, h]) => ({ ...bt(sd, f, tn), form: 'aut', hue: h })), /* (the maple reach: crimson, scarlet, orange and gold, tall, low and slender; hue: which stand) */ bt(19, 'old', [0.06, 0.25, 0.07]), bt(31, 'topiary', [0.06, 0.2, 0.05]), bt(33, 'topiary', [0.05, 0.18, 0.06]), bt(41, 'shrub', [0.035, 0.12, 0.06]), bt(43, 'shrub', [0.045, 0.13, 0.05]), bt(45, 'bloom', [0.42, 0.17, 0.22]), bt(47, 'bloom', [0.4, 0.38, 0.32])];
   // boulders cut into a few big flat planes, grey stone
   const styF = patch(new T.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.95 }), { key: 'styF' }), rocks = [1, 2, 3, 4, 5].map(sd => ({ leaf: facetRock(sd).scale(0.55, 0.55, 0.55), mat: styF, list: [] }));
   // shrubs: a few leafy masses on short stems, in the crowns' painted clumps, a deep blue-green, darker than the grass and the sage trees (The Witness darkens its bushes so the paths read)
@@ -78,7 +112,7 @@ export function buildVeg(scene, tex, colliders, blocked) {
     const x = R * cos(t), y = R * sin(t), f = fbm(x * 0.022 + 11, y * 0.022, z * 0.022, 3), h = terrain(t, z);
     const bB = biome(t, 'bamboo'), bMp = biome(t, 'maple'), bA = biome(t, 'alpine'), bMs = biome(t, 'marsh'), bF = biome(t, 'meadow');
     const aut = autumn(t, z), dens0 = (1 - 0.45 * bA * sm(30, 8, abs(z - pathZ(t)))) * max(0.012 + 0.06 * bMp, 0.85 * sm(-0.05, 0.22, f)) * sm(3, 9, abs(z - pathZ(t))) * (1 - 0.55 * bB) * (1 - 0.93 * bMs) * (1 - bF * sm(-HW + 2, -HW + 10, z));
-    const dens = max(dens0, 0.55 * sm(0.4, 0.8, aut));
+    const dens = max(dens0, (0.16 + 0.5 * sm(-0.12, 0.18, fbm(x * 0.022 + 210, y * 0.022, z * 0.03, 2))) * sm(0.4, 0.8, aut)); // (thick stands and open glades by turns)
     // the strip between the path and the river is kept open (a few specimen trees only), so the walk always looks out over the water to the far bank
     { const rz_ = riverZ(t), pz_ = pathZ(t); const au_ = autumn(t, z) > 0.4; if (abs(z - rz_) < riverW(t) + (au_ ? 1.5 : 6) && r() > 0.03) continue; if (z > rz_ && z < pz_ + 3 && r() > 0.05) continue; if (!au_ && z < rz_ && z > rz_ - riverW(t) - 9 && r() > 0.45) continue; }
     if (r() > dens) continue;
@@ -90,7 +124,7 @@ export function buildVeg(scene, tex, colliders, blocked) {
     // stands, not confetti: age (tree size) and species follow slow noise, so neighbours are alike and the canopy reads as patches;
     // small glades open inside the woods, the trees at a wood's edge are younger, and now and then an old giant stands above the rest
     const age = 0.5 + 0.5 * fbm(x * 0.03 + 71, y * 0.03, z * 0.03, 2), edge = sm(-0.05, 0.35, f), giant = r() < 0.05;
-    const scS = (pine ? 0.8 : 0.85) * (0.75 + 0.55 * age) * lerp(0.72, 1, edge) * (0.92 + 0.16 * r()) * (giant ? 1.5 : 1);
+    const scS = (pine ? 0.8 : 0.85) * (0.75 + 0.55 * age) * lerp(0.72, 1, edge) * (0.92 + 0.16 * r()) * (giant ? 1.5 : 1) * (aut > 0.25 ? 0.62 + 0.75 * Math.pow(r(), 1.4) : 1); // (the maple reach: saplings among full-grown trees)
     if (!pine && fbm(x * 0.06 + 300, y * 0.06, z * 0.06, 2) > 0.32) continue;
     if (!ok(t, z, pine ? 3.4 * scS : (aut > 0.25 ? 4.6 : 4.2) * scS)) continue; /* (4.2: crowns touch, limbs do not cross) */ /* (the autumn wood a little more open: no fence of trunks) */
     if (sl > (cliffPine ? 41 : 38) || h < waterLevel(t, z) + 0.4 || inFall(t, z)) continue;
@@ -107,7 +141,7 @@ export function buildVeg(scene, tex, colliders, blocked) {
       const by = f => kinds.filter(q => q.form == f), pickF = f => { const a = by(f); return a.length ? a[floor(spN * a.length) % a.length] : null; };
       let f = 'round';
       const gv = fbm(x * 0.018 + 900, y * 0.018, z * 0.018, 2); // a grove: one kind of tree over tens of metres, its own colour (the maple reach is orange; a red maple only here and there)
-      if (aut > 0.25) f = gv > 0.38 ? 'maple' : 'autumn';
+      if (aut > 0.25) f = 'aut'; // (a stand of one colour over some tens of metres, running into the next, and within it trees of several shapes)
       else if (pine) f = cliffPine || (sl > 22 && r() < 0.5) ? 'cloud' : 'pine';
       else if (s.k == 'v' && sd < s.r * 2.3 && gv > 0.15) f = 'topiary'; // by the villages, some trees are clipped into pads
       else if (dW > -1 && dW < 7 && hw < 3 && Math.abs(Math.sin(t * 9133.1 + z * 71.7) * 43758.5) % 1 < 0.3 && !LEANS.some(p => hypot(wrap(t - p[0]) * R, z - p[1]) < 10) && LEANS.push([t, z])) f = 'lean'; // by the water, here and there a trunk leans out over it (never two side by side: a row of them read as felled posts)
@@ -116,7 +150,8 @@ export function buildVeg(scene, tex, colliders, blocked) {
       else if (bF > 0.3 && abs(z - pathZ(t)) < 14) f = 'young'; // birches along paths and field edges
       else if (sl < 10 && hw < 6) f = gv > 0 ? 'camphor' : 'round'; // broad crowns on the valley floor
       else f = gv > 0 ? 'multi' : 'round'; // on the slopes, a grove of one or the other
-      k = (f == 'autumn' || f == 'maple' ? (aut > 0.25 ? pickF(f) : null) : pickF(f)) || pickF('round'); }
+      if (f == 'aut') { const c = min(3.99, max(0, 1.75 + 5.2 * fbm(x * 0.011 + 333, y * 0.011, z * 0.016, 2) + 0.03 * (hw - 6) + 0.5 * (r() - 0.5))), hue = floor(c), a = kinds.filter(q => q.hue === hue || (q.hue == null && (hue == 2 ? q.form == 'autumn' : hue == 0 ? q.form == 'maple' : 0))); k = a[floor(r() * a.length)]; }
+      else k = pickF(f) || pickF('round'); }
     // trees lean a little, each its own way, more on slopes; the ground beneath is shaded litter
     { const lean = 0.015 + 0.035 * r() + 0.01 * min(3, stp(t, z)), /* (near upright, so neighbouring trunks never cross in an X) */ aw_ = awayA(t, z), yaw = k.form == 'lean' && k.leanA != null ? k.leanA - (riverZ(t) > z ? PI / 2 : -PI / 2) + (r() - 0.5) * 0.6 : aw_ != null && k.leanA != null ? k.leanA - aw_ + (r() - 0.5) * 0.6 : r() * TAU, /* (the lean the trunk is modelled with turned away from the neighbour too: no Λ) */ la = aw_ != null ? aw_ + yaw - PI / 2 : r() * TAU; /* (the tilt is applied in the tree's own turned frame: the world bearing away from the neighbour, carried into it) */ /* a leaning tree leans out over the water */ k.list.push(frame(t, z, h - 0.1, yaw, scS).multiply(TILT.makeRotationFromEuler(EUL.set(lean * cos(la), 0, lean * sin(la)))).multiply(STR.makeScale(0.86 + 0.28 * r(), 0.86 + 0.3 * r(), 0.86 + 0.28 * r())).clone()); } // and each is stretched its own way
     stamp(t, z, (pine ? 2.2 : 3.4) * scS, 0, pine ? 0.4 : 0.5); /* (no disc of bare earth round each trunk, only the shade it casts on the sky light) */
@@ -125,6 +160,7 @@ export function buildVeg(scene, tex, colliders, blocked) {
   { // a lone old tree on a rise in the meadow, seen from far off
     let b = null; for (let t = 1.2; t < 1.66; t += 0.005) for (let z = pathZ(t) + 16; z < HW - 24; z += 2.5) { const h = terrain(t, z); if (slopeDeg(t, z) > 14 || blocked(t, z, 12) || placed.some(p => hypot(wrap(t - p[0]) * R, z - p[1]) < 9)) continue; if (!b || h > b.h) b = { t, z, h }; }
     if (b) { const k = kinds.find(q => q.form == 'old'), S = 2.1; k.list.push(frame(b.t, b.z, b.h - 0.2, 0.7, S).clone()); colliders.push({ t: b.t, z: b.z, r: k.rad * S + 0.2 }); stamp(b.t, b.z, 9, 0.5, 0.35); } }
+  const walls = t => { const a = wrap(t - TP); const b = wrap(t - TD); return gorgeM(t) > 0.5 || (a > -0.34 && a < 0.004) || (b > 0.008 && b < 0.07); }; // (the gorge, and the river's last reach before the pump station: deep between rock)
   const ledges = [1, 2, 3, 4].map(sd => ({ g: cliffBlock(sd), list: [] }));
   { // the gorge's walls: on steep ground, courses of tall blocks set level into the face, each standing a little proud of the slope
     // below it and sunk into the slope above (never a slab overhanging the air), side by side along the contours, so a cliff reads as
@@ -133,15 +169,21 @@ export function buildVeg(scene, tex, colliders, blocked) {
     const grad = (t, z) => { const gu = (terrain(t + D_ / R, z) - terrain(t - D_ / R, z)) / (2 * D_), gz = (terrain(t, z + D_) - terrain(t, z - D_)) / (2 * D_); return [gu, gz, hypot(gu, gz)]; }, TL = new T.Matrix4();
     for (let iu = 0; iu < NU; iu++) for (let z0 = -HW + 3; z0 < HW - 3; z0 += STEP) { rr = rng(777 + iu * 131 + Math.round((z0 + HW) / STEP) * 7919); /* (each place its own random stream: a change to one rule no longer reshuffles every block after it) */
       let t = 0, z = 0, g = [0, 0, 0]; for (let q = 0; q < 4; q++) { const tq = (iu + rr()) / NU * TAU, zq = z0 + rr() * STEP, gq = grad(tq, zq); if (gq[2] > g[2]) { t = tq; z = zq; g = gq; } } // the steepest of a few tries: a sheer wall has little ground to land on
-      if (inMH(t, z) || biome(t, 'bamboo') > 0.25 || gorgeM(t) < 0.5) continue; // (the karst and the other cliffs out of the gorge are heaped boulders, below)
+      if ((inMH(t, z) && !(g[2] > 1.1 && abs(z - riverZ(t)) < riverW(t) + 44)) || biome(t, 'bamboo') > 0.25 || !walls(t)) continue; // (the karst and the other cliffs out of the gorge are heaped boulders, below)
       const [gu, gz, tn] = g; if (tn < 0.62) continue; /* (in the gorge its walls are rock all over, gentler ones too) */ const sl = Math.atan(tn) * 57.3, h = terrain(t, z); // (40°)
-      if (h < waterLevel(t, z) + 1.2 || blocked(t, z, 2.5) || /* (the big blocks stay off the gentle banks by the water: no lone slab in the grass at the shore) */ trailDist(t, z) < 3.5 || abs(z - pathZ(t)) < 4 || (sl < 52 && noise(t * R * 0.05, h * 0.3, z * 0.05) < -0.12)) continue; /* gentler rock: in beds along the contours, not strewn evenly */
+      const gentle = tn < 1.15; if (gentle && rr() > 0.2 || tn < 1.7 && rr() > 0.6) continue; /* (gentler slopes: a few great outcrops, not a litter of slabs) */
+      if (h < waterLevel(t, z) + 1.2 || blocked(t, z, gentle ? 4 : 0.8) || /* (the big blocks stay off the gentle banks by the water: no lone slab in the grass at the shore) */ trailDist(t, z) < 3.5 || abs(z - pathZ(t)) < 4 || (sl < 52 && noise(t * R * 0.05, h * 0.3, z * 0.05) < -0.12)) continue; /* gentler rock: in beds along the contours, not strewn evenly */
       const du = -gu / tn, dz = -gz / tn; let foot = h; for (let d = 1; d <= 14; d += 1) { const hh = terrain(t + du * d / R, z + dz * d); if (hh > foot - 0.35 * 1) { break; } foot = hh; } // down the face to where it eases: a sheer wall is faced from its foot to its top
-      const T_ = min(tn, 3.4), D = 1.4 + 1.0 * rr(), W = 4.2 + 4.5 * rr(), /* (long beds, overlapping into continuous ledges) */ top = h + 0.75 * D * T_ - 0.15 + (rr() - 0.4) * 1.2, H = max(D * T_ * 1.25 + 2.2 + rr(), tn > 1.6 ? top - foot + 0.6 : 0), off = -D / 4;
-      const M = frame(t + du * off / R, z + dz * off, top - H / 2, Math.atan2(du, dz) + (rr() - 0.5) * 0.35).clone().multiply(TL.makeRotationX((rr() - 0.3) * 0.22)).multiply(new T.Matrix4().makeScale(W / 2, H / 2, D / 2)); // each block a little askew: no level row of tops
-      const hb = Math.abs(Math.sin(floor(h / 3.2 + noise(t * 9, z * 0.05, 1)) * 12.9898) * 43758.5) % 1, v = 0.92 + 0.14 * rr(), gk = 1 - 0.18 * gorgeM(t);
-      Cw.setRGB(...(hb < 0.4 ? [0.72, 0.66, 0.56] : hb < 0.75 ? [0.76, 0.66, 0.52] : [0.8, 0.75, 0.64]).map(x => x * v * gk * 0.6)); /* the same warm grey as the rock of the slope they are set in (lighter blocks read as a pile of boxes) */ /* warm greys and ochres, as the rock of The Witness */
-      ledges[floor(rr() * ledges.length)].list.push([M, Cw.clone()]); } }
+      // a low face is one block from its foot to its top; a tall one is built up in courses, each block six to ten metres, standing where the face has come down to it
+      const T_ = min(tn, 3.4), v0 = 0.92 + 0.14 * rr(), gk = 1 - 0.18 * gorgeM(t); let topY = min(h + 0.75 * 1.9 * T_ - 0.15 + (rr() - 0.4) * 1.2, terrain(t - du * 2.6 / R, z - dz * 2.6) + 0.7), dd = 0; // (never a parapet standing over the ground behind it)
+      for (let c = 0; c < 7; c++) { const bk = gentle ? 2.3 : 1, D = (1.4 + 1.0 * rr()) * bk, W = (4.2 + 4.5 * rr()) * (gentle ? 1.7 : 1), /* (long beds, overlapping into continuous ledges) */ full = tn > 1.6 ? topY - foot + 0.6 : 0, H = c == 0 && full < 10 ? max(D * T_ * 1.25 + 2.2 + rr(), full) : min(full, 6 + 4 * rr()); if (H < 2) break;
+        if (c) while (dd < 14 && terrain(t + du * dd / R, z + dz * dd) > topY - 0.35 * H) dd += 0.25;
+        const tc = t + du * (dd - D / 4) / R, zc = z + dz * (dd - D / 4); if (abs(zc - pathZ(tc)) > 3.4 + D / 2) {
+          const M = frame(tc, zc, topY - H / 2, Math.atan2(du, dz) + (rr() - 0.5) * 0.35).clone().multiply(TL.makeRotationX((rr() - 0.3) * 0.22)).multiply(new T.Matrix4().makeScale(W / 2, H / 2, D / 2)); // each block a little askew: no level row of tops
+          const hb = Math.abs(Math.sin(floor((topY - 2) / 3.2 + noise(t * 9, z * 0.05, 1)) * 12.9898) * 43758.5) % 1;
+          Cw.setRGB(...(hb < 0.4 ? [0.72, 0.66, 0.56] : hb < 0.75 ? [0.76, 0.66, 0.52] : [0.8, 0.75, 0.64]).map(x => x * v0 * gk * 0.6)); /* the same warm grey as the rock of the slope they are set in (lighter blocks read as a pile of boxes) */ /* warm greys and ochres, as the rock of The Witness */
+          ledges[floor(rr() * ledges.length)].list.push([M, Cw.clone()]); }
+        if (full < 10) break; topY -= H * (0.72 + 0.2 * rr()); if (topY - foot < 1.5) break; } } }
   for (let i = 0; i < 1500; i++) { // fewer lone bushes on the open grass: a clean slope, shrubs in a few clumps
     const t = r() * TAU, z = (r() * 2 - 1) * (HW - 1);
     if (grassMask(t, z) < 0.5 || abs(z - pathZ(t)) < 2.2 || blocked(t, z, 1.2) || autumn(t, z) > 0.4) continue; if (biome(t, 'meadow') > 0.35 && r() < 0.85) continue; // (the open meadow keeps its shrubs to the groves' edges, below: no freckles on the turf)
@@ -208,7 +250,7 @@ export function buildVeg(scene, tex, colliders, blocked) {
     const KG = [1, 2, 3, 4, 5].map(j => facetRock(j + 40, 14 + j % 4).scale(0.55, 0.55, 0.55)), tops = [], tops2 = []; // (split blocks: a few corners each, so big flat planes, hard edges; not the rounded river stones)
     const rk = rng(6161), lists = KG.map(() => []), hw = (t, z) => terrain(t, z) - waterLevel(t, z), SP = 2.7, pA = new T.Vector3(), pB = new T.Vector3(), pC = new T.Vector3(), n = new T.Vector3(), u = new T.Vector3(), qt = new T.Quaternion(), qf = new T.Quaternion(), qy = new T.Quaternion(), sv = new T.Vector3(), AZ_ = new T.Vector3(0, 0, 1), AY_ = new T.Vector3(0, 1, 0), ub = new T.Vector3();
     for (let t = 0; t < TAU; t += SP / R) for (let z = -HW + 3; z < HW - 3; z += SP) { const tt = t + (rk() - 0.5) * SP * 0.8 / R, zz = z + (rk() - 0.5) * SP * 0.8, r1 = rk(), r2 = rk(), r3 = rk(), r4 = rk();
-      const KA_ = biome(tt, 'bamboo') > 0.28; const SOFTB = biome(tt, 'marsh') + biome(tt, 'meadow') > 0.25; if (!KA_ && gorgeM(tt) > 0.5) continue; if (inMH(tt, zz)) continue; /* (the towers and the marsh hill have their own shells) */ /* (no boulders on the soft slopes of the marsh and the meadows) */ const e = hw(tt, zz); if (e < (KA_ ? 2.5 : 3.2)) continue; /* (the gorge keeps its walls of blocks) */
+      const KA_ = biome(tt, 'bamboo') > 0.28; const SOFTB = biome(tt, 'marsh') + biome(tt, 'meadow') > 0.25; if (!KA_ && walls(tt)) continue; if (inMH(tt, zz)) continue; /* (the towers and the marsh hill have their own shells) */ /* (no boulders on the soft slopes of the marsh and the meadows) */ const e = hw(tt, zz); if (e < (KA_ ? 2.5 : 3.2)) continue; /* (the gorge keeps its walls of blocks) */
       const h0 = terrain(tt, zz), g = (hw(tt + 1.5 / R, zz) - hw(tt - 1.5 / R, zz)) / 3, gz = (hw(tt, zz + 1.5) - hw(tt, zz - 1.5)) / 3, sl = Math.hypot(g, gz);
       if (abs(zz - pathZ(tt)) < 4.5 || trailDist(tt, zz) < 3.5 || blocked(tt, zz, 1.5)) continue; /* (out of the karst only the steep faces: rock where a cliff is, grass where the slope holds it) */ // (the level tops and the walks stay clear)
       if (KA_ && sl < 0.3 && e > 5 && r1 < 0.55) (r2 < 0.5 ? tops : tops2).push(frame(tt, zz, terrain(tt, zz) - 0.1, r3 * TAU, 1.1 + 1.3 * r4).clone()); /* the karst's tops thick with shrubs, as w10's crests are with trees */
@@ -274,36 +316,111 @@ export function buildVeg(scene, tex, colliders, blocked) {
     { const g = new T.CylinderGeometry(0.1, 0.13, 1, 7, 1).toNonIndexed(); g.rotateZ(PI / 2); g.translate(0, 0.1, 0); g.computeVertexNormals(); const c = new Float32Array(g.attributes.position.count * 3); for (let i = 0; i < c.length; i += 9) { const k = 0.8 + 0.3 * r(); for (let j = 0; j < 9; j += 3) c.set([0.3 * k, 0.21 * k, 0.14 * k], i + j); } g.setAttribute('color', new T.BufferAttribute(c, 3)); inst(g, styM, logs, true, 150); } inst(sg, stat, stumps, true, 150);
   }
 
-  // where the stones lie: no grass grows up through them, nor the uncut tufts round them on their tops
-  const inRock = (() => { const CS = 3, nx = Math.ceil(TAU * R / CS), nz = Math.ceil(2 * HW / CS) + 2, G_ = new Array(nx * nz), fp = rocks.map(k => { const b = new T.Box3().setFromBufferAttribute(k.leaf.attributes.position); return max(b.max.x - b.min.x, b.max.z - b.min.z) / 2; });
-    const put = (m, i) => { const e = m.elements, t = ((Math.atan2(e[12], -e[13]) % TAU) + TAU) % TAU, z = e[14], rr = fp[i] * Math.hypot(e[0], e[1], e[2]) * 0.8, ix = floor(t * R / CS) % nx, iz = floor((z + HW) / CS) + 1; if (iz < 0 || iz >= nz) return; (G_[ix * nz + iz] ??= []).push([t, z, rr]); };
+  // distance outside rock footprints (< 0 inside a rock) so grass thins naturally toward stone feet
+  const rockDist = (() => {
+    const CS = 4, nx = Math.ceil(TAU * R / CS), nz = Math.ceil(2 * HW / CS) + 2, G_ = new Array(nx * nz);
+    const fp = rocks.map(k => { const b = new T.Box3().setFromBufferAttribute(k.leaf.attributes.position); return max(b.max.x - b.min.x, b.max.z - b.min.z) / 2; });
+    const put = (m, i) => {
+      const e = m.elements, t = ((Math.atan2(e[12], -e[13]) % TAU) + TAU) % TAU, z = e[14];
+      const rr = fp[i] * Math.hypot(e[0], e[1], e[2]) * 0.84;
+      const ix = floor(t * R / CS) % nx, iz = floor((z + HW) / CS) + 1;
+      if (iz < 0 || iz >= nz) return;
+      (G_[ix * nz + iz] ??= []).push([t, z, rr]);
+    };
     rocks.forEach((k, i) => k.list.forEach(m => put(m, i))); EXROCK.forEach(([m, i]) => put(m, i));
-    return (t, z) => { t = ((t % TAU) + TAU) % TAU; const ix = floor(t * R / CS), iz = floor((z + HW) / CS) + 1; for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) { const c = G_[((ix + a + nx) % nx) * nz + iz + b]; if (c) for (const [t2, z2, rr] of c) if (hypot(wrap(t - t2) * R, z - z2) < rr) return true; } return false; }; })();
-  // grass in sectors
-  const NS = 150, grassMat = patch(new T.MeshLambertMaterial({ vertexColors: true, side: T.DoubleSide, alphaToCoverage: true, alphaTest: 0.04 }), {
-    key: 'grass', noRim: 1, // (matte from every side: no rim sheen, no view-dependent glow through the blades, which read as a gloss that changed with the angle)
-    ...grassHooks({ k: 0.32, gk: 5, shrink: [26, 40] }) }); // (the blades shrink away by 40 m; see grassHooks in tsl_foliage.js)
-  const tufts = [witnessTuft(1), witnessTuft(2), witnessTuft(3)], flowers = [flowerGeo(7), flowerGeo(8)], sectors = [], c = new T.Color();
-  const FRINGE = []; { const rf = rng(919), add = (t, z, k) => { if (grassMask(t, z) < 0.35 || autumn(t, z) > 0.15 || blocked(t, z, 0.15) || inRock(t, z)) return; const si = floor(((wrap(t) / TAU) % 1 + 1) % 1 * NS) % NS; (FRINGE[si] ??= []).push([t, z, k]); };
-    for (const c of colliders) { const cr = c.rr || c.r; if (!(cr > 0.05 && cr < 3.5)) continue; const n = 3 + floor(cr * 7); for (let q = 0; q < n; q++) { const a = rf() * TAU, d = cr * (0.85 + 0.35 * rf()) + 0.08; add(c.t + cos(a) * d / R, c.z + sin(a) * d, 1.7 + 0.9 * rf()); } }
-    for (let i = 0; i < 26000; i++) { const t = rf() * TAU, sd = rf() < 0.5 ? -1 : 1, z = pathZ(t) + sd * (1.7 + 0.5 * rf()); if (noise(R * cos(t) * 0.09, R * sin(t) * 0.09, z * 0.09) < 0.12) continue; add(t, z, 1.3 + 0.5 * rf()); } } /* (set back from the path's edge: no blades sticking out into it) */
+    return (t, z) => {
+      t = ((t % TAU) + TAU) % TAU;
+      const ix = floor(t * R / CS), iz = floor((z + HW) / CS) + 1;
+      let md = 99;
+      for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) {
+        const cell = G_[((ix + a + nx) % nx) * nz + iz + b];
+        if (!cell) continue;
+        for (const [t2, z2, rr] of cell) {
+          const d = hypot(wrap(t - t2) * R, z - z2) - rr;
+          if (d < md) md = d;
+        }
+      }
+      return md;
+    };
+  })();
+
+  // slope-aligned basis so grass normals match the hillside and roots never float on slopes
+  const _gp = new T.Vector3(), _gn = new T.Vector3(), _gux = new T.Vector3(), _guz = new T.Vector3(), _grx = new T.Vector3(), _grz = new T.Vector3();
+  const slopeN = (t, z) => {
+    const dt = 0.7 / R, dz = 0.7;
+    const dht = (terrain(t + dt, z) - terrain(t - dt, z)) / 1.4;
+    const dhz = (terrain(t, z + dz) - terrain(t, z - dz)) / 1.4;
+    const st = sin(t), ct = cos(t);
+    _gn.set(-st - dht * ct, ct - dht * st, -dhz).normalize();
+    return _gn.x * -st + _gn.y * ct;
+  };
+  const grassFrame = (t, z, h, yaw, sxz, sy) => {
+    const tx = cos(t), ty = sin(t);
+    const proj = tx * _gn.x + ty * _gn.y;
+    _gux.set(tx - _gn.x * proj, ty - _gn.y * proj, -_gn.z * proj).normalize();
+    _guz.crossVectors(_gux, _gn);
+    const cy = cos(yaw), syw = sin(yaw);
+    _grx.set(_gux.x * cy + _guz.x * syw, _gux.y * cy + _guz.y * syw, _gux.z * cy + _guz.z * syw).multiplyScalar(sxz);
+    _grz.set(-_gux.x * syw + _guz.x * cy, -_gux.y * syw + _guz.y * cy, -_gux.z * syw + _guz.z * cy).multiplyScalar(sxz);
+    P(t, z, h, _gp);
+    _gp.addScaledVector(_gn, -0.035);
+    const m = new T.Matrix4().makeBasis(_grx, _gn.clone().multiplyScalar(sy), _grz);
+    m.setPosition(_gp);
+    return m;
+  };
+
+  // grass in sectors (opaque pointed blades for Early-Z; aoK kept 0 in grassHooks)
+  const NS = 150, grassMat = patch(new T.MeshLambertMaterial({ vertexColors: true, side: T.DoubleSide }), {
+    key: 'grass', noRim: 1,
+    ...grassHooks({ k: 0.24, gk: 4.0, shrink: [24, 40] }) });
+  const tufts = [witnessTuft(1), witnessTuft(2, true)], flowers = [flowerGeo(7), flowerGeo(8)], sectors = [], c = new T.Color();
   for (let s = 0; s < NS; s++) {
-    const GB = 6, gb = z => min(GB - 1, max(0, floor((z + HW) / (2 * HW) * GB))), lists = [...Array(GB)].map(() => tufts.map(() => [])), fl = [...Array(GB)].map(() => flowers.map(() => [])), sec = { t: (s + 0.5) / NS * TAU, meshes: [] }; // (each sector in bands across the drum, so only the grass near the walker is drawn)
-    for (let i = 0; i < (LOW ? 3600 : 13600); i++) { // grass tufts that take the ground's light (see witnessTuft)
+    const GB = 6, gb = z => min(GB - 1, max(0, floor((z + HW) / (2 * HW) * GB)));
+    const lists = [...Array(GB)].map(() => tufts.map(() => [])), fl = [...Array(GB)].map(() => flowers.map(() => []));
+    const sec = { t: (s + 0.5) / NS * TAU, meshes: [] };
+    for (let i = 0; i < (LOW ? 3200 : 12200); i++) {
       const t = (s + r()) / NS * TAU, z = (r() * 2 - 1) * (HW - 0.5), gm = grassMask(t, z);
-      if (gm < 0.25 || r() > gm * 1.2) continue;
-      if (abs(z - pathZ(t)) < 2.05 || trailDist(t, z) < 1.6 || inRock(t, z)) continue; // (the blades stop short of the path: none lean out over its edge)
-      const x = R * cos(t), y = R * sin(t), n = fbm(x * 0.05, y * 0.05, z * 0.05, 2); r(); r(); // (two draws of an older grass, kept: every blade after stays where it is)
-      const mm = frame(t, z, terrain(t, z) - 0.03, r() * TAU, r() < 0.08 ? 1.5 + 0.5 * r() : 0.8 + 0.4 * r()).clone(); // (an even pile, and here and there a taller tuft)
-      const bF = biome(t, 'meadow');
-      const drift = sm(0.22, 0.34, noise(x * 0.03 + 9, y * 0.03, z * 0.03)) * (bF * 0.9 + 0.25) * (1 - sm(0.05, 0.15, autumn(t, z))); // (wildflowers in drifts, each drift one colour, white or yellow; none in the autumn wood)
-      if (r() < 0.4 * drift) fl[gb(z)][noise(x * 0.012 + 3, y * 0.012, z * 0.012) > 0 ? 0 : 1].push([mm, groundCol(t, z)]);
-      else { if (r() < 0.2 * biome(t, 'alpine')) continue;
-        const v = 0.92 + 0.14 * r() + 0.1 * n, au = autumn(t, z); if (au > 0.15) { if (r() < au * 0.6) continue; const a = sm(0.15, 0.5, au); lists[gb(z)][floor(r() * 3)].push([mm, [v * lerp(1, 3.1, a), v * lerp(1, 0.62, a), v * lerp(1, 0.16, a)]]); continue; } /* in the autumn wood the grass turns to a sparse, russet stubble */ const yb = sm(0.66, 0.3, abs(wrap(t - 4.52))) * 0.85, gc = groundCol(t, z), vv = 0.95 + 0.1 * r(); /* the turf takes the ground's own colour where it grows (each reach its own green, see turfTone), barely set off from it: seen at a glance it is the ground */ lists[gb(z)][floor(r() * 3)].push([mm, [vv * gc[0] * (1 + 0.22 * yb), vv * gc[1] * (1 + 0.1 * yb), vv * gc[2] * (1 - 0.38 * yb)]]); } // the ground's own tint: yellow-green in the bamboo reach, orange in the autumn wood
+      if (gm < 0.20) continue;
+      const x = R * cos(t), y = R * sin(t);
+      const wob = 0.5 * noise(x * 0.24, y * 0.24, z * 0.24);
+      const dPath = abs(z - pathZ(t)) + wob;
+      if (dPath < 1.55) continue;
+      const dTrail = trailDist(t, z) + wob * 0.65;
+      if (dTrail < 1.15) continue;
+      const dRock = rockDist(t, z) + wob * 0.35;
+      if (dRock < 0.06 || blocked(t, z, 0.15)) continue;
+      const upDot = slopeN(t, z);
+      if (upDot < 0.74) continue;
+      const ePath = sm(1.55, 2.95, dPath), eTrail = sm(1.15, 2.35, dTrail), eRock = sm(0.06, 0.95, dRock), eMask = sm(0.20, 0.72, gm), eSlope = sm(0.74, 0.88, upDot);
+      const edge = min(ePath, eTrail, eRock, eMask, eSlope);
+      const sw = fbm(x * 0.045, y * 0.045, z * 0.045, 2);
+      if (edge < 0.03 || r() > edge * (0.88 + 0.20 * sw)) continue;
+      const h = terrain(t, z), yaw = r() * TAU, sqE = Math.sqrt(edge);
+      const eh = lerp(0.46, 1.0, sqE);
+      const bF = biome(t, 'meadow'), au = autumn(t, z);
+      const drift = sm(0.22, 0.34, noise(x * 0.03 + 9, y * 0.03, z * 0.03)) * (bF * 0.9 + 0.25) * (1 - sm(0.05, 0.15, au));
+      if (edge > 0.35 && r() < 0.34 * drift) {
+        const fs = eh * (0.85 + 0.35 * r());
+        fl[gb(z)][noise(x * 0.012 + 3, y * 0.012, z * 0.012) > 0 ? 0 : 1].push([grassFrame(t, z, h, yaw, fs, fs), groundCol(t, z)]);
+        continue;
+      }
+      if (r() < 0.2 * biome(t, 'alpine')) continue;
+      const isRich = r() < 0.25 * edge;
+      const ph = lerp(0.76, 1.24, sm(0.20, 0.80, sw)) * (0.88 + 0.24 * r());
+      const sy = eh * (isRich ? 1.26 + 0.28 * r() : ph);
+      const sxz = lerp(0.78, 1.18, sqE) * (isRich ? 0.98 + 0.22 * r() : 0.90 + 0.26 * r());
+      const mm = grassFrame(t, z, h, yaw, sxz, sy);
+      const ti = isRich ? 1 : 0;
+      const gc = groundCol(t, z);
+      if (au > 0.12) {
+        if (r() < au * 0.50) continue;
+        const a = sm(0.12, 0.4, au), vv = 0.96 + 0.08 * r();
+        lists[gb(z)][ti].push([mm, [vv * gc[0] * lerp(1, 5.05, a), vv * gc[1] * lerp(1, 1.02, a), vv * gc[2] * lerp(1, 0.92, a)]]);
+        continue;
+      }
+      const yb = sm(0.66, 0.3, abs(wrap(t - 4.52))) * 0.85, vv = 0.985 + 0.03 * r();
+      lists[gb(z)][ti].push([mm, [vv * gc[0] * (1 + 0.22 * yb), vv * gc[1] * (1 + 0.1 * yb), vv * gc[2] * (1 - 0.38 * yb)]]);
     }
-    { // the uncut grass: taller tufts round what stands in the turf (trunks, stones, posts, lamps) and here and there along
-      // the path's edge, where nothing trims it; the open turf between stays a short, even pile
-      const near = FRINGE[s] || []; for (const [t, z, k] of near) { const gc = groundCol(t, z); lists[gb(z)][floor(r() * 3)].push([frame(t, z, terrain(t, z) - 0.03, r() * TAU, k).clone(), [gc[0] * 0.95, gc[1] * 0.97, gc[2]]]); } }
     const mk = (g, list, bi) => {
       if (!list.length) return;
       const x = new T.InstancedMesh(g, grassMat, list.length);
@@ -315,8 +432,8 @@ export function buildVeg(scene, tex, colliders, blocked) {
   }
   return Object.assign(cam => {
     const p = cam.position, rr = hypot(p.x, p.y), out = rr > R + 8 || abs(p.z) > HW + 40, ct = Math.atan2(p.x, -p.y);
-    let ch = false; for (const n of nearMeshes) { const ad = n.ha ? hypot(max(0, abs(wrap(n.t - ct)) * R - n.ha), max(0, abs(p.z - n.z) - n.hz)) : hypot(abs(wrap(n.t - ct)) * R, max(0, abs(p.z - n.z) - n.hz) * (n.hz < HW)) - 35, v = n.d > 0 ? !out && ad < n.d : out || ad >= -n.d; if (v != n.m.visible) { n.m.visible = v; ch = true; } } /* a detail switch changes what casts shadows: reported to the caller */
-    for (const s of sectors) { const da = abs(wrap(s.t - ct)) * R; for (const q of s.meshes) q.m.visible = !out && da < 44 && hypot(max(0, da - 5.5), max(0, abs(p.z - q.zc) - q.hz)) < 41; } /* (the grass has shrunk away by 40 m) */
+    let ch = false; for (const n of nearMeshes) { const ad = n.ha ? hypot(max(0, abs(wrap(n.t - ct)) * R - n.ha), max(0, abs(p.z - n.z) - n.hz)) : hypot(abs(wrap(n.t - ct)) * R, max(0, abs(p.z - n.z) - n.hz) * (n.hz < HW)) - 35, v = n.d > 0 ? !out && ad < n.d : out || ad >= -n.d; if (v != n.m.visible) { n.m.visible = v; ch = true; } }
+    for (const s of sectors) { const da = abs(wrap(s.t - ct)) * R; for (const q of s.meshes) q.m.visible = !out && da < 44 && hypot(max(0, da - 5.5), max(0, abs(p.z - q.zc) - q.hz)) < 41; }
     return ch;
   }, { sectors, nearMeshes, kinds, bushes, rocks });
 }

@@ -201,7 +201,7 @@ async function main() {
     hdr = hdr.mul(mix(float(1), aoB.sample(screenUV).r, tclamp(sAoK.r.sub(0.5).mul(2), 0, 1).mul(qn('aok', 0.95)))); // (only the sky's part of the light is dimmed, never the sun's)
   }
   // mist in the low, wet places (mist.js), over the finished land and water
-  const mst = qn('mist', 0) ? mist({ cam, sDep, front, front2, nearM: uniform(sun.shadow.matrix), uFar, uFarOn, rev: renderer.reversedDepthBuffer, lz: d => float(cam.near * cam.far).div(d.mul(cam.far - cam.near).add(cam.near)) }) : null; if (mst) { mst.uK.value = qn('mist', 1); hdr = mst.over(hdr); }
+  const mst = qn('mist', LOW ? 0 : 1) ? mist({ clouds: qn('clouds', 1), cam, sDep, front, front2, nearM: uniform(sun.shadow.matrix), uFar, uFarOn, rev: renderer.reversedDepthBuffer, lz: d => float(cam.near * cam.far).div(d.mul(cam.far - cam.near).add(cam.near)) }) : null; if (mst) { mst.uK.value = qn('mist', 1); hdr = mst.over(hdr); }
   // the glow starts from an average of four taps weighed by how dim each is (Karis): one bright speck of water or glass no longer flares and goes out
   // from frame to frame as it crosses a pixel
   const hdrT = rtt(vec4(hdr, 1), null, null, { type: T.HalfFloatType, depthBuffer: false }), glow = bloom(hdrT, 3 * qn('bls', 0.2), qn('blt', 0.62), 3); // (only lamps and windows glow; times 3, as UnrealBloomPass did inside)
@@ -455,7 +455,7 @@ async function main() {
       // at the dam and the pump station the boat leaves the river for the ship lock beside it: in, gate shut, water down (or up), gate open, out
       let L = null, d = 9; for (const l of world.locks) { const dd = wrap(th - l.t); if (abs(dd) < abs(d)) { d = dd; L = l; } }
       const stop = 1 / R, isDam = abs(wrap(L.t - TD)) < 0.01, upL = isDam ? L.hi : L.lo, dnL = isDam ? L.lo : L.hi;
-      if (lockS) { lockS.k += dt; const k = lockS.k; L.set(lerp(upL, dnL, sm(2.5, 9.5, k)), 1 - sm(0, 2, k), sm(10, 12, k)); if (k > 12.5) { lockS = null; L.done = true; } }
+      if (lockS) { lockS.k += dt; const k = lockS.k, e = 2.5 + max(7, 0.42 * abs(dnL - upL)); L.set(lerp(upL, dnL, sm(2.5, e, k)), 1 - sm(0, 2, k), sm(e + 0.5, e + 2.5, k)); if (k > e + 3) { lockS = null; L.done = true; } }
       else { const nth = wrap(th + 3.2 * cos(raftHead(th, raftZ)) * dt / R); /* (the same speed over the water whichever way it goes) */ if (!L.done && d < stop && wrap(nth - L.t) >= stop && abs(d) < 0.05) { th = wrap(L.t + stop); lockS = { k: 0 }; } else th = nth; }
       const dd = wrap(th - L.t); if (L.done && abs(dd) > 0.1) { L.done = false; L.idle(); }
       z = raftZ(th); ride(lockS ? L.level : abs(dd) < 0.03 ? (dd < stop ? upL : dnL) : waterLevel(th, z), !!lockS, dt); cam.position.copy(rideP); cam.quaternion.copy(rideQ);
@@ -529,7 +529,7 @@ async function main() {
         // averages above 17 ms, which must not drag the image down to a blocky half resolution)
         if (ms > 30 && dynK > 0.81) { if (tm - ad.hold < 6) ad.failAt = tm; dynK = max(0.8, dynK - 0.1); ad.hold = tm; refit = true; }
         else if (ms < 24 && dynK < 0.99 && tm - ad.hold > 10 && tm - ad.failAt > 45) { dynK = min(1, dynK + 0.1); ad.hold = tm; refit = true; } } }
-    if (Q.has('dbg')) { window.__pose = (a, b, c, d) => { th = a; z = b; yaw = c; pitch = d; hf = ground(th, z); }; window.__life = life; window.__land = { terrain, waterLevel, riverZ, riverW, raftZ, R }; window.__scene = scene; window.__sun = sun; window.__sh = sh; window.__dynK = dynK; }
+    if (Q.has('dbg')) { window.__pose = (a, b, c, d, up = 0) => { fly = false; th = a; z = b; yaw = c; pitch = d; hf = ground(th, z) + up; }; window.__fly = (a, b, h, c, d) => { fly = true; P(a, b, h, cam.position); fq.setFromAxisAngle(AZ, a).multiply(qa.setFromAxisAngle(AY, c)).multiply(qa.setFromAxisAngle(AX, d)); }; window.__life = life; window.__land = { terrain, waterLevel, riverZ, riverW, raftZ, R }; window.__scene = scene; window.__sun = sun; window.__sh = sh; window.__dynK = dynK; }
     if (++frames == 3) document.title = 'ready';
     if (Q.has('hide') && frames < 30) { const hs = Q.get('hide').split(','); scene.traverse(o => { if (o.isMesh && o.material && o.material.name) { const k = o.material.name; if (hs.some(h => k.startsWith(h))) o.material.visible = false; } }); } // (profiling: hide materials by key)
     if (Q.has('stats') && frames == 12) { const agg = {}; scene.traverse(o => { if (!o.isMesh || !o.visible) return; const g = o.geometry, n = (g.index ? g.index.count : g.attributes.position.count) / 3 * (o.isInstancedMesh ? o.count : 1), k = (o.material.name || o.material.type) + (o.isInstancedMesh ? '*' : ''); agg[k] = (agg[k] || 0) + n; }); window.__top = Object.entries(agg).sort((x, y) => y[1] - x[1]).slice(0, 12).map(([k, n]) => k + '=' + (n / 1e6).toFixed(2) + 'M').join(' '); console.log('TOP ' + Object.entries(agg).sort((x, y) => y[1] - x[1]).slice(0, 9).map(([k, n]) => k + '=' + (n / 1e6).toFixed(2) + 'M').join(' ')); }

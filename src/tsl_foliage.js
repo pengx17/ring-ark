@@ -3,7 +3,7 @@
 // import each other: U is not there yet at load)
 import { Fn, float, vec2, vec3, vec4, mix, smoothstep, clamp, max, pow, atan, dot, length, distance, normalize, log2, sqrt, select, uv, attribute, varying, positionGeometry, normalViewGeometry, cameraPosition, modelWorldMatrix, modelViewMatrix, diffuseColor, vertexColor, materialOpacity, materialReference } from 'three/tsl';
 import { U, R } from './common.js';
-import { vWp, vn, edgeFade, IM, instM, localSway } from './tsl.js';
+import { vWp, vn, edgeFade, IM, instM, instOrigin, localSway } from './tsl.js';
 
 // ---- leaf cards -------------------------------------------------------------------------------------------------------------------
 // the mip chain averages thin leaves into faint alpha: lift it with the mip level (of a 512 px map), so foliage far off fills in rather than thinning to specks
@@ -49,11 +49,21 @@ export const birchHooks = () => ({ directK: () => mix(vec3(0.58, 0.58, 0.6), vec
 // only the very tips soften: a solid turf with a soft top, not transparent wisps. Matte from every side: the vertex normal on both faces
 export function grassHooks({ k, gk, shrink }) {
   const [pos, gust] = localSway(k, gk, shrink);
-  const bt = Fn((_, b) => b.hasGeometryAttribute('bt') ? attribute('bt', 'float') : float(0)); // (the flowers have none)
-  const col = Fn(() => { const vH = varying(clamp(positionGeometry.y.div(0.5), 0, 1)).toVar(); const c = vec3(mix(float(0.8), float(1.02), vH).mul(gust.mul(vH).mul(0.2).add(1)));
-    const b1 = vn(vWp.mul(0.22)), b2 = vn(vWp.mul(0.9).add(5)), g0 = vec3(0.084, 0.104, 0.01); let g = mix(vec3(0.068, 0.09, 0.008), g0, smoothstep(0.4, 0.6, b1.mul(0.85).add(b2.mul(0.15)))); g = mix(g, vec3(0.058, 0.084, 0.012), smoothstep(0.6, 0.7, vn(vWp.mul(0.07).add(21)))); 
-    return vec4(c.mul(g.div(g0)), 1); });
-  return { tsl: { color: () => col(), opacity: () => materialOpacity.mul(float(1).sub(smoothstep(0.75, 1, varying(bt())).mul(0.6))), normal: unflipped, position: () => pos() } };
+  const swath = varying(Fn(() => {
+    const w = instOrigin(), b1 = vn(w.mul(0.22)), b2 = vn(w.mul(0.9).add(5)), g0 = vec3(0.084, 0.104, 0.01);
+    let g = mix(vec3(0.068, 0.09, 0.008), g0, smoothstep(0.4, 0.6, b1.mul(0.85).add(b2.mul(0.15))));
+    g = mix(g, vec3(0.058, 0.084, 0.012), smoothstep(0.6, 0.7, vn(w.mul(0.07).add(21))));
+    return g.div(g0);
+  })());
+  const col = Fn((_, b) => {
+    const hasBt = b.hasGeometryAttribute('bt');
+    const vH = varying(hasBt ? attribute('bt', 'float') : clamp(positionGeometry.y.div(0.45), 0, 1)).toVar();
+    const sheen = gust.mul(vH).mul(0.25).add(1);
+    if (!hasBt) return vec4(vec3(sheen), 1);
+    const tipWarm = mix(vec3(1), vec3(1.19, 1.15, 0.82), pow(vH, 1.35));
+    return vec4(tipWarm.mul(sheen).mul(swath), 1);
+  });
+  return { indirectK: () => vec3(0.91), tsl: { color: () => col(), normal: unflipped, position: () => pos(), setup: n => { n.aoK = 0; } } };
 }
 // the far trees' contact blob: a soft dark pool on the slope, slid away from the sun along the ground, seen only beyond the shadow map's reach and by day
 export function blobNodes(n) {

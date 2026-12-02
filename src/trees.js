@@ -79,6 +79,8 @@ const FORMS = {
   shrub:   { tl: [0.12, 0.2], lean: 0.1, bend: 0.1, forks: [6], ang: [1.2], lk: [4.6], up: 0.04, cr: [0.6, 0.8], fl: 0.62, lv: 1, tr: 0.08, sub: 2, shrub: 1 }, // a shrub is not a small tree: many stems from the ground, a low dense mound of small dark leaves // a garden shrub: a few stems, a low mound of clumps
   bloom:   { tl: [0.12, 0.2], lean: 0.1, bend: 0.1, forks: [6], ang: [1.2], lk: [4.6], up: 0.04, cr: [0.6, 0.8], fl: 0.62, lv: 1, tr: 0.08, sub: 2, shrub: 1 }, // a flowering shrub (azalea, hydrangea): the shrub's mound, in bloom
   autumn:  { tl: [3.8, 4.8], lean: 0.1, bend: 0.16, forks: [3, 3], ang: [0.5, 0.55], lk: [0.95, 0.6], up: 0.3, cr: [1.75, 2.2], fl: 0.95, lv: 2, tr: 0.38, sub: 3, fill: 1 },
+  tallaut: { tl: [6.2, 7.6], lean: 0.08, bend: 0.14, forks: [3, 2, 2], ang: [0.34, 0.42, 0.5], lk: [0.62, 0.62, 0.55], up: 0.45, cr: [1.5, 1.95], fl: 1.0, lv: 3, tr: 0.36, sub: 3, fill: 1 }, // a tall one, standing over the wood
+  wideaut: { tl: [2.0, 2.6], lean: 0.2, bend: 0.2, forks: [4, 3], ang: [0.95, 0.7], lk: [1.75, 0.55], up: 0.1, cr: [1.7, 2.2], fl: 0.6, lv: 2, tr: 0.42, sub: 3, fill: 1 }, // a low spreading one
   cloud:   { tl: [7, 9.5], lean: 0.2, bend: 0.4, u0: 0.56, side: 5, ang: [1.3], lk: [0.36], up: 0.06, cr: [1.6, 2.2], fl: 0.42, lv: 1, tr: 0.42, sub: 3, pads: 1 },
 };
 function btube(pts, r0, r1, sides, flare = 0, wob = 0, cap = false, collar = 0, clen = 1) {
@@ -163,7 +165,7 @@ export function branchTree(seed, form, tint, lo = false) {
     for (let i = 1; i <= n; i++) { d.applyAxisAngle(ax, bendK / n * 2.2 * (r() < 0.5 ? 1 : 0.6)); d.y += F.up / n; d.normalize(); const st = PD ? dd.copy(pdir).lerp(d, sm(0, 0.45, i / n)).normalize() : d; /* (a branch leaves along its parent and swings out to its own way: a fork, not a stick pushed into a pipe) */ const q0 = pts[pts.length - 1], sub = flare && i <= 2 && !lo ? 3 : 1; for (let k = 1; k <= sub; k++) pts.push(q0.clone().addScaledVector(st, len / n * k / sub)); }
     if (!lo && pts.length > 2) { const cv = new T.CatmullRomCurve3(pts.slice()), m = Math.round(pts.length * (r0 > 0.2 ? 1.5 : 1.1)), sm_ = []; for (let i = 0; i <= m; i++) sm_.push(cv.getPoint(i / m)); pts.splice(0, pts.length, ...sm_); } // limbs flow in curves, not bent pipes
     const nn = pts.length - 1;
-    wood.push({ pts, r0, r1, flare: flare * (F.roots ? 0.3 : 0.5) /* (the roots spread the foot) */, cap: r1 > 0.05, sides: r0 > 0.22 ? 20 : r0 > 0.1 ? 12 : 6, k: max(0.05, (pr || r0) * 0.7) });
+    wood.push({ pts, r0, r1, flare: flare * (F.roots ? 0.3 : 0.5) /* (the roots spread the foot) */, cap: r1 > 0.05, sides: r0 > 0.22 ? (form == 'old' ? 28 : 20) : r0 > 0.1 ? 12 : 6, k: max(0.05, (pr || r0) * 0.7) });
     bark.push(btube(pts, r0, r1, lo ? side : r0 > 0.22 ? 8 : r0 > 0.1 ? 6 : 4, flare, r0 > 0.12 ? (form == 'old' ? 0.2 : 0.06) : 0, r1 > 0.05, PD && pr > r0 ? pr / r0 - 1 : 0, max(0.25, pr * 3))); return { end: pts[nn], dir: d, pts }; };
   const clump = (c, rad) => { clumps.push([c.clone(), rad, r()]); r(); r(); r(); r(); }; // (four more draws of an older crown, kept: every tree grows as it did)
   // the trunk
@@ -215,8 +217,8 @@ export function branchTree(seed, form, tint, lo = false) {
           const k = dk * (0.9 + 0.2 * sm(cC.y - cA.y, cC.y + cA.y, py)); cd.col.push(tint[0] * k, tint[1] * k, tint[2] * k); }
         cd.idx.push(b0, b0 + 2, b0 + 1, b0, b0 + 3, b0 + 2); } } }
   const cards = new T.BufferGeometry(); cards.setAttribute('position', new T.Float32BufferAttribute(cd.pos, 3)); cards.setAttribute('normal', new T.Float32BufferAttribute(cd.nor, 3)); cards.setAttribute('uv', new T.Float32BufferAttribute(cd.uv, 2)); cards.setAttribute('color', new T.Float32BufferAttribute(cd.col, 3)); cards.setAttribute('cen', new T.Float32BufferAttribute(cd.cen, 4)); cards.setIndex(cd.idx);
-  if (!lo && form == 'old') { const rk = rng(seed * 17 + 3); for (let k = 0; k < 5; k++) { const p = trunk.pts[Math.round((trunk.pts.length - 1) * (0.2 + 0.65 * rk()))], a = rk() * TAU, rb = R0 * (0.22 + 0.16 * rk()), o = R0 * (0.62 + 0.12 * rk()); /* burls: healed wounds swell the bole */
-    wood.push({ pts: [new T.Vector3(p.x + cos(a) * o, p.y - rb * 0.4, p.z + sin(a) * o), new T.Vector3(p.x + cos(a) * o * 1.03, p.y + rb * 0.4, p.z + sin(a) * o * 1.03)], r0: rb, r1: rb * 0.9, sides: 10, k: R0 * 0.35, cap: 1 }); } }
+  if (!lo && form == 'old') { const rk = rng(seed * 17 + 3); for (let k = 0; k < 5; k++) { const p = trunk.pts[Math.round((trunk.pts.length - 1) * (0.2 + 0.65 * rk()))], a = rk() * TAU, rb = R0 * (0.22 + 0.16 * rk()), o = R0 * (0.44 + 0.1 * rk()); /* burls: healed wounds swell the bole */
+    wood.push({ pts: [new T.Vector3(p.x + cos(a) * o, p.y - rb * 0.4, p.z + sin(a) * o), new T.Vector3(p.x + cos(a) * o * 1.03, p.y + rb * 0.4, p.z + sin(a) * o * 1.03)], r0: rb, r1: rb * 0.82, sides: 12, k: R0 * 0.5, cap: 1 }); } }
   const trunkG = !lo && !F.shrub ? woodSkin(wood, seed, { flute: BIRCH ? 0.05 : form == 'old' ? 0.3 : 0.25, gnarl: form == 'old' ? 0.6 : 0.3, paint: barkPaint(BIRCH) }) : merge(bark.map(g => done(paintV(g, v => barkPaint(BIRCH)(v, 0.85))))); // (far off: plain tubes in the same bark, so a trunk keeps its colour as one walks up to it)
   { const S = form == 'young' ? 1.15 : 1.3; cards.scale(S, S, S); trunkG.scale(S, S, S); const ce = cards.attributes.cen; for (let k = 0; k < ce.array.length; k++) ce.array[k] *= S; } /* (the clump centres and radii scale with the cards) */ // big trees, as in The Witness
   return { cards, trunk: trunkG, rad: Math.max(0.25, R0 * 1.1), pine: form == 'cloud', leanA: la, ntex: form == 'cloud' ? 1 : F.shrub ? 5 : 0 };

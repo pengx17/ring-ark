@@ -1,11 +1,12 @@
 import * as T from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { float } from 'three/tsl';
 import { dressMats } from './tsl_props.js';
 import { R, HW, W, PI, TAU, WATER, sin, cos, abs, max, min, hypot, sm, lerp, wrap, noise, rng, P, frame, patch, Builder, setColor, merge } from './common.js';
 import { pavilion, pagoda, eastRoof } from './east.js';
 import { facetRock } from './trees.js';
 import { buildVillages, waterTown } from './village.js';
-import { terrain, sites, bridges, decks, LIFT, MID, TP, TD, STEPS, TRAILS, waterLevel, riverLift, riverZ, riverW, pathZ, LOCKZ, raftZ } from './terrain.js';
+import { terrain, sites, bridges, decks, LIFT, MID, TP, TD, STEPS, TRAILS, waterLevel, riverLift, riverZ, riverW, pathZ, LOCKZ, DAMG, raftZ } from './terrain.js';
 
 const DARK = [0.32, 0.25, 0.2];
 // (village houses are built in src/village.js)
@@ -37,8 +38,8 @@ function lockAt(B, scene, mats, t, zl, lo, hi, crest) {
   for (const sx of [-1, 1]) for (const zz of [-5.2, 7.2]) B.box('metalDark', 0.5, H + 1.6, 0.5, sx * 3.1, bot + (H + 1.6) / 2, zz).box('metalDark', 0.3, 0.3, 6.6, 0, crest + 1.2, zz);
   B.at(new T.Matrix4());
   const M = new T.Matrix4(), mk = (g, m) => { const o = new T.Mesh(g, m); o.matrixAutoUpdate = false; o.castShadow = true; scene.add(o); return o; };
-  const water = mk(new T.PlaneGeometry(6, 12.6).rotateX(-PI / 2), new T.MeshStandardMaterial({ color: 0x1f5d6e, roughness: 0.35, metalness: 0 })); water.castShadow = false;
-  const gm = new T.MeshStandardMaterial({ color: 0x5a4632, roughness: 0.9 }), gH = hi - lo + 3.5, gU = mk(new T.BoxGeometry(6, gH, 0.5), gm), gD = mk(new T.BoxGeometry(6, gH, 0.5), gm);
+  const water = mk(new T.PlaneGeometry(6, 12.6).rotateX(-PI / 2), new T.MeshStandardMaterial({ color: 0x123c4a, roughness: 0.35, metalness: 0 })); water.castShadow = false;
+  const gm = new T.MeshStandardMaterial({ color: 0x5a4632, roughness: 0.9 }), gH = hi - lo + 3.5, gate = () => { const p = [new T.BoxGeometry(6, gH, 0.4)]; for (let y = 1.2; y < gH; y += 2.6) p.push(new T.BoxGeometry(6, 0.45, 0.8).translate(0, y - gH / 2, 0)); for (const x of [-2.8, -1, 1, 2.8]) p.push(new T.BoxGeometry(0.3, gH, 0.66).translate(x, 0, 0)); return mergeGeometries(p); }, gU = mk(gate(), gm), gD = mk(gate(), gm); // (a frame of timbers, ribs every few metres)
   const L = { t, z: zl, lo, hi, level: lo, up: 1, dn: 0, base, water, gU, gD }, pD = new T.Vector3(0, 0, 7.2).applyMatrix4(base), zU = wrap(Math.atan2(pD.x, -pD.y) - t) > 0 ? -5.2 : 7.2, zD = 2 - zU; // zU: the gate the boat meets first
   L.set = (level, up, dn) => { L.level = level; L.up = up; L.dn = dn;
     water.matrix.copy(base).multiply(M.makeTranslation(0, level, 1)); water.matrixWorldNeedsUpdate = true;
@@ -198,29 +199,39 @@ export function buildWorld(scene, mats) {
 
   // ---- the dam across the main river and the pump station that lifts water back into the reservoir
   {
-    const RES = WATER + LIFT, zc = riverZ(TD), w = riverW(TD), top = RES + 1.3, LO = WATER + MID, bot = LO - 2.6, H = top - bot, G = 5;
+    const RES = WATER + LIFT, zc = riverZ(TD), w = riverW(TD), top = RES + 1.3, LO = WATER + MID, bot = LO - 2.6, H = top - bot, G = DAMG, GH = H + 4.4;
     let L0 = w + 18, L1 = w + 18; for (let s = w + 3; s < w + 18; s++) if (terrain(TD - 0.012, zc - s) > top - 0.2) { L0 = s; break; } for (let s = w + 3; s < w + 18; s++) if (terrain(TD - 0.012, zc + s) > top - 0.2) { L1 = s; break; }
     const span = L0 + L1 + 8, mid = (L1 - L0) / 2, xs = mid;
     B.at(frame(TD, zc + mid, 0, PI / 2)); // local X runs across the river (toward -z), local +Z points downstream
     for (const [xa, xb] of [[-span / 2, xs - G], [xs + G, xs + G + 1.2], [xs + G + 8, span / 2]]) {
       const ww = xb - xa, xm = (xa + xb) / 2;
-      B.box('stone', ww, H, 4, xm, bot + H / 2, 0, { tile: 2.6 }).box('stone', ww, H * 0.62, 3, xm, bot + H * 0.31, 3.3, { tile: 2.6, c: [0.86, 0.86, 0.86] }).box('stone', ww, H * 0.3, 2.6, xm, bot + H * 0.15, 5.9, { tile: 2.6, c: [0.8, 0.8, 0.8] });
-      for (const sz of [-1, 1]) B.box('stone', ww, 1.0, 0.45, xm, top + 0.5, sz * 1.78, { tile: 2.6, c: [0.9, 0.9, 0.9] }).box('stone', ww + 0.1, 0.14, 0.62, xm, top + 1.05, sz * 1.78, { tile: 2.6, c: [0.75, 0.75, 0.75] });
-      for (let x = xa + 2.5; x < xb - 1; x += 5.2) B.box('stone', 1.6, H * 0.94, 4.2, x, bot + H * 0.47, 3.9, { rx: 0.22, tile: 2.6, c: [0.78, 0.78, 0.78] });
+      B.box('stone', ww, H, 4, xm, bot + H / 2, 0, { tile: 2.6, c: [0.78, 0.84, 0.93] }).box('stone', ww, H * 0.62, 3, xm, bot + H * 0.31, 3.3, { tile: 2.6, c: [0.69, 0.74, 0.82] }).box('stone', ww, H * 0.3, 2.6, xm, bot + H * 0.15, 5.9, { tile: 2.6, c: [0.64, 0.69, 0.76] });
+      for (const sz of [-1, 1]) B.box('stone', ww, 1.0, 0.45, xm, top + 0.5, sz * 1.78, { tile: 2.6, c: [0.72, 0.77, 0.85] }).box('stone', ww + 0.1, 0.14, 0.62, xm, top + 1.05, sz * 1.78, { tile: 2.6, c: [0.60, 0.65, 0.71] });
+      for (let x = xa + 2.5; x < xb - 1; x += 5.2) B.box('stone', 1.6, H * 0.94, 4.2, x, bot + H * 0.47, 3.9, { rx: 0.22, tile: 2.6, c: [0.62, 0.67, 0.74] });
       for (let x = xa + 3; x < xb - 2; x += 8) { B.cyl('metalDark', 0.05, 0.07, 2.6, x, top + 2.3, 1.8, { seg: 6 }).box('metalDark', 0.3, 0.05, 0.3, x, top + 3.62, 1.8).box('lampGlow', 0.22, 0.3, 0.22, x, top + 3.44, 1.8); lamps.push({ p: new T.Vector3(x, top + 3.4, 1.8).applyMatrix4(B.base), t: TD }); }
     }
-    B.box('stone', 2 * G, RES - 0.3 - bot, 4, xs, bot + (RES - 0.3 - bot) / 2, 0, { tile: 2.6, c: [0.8, 0.8, 0.82] });
-    const sh = LIFT - MID + 0.5, sg = new T.PlaneGeometry(2 * G - 0.4, sh, 6, 16), sp = sg.attributes.position;
-    for (let i = 0; i < sp.count; i++) { const dr = sh / 2 - sp.getY(i); sp.setZ(i, 2.05 + 1.6 * Math.sqrt(max(0, dr)) * 0.5); }
+    // courses of stone standing a little proud run along the wall every few metres, with a walk and a railing half way up, so its height can be counted
+    for (const [xa, xb] of [[-span / 2, xs - G], [xs + G + 8, span / 2]]) { const ww = xb - xa, xm = (xa + xb) / 2;
+      for (let y = bot + H * 0.62 + 3; y < top - 2; y += 4.2) B.box('stone', ww, 0.5, 0.5, xm, y, 2.1, { tile: 2.6, c: [0.75, 0.80, 0.85] });
+      B.box('stone', ww + 0.2, 0.35, 4.3, xm, bot + H * 0.62 + 0.15, 3.4, { tile: 2.6, c: [0.72, 0.77, 0.84] }).box('stone', ww + 0.2, 0.35, 3.6, xm, bot + H * 0.3 + 0.15, 6.1, { tile: 2.6, c: [0.70, 0.76, 0.82] });
+      for (const yy of [0.55, 1.0]) B.box('metalDark', ww, 0.07, 0.07, xm, bot + H * 0.62 + 0.3 + yy, 5.4); for (let x = xa + 0.4; x < xb; x += 1.9) B.box('metalDark', 0.07, 1.05, 0.07, x, bot + H * 0.62 + 0.8, 5.4);
+      for (let x = xa + 5.1; x < xb - 2.4; x += 5.2) { // outlets low in the wall, one between each pair of buttresses, each throwing a jet
+        B.cyl('stone', 1.5, 1.5, 0.9, x, LO + 9, 5.0, { rx: PI / 2, seg: 20, c: [0.76, 0.81, 0.85] }).cyl('winDark', 1.1, 1.1, 0.1, x, LO + 9, 5.48, { rx: PI / 2, seg: 20 });
+        const jh = 9.2, jg = new T.PlaneGeometry(1.7, jh, 3, 14), jp = jg.attributes.position; for (let i = 0; i < jp.count; i++) { const dr = jh / 2 - jp.getY(i), k = 1 + 0.5 * dr / jh; jp.setX(i, jp.getX(i) * k); jp.setZ(i, 5.5 + 1.9 * Math.sqrt(max(0, dr))); } jg.computeVertexNormals();
+        B.add('fall', jg.clone(), x + 0.1, LO + jh / 2 - 0.5, -0.25, { c: [0.6, 0.6, 0.6] }); B.add('fall', jg, x, LO + jh / 2 - 0.2, 0);
+        smokes.push({ p: new T.Vector3(x, LO + 0.5, 11.4).applyMatrix4(B.base), t: TD, mist: 0.5 }); } }
+    B.box('stone', 2 * G, RES - 0.3 - bot, 4, xs, bot + (RES - 0.3 - bot) / 2, 0, { tile: 2.6, c: [0.64, 0.69, 0.78] });
+    const sh = LIFT - MID + 0.5, sg = new T.PlaneGeometry(2 * G - 0.4, sh, 8, 28), sp = sg.attributes.position;
+    for (let i = 0; i < sp.count; i++) { const dr = sh / 2 - sp.getY(i); sp.setZ(i, 2.05 + 0.95 * Math.sqrt(max(0, dr))); }
     sg.computeVertexNormals(); B.add('fall', sg.clone(), xs, LO + sh / 2 - 0.2, 0.45, { c: [0.6, 0.6, 0.6] }); B.add('fall', sg.clone(), xs + 0.6, LO + sh / 2 - 0.5, 0.9, { c: [0.4, 0.4, 0.4] }); B.add('fall', sg, xs, LO + sh / 2 - 0.2, 0);
-    const fo = new T.SphereGeometry(1, 16, 10); fo.scale(G + 0.6, 0.9, 3); B.add('fall', fo, xs, LO + 0.1, 5.6, { c: [0.6, 0.6, 0.6] });
-    for (let k = 0; k < 4; k++) smokes.push({ p: new T.Vector3(xs + (k - 1.5) * 1.8, LO + 0.6, 6).applyMatrix4(B.base), t: TD, mist: 0.5 });
+    const fo = new T.SphereGeometry(1, 16, 10); fo.scale(G + 0.6, 0.9, 3.4); B.add('fall', fo, xs, LO + 0.1, 7.2, { c: [0.6, 0.6, 0.6] });
+    for (let k = 0; k < 5; k++) smokes.push({ p: new T.Vector3(xs + (k - 2) * 2.4, LO + 0.6, 7.6).applyMatrix4(B.base), t: TD, mist: 0.5 });
     B.box('wood', 2 * G + 0.6, 0.16, 3.6, xs, top - 0.08, 0, { tile: 1.6 });
     for (const sz of [-1, 1]) { B.box('wood', 2 * G + 0.6, 0.3, 0.2, xs, top - 0.3, sz * 1.5, { c: DARK }).box('wood', 2 * G, 0.1, 0.1, xs, top + 1.0, sz * 1.7, { c: DARK }).box('wood', 2 * G, 0.07, 0.07, xs, top + 0.55, sz * 1.7, { c: DARK }); for (let x = -G; x <= G; x += 2.25) B.box('wood', 0.12, 1.1, 0.12, xs + x, top + 0.5, sz * 1.7, { c: DARK }); }
     for (const sx of [-1, 1]) { // gate houses stand on the downstream shoulder so the crest stays walkable
       const x = xs + sx * (G + 2.4);
-      B.box('stone', 3.8, H * 0.62 + 6.4, 3.4, x, bot + (H * 0.62 + 6.4) / 2, 4.2, { tile: 2.6, c: [0.92, 0.92, 0.9] }).box('wood', 4.4, 0.25, 4, x, bot + H * 0.62 + 6.5, 4.2, { c: DARK });
-      { const rf = eastRoof(3.6, 3.4, 0.6, 2.4, 0.8, 8); B.add('roof', rf.top, x, bot + H * 0.62 + 6.6, 4.2, { c: [0.82, 0.86, 0.9] }); B.add('beam', rf.under, x, bot + H * 0.62 + 6.45, 4.2, { c: [0.42, 0.36, 0.32] }); }
+      B.box('stone', 3.8, GH, 3.4, x, bot + GH / 2, 4.2, { tile: 2.6, c: [0.74, 0.79, 0.85] }).box('wood', 4.4, 0.25, 4, x, bot + GH + 0.1, 4.2, { c: DARK }); for (let y = LO + 4; y < top - 3; y += 5.2) B.box('stone', 4.3, 0.55, 3.9, x, y, 4.2, { tile: 2.6, c: [0.76, 0.81, 0.85] }); // (gate towers the whole height of the wall, banded)
+      { const rf = eastRoof(3.6, 3.4, 0.6, 2.4, 0.8, 8); B.add('roof', rf.top, x, bot + GH + 0.2, 4.2, { c: [0.82, 0.86, 0.9] }); B.add('beam', rf.under, x, bot + GH + 0.05, 4.2, { c: [0.42, 0.36, 0.32] }); }
       B.box('winLit', 0.9, 1.3, 0.1, x, top + 2.6, 5.92, { c: [0.9, 0.6, 0.3] }).box('winDark', 0.9, 1.3, 0.1, x, top - 1.5, 5.92).box('winDark', 1.2, 2.1, 0.1, x, top + 1.05, 2.48);
       B.add('beam', new T.TorusGeometry(0.5, 0.06, 6, 20).rotateY(PI / 2), x - sx * 2.05, top + 1.1, 4.2, { c: [0.55, 0.5, 0.45] });
       for (let k = 0; k < 4; k++) B.box('beam', 0.05, 0.06, 0.95, x - sx * 2.05, top + 1.1, 4.2, { rx: k * PI / 4, c: [0.5, 0.45, 0.4] });
@@ -237,6 +248,7 @@ export function buildWorld(scene, mats) {
     // pump station: intakes on the low side, three riser pipes over the crest that discharge under the reservoir surface
     const zp = riverZ(TP), wp = riverW(TP), sp2 = 2 * (wp + 13), botP = WATER - 2.6, ptop = RES + 5.5, PH = ptop - botP;
     B.at(frame(TP, zp, 0, PI / 2));
+    for (const [xa, xb] of [[-sp2 / 2, -4.2], [4.2, sp2 / 2]]) for (let y = WATER + 6; y < ptop - 2; y += 5.6) for (const sz of [-1, 1]) B.box('ashlar', xb - xa, 0.7, 0.6, (xa + xb) / 2, y, sz * 4.6, { tile: 6, c: [0.86, 0.86, 0.86] }); // (string courses, so the wall's height can be counted)
     for (const [xa, xb] of [[-sp2 / 2, -4.2], [4.2, sp2 / 2]]) B.box('ashlar', xb - xa, PH, 9, (xa + xb) / 2, botP + PH / 2, 0, { tile: 6, c: [0.72, 0.74, 0.78] });
     B.box('ashlar', sp2 + 3, 1.2, 10.4, 0, ptop + 0.4, 0, { tile: 6, c: [0.6, 0.62, 0.66] });
     { // the pump hall on the crest: whitewashed walls with tall windows and a tiled hipped roof, so it reads as a building, not a second dam
@@ -247,7 +259,7 @@ export function buildWorld(scene, mats) {
     for (let k = -2; k <= 2; k++) if (k) B.box('ashlar', 1.6, PH + 1.5, 10.2, k * sp2 / 4.6, botP + (PH + 1.5) / 2, 0, { tile: 6, c: [0.55, 0.56, 0.6] });
     for (let k = -1; k <= 1; k += 2) {
       const xo = k * sp2 / 4.6;
-      B.box('winDark', sp2 / 6.2, 3.4, 0.3, xo + sp2 / 9.2, WATER + 1.2, -4.6).box('winDark', sp2 / 6.2, 3.4, 0.3, xo - sp2 / 9.2, WATER + 1.2, -4.6);
+      for (const s2 of [-1, 1]) { let xa = xo + s2 * sp2 / 9.2 - sp2 / 12.4, xb = xa + sp2 / 6.2; if (k > 0) xa = max(xa, 5); else xb = min(xb, -5); if (xb - xa > 0.5) B.box('winDark', xb - xa, 3.4, 0.3, (xa + xb) / 2, WATER + 1.2, -4.6); } // (the lock's mouth between them kept clear)
       for (let q = -3; q <= 3; q++) B.box('metalDark', 0.12, 3.6, 0.2, xo + q * 0.9, WATER + 1.2, -4.75);
       B.cyl('frame', 1.05, 1.05, ptop + 1.6 - (WATER - 1.5), xo, (ptop + 1.6 + WATER - 1.5) / 2, -5.9, { seg: 14 }).cyl('frame', 1.05, 1.05, 13.9, xo, ptop + 1.6, 0, { seg: 14, rx: PI / 2 }).cyl('frame', 1.05, 1.05, ptop + 1.6 - (RES - 1.5), xo, (ptop + 1.6 + RES - 1.5) / 2, 5.9, { seg: 14 });
       for (const zz of [-5.9, 5.9]) B.add('frame', new T.SphereGeometry(1.12, 14, 10), xo, ptop + 1.6, zz);
