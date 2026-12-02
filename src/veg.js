@@ -129,10 +129,11 @@ export function buildVeg(scene, tex, colliders, blocked) {
     if (!ok(t, z, pine ? 3.4 * scS : (aut > 0.25 ? 4.6 : 4.2) * scS)) continue; /* (4.2: crowns touch, limbs do not cross) */ /* (the autumn wood a little more open: no fence of trunks) */
     if (sl > (cliffPine ? 41 : 38) || h < waterLevel(t, z) + 0.4 || inFall(t, z)) continue;
     { const gk = floor(wrap(t) * R / 4) + ':' + floor(z / 4); let clash = false; for (let di = -1; di <= 1 && !clash; di++) for (let dj = -1; dj <= 1 && !clash; dj++) { const c = TYPEG.get((floor(wrap(t) * R / 4) + di) + ':' + (floor(z / 4) + dj)); if (c) for (const [tt, zz, pp] of c) if (pp != pine && hypot(wrap(t - tt) * R, z - zz) < 4) { clash = true; break; } } if (clash) continue; if (!TYPEG.has(gk)) TYPEG.set(gk, []); TYPEG.get(gk).push([t, z, pine]); } /* stands are pure: no conifer within 4 m of a broadleaf */
-    if (hw > 10 && sl < 16 && r() < (pine ? 0.55 : 0.8)) continue; // high flats stay mostly open: places to stand and look out
+    if (aut > 0.4 && hw > 5 && r() < 0.42) continue; // (up the hill the maples stand wider apart)
+    if (hw > 10 && sl < 16 && r() < (pine ? 0.55 : aut > 0.4 ? 0.25 : 0.8)) continue; // high flats stay mostly open: places to stand and look out
     if (h - waterLevel(t, z) > 6) { // on the hills trees grow only in a few compact groves on the lower slopes, never on tops or shelves' edges
-      if (fbm(x * 0.03 + 123, y * 0.03, z * 0.03, 2) < (pine ? -0.05 : 0.12) || hw > (pine ? 26 : 16) || (!cliffPine && sl > 30)) continue;
-      if (!pine) { let top = true; for (let q = 0; q < 6; q++) { const a = q / 6 * TAU; if (terrain(t + cos(a) * 6 / R, z + sin(a) * 6) > h + 0.8) { top = false; break; } } if (top) continue; } }
+      if (fbm(x * 0.03 + 123, y * 0.03, z * 0.03, 2) < (pine ? -0.05 : aut > 0.4 ? -0.28 : 0.12) || hw > (pine ? 26 : aut > 0.4 ? 30 : 16) || (!cliffPine && sl > (aut > 0.4 ? 36 : 30))) continue; // (the maple wood climbs its hill)
+      if (!pine && aut < 0.4) { let top = true; for (let q = 0; q < 6; q++) { const a = q / 6 * TAU; if (terrain(t + cos(a) * 6 / R, z + sin(a) * 6) > h + 0.8) { top = false; break; } } if (top) continue; } }
     if (bA > 0.4 && h > 17) continue; // tree line: the snowy tops stay bare // soil does not hold a big tree on a cliff, and trees do not stand in water
     if (pine && r() < 0.35) continue;
     placed.push([t, z]);
@@ -255,7 +256,7 @@ export function buildVeg(scene, tex, colliders, blocked) {
       const h0 = terrain(tt, zz), g = (hw(tt + 1.5 / R, zz) - hw(tt - 1.5 / R, zz)) / 3, gz = (hw(tt, zz + 1.5) - hw(tt, zz - 1.5)) / 3, sl = Math.hypot(g, gz);
       if (abs(zz - pathZ(tt)) < 4.5 || trailDist(tt, zz) < 3.5 || blocked(tt, zz, 1.5)) continue; /* (out of the karst only the steep faces: rock where a cliff is, grass where the slope holds it) */ // (the level tops and the walks stay clear)
       if (KA_ && sl < 0.3 && e > 5 && r1 < 0.55) (r2 < 0.5 ? tops : tops2).push(frame(tt, zz, terrain(tt, zz) - 0.1, r3 * TAU, 1.1 + 1.3 * r4).clone()); /* the karst's tops thick with shrubs, as w10's crests are with trees */
-      if (sl < (KA_ ? 0.3 : SOFTB ? 1.15 : 0.74)) continue; /* (on the soft slopes of the marsh and meadows only the true cliffs, by the dam: no boulders strewn on grass) */
+      if (sl < (KA_ ? 0.3 : SOFTB ? 1.15 : autumn(tt, zz) > 0.4 && e < 24 ? 1.0 : 0.74)) continue; /* (the maple hill: rock only where it is truly steep) */ /* (on the soft slopes of the marsh and meadows only the true cliffs, by the dam: no boulders strewn on grass) */
       const sc = (KA_ ? 5 + 5.5 * Math.pow(r1, 1.2) : 4 + 5 * Math.pow(r1, 1.3)) * (e < 6 ? 0.8 : 1), i = floor(r2 * KG.length);
       if (KA_ && e > 13 && ((r4 * 7.31) % 1) < 0.45) (((r4 * 3.17) % 1) < 0.5 ? tops : tops2).push(frame(tt, zz, h0 + 0.08 * sc, r3 * TAU, 1.5 + 1.4 * ((r1 * 3.7) % 1)).clone()); /* (and on the boulders of the upper flanks, shrubs in the clefts: the crest goes green, as w10's) */
       P(tt, zz, h0, pA); P(tt + 1.5 / R, zz, terrain(tt + 1.5 / R, zz), pB); P(tt, zz + 1.5, terrain(tt, zz + 1.5), pC); u.set(-pA.x, -pA.y, 0).normalize();

@@ -73,8 +73,8 @@ export function mist({ cam, sDep, front, front2, nearM, uFar, uFarOn, rev, lz, s
         cloudSpan(ro, rd, max(t0, z0).toVar(), min(t1, z1).toVar(), 44, jit, tr, acc); cloudSpan(ro, rd, max(t2, z0).toVar(), min(t3, z1).toVar(), 32, jit, tr, acc); }); }
     return vec4(acc, tr); })(), null, null, { ...half, minFilter: T.NearestFilter, magFilter: T.NearestFilter });
   // a small blur within one surface clears the few steps' grain
-  const soft = rtt(Fn(() => { const px = vec2(1).div(vec2(textureSize(raw, 0))), z0 = lz(low.sample(screenUV).r).toVar(), acc = vec4(0).toVar(), ws = float(0).toVar();
-    for (let i = -1; i <= 2; i++) for (let j = -1; j <= 2; j++) { const u = screenUV.add(px.mul(vec2(i - 0.5, j - 0.5))), w = smoothstep(0.05, 0.2, abs(lz(low.sample(u).r).sub(z0)).div(z0)).oneMinus().add(1e-3); acc.addAssign(raw.sample(u).mul(w)); ws.addAssign(w); }
+  const soft = rtt(Fn(() => { const px = vec2(1).div(vec2(textureSize(raw, 0))), z0 = lz(low.sample(screenUV).r).toVar(), a0 = raw.sample(screenUV).a.toVar(), acc = vec4(0).toVar(), ws = float(0).toVar(); // (one surface, or a cloud that stands before both: as thick over this texel as over that)
+    for (let i = -1; i <= 2; i++) for (let j = -1; j <= 2; j++) { const u = screenUV.add(px.mul(vec2(i - 0.5, j - 0.5))), c = raw.sample(u).toVar(), w = smoothstep(0.05, 0.2, abs(lz(low.sample(u).r).sub(z0)).div(z0)).oneMinus().max(smoothstep(0.12, 0.4, abs(c.a.sub(a0))).oneMinus().mul(0.8)).add(1e-3); acc.addAssign(c.mul(w)); ws.addAssign(w); }
     return acc.div(ws); })(), null, null, half);
   const up = Fn(() => { const n = vec2(textureSize(low, 0)), st = screenUV.mul(n).sub(0.5), b = st.floor().toVar(), f = st.sub(b).toVar(), z0 = lz(sDep.sample(screenUV).r).toVar(), acc = vec4(0).toVar(), ws = float(0).toVar();
     for (const [i, j] of [[0, 0], [1, 0], [0, 1], [1, 1]]) { const u = b.add(vec2(i + 0.5, j + 0.5)).div(n), w = (i ? f.x : f.x.oneMinus()).mul(j ? f.y : f.y.oneMinus()).mul(smoothstep(0.04, 0.2, abs(lz(low.sample(u).r).sub(z0)).div(z0)).oneMinus().add(2e-3)); acc.addAssign(soft.sample(u).mul(w)); ws.addAssign(w); }
