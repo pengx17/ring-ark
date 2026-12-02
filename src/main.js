@@ -19,7 +19,7 @@ import { clumpCardMat } from './trees.js';
 const Q = new URLSearchParams(location.search), qn = (k, d) => Q.has(k) ? parseFloat(Q.get(k)) : d;
 const hud = document.getElementById('hud'), intro = document.getElementById('intro'), prog = document.getElementById('prog');
 let stage = 0;
-const tick = s => new Promise(r => { prog.textContent = s; intro.style.setProperty('--p', Math.min(1, ++stage / 8)); setTimeout(r, 30); });
+const tick = s => new Promise(r => { if (Q.has('dbg')) console.log('TICK ' + (performance.now() / 1000).toFixed(1) + ' ' + s); prog.textContent = s; intro.style.setProperty('--p', Math.min(1, ++stage / 8)); setTimeout(r, 30); });
 
 async function main() {
   const renderer = new T.WebGPURenderer({ antialias: false, trackTimestamp: Q.has('gpu'), /* (?gpu: the GPU's own time, window.__gpu) */ reversedDepthBuffer: true, powerPreference: 'high-performance' }); await renderer.init();
@@ -94,7 +94,7 @@ async function main() {
   if (Q.has('prof')) { const tp = qn('prof', 0); const hs = []; const pz0 = pathZ(tp); for (let z = pz0 - 4; z < pz0 + 16; z += 0.5) hs.push(terrain(tp, z).toFixed(2)); hs.unshift('pz=' + pz0.toFixed(1)); console.log('PROF ' + hs.join(' ')); }
   if (Q.has('tcheck')) { let bt = 0, bz = 0, bh = -1; for (let t = 4.3; t < 4.8; t += 0.004) for (let z = -80; z < 80; z += 2) { const h = terrain(t, z); if (h > bh) { bh = h; bt = t; bz = z; } } const hs = []; for (let q = -30; q < 30; q += 0.85) hs.push(terrain(bt + q / 260, bz).toFixed(1)); console.log('PROFILE ' + bt.toFixed(3) + ',' + bz + ' ' + hs.join(' ')); const rs = terrainCheck(world, updateGrass); console.log('TCHECK\n' + reportText(rs)); console.log('LANDMARKS ' + JSON.stringify(world.LANDMARKS)); console.log('TRAILS ' + TRAILS.map(tr => tr.pts[0].map(v => v.toFixed(2)).join(',') + '->' + tr.summit.map(v => v.toFixed(2)).join(',') + ' n=' + tr.pts.length).join(' / ')); window.__tcheck = rs; }
   await tick('点亮星空');
-  const { sky, sun: sunSprite, starMat } = buildSky(scene);
+  const { sky, sun: sunSprite, starMat, face: faceWorlds } = buildSky(scene, tex);
   const life = buildLife(scene, world.smokes);
   const _rx = new T.Matrix4();
   const raftBoat = new T.Mesh(life.raftGeo, life.boatMat); raftBoat.visible = false; /* (casts none: the map is drawn over many frames, a moving boat's shadow would lag behind it and jump) */ scene.add(raftBoat);
@@ -297,19 +297,19 @@ async function main() {
       Bp.push(P(t, zz, max(lerp(avg(hgt, t, 0.05), hf + EYE + 1.5, k * k), gmax + 3)));
     }
     Bp.push(P(th, z, hf + EYE));
-    // the view never rolls on the way: the eye's up is carried along the route without twist, back from where it levels out over the lake to the hub and
-    // out into space, and the approach is laid out by it
+    // in flight there is no up: the eye's frame is carried along the route without twist, back from where it stands on the raft, through the hub, out into
+    // space, and the approach is laid out by it. Only on the raft is there a ground to stand on
     const carry = (c, n, u1) => { const ups = [], p = new T.Vector3(), q = new T.Vector3(), t0 = new T.Vector3(), t1 = new T.Vector3(), up = new T.Vector3(), qq = new T.Quaternion(); c.getPointAt(u1, p); c.getTangentAt(u1, t0); up.set(-p.x, -p.y, 0).normalize(); up.addScaledVector(t0, -up.dot(t0)).normalize(); ups[n] = up.clone();
       for (let i = n - 1; i >= 0; i--) { c.getTangentAt(u1 * i / n, t1); qq.setFromUnitVectors(t0, t1); up.applyQuaternion(qq).normalize(); ups[i] = up.clone(); t0.copy(t1); } return ups; };
-    const inside = new T.CatmullRomCurve3([...hub, ...Bp.slice(0, 3)], false, 'centripetal'); inside.arcLengthDivisions = 4000; let u1 = 0.3; { const p = new T.Vector3(); while (u1 < 0.98 && hypot(inside.getPointAt(u1, p).x, p.y) < R - 62) u1 += 0.004; }
-    const ua = carry(inside, 200, u1)[0].clone(); ua.z = 0; ua.normalize();
+    const inside = new T.CatmullRomCurve3([...hub, ...Bp], false, 'centripetal'); inside.arcLengthDivisions = 12000;
+    const ua = carry(inside, 1200, 1)[0].clone(); ua.z = 0; ua.normalize(); faceWorlds(Math.atan2(ua.y, ua.x) + 1.582);
     const p0 = new T.Vector3(0, 0, 1150).addScaledVector(ua, -520).applyAxisAngle(ua, 0.5), A = [p0, new T.Vector3(0, 0, HW + 330).addScaledVector(ua, -60), ...hub];
     const cA = new T.CatmullRomCurve3([...A, Bp[0]], false, 'centripetal'), curve = new T.CatmullRomCurve3([...A, ...Bp], false, 'centripetal');
     curve.arcLengthDivisions = 24000; cA.arcLengthDivisions = 8000;
-    const L = curve.getLength(), La = cA.getLength(), Lb = L - La, vB = 11, vH = 34, /* (a rush through space, gently through the hub and down the slant: no turn faster than the eye follows with ease) */ Lh = (() => { const p = new T.Vector3(); let q = 0; while (q < 0.9 && curve.getPointAt(q, p).z > HW + 30) q += 0.0005; return q * L; })(), tO = 10, tI = (La - Lh) / ((vH + vB) / 2), dA = tO + tI, bump = t => sin(PI * Math.pow(t / tO, 0.7)) ** 2, v0 = t => lerp(14, vH, t / tO), vp = (Lh - (14 + vH) / 2 * tO) / (() => { let q = 0; for (let t = 0.025; t < tO; t += 0.05) q += bump(t) * 0.05; return q; })(), dE = 3.5, vEnd = boatNext ? 3.2 : 0.6, dB = (Lb - (vB + vEnd) / 2 * dE) / vB + dE, dur = dA + dB;
+    const L = curve.getLength(), La = cA.getLength(), Lb = L - La, vB = 11, vH = 56, /* (a rush through space, on through the hub and down the slant, slowing to a glide over the water) */ Lh = (() => { const p = new T.Vector3(); let q = 0; while (q < 0.9 && curve.getPointAt(q, p).z > HW + 30) q += 0.0005; return q * L; })(), tO = 10, tI = (La - Lh) / ((vH + vB) / 2), dA = tO + tI, bump = t => sin(PI * Math.pow(t / tO, 0.7)) ** 2, v0 = t => lerp(14, vH, t / tO), vp = (Lh - (14 + vH) / 2 * tO) / (() => { let q = 0; for (let t = 0.025; t < tO; t += 0.05) q += bump(t) * 0.05; return q; })(), dE = 3.5, vEnd = boatNext ? 3.2 : 0.6, dB = (Lb - (vB + vEnd) / 2 * dE) / vB + dE, dur = dA + dB;
     const tab = [0]; for (let t = 0, x = 0; t < dur; t += 0.05) { const v = t < tO ? v0(t) + vp * bump(t) : t < dA ? lerp(vH, vB, (t - tO) / tI) : t < dur - dE ? vB : lerp(vB, vEnd, (t - (dur - dE)) / dE); x += v * 0.05; tab.push(min(1, x / L)); }
     cine = { t: fixed != null ? fixed * dur : 0, dur, fixed: fixed != null, curve, tab, L, uA: La / L, q1: walkQuat(new T.Quaternion()), tv: new T.Vector3(), up: new T.Vector3(), tg: new T.Vector3(0, 0, HW - 20) };
-    { let uu = cine.uA * 0.5; const p = new T.Vector3(); while (uu < 0.9 && hypot(curve.getPointAt(uu, p).x, p.y) < R - 62) uu += 0.001; cine.uE = uu; cine.ups = carry(curve, 600, uu); }
+    cine.ups = carry(curve, 2400, 1);
     hud.style.opacity = 0; cine.boat = boatNext; boatNext = false;
   };
   const cineObj = new T.PerspectiveCamera();
@@ -318,22 +318,20 @@ async function main() {
     const x = clamp(cine.t, 0, cine.dur) / 0.05, i0 = min(cine.tab.length - 2, floor(x)), u = lerp(cine.tab[i0], cine.tab[i0 + 1], x - i0), c = cam.position;
     cine.curve.getPointAt(u, c); cine.curve.getPointAt(min(1, u + 50 / cine.L), cine.tv);
     if (cine.boat) ride(waterLevel(th, z), 0, 1e3); // (the raft waits on the river from the start)
-    // the eye's up: carried along the route without twist till it levels out over the lake, then the ring's own
-    const r = hypot(c.x, c.y) || 1; if (u < cine.uE) { const x_ = u / cine.uE * 600, i_ = min(599, floor(x_)); cine.up.copy(cine.ups[i_]).lerp(cine.ups[i_ + 1], x_ - i_).normalize(); } else cine.up.set(-c.x / r, -c.y / r, 0);
-    // outside look at the hub; inside along the route, flattening most of the pitch, so climbs and drops do not swing the view; at the last look
+    const x_ = u * 2400, i_ = min(2399, floor(x_)); cine.up.copy(cine.ups[i_]).lerp(cine.ups[i_ + 1], x_ - i_).normalize(); // (the frame carried along the route)
+    // outside look at the hub; inside along the route; at the last look
     // down at the raft, come to it, stand on it and lift the eyes to the stream ahead
     const kr = cine.boat ? sm(cine.dur - 9, cine.dur - 5.5, cine.t) : 0, w = cine.boat ? sm(cine.dur - 2.8, cine.dur - 0.05, cine.t) : 0;
     cine.tv.lerp(cine.tg, sm(HW + 20, HW + 170, c.z));
-    v.copy(cine.tv).sub(c); v.addScaledVector(cine.up, -0.45 * v.dot(cine.up) * sm(R - 120, R - 60, r));
+    v.copy(cine.tv).sub(c);
     if (kr > 0) v.normalize().lerp(cine.tv.copy(rideT).sub(c).normalize(), kr); // (rideT: the raft's middle)
-    // aim is low-pass filtered so the view swings gently even where the route bends hard
     cineObj.position.copy(c); cineObj.up.copy(cine.up); cineObj.lookAt(cine.tv.copy(c).add(v)); if (cine.boat) { cineObj.quaternion.slerp(rideQ, w); c.lerp(rideP, w); } else cineObj.quaternion.slerp(cine.q1, sm(0.955, 1, u));
-    if (!cine.init || dt <= 0) { cam.quaternion.copy(cineObj.quaternion); cine.init = dt > 0; } else cam.quaternion.slerp(cineObj.quaternion, 1 - Math.exp(-dt / lerp(lerp(1.5, 0.8, kr), 0.05, w)));
+    if (!cine.init || dt <= 0) { cam.quaternion.copy(cineObj.quaternion); cine.init = dt > 0; } else cam.quaternion.slerp(cineObj.quaternion, 1 - Math.exp(-dt / lerp(0.35, 0.05, w)));
     if (cine.t >= cine.dur) { if (cine.boat) raft = true; cine = null; hud.style.opacity = ''; }
   };
   const audio = makeAudio();
-  await tick('载入声音');
-  await Promise.race([audio.preload(), new Promise(r => setTimeout(r, 8000))]);
+  audio.preload(); // (the sound comes in when it is ready; the picture does not wait for it)
+  await tick('准备画面');
   let entered = false;
   const enter = () => { if (entered) return; entered = true; intro.style.display = 'none'; lockMouse(); audio.start(!Q.has('nocine')); if (!Q.has('nocine')) { try { if (cine && cine.fixed) { cine.fixed = false; cine.t = 0; } else startCine(); } catch (err) { console.error('CINE-ERR ' + err.message); cine = null; hud.style.opacity = ''; hud.textContent = '开场镜头出错：' + err.message; } } if (Q.has('probe')) setTimeout(() => console.log('PROBE cine=' + (cine ? 'on t=' + cine.t.toFixed(2) + ' dur=' + cine.dur.toFixed(1) : 'off') + ' cam=' + cam.position.toArray().map(v => v.toFixed(0)).join(',')), 2500); };
   if (Q.has('probe')) setTimeout(enter, qn('probe', 300));
@@ -395,6 +393,7 @@ async function main() {
     const all = []; scene.traverse(o => { if (o.isMesh || o.isPoints || o.isSprite || o.isLine) { let on = true; for (let p = o.parent; p; p = p.parent) if (!p.visible) on = false; if (on) { all.push([o, o.visible, o.frustumCulled]); o.visible = true; o.frustumCulled = false; } } });
     const p0 = cam.position.clone(), q0 = cam.quaternion.clone(); P(4.02, riverZ(4.02), waterLevel(4.02, riverZ(4.02)) + 3, cam.position); cam.quaternion.setFromAxisAngle(AZ, 4.02).multiply(qa.setFromAxisAngle(AY, -PI / 2)); cam.updateMatrixWorld();
     for (const p of [scenePass, wOver.pass]) await p.compileAsync(renderer);
+    if (Q.has('dbg')) console.log('TICK ' + (performance.now() / 1000).toFixed(1) + ' passes compiled');
     sh.full = true; sh.busy = true; sun.shadow.needsUpdate = true; pipe.render(); // (once for real: the shadow map's shaders, and the post chain's)
     for (const [o, v, f] of all) { o.visible = v; o.frustumCulled = f; }
     cam.position.copy(p0); cam.quaternion.copy(q0); cam.updateMatrixWorld(); shadowKey = ''; } // (that drew the shadow map from another spot: draw it again)

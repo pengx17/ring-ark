@@ -3,20 +3,7 @@ import { PI, TAU, ALPHA, sin, cos, abs, max, min, exp, sm, lerp, noise, fbm, rng
 import { uniform, vec3, vec4 } from 'three/tsl';
 import { pointQuads, inst, disc, sstep, atmoMat, realLight } from './tsl_props.js';
 
-function canvasTex(w, h, fn) {
-  const c = document.createElement('canvas'); c.width = w; c.height = h;
-  const x = c.getContext('2d'), im = x.createImageData(w, h), o = [0, 0, 0];
-  for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
-    const lon = i / w * TAU, lat = (0.5 - j / h) * PI, cl = cos(lat);
-    fn(cos(lon) * cl, sin(lat), sin(lon) * cl, o, lat);
-    const k = (j * w + i) * 4; im.data[k] = o[0] * 255; im.data[k + 1] = o[1] * 255; im.data[k + 2] = o[2] * 255; im.data[k + 3] = 255;
-  }
-  x.putImageData(im, 0, 0);
-  const t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace; t.wrapS = T.RepeatWrapping;
-  return t;
-}
-
-export function buildSky(scene) {
+export function buildSky(scene, tex) {
   const sky = new T.Group(); scene.add(sky);
   const r = rng(3), D = 6000;
   // stars
@@ -32,13 +19,7 @@ export function buildSky(scene) {
   const stars = pointQuads(n, { at: inst(pos, 3), px: inst(size, 1).mul(uPx), color: vec4(inst(col, 3).mul(uB).mul(fall).mul(fall), 1), blending: T.AdditiveBlending });
   const starMat = stars.material; starMat.uniforms = { uB, uPx }; stars.renderOrder = -9; sky.add(stars);
   // milky way
-  const mw = canvasTex(1024, 512, (x, y, z, o) => {
-    const b = x * GN.x + y * GN.y + z * GN.z, d = exp(-((b / 0.2) ** 2)), f = fbm(x * 3, y * 3, z * 3, 5), dust = sm(-0.05, 0.3, fbm(x * 6 + 5, y * 6, z * 6, 4));
-    const neb = max(0, fbm(x * 2 + 9, y * 2, z * 2, 4)) * 0.5;
-    const a = max(0, d * (0.55 + 1.1 * f)) * (1 - 0.75 * dust * d);
-    o[0] = min(1, a * 0.42 + neb * 0.03 + 0.001); o[1] = min(1, a * 0.4 + neb * 0.025 + 0.001); o[2] = min(1, a * 0.44 + neb * 0.05 + 0.003);
-  });
-  const mwMat = new T.MeshBasicMaterial({ map: mw, side: T.BackSide, fog: false, depthWrite: false, color: new T.Color(0.16, 0.16, 0.18) });
+  const mwMat = new T.MeshBasicMaterial({ map: tex.skyway_c, side: T.BackSide, fog: false, depthWrite: false, color: new T.Color(0.16, 0.16, 0.18) });
   const dome = new T.Mesh(new T.SphereGeometry(D * 1.4, 48, 24), mwMat); dome.renderOrder = -10; sky.add(dome);
   // sun
   const sc = document.createElement('canvas'); sc.width = sc.height = 256;
@@ -49,15 +30,10 @@ export function buildSky(scene) {
   const sun = new T.Sprite(new T.SpriteMaterial({ map: new T.CanvasTexture(sc), color: new T.Color(30, 27, 22), blending: T.AdditiveBlending, depthWrite: false, fog: false, transparent: true }));
   sun.position.copy(sunDir).multiplyScalar(D); sun.scale.setScalar(820); sky.add(sun);
   // planet + rings
-  const pt = canvasTex(1024, 512, (x, y, z, o, lat) => {
-    const wv = fbm(x * 2.5, y * 2.5, z * 2.5, 4), b = noise(0.5, lat * 5.5 + wv * 0.9, 3.1) * 0.5 + 0.5, st = fbm(x * 9, y * 30, z * 9, 3);
-    const q = sm(0.2, 0.8, b + st * 0.25);
-    o[0] = lerp(0.2, 0.86, q) * (0.9 + 0.1 * st); o[1] = lerp(0.36, 0.8, q); o[2] = lerp(0.5, 0.72, q * q);
-  });
   const WORLD = { key: 'planet', tsl: { setup: n => realLight(n, 0.04) } }; // (the worlds outside: plainly lit, their night sides all but black)
-  const worlds = new T.Group(); worlds.rotation.z = -2.18; sky.add(worlds); // (turned so the planet stands behind the ship as the flight comes in)
+  const worlds = new T.Group(); sky.add(worlds); // (turned, by face, so the planet stands behind the ship as the flight comes in)
   const PR = 3300, pdir = new T.Vector3(0.3, 0.42, -1).normalize();
-  const planet = new T.Mesh(new T.SphereGeometry(PR, 64, 40), patch(new T.MeshStandardMaterial({ map: pt, roughness: 1, fog: false }), WORLD));
+  const planet = new T.Mesh(new T.SphereGeometry(PR, 64, 40), patch(new T.MeshStandardMaterial({ map: tex.giant_c, roughness: 1, fog: false }), WORLD));
   planet.position.copy(pdir).multiplyScalar(D); planet.rotation.set(0.4, 0, 0.3); worlds.add(planet);
   const atmo = new T.Mesh(new T.SphereGeometry(PR * 1.045, 64, 40), atmoMat(vec3(0.35, 0.6, 1)));
   atmo.position.copy(planet.position); worlds.add(atmo);
@@ -67,38 +43,28 @@ export function buildSky(scene) {
   for (let i = 0; i < ruv.count; i++) ruv.setXY(i, (Math.hypot(rp.getX(i), rp.getY(i)) - PR * 1.4) / (PR * 0.65), 0.5);
   const rt = new T.CanvasTexture(rc); rt.colorSpace = T.SRGBColorSpace;
   const ring = new T.Mesh(rg, patch(new T.MeshStandardMaterial({ map: rt, transparent: true, side: T.DoubleSide, fog: false, depthWrite: false, roughness: 1 }), WORLD));
-  ring.position.copy(planet.position); ring.rotation.set(1.25, 0.35, 0); ring.quaternion.setFromUnitVectors(new T.Vector3(0, 0, 1), new T.Vector3(0.843, 0.154, 0.514).normalize().applyAxisAngle(new T.Vector3(0, 0, 1), 2.18)); worlds.add(ring) /* (its sunlit face towards the ship, seen aslant) */;
+  ring.position.copy(planet.position); ring.rotation.set(1.25, 0.35, 0); worlds.add(ring);
   // more worlds of this system
-  const body = (dir, rad, fn, atmoC) => {
-    const mesh = new T.Mesh(new T.SphereGeometry(rad, 48, 32), patch(new T.MeshStandardMaterial({ map: canvasTex(512, 256, fn), roughness: 1, fog: false }), WORLD));
+  const body = (dir, rad, map, atmoC) => {
+    const mesh = new T.Mesh(new T.SphereGeometry(rad, 48, 32), patch(new T.MeshStandardMaterial({ map, roughness: 1, fog: false }), WORLD));
     mesh.position.copy(new T.Vector3(...dir).normalize()).multiplyScalar(D); mesh.rotation.set(r() * 3, r() * 3, 0); worlds.add(mesh);
     if (atmoC) { const a = new T.Mesh(new T.SphereGeometry(rad * 1.05, 48, 32), atmoMat(atmoC)); a.position.copy(mesh.position); worlds.add(a); }
     return mesh;
   };
-  const craters = [...Array(60)].map(() => { const v = new T.Vector3(r() - 0.5, r() - 0.5, r() - 0.5).normalize(); return [v.x, v.y, v.z, 0.03 + r() * r() * 0.16]; });
-  const moonFn = (x, y, z, o) => {
-    let v = 0.42 + 0.22 * fbm(x * 3, y * 3, z * 3, 5) - 0.12 * sm(0.05, 0.3, fbm(x * 1.2 + 4, y * 1.2, z * 1.2, 3));
-    for (const c of craters) { const d = Math.acos(min(1, x * c[0] + y * c[1] + z * c[2])) / c[3]; if (d < 1.25) v += d < 1 ? -0.1 * (1 - d * d) : 0.08 * (1.25 - d) * 4; }
-    o[0] = v; o[1] = v * 0.98; o[2] = v * 0.94;
-  };
+  for (let i = 0; i < 300; i++) r(); // (the draws of the moons' craters, kept: what is placed after stays where it was)
   // layout follows one plane: the sun and the other planets sit on the ecliptic (small discs, far away);
   // the gas giant we orbit keeps its moons in its ring plane
   const ecl = e => { const v = new T.Vector3(sunDir.x * cos(e), sin(e), sunDir.z * cos(e)).applyAxisAngle(sunDir, 0.06); return [v.x, v.y, v.z]; };
   const moonAt = (k, a) => planet.position.clone().add(new T.Vector3(cos(a) * PR * k, sin(a) * PR * k, 0).applyQuaternion(ring.quaternion)).toArray();
-  body(moonAt(3.1, 0.7), 230, moonFn);
-  body(ecl(2.05), 120, (x, y, z, o, lat) => {
-    const f = fbm(x * 2.2, y * 2.2, z * 2.2, 5), g = fbm(x * 6 + 3, y * 6, z * 6, 4), dk = sm(0.0, 0.28, fbm(x * 1.4 + 8, y * 1.4, z * 1.4, 4)), cap = sm(1.25, 1.42, abs(lat) + 0.1 * g);
-    o[0] = lerp(lerp(0.72, 0.4, dk) + 0.12 * f, 0.92, cap); o[1] = lerp(lerp(0.4, 0.2, dk) + 0.1 * f + 0.04 * g, 0.9, cap); o[2] = lerp(lerp(0.22, 0.12, dk) + 0.05 * g, 0.88, cap);
-  }, vec3(0.9, 0.55, 0.35));
-  const ice = body(ecl(-1.25), 95, (x, y, z, o) => {
-    const f = fbm(x * 2, y * 2, z * 2, 4), cr = 1 - sm(0.0, 0.035, abs(fbm(x * 4 + 2, y * 4, z * 4, 4))), cr2 = 1 - sm(0.0, 0.02, abs(fbm(x * 9 + 5, y * 9, z * 9, 3)));
-    const v = 0.74 + 0.16 * f - 0.3 * cr - 0.15 * cr2;
-    o[0] = v * 0.82; o[1] = v * 0.93; o[2] = v;
-  }, vec3(0.5, 0.8, 1));
+  body(moonAt(3.1, 0.7), 230, tex.moon_c);
+  body(ecl(2.05), 120, tex.dune_c, vec3(0.9, 0.55, 0.35));
+  const ice = body(ecl(-1.25), 95, tex.ice_c, vec3(0.5, 0.8, 1));
   { const g2 = new T.RingGeometry(95 * 1.5, 95 * 1.9, 96, 1), u2 = g2.attributes.uv, p2 = g2.attributes.position; for (let i = 0; i < u2.count; i++) u2.setXY(i, (Math.hypot(p2.getX(i), p2.getY(i)) - 95 * 1.5) / (95 * 0.4), 0.5);
-    const r2 = new T.Mesh(g2, ring.material); r2.position.copy(ice.position); r2.rotation.set(1.9, 0.5, 0); sky.add(r2); }
-  body(moonAt(4.4, 3.6), 140, (x, y, z, o) => { const f = fbm(x * 3, y * 3, z * 3, 4); o[0] = 0.5 + 0.2 * f; o[1] = 0.42 + 0.15 * f; o[2] = 0.36 + 0.1 * f; });
-  body(ecl(0.42), 45, moonFn);
-  return { sky, sun, starMat, sunDir };
+    const r2 = new T.Mesh(g2, ring.material); r2.position.copy(ice.position); r2.rotation.set(1.9, 0.5, 0); worlds.add(r2); }
+  body(moonAt(4.4, 3.6), 140, tex.rock_c);
+  body(ecl(0.42), 45, tex.moon_c);
+  // turn the worlds about the axis, and the planet's rings so their sunlit face shows, aslant, from the ship
+  const face = a => { worlds.rotation.z = a; const ax = new T.Vector3(0, 0, 1), c = pdir.clone().negate().applyAxisAngle(ax, a), n = sunDir.clone().addScaledVector(c, -sunDir.dot(c)).normalize().multiplyScalar(0.917).addScaledVector(c, 0.4); ring.quaternion.setFromUnitVectors(ax, n.applyAxisAngle(ax, -a)); };
+  return { sky, sun, starMat, sunDir, face };
 }
 const GN = new T.Vector3(0.45, 0.8, 0.4).normalize();
