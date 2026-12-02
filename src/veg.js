@@ -186,6 +186,13 @@ export function buildVeg(scene, tex, colliders, blocked) {
           Cw.setRGB(...(hb < 0.4 ? [0.72, 0.66, 0.56] : hb < 0.75 ? [0.76, 0.66, 0.52] : [0.8, 0.75, 0.64]).map(x => x * v0 * gk * 0.6)); /* the same warm grey as the rock of the slope they are set in (lighter blocks read as a pile of boxes) */ /* warm greys and ochres, as the rock of The Witness */
           ledges[floor(rr() * ledges.length)].list.push([M, Cw.clone()]); }
         if (full < 10) break; topY -= H * (0.72 + 0.2 * rr()); if (topY - foot < 1.5) break; } } }
+  { // the bare banks: here and there a group of stones that has come down to the water, one large and a few small about it, with a low bush behind
+    const rb = rng(20261), got = [];
+    for (let i = 0; i < 14000 && got.length < 320; i++) { const t = rb() * TAU, sd = rb() < 0.5 ? 1 : -1, z = riverZ(t) + sd * (riverW(t) - 0.6 + 4.6 * Math.pow(rb(), 1.6)), wl = waterLevel(t, z), h = terrain(t, z);
+      if (abs(z) > HW - 3 || walls(t) || h < wl - 0.2 || h > wl + 2.6 || blocked(t, z, 1.2) || abs(z - pathZ(t)) < 3 || biome(t, 'marsh') > 0.4 || inFall(t, z) || got.some(p => hypot(wrap(t - p[0]) * R, z - p[1]) < 6.5)) continue;
+      got.push([t, z]); const n = 3 + floor(3 * rb()), a0 = rb() * TAU;
+      for (let q = 0; q < n; q++) { const a = a0 + q * 2.1 + rb(), d = q ? 0.8 + 1.4 * rb() : 0, tt = t + cos(a) * d * 1.5 / R, zz = z + sin(a) * d * 0.8, sc = q ? 0.26 + 0.34 * rb() : 0.6 + 0.5 * rb(); rocks[floor(rb() * 5)].list.push(frame(tt, zz, seat(tt, zz, sc) - 0.12 * sc, rb() * TAU, sc).clone()); }
+      if (rb() < 0.55) { const zz = z + sd * (1.8 + rb()), tt = t + (rb() - 0.5) * 2 / R; if (!blocked(tt, zz, 1) && abs(zz - pathZ(tt)) > 3) for (const k of bushes.filter(b => b.list === bushes[0].list).slice(0, 1)) k.list.push(frame(tt, zz, terrain(tt, zz) - 0.1, rb() * TAU, 0.7 + 0.5 * rb()).clone()); } } }
   for (let i = 0; i < 1500; i++) { // fewer lone bushes on the open grass: a clean slope, shrubs in a few clumps
     const t = r() * TAU, z = (r() * 2 - 1) * (HW - 1);
     if (grassMask(t, z) < 0.5 || abs(z - pathZ(t)) < 2.2 || blocked(t, z, 1.2) || autumn(t, z) > 0.4) continue; if (biome(t, 'meadow') > 0.35 && r() < 0.85) continue; // (the open meadow keeps its shrubs to the groves' edges, below: no freckles on the turf)

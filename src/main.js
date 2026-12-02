@@ -118,7 +118,7 @@ async function main() {
   const sun = new T.DirectionalLight(0xfff0dc, 6.2); sun.castShadow = true;
   const SM = qn('sm', LOW ? 1024 : 4096), SH = qn('sh', LOW ? 150 : 85); sun.shadow.mapSize.set(SM, SM);
   Object.assign(sun.shadow.camera, { left: -SH, right: SH, top: SH, bottom: -SH, near: 50, far: 1500 });
-  sun.shadow.bias = -0.0002; sun.shadow.normalBias = SH < 100 ? 0.04 : 0.07; sun.shadow.radius = 1.6; sun.shadow.blurSamples = 12; // soft-edged shadows, so a crown's shadow is a soft pool, not a scatter of specks
+  sun.shadow.bias = -0.0002; sun.shadow.normalBias = SH < 100 ? 0.075 : 0.1; sun.shadow.radius = 1.6; sun.shadow.blurSamples = 12; // soft-edged shadows, so a crown's shadow is a soft pool, not a scatter of specks
   scene.add(sun, sun.target);
   const hubLight = new T.PointLight(0xffd29a, 0.3, 0, 0); scene.add(hubLight);
   const boatLight = new T.PointLight(0xffc78a, 0, 45, 1.1); scene.add(boatLight); boatLight.layers.enable(1);
@@ -326,7 +326,7 @@ async function main() {
     // from space to the lake, then low over the water: across the lake, over the dam, down the gorge, out to the path
     // approach the spoked front wheel off-axis, thread its hub, pass the armillary, drop through the gate ring to the lake
         const thN = ((th % TAU) + TAU) % TAU, T0 = 3.13, T1 = thN - 0.02, avg = (f, t, w) => { let a = 0; for (let k = -4; k <= 4; k++) a += f(t + k * w / 4); return a / 9; };
-    const hgt = t => waterLevel(t, 0) + lerp(lerp(40, 16, sm(T0, 3.22, t)), 6.5, sm(3.33, 3.46, t)) + 12 * Math.exp(-(((t - 3.5) / 0.045) ** 2)); // glide high over the lake for the wide view, then come down for the dam and the pools
+    const hgt = t => waterLevel(t, 0) + lerp(lerp(40, 16, sm(T0, 3.22, t)), 6.5, sm(3.33, 3.46, t)) + 38 * Math.exp(-(((t - 3.515) / 0.07) ** 2)); // glide high over the lake for the wide view, down toward the water, up over the roofs of the dam and down into the gorge
     // through the hub and down a long slant round the drum, always going forward (a plunge straight down to the lake had the eye look along its own up, and
     // the view spun)
     const at = (a, r, zz) => new T.Vector3(sin(a) * r, -cos(a) * r, zz), hub = [new T.Vector3(0, 0, HW + 52), new T.Vector3(0, 0, HW - 4), at(T0 - 1.2, 13, HW - 27), at(T0 - 1.06, 44, 39), at(T0 - 0.84, 84, 25), at(T0 - 0.6, 124, 15), at(T0 - 0.36, 160, 9), at(T0 - 0.14, 190, 6)], Bp = [];

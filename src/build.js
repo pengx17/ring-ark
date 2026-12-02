@@ -207,41 +207,75 @@ export function buildWorld(scene, mats) {
     let L0 = w + 18, L1 = w + 18; for (let s = w + 3; s < w + 18; s++) if (terrain(TD - 0.012, zc - s) > top - 0.2) { L0 = s; break; } for (let s = w + 3; s < w + 18; s++) if (terrain(TD - 0.012, zc + s) > top - 0.2) { L1 = s; break; }
     const span = L0 + L1 + 8, mid = (L1 - L0) / 2, xs = mid;
     B.at(frame(TD, zc + mid, 0, PI / 2)); // local X runs across the river (toward -z), local +Z points downstream
-    for (const [xa, xb] of [[-span / 2, xs - G], [xs + G, xs + G + 1.2], [xs + G + 8, span / 2]]) {
-      const ww = xb - xa, xm = (xa + xb) / 2;
-      B.box('slab', ww, H, 4, xm, bot + H / 2, 0, { tile: 2.6, c: [0.78, 0.84, 0.93] }).box('slab', ww, H * 0.62, 3, xm, bot + H * 0.31, 3.3, { tile: 2.6, c: [0.69, 0.74, 0.82] }).box('slab', ww, H * 0.3, 2.6, xm, bot + H * 0.15, 5.9, { tile: 2.6, c: [0.64, 0.69, 0.76] });
-      for (const sz of [-1, 1]) B.box('slab', ww, 1.0, 0.45, xm, top + 0.5, sz * 1.78, { tile: 2.6, c: [0.72, 0.77, 0.85] }).box('slab', ww + 0.1, 0.14, 0.62, xm, top + 1.05, sz * 1.78, { tile: 2.6, c: [0.60, 0.65, 0.71] });
-      for (let x = xa + 2.5; x < xb - 1; x += 5.2) B.box('slab', 1.6, H * 0.94, 4.2, x, bot + H * 0.47, 3.9, { rx: 0.22, tile: 2.6, c: [0.62, 0.67, 0.74] });
-      for (let x = xa + 3; x < xb - 2; x += 8) { B.cyl('metalDark', 0.05, 0.07, 2.6, x, top + 2.3, 1.8, { seg: 6 }).box('metalDark', 0.3, 0.05, 0.3, x, top + 3.62, 1.8).box('lampGlow', 0.22, 0.3, 0.22, x, top + 3.44, 1.8); lamps.push({ p: new T.Vector3(x, top + 3.4, 1.8).applyMatrix4(B.base), t: TD }); }
-    }
-    // courses of stone standing a little proud run along the wall every few metres, with a walk and a railing half way up, so its height can be counted
-    for (const [xa, xb] of [[-span / 2, xs - G], [xs + G + 8, span / 2]]) { const ww = xb - xa, xm = (xa + xb) / 2;
-      for (let y = bot + H * 0.62 + 3; y < top - 2; y += 4.2) B.box('slab', ww, 0.5, 0.5, xm, y, 2.1, { tile: 2.6, c: [0.75, 0.80, 0.85] });
-      B.box('slab', ww + 0.2, 0.35, 4.3, xm, bot + H * 0.62 + 0.15, 3.4, { tile: 2.6, c: [0.72, 0.77, 0.84] }).box('slab', ww + 0.2, 0.35, 3.6, xm, bot + H * 0.3 + 0.15, 6.1, { tile: 2.6, c: [0.70, 0.76, 0.82] });
-      for (const yy of [0.55, 1.0]) B.box('metalDark', ww, 0.07, 0.07, xm, bot + H * 0.62 + 0.3 + yy, 5.4); for (let x = xa + 0.4; x < xb; x += 1.9) B.box('metalDark', 0.07, 1.05, 0.07, x, bot + H * 0.62 + 0.8, 5.4);
-      for (let x = xa + 5.1; x < xb - 2.4; x += 5.2) { const cp = new T.Vector3(x, 0, 10.5).applyMatrix4(B.base), ct = Math.atan2(cp.x, -cp.y); if (terrain(ct, cp.z) > LO - 0.4) continue; keepOut.push({ t: ct, z: cp.z, r: 7 }); // outlets low in the wall, one between each pair of buttresses, each throwing a jet
-        B.cyl('slab', 1.5, 1.5, 0.9, x, LO + 9, 5.0, { rx: PI / 2, seg: 20, c: [0.76, 0.81, 0.85] }).cyl('winDark', 1.1, 1.1, 0.1, x, LO + 9, 5.48, { rx: PI / 2, seg: 20 });
-        const jh = 9.2, jg = new T.PlaneGeometry(1.7, jh, 3, 14), jp = jg.attributes.position; for (let i = 0; i < jp.count; i++) { const dr = jh / 2 - jp.getY(i), k = 1 + 0.5 * dr / jh; jp.setX(i, jp.getX(i) * k); jp.setZ(i, 5.5 + 1.9 * Math.sqrt(max(0, dr))); } jg.computeVertexNormals();
-        B.add('fall', jg.clone(), x + 0.1, LO + jh / 2 - 0.5, -0.25, { c: [0.6, 0.6, 0.6] }); B.add('fall', jg, x, LO + jh / 2 - 0.2, 0);
-        smokes.push({ p: new T.Vector3(x, LO + 0.5, 11.4).applyMatrix4(B.base), t: TD, mist: 0.5 }); } }
-    B.box('slab', 2 * G, RES - 0.3 - bot, 4, xs, bot + (RES - 0.3 - bot) / 2, 0, { tile: 2.6, c: [0.64, 0.69, 0.78] });
-    const sh = LIFT - MID + 0.5, sg = new T.PlaneGeometry(2 * G - 0.4, sh, 8, 28), sp = sg.attributes.position;
-    for (let i = 0; i < sp.count; i++) { const dr = sh / 2 - sp.getY(i); sp.setZ(i, 2.05 + 0.95 * Math.sqrt(max(0, dr))); }
-    sg.computeVertexNormals(); B.add('fall', sg.clone(), xs, LO + sh / 2 - 0.2, 0.45, { c: [0.6, 0.6, 0.6] }); B.add('fall', sg.clone(), xs + 0.6, LO + sh / 2 - 0.5, 0.9, { c: [0.4, 0.4, 0.4] }); B.add('fall', sg, xs, LO + sh / 2 - 0.2, 0);
-    B.add('fall', new T.PlaneGeometry(2 * G - 0.2, 3.8, 4, 2).rotateX(-PI / 2), xs, RES - 0.06, 0.3, { c: [0.7, 0.72, 0.74] }); // (the water running over the crest)
-    for (let k = 0; k < 5; k++) smokes.push({ p: new T.Vector3(xs + (k - 2) * 2.4, LO + 0.6, 7.6).applyMatrix4(B.base), t: TD, mist: 0.5 });
-    B.box('wood', 2 * G + 0.6, 0.16, 3.6, xs, top - 0.08, 0, { tile: 1.6 });
-    for (const sz of [-1, 1]) { B.box('wood', 2 * G + 0.6, 0.3, 0.2, xs, top - 0.3, sz * 1.5, { c: DARK }).box('wood', 2 * G, 0.1, 0.1, xs, top + 1.0, sz * 1.7, { c: DARK }).box('wood', 2 * G, 0.07, 0.07, xs, top + 0.55, sz * 1.7, { c: DARK }); for (let x = -G; x <= G; x += 2.25) B.box('wood', 0.12, 1.1, 0.12, xs + x, top + 0.5, sz * 1.7, { c: DARK }); }
-    for (const sx of [-1, 1]) { // gate houses stand on the downstream shoulder so the crest stays walkable
-      const x = xs + sx * (G + 2.4);
-      B.box('slab', 3.8, GH, 3.4, x, bot + GH / 2, 4.2, { tile: 2.6, c: [0.74, 0.79, 0.85] }).box('wood', 4.4, 0.25, 4, x, bot + GH + 0.1, 4.2, { c: DARK }); for (let y = LO + 4; y < top - 3; y += 5.2) B.box('slab', 4.3, 0.55, 3.9, x, y, 4.2, { tile: 2.6, c: [0.76, 0.81, 0.85] }); // (gate towers the whole height of the wall, banded)
-      { const rf = eastRoof(3.6, 3.4, 0.6, 2.4, 0.8, 8); B.add('roof', rf.top, x, bot + GH + 0.2, 4.2, { c: [0.82, 0.86, 0.9] }); B.add('beam', rf.under, x, bot + GH + 0.05, 4.2, { c: [0.42, 0.36, 0.32] }); }
-      B.box('winLit', 0.9, 1.3, 0.1, x, top + 2.6, 5.92, { c: [0.9, 0.6, 0.3] }).box('winDark', 0.9, 1.3, 0.1, x, top - 1.5, 5.92).box('winDark', 1.2, 2.1, 0.1, x, top + 1.05, 2.48);
-      B.add('beam', new T.TorusGeometry(0.5, 0.06, 6, 20).rotateY(PI / 2), x - sx * 2.05, top + 1.1, 4.2, { c: [0.55, 0.5, 0.45] });
-      for (let k = 0; k < 4; k++) B.box('beam', 0.05, 0.06, 0.95, x - sx * 2.05, top + 1.1, 4.2, { rx: k * PI / 4, c: [0.5, 0.45, 0.4] });
-      B.box('metalDark', 0.25, LIFT - MID + 1, 0.25, x - sx * 2.45, LO + (LIFT - MID + 1) / 2, 2.4);
-      const cp = new T.Vector3(x, 0, 4.2).applyMatrix4(B.base); addRect(Math.atan2(cp.x, -cp.y), cp.z, 2.0, 2.2, 0);
-    }
+    // The dam: a wall that spreads at its foot like a skirt, two great water-gate towers on either side of a spillway whose water lies on the curve and comes
+    // down the last part in three steps, tall blind arches beside them, and along the top a roofed gallery with a many-tiered hall over the water: the
+    // reach's landmark, known by its roofs from across the drum
+    const zb = y => 2 + 9.5 * Math.pow(min(1, max(0, (top - y) / H)), 2.1), PALE = [0.84, 0.88, 0.94], FACE = [0.74, 0.79, 0.87], DEEP = [0.55, 0.6, 0.69], SILL = [0.92, 0.94, 0.97];
+    const skirt = (u0, u1, off, y0, y1, c, back = -2, lean = 0, foot = off) => { const n = 20, pos = [], quad = (a, b, cc, d) => pos.push(...a, ...b, ...cc, ...a, ...cc, ...d); // (lean: how much narrower at the top on each side)
+      for (let k = 0; k < n; k++) { const ya = lerp(y0, y1, k / n), yb = lerp(y0, y1, (k + 1) / n), za = zb(ya) + lerp(foot, off, Math.sqrt(k / n)), zc_ = zb(yb) + lerp(foot, off, Math.sqrt((k + 1) / n)), la = lean * k / n, lb = lean * (k + 1) / n;
+        quad([u0 + la, ya, za], [u1 - la, ya, za], [u1 - lb, yb, zc_], [u0 + lb, yb, zc_]); quad([u1 - la, ya, za], [u1 - la, ya, back], [u1 - lb, yb, back], [u1 - lb, yb, zc_]); quad([u0 + la, ya, back], [u0 + la, ya, za], [u0 + lb, yb, zc_], [u0 + lb, yb, back]);
+        quad([u1 - la, ya, back], [u0 + la, ya, back], [u0 + lb, yb, back], [u1 - lb, yb, back]); }
+      quad([u0 + lean, y1, zb(y1) + off], [u1 - lean, y1, zb(y1) + off], [u1 - lean, y1, back], [u0 + lean, y1, back]);
+      const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new T.BufferAttribute(new Float32Array(pos.length / 3 * 2), 2)); g.computeVertexNormals(); B.add('slab', g, 0, 0, 0, { c }); };
+    // a panel with a round-headed opening, w wide between its edges, its head's crown at yt
+    const archPanel = (u0, u1, y0, y1, z0, z1, rib, c) => { const q = new T.Shape(), hw = (u1 - u0) / 2 - rib, cx = (u0 + u1) / 2, yc = y1 - 1.1 - hw; q.moveTo(u0, y0); q.lineTo(u0 + rib, y0); q.lineTo(u0 + rib, yc); q.absarc(cx, yc, hw, PI, 0, true); q.lineTo(u1 - rib, y0); q.lineTo(u1, y0); q.lineTo(u1, y1); q.lineTo(u0, y1); q.closePath();
+      const g = new T.ExtrudeGeometry(q, { depth: z1 - z0, bevelEnabled: false, curveSegments: 14 }); g.translate(0, 0, z0); g.setAttribute('uv', new T.BufferAttribute(new Float32Array(g.attributes.position.count * 2), 2)); B.add('slab', g, 0, 0, 0, { c }); };
+    const rail = (u0, u1, z) => { B.box('slab', u1 - u0, 1.0, 0.4, (u0 + u1) / 2, top + 0.5, z, { c: PALE }).box('slab', u1 - u0 + 0.1, 0.16, 0.6, (u0 + u1) / 2, top + 1.06, z, { c: SILL }); };
+    const lamp_ = (x, y, z) => { B.box('lampGlow', 0.3, 0.42, 0.3, x, y, z); lamps.push({ p: new T.Vector3(x, y, z).applyMatrix4(B.base), t: TD }); };
+    for (let u = -20; u <= 20; u += 8) { const cp = new T.Vector3(xs + u, 0, 15).applyMatrix4(B.base); keepOut.push({ t: Math.atan2(cp.x, -cp.y), z: cp.z, r: 8 }); } // (no tree before its foot)
+    const GA = [[-span / 2, xs - G - 8.4], [xs + G + 8.8, span / 2]];
+    for (const [ua, ub] of GA) { const ww = ub - ua; if (ww < 2) continue; const n = max(1, Math.round(ww / 4.2)), p = ww / n;
+      skirt(ua, ub, -0.5, bot, top, DEEP); // the wall behind the arches
+      for (let k = 0; k <= n; k++) { const u = ua + k * p; skirt(u - 0.65, u + 0.65, 0.5, bot, top - 1.6, FACE); }
+      for (let k = 0; k < n; k++) archPanel(ua + k * p, ua + (k + 1) * p, top - 9, top - 1.4, 1.0, zb(top - 6) + 0.35, 0.72, FACE);
+      B.box('slab', ww + 0.6, 0.5, 3.6, (ua + ub) / 2, top - 1.3, 1.6, { c: SILL }).box('slab', ww + 0.3, 0.45, 2.6, (ua + ub) / 2, top - 1.75, 1.7, { c: PALE }).box('slab', ww, 0.9, 4, (ua + ub) / 2, top - 0.5, 0, { c: PALE });
+      skirt(ua, ub, 0.95, bot, LO + 3.2, PALE); // a plain plinth at the water
+      rail(ua, ub, 1.85); rail(ua, ub, -1.85); }
+    // the gallery along the top: red posts, a long tiled roof
+    for (const [ua, ub] of GA) { const ww = ub - ua, um = (ua + ub) / 2; if (ww < 4) continue; const n = max(2, Math.round(ww / 2.6));
+      for (let k = 0; k <= n; k++) for (const sz of [-1, 1]) { const u = ua + 0.5 + (ww - 1) * k / n; B.cyl('beam', 0.15, 0.17, 3.0, u, top + 1.5, sz * 1.62, { seg: 8, c: [0.95, 0.36, 0.26] }); }
+      for (const sz of [-1, 1]) B.box('beam', ww, 0.24, 0.2, um, top + 2.9, sz * 1.62, { c: DARK });
+      const rf = eastRoof(ww / 2 + 0.6, 2.7, ww / 2 - 1.4, 1.5, 0.35, 8); B.add('roof', rf.top, um, top + 3.05, 0, { c: [0.82, 0.86, 0.9] }); B.add('beam', rf.under, um, top + 2.92, 0, { c: [0.42, 0.36, 0.32] }); B.box('roof', ww - 2.6, 0.3, 0.34, um, top + 4.65, 0, { c: [0.6, 0.63, 0.68], tile: 0.8 });
+      for (let k = 1; k < n; k += 2) lamp_(ua + 0.5 + (ww - 1) * k / n, top + 2.45, 1.62); }
+    // a water gate's house on the towers' tops: open below for the walk and the boats, whitewashed above, two roofs
+    const house = (x, z, w, d, y, up) => { B.push(x, y, z);
+      for (const sx of [-1, 1]) for (const sz of [-1, 1]) B.box('slab', 1.3, up, 1.5, sx * (w / 2 - 0.65), up / 2, sz * (d / 2 - 0.75), { c: PALE });
+      for (const sz of [-1, 1]) B.box('slab', w, 1.0, 1.1, 0, up - 0.5, sz * (d / 2 - 0.75), { c: PALE }); B.box('slab', w + 0.9, 0.45, d + 0.9, 0, up + 0.2, 0, { c: SILL });
+      const hw_ = w * 0.4, hd = d * 0.36, hh = 2.9, y0 = up + 0.4; B.box('lime', 2 * hw_, hh, 2 * hd, 0, y0 + hh / 2, 0, { c: [0.95, 0.93, 0.88], tile: 3 });
+      for (const sx of [-1, 1]) for (const sz of [-1, 1]) B.cyl('beam', 0.17, 0.19, hh, sx * (hw_ + 0.05), y0 + hh / 2, sz * (hd + 0.05), { seg: 8, c: [0.95, 0.36, 0.26] });
+      for (const sz of [-1, 1]) for (let k = -1; k <= 1; k++) B.box(k ? 'winDark' : 'winLit', hw_ * 0.46, 1.5, 0.14, k * hw_ * 0.62, y0 + 1.5, sz * (hd + 0.03), { c: k ? [1, 1, 1] : [0.9, 0.6, 0.3] });
+      for (const sx of [-1, 1]) B.box('winDark', 0.14, 1.5, hd * 0.9, sx * (hw_ + 0.03), y0 + 1.5, 0);
+      const r1 = eastRoof(hw_ + 1.7, hd + 1.7, 0.5, 1.5, 0.75, 8); B.add('roof', r1.top, 0, y0 + hh, 0, { c: [0.8, 0.84, 0.88] }); B.add('beam', r1.under, 0, y0 + hh - 0.14, 0, { c: [0.42, 0.36, 0.32] });
+      const h2 = 1.7, y2 = y0 + hh + 0.95; B.box('lime', hw_ * 1.15, h2, hd * 1.15, 0, y2 + h2 / 2, 0, { c: [0.95, 0.93, 0.88], tile: 3 }); for (const sz of [-1, 1]) B.box('winLit', hw_ * 0.5, 0.8, 0.12, 0, y2 + 0.95, sz * (hd * 0.575 + 0.04), { c: [0.9, 0.6, 0.3] });
+      const r2 = eastRoof(hw_ * 0.58 + 1.5, hd * 0.58 + 1.5, 0.35, 2.1, 0.8, 8); B.add('roof', r2.top, 0, y2 + h2, 0, { c: [0.8, 0.84, 0.88] }); B.add('beam', r2.under, 0, y2 + h2 - 0.14, 0, { c: [0.42, 0.36, 0.32] }); B.cyl('roof', 0.08, 0.28, 1.3, 0, y2 + h2 + 2.5, 0, { seg: 8, c: [0.6, 0.63, 0.68] }); B.pop(); };
+    // the left tower, solid, with one deep arch up its front; the lock is the right one
+    { const ua = xs - G - 8.2, ub = xs - G - 0.5, um = (ua + ub) / 2; skirt(ua, ub, 1.3, bot, top, DEEP, -3, 0.5); for (const [a, b] of [[ua - 0.3, ua + 2.1], [ub - 2.1, ub + 0.3]]) skirt(a, b, 3.0, bot, top - 1.2, PALE, -3, 0.25);
+      archPanel(ua + 0.5, ub - 0.5, top - 10, top - 1, 1.6, zb(top - 6) + 2.75, 1.68, PALE); B.box('slab', ub - ua + 1.2, 0.7, 9.2, um, top - 0.45, 0.9, { c: SILL }); skirt(ua - 0.7, ub + 0.7, 3.5, bot, LO + 3.2, FACE, -3);
+      house(um, 0.9, ub - ua, 8.2, top, 4.3); }
+    { const um = xs + G + 4.6; for (const sx of [-1, 1]) { const a = um + sx * 4.15; skirt(a - 0.75, a + 0.75, 3.0, bot, top - 0.2, PALE, -5.5, 0.1); } house(um, 0.9, 9.8, 8.2, top, 5.4); }
+    // the spillway: the curve, the piers that part the water at the top, the steps at its foot
+    const ST = [[LO + 6.6, 0], [LO + 4.4, 2.6], [LO + 2.2, 5.2], [LO - 2, 7.8]], zs = y => { let z = zb(max(y, ST[0][0])); for (const [yy, d] of ST) if (y < yy + 1e-3) z = zb(ST[0][0]) + d; return z; };
+    skirt(xs - G, xs + G, -0.25, ST[0][0], RES - 0.5, DEEP); for (let k = 0; k < 3; k++) B.box('slab', 2 * G, ST[k][0] - bot, zb(ST[0][0]) + ST[k][1] + 2, xs, bot + (ST[k][0] - bot) / 2, (zb(ST[0][0]) + ST[k][1] - 2) / 2, { c: [0.62, 0.67, 0.75] });
+    B.box('slab', 2 * G, ST[0][0] - bot, zb(ST[0][0]) + 2, xs, bot + (ST[0][0] - bot) / 2, (zb(ST[0][0]) - 2) / 2, { c: DEEP });
+    { const path = [[RES + 0.02, -1.6], [RES - 0.05, 1.2]]; for (let k = 0; k <= 22; k++) { const y = lerp(RES - 0.3, ST[0][0] + 0.12, k / 22); path.push([y, zb(y) + 0.2]); }
+      for (let k = 0; k < 3; k++) { const z0 = zb(ST[0][0]) + ST[k][1], y1 = k < 2 ? ST[k + 1][0] : LO; path.push([ST[k][0] + 0.15, z0 + 2.5], [ST[k][0] - 0.25, z0 + 2.95], [y1 + 0.2, z0 + 3.2]); }
+      const L = [0]; for (let k = 1; k < path.length; k++) L.push(L[k - 1] + hypot(path[k][0] - path[k - 1][0], path[k][1] - path[k - 1][1]));
+      const sheet = (u0, u1, dz, c) => { const m = 6, pos = [], uv = [], idx = []; path.forEach(([y, z], k) => { for (let q = 0; q <= m; q++) { pos.push(lerp(u0, u1, q / m), y, z + dz); uv.push(q / m, 1 - L[k] / 34); if (k < path.length - 1 && q < m) { const a = k * (m + 1) + q; idx.push(a + m + 1, a + 1, a, a + m + 1, a + m + 2, a + 1); } } });
+        const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new T.Float32BufferAttribute(uv, 2)); g.setIndex(idx); g.computeVertexNormals(); B.add('fall', g, 0, 0, 0, { c }); };
+      sheet(xs - G, xs + G, 0, [1, 1, 1]); sheet(xs - G + 0.4, xs + G - 0.4, 0.28, [0.6, 0.6, 0.6]); sheet(xs - G + 0.9, xs + G - 0.9, 0.55, [0.4, 0.4, 0.4]); }
+    for (const u of [-G - 0.1, -G / 3, G / 3, G + 0.1]) { skirt(xs + u - 0.55, xs + u + 0.55, 1.3, top - 12, top - 0.2, PALE, -2.6, 0, -0.6); B.cyl('slab', 0.55, 0.55, 7.2, xs + u, top - 3.8, -2.6, { seg: 12, c: PALE }); }
+    for (let k = 0; k < 6; k++) smokes.push({ p: new T.Vector3(xs + (k - 2.5) * 2.3, LO + 0.6, zs(LO) + 2.6).applyMatrix4(B.base), t: TD, mist: 0.5 });
+    // the hall over the water
+    { B.push(xs, top, 0); const W1 = 2 * G + 1.4, D1 = 6.4, C1 = 3.6, RED_ = [0.95, 0.36, 0.26], LIME = [0.95, 0.93, 0.88], UND = [0.42, 0.36, 0.32], TIL = [0.8, 0.84, 0.88];
+      B.box('slab', W1 + 0.8, 0.5, D1 + 0.8, 0, -0.25, 0, { c: SILL });
+      for (let k = 0; k <= 5; k++) for (const sz of [-1, 1]) { B.cyl('beam', 0.2, 0.22, C1, -W1 / 2 + 0.5 + (W1 - 1) * k / 5, C1 / 2, sz * (D1 / 2 - 0.3), { seg: 10, c: RED_ }); if (k < 5) { B.box('beam', (W1 - 1) / 5, 0.14, 0.14, -W1 / 2 + 0.5 + (W1 - 1) * (k + 0.5) / 5, 1.0, sz * (D1 / 2 - 0.3), { c: RED_ }).box('beam', (W1 - 1) / 5, 0.1, 0.1, -W1 / 2 + 0.5 + (W1 - 1) * (k + 0.5) / 5, 0.55, sz * (D1 / 2 - 0.3), { c: RED_ }); } }
+      for (const sz of [-1, 1]) B.box('beam', W1, 0.36, 0.26, 0, C1 - 0.2, sz * (D1 / 2 - 0.3), { c: DARK });
+      const tier = (y, A, D, h, over, rise, lift, n) => { if (h) { B.box('lime', 2 * A, h, 2 * D, 0, y + h / 2, 0, { c: LIME, tile: 3 }); for (const sx of [-1, 1]) for (const sz of [-1, 1]) B.cyl('beam', 0.18, 0.18, h, sx * A, y + h / 2, sz * D, { seg: 8, c: RED_ });
+          for (const sz of [-1, 1]) { for (let k = 0; k < n; k++) B.box(k % 2 ? 'winDark' : 'winLit', 2 * A / n * 0.6, h * 0.5, 0.14, -A + 2 * A * (k + 0.5) / n, y + h * 0.52, sz * (D + 0.03), { c: k % 2 ? [1, 1, 1] : [0.9, 0.6, 0.3] }); B.box('beam', 2 * A + 0.3, 0.2, 0.24, 0, y + h - 0.1, sz * D, { c: DARK }).box('beam', 2 * A + 1.2, 0.12, 0.12, 0, y + 0.75, sz * (D + 0.75), { c: RED_ }); } for (const sx of [-1, 1]) B.box('winDark', 0.14, h * 0.5, D * 0.9, sx * (A + 0.03), y + h * 0.52, 0); B.box('slab', 2 * A + 1.7, 0.2, 2 * D + 1.7, 0, y + 0.05, 0, { c: SILL }); }
+        const rf = eastRoof(A + over, D + over, max(0.4, A - D * 0.75), rise, lift, 10); B.add('roof', rf.top, 0, y + h, 0, { c: TIL }); B.add('beam', rf.under, 0, y + h - 0.16, 0, { c: UND }); return rf; };
+      tier(C1, W1 / 2, D1 / 2, 0, 1.7, 1.7, 0.9); tier(C1 + 1.15, W1 * 0.37, D1 * 0.42, 3.4, 1.8, 1.7, 1.0, 5); tier(C1 + 5.8, W1 * 0.26, D1 * 0.35, 3.1, 1.8, 3.0, 1.1, 3);
+      B.box('roof', W1 * 0.2, 0.36, 0.36, 0, C1 + 12.0, 0, { c: [0.6, 0.63, 0.68] }); B.cyl('roof', 0.06, 0.34, 2.2, 0, C1 + 13.1, 0, { seg: 8, c: [0.6, 0.63, 0.68] }); B.pop();
+      for (const sx of [-1, 1]) lamp_(xs + sx * 3.2, top + 3.0, 2.9); }
     decks.push({ t: TD, hw: 1.55, z0: zc + mid - span / 2, z1: zc + mid + span / 2, h0: top, h1: top, arch: 0 });
     locks.push(lockAt(B, scene, mats, TD, zc - G - 4.6, LO, RES, top)); LOCKZ.push({ t: TD, z: zc - G - 4.6, dam: 1 }); B.at(frame(TD, zc + mid, 0, PI / 2));
     { // reservoir works: a boom of floats across the water before the dam, open where boats head for the lock
