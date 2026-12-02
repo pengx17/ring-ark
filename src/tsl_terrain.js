@@ -132,90 +132,161 @@ function ssrMarch(ro, rd, jit) {
   });
   return { q, hz, t, al };
 }
-// the water's light. In the painted look it has none of its own but a little shade: its colour is paint by depth, with the mirrored bank
-// laid over it and a breath of sky at a glancing view. direct() gathers the sun (for the shade, and for the glint), indirect() does the rest
+// the water's optical light: depth-safe screen-space refraction of the scene pass, Beer-Lambert depth absorption, world-space shallow
+// caustics (works at every elevation including the +40 m reservoir and gorge pools), backlit wave SSS, organic lacy foam, liquid-rippled SSR
 class WaterLighting extends T.LightingModel {
   constructor(foam) { super(); this.foam = foam; }
   direct({ lightDirection, lightColor, reflectedLight, lightNode }) {
-    const glint = lc => reflectedLight.directSpecular.addAssign(lc.mul(max(dot(normalView, lightDirection), 0)).mul(BRDF_GGX({ lightDirection, f0: vec3(0.04), f90: float(1), roughness })).mul(0.15));
-    if (!lightNode?.light?.isDirectionalLight) { lampGate(lightNode, () => glint(lightColor)); return; } // (the lamps only glint: they take no dusk tint, and the sun's shade is the sun's alone)
+    const specR = clamp(mix(float(0.068), float(0.16), smoothstep(0.65, 2.2, aFl)), 0.055, 0.22);
+    const glint = (lc, k) => reflectedLight.directSpecular.addAssign(min(lc.mul(max(dot(normalView, lightDirection), 0)).mul(BRDF_GGX({ lightDirection, f0: vec3(0.025), f90: float(1), roughness: specR })).mul(k), vec3(0.72)));
+    if (!lightNode?.light?.isDirectionalLight) { lampGate(lightNode, () => glint(lightColor, 0.30)); return; }
     const p = positionWorld, e = sunE(p), inn = insideF(p), nl = dot(normalView, lightDirection);
     const lc = lightColor.mul(mix(vec3(1), mix(vec3(1, 0.52, 0.24), vec3(1), smoothstep(0.02, 0.62, e)).mul(smoothstep(-0.05, 0.05, e)), inn));
     const cl = float(1).sub(smoothstep(0.45, 0.75, vn(p.mul(0.03).add(vec3(U.uTime.mul(0.012), 0, U.uTime.mul(0.004))))).mul(0.08));
     const soft = mix(smoothstep(-0.02, 0.16, nl).mul(0.95), smoothstep(0, 1, nl).mul(1.08), 0.5);
-    reflectedLight.directDiffuse.addAssign(lc.mul(soft).mul(cl).mul(vec3(1.16 * 1.08, 1.03 * 0.96, 0.84 * 0.78))); // (irradiance only: multiplied by the colour in indirect())
-    glint(lc);
+    reflectedLight.directDiffuse.addAssign(lc.mul(soft).mul(cl).mul(vec3(1.16 * 1.08, 1.03 * 0.96, 0.84 * 0.78)));
+    glint(lc, 0.40);
   }
   indirect({ context }) {
-    Discard(zAt(screenUV).add(positionView.z).lessThan(-0.001)); // (no depth buffer of its own in that pass)
-    const { reflectedLight: rl, radiance } = context, tm = U.uTime, p = positionWorld.toVar(), e = sunE(p).toVar(), dk = mix(float(1), smoothstep(-0.08, 0.3, e), insideF(p)).toVar();
-    const dp = aDp.toVar(), fl = aFl.toVar(), uvW = uv(), N = normalView, V = positionViewDirection, vc = attribute('color', 'vec4').rgb;
-    const nv = max(dot(N, V), 0).toVar(), upW = vec3(normalize(p.xy.negate()), 0).toVar(), la = atan(p.x, p.y.negate()).mul(260).toVar();
+    const gap0 = zAt(screenUV).add(positionView.z).toVar();
+    Discard(gap0.lessThan(-0.001)); // (no depth buffer in waterOver pass)
+    const { reflectedLight: rl, radiance } = context, tm = U.uTime, p = positionWorld.toVar(), e = sunE(p).toVar();
+    const inn = insideF(p).toVar(), dk = mix(float(1), smoothstep(-0.08, 0.3, e), inn).toVar();
+    const dp = aDp.toVar(), fl = aFl.toVar(), uvW = uv(), N = normalView, V = positionViewDirection;
+    const nv = max(dot(N, V), 0).toVar(), upW = vec3(normalize(p.xy.negate()), 0).toVar();
+    const upV = normalize(cameraViewMatrix.mul(vec4(upW, 0)).xyz).toVar();
+    const th = mod(atan(p.x, p.y.negate()), TAU).toVar(), la = th.mul(R).toVar();
     const vW = p.sub(cameraPosition).toVar(), dd = length(vW).toVar(); vW.divAssign(max(dd, 1e-4));
-    // (screen derivatives and mip-mapped reads first, outside every branch)
-    const fw = max(max(fwidth(la), fwidth(p.z)), 1e-4).toVar(), st = flowS(this.foam, uvW, 1.1, 1.2).r.mul(0.6).add(flowS(this.foam, uvW, 2.9, 1.6).r.mul(0.4)).toVar();
-    // --- paint by depth: depth reads as colour in painted bands: a pale shelf where the bed shows, then teal, blue, and a deep navy over
-    // the drowned valley floor; each band edge is ragged, and the deepest band only exists where the water really is deep (the
-    // reservoir), so depth is legible from the bank
-    const rg = vn(p.mul(0.7).add(tm.mul(0.05))).sub(0.5).mul(0.5).add(vn(p.mul(2.3)).sub(0.5).mul(0.15)).toVar(), d = dp.add(rg.mul(dp.mul(0.5).add(0.3))).toVar();
-    const wc = mix(vec3(0.26, 0.46, 0.44), vec3(0.1, 0.31, 0.36), smoothstep(0.4, 0.47, d)).toVar(); wc.assign(mix(wc, vec3(0.05, 0.19, 0.28), smoothstep(1.4, 1.52, d)));
-    wc.assign(mix(wc, vec3(0.035, 0.15, 0.32), smoothstep(3.4, 3.6, d.add(rg.mul(2))))); wc.assign(mix(wc, vec3(0.018, 0.075, 0.19), smoothstep(6.8, 7.1, d.add(rg.mul(3))))); wc.assign(mix(wc, vec3(0.5, 0.74, 0.8), smoothstep(1.1, 2.4, fl).mul(0.35)));
-    const wc0 = wc.toVar(), a0 = mix(0.42, 0.97, smoothstep(0.15, 3.2, d)).toVar(), calm = smoothstep(0.55, 1.1, fl).oneMinus().toVar();
-    const ring = step(dp.add(rg.mul(0.2)), 0.07).mul(calm.oneMinus()).add(step(abs(fract(dp.mul(2.4).sub(tm.mul(0.1)).add(rg.mul(0.8))).sub(0.5)), 0.06).mul(step(dp, 0.55)).mul(step(0.6, vn(p.mul(0.5).add(vec3(0, tm.mul(0.2), 0))))).mul(calm.mul(-0.7).add(1))).toVar();
-    // calm reaches: long pale streaks drawn out along the current, drifting downstream, instead of speckle
-    const sk = vn(vec3(uvW.x.mul(0.9).sub(tm.mul(0.12)), uvW.y.mul(5.5), 3)).mul(0.7).add(vn(vec3(uvW.x.mul(2.3).sub(tm.mul(0.2)), uvW.y.mul(11), 9)).mul(0.3));
-    wc.assign(mix(wc, wc.mul(1.18).add(0.03), smoothstep(0.6, 0.7, sk).mul(calm).mul(0.8)));
-    if (SSR) { // where anything stands in the water (piers, hulls, rocks, walls) the water piles up white against it, with a ripple ring pulsing out
-      const gap = zAt(screenUV).add(positionView.z).toVar(), wob = vn(p.mul(1.7).add(vec3(tm.mul(0.6), 0, tm.mul(0.4)))).toVar();
-      ring.addAssign(step(gap.add(rg.mul(0.3)), mix(wob.mul(0.18).add(0.32), wob.mul(0.04).add(0.05), calm)).add(calm.mul(-0.8).add(1).mul(0.7).mul(step(abs(gap.sub(fract(tm.mul(0.35).add(wob)).mul(0.35).add(0.75))), 0.07)).mul(step(0.5, vn(p.mul(3).add(tm))))).mul(step(0.1, dp)).mul(step(gap.mul(2).add(0.15), dp)).mul(step(0, gap))); } /* (gap < 0: the rim of something nearer, of which this pixel holds a sample or two: no white fringe along a blade of grass) */ // (still water only laps a thin line round what stands in it: a wide white collar is for the rapids; only round things standing in the water: the sloping bed itself is never nearer than its own depth)
-    const str = smoothstep(0.74, 0.77, st).mul(mix(0.15, 0.55, smoothstep(0.3, 1, fl))).mul(calm.oneMinus()).add(smoothstep(0.7, 2.2, fl).mul(smoothstep(0.5, 0.56, st))).add(smoothstep(1.3, 2.6, fl).mul(smoothstep(0.3, 0.42, st.add(sin(uvW.x.mul(9).add(tm.mul(6))).mul(0.1)))));
-    const foam = clamp(ring.add(str), 0, 1).mul(step(-0.02, dp)).toVar(), gWp = mix(wc, vec3(0.86, 0.92, 0.9), foam.mul(0.92)).toVar(), al = max(a0, foam.mul(0.95)).toVar();
-    // --- the mirror
-    const pRc = vec3(0).toVar(), pRefl = float(0).toVar();
+    // screen derivatives and mip-mapped texture fetches outside every branch
+    const fw = max(max(fwidth(la), fwidth(p.z)), 1e-4).toVar();
+    const st = flowS(this.foam, uvW, 1.1, 1.15).r.mul(0.58).add(flowS(this.foam, uvW, 2.7, 1.55).r.mul(0.42)).toVar();
+    const calm = smoothstep(0.55, 1.15, fl).oneMinus().toVar(), rapidF = smoothstep(0.85, 2.3, fl).toVar();
+    const jzF = smoothstep(3.52, 3.60, th).mul(ss(4.03, 3.96, th)).toVar();
+    const lkF = smoothstep(3.08, 3.15, th).mul(ss(3.49, 3.41, th)).toVar();
+    const msF = ss(0.69, 0.35, ringD(th, 2.5)).toVar();
+    const sh = clamp(dot(rl.directDiffuse, vec3(0.28, 0.56, 0.16)).div(max(dk.mul(4.5), 0.3)), 0, 1).toVar();
+
+    // --- depth-safe screen-space refraction (rejects foreground piers/hulls/grass above the water plane)
+    const nOff = N.xy.sub(upV.xy).toVar();
+    const refrScale = smoothstep(0.015, 0.38, gap0).mul(clamp(float(0.082).div(dd.mul(0.072).add(1.0)), 0.002, 0.050)).mul(mix(float(1.0), float(1.38), rapidF));
+    const uvRefr = clamp(screenUV.add(vec2(nOff.x, nOff.y.negate()).mul(refrScale)), vec2(0.002), vec2(0.998)).toVar();
+    const refrGap = zAt(uvRefr).add(positionView.z).toVar();
+    const refrOk = step(0.015, refrGap);
+    const uvBed = mix(screenUV, uvRefr, refrOk).toVar();
+    const optD = clamp(max(mix(gap0, refrGap, refrOk), 0), 0, 28).toVar();
+    const bedCol = scn.sample(uvBed).level(0).rgb.max(0).min(10).toVar();
+
+    // --- projected world-space dual-layer shallow caustics on the refracted bed/piers/hulls
+    const vertD = min(optD, max(dp, 0.04).mul(1.45));
+    const caustEnv = smoothstep(0.02, 0.22, vertD).mul(exp(vertD.mul(-0.48))).mul(ss(82, 24, dd)).mul(sh).mul(dk).mul(inn).toVar();
+    const bedLit = bedCol.toVar();
+    If(caustEnv.greaterThan(0.01), () => {
+      const rayD = min(optD.mul(dd.div(max(positionView.z.negate(), 0.15))), 14.0);
+      const pBed = p.add(vW.mul(rayD)).toVar();
+      const sBed = atan(pBed.x, pBed.y.negate()).mul(R).toVar(), hBed = float(R).sub(length(pBed.xy)).toVar();
+      const flSp = fl.mul(0.28).add(0.18).toVar();
+      const c1 = vn(vec3(sBed.mul(0.76).sub(tm.mul(flSp)), pBed.z.mul(0.76).add(tm.mul(0.15)), hBed.mul(0.36).add(tm.mul(0.22))));
+      const c2 = vn(vec3(sBed.mul(1.24).add(pBed.z.mul(0.45)).sub(tm.mul(flSp.mul(1.25))), pBed.z.mul(1.24).sub(sBed.mul(0.45)).sub(tm.mul(0.22)), hBed.mul(0.46).sub(tm.mul(0.17))));
+      const r1 = abs(c1.sub(0.5)).mul(2.0), r2 = abs(c2.sub(0.5)).mul(2.0);
+      const net = pow(float(1.0).sub(min(r1, r2)), 5.2).mul(0.92).add(pow(float(1.0).sub(r1.mul(0.5).add(r2.mul(0.5))), 4.5).mul(0.42));
+      const cBoost = mix(mix(float(1.05), float(1.5), jzF), float(0.68), msF);
+      const cStr = net.mul(caustEnv).mul(cBoost).toVar();
+      bedLit.assign(bedCol.mul(float(1.0).add(cStr.mul(1.22))).add(vec3(0.13, 0.26, 0.24).mul(cStr).mul(0.56)));
+    });
+
+    // --- continuous Beer-Lambert absorption + biome volume scattering + backlit wave SSS
+    const sigma = vec3(1.06, 0.33, 0.35).toVar();
+    sigma.assign(mix(sigma, vec3(1.36, 0.21, 0.18), jzF));
+    sigma.assign(mix(sigma, vec3(0.98, 0.31, 0.27), lkF));
+    sigma.assign(mix(sigma, vec3(1.06, 0.43, 0.60), msF));
+    sigma.addAssign(vec3(0.55, 0.46, 0.44).mul(rapidF));
+    const trans = exp(optD.mul(sigma).negate()).toVar();
+
+    const shalC = vec3(0.09, 0.36, 0.34).toVar(), deepC = vec3(0.032, 0.165, 0.21).toVar();
+    shalC.assign(mix(shalC, vec3(0.06, 0.48, 0.50), jzF)); deepC.assign(mix(deepC, vec3(0.020, 0.23, 0.34), jzF));
+    shalC.assign(mix(shalC, vec3(0.075, 0.36, 0.36), lkF)); deepC.assign(mix(deepC, vec3(0.016, 0.118, 0.192), lkF));
+    shalC.assign(mix(shalC, vec3(0.11, 0.27, 0.19), msF)); deepC.assign(mix(deepC, vec3(0.035, 0.125, 0.115), msF));
+    const dBlend = smoothstep(0.35, 5.2, max(dp, optD.mul(0.55)));
+    const volBase = mix(shalC, deepC, dBlend).toVar();
+    volBase.assign(mix(volBase, vec3(0.38, 0.62, 0.65), rapidF.mul(0.52)));
+    const sunWarm = mix(vec3(1, 0.68, 0.45), vec3(1.02, 1.0, 0.96), smoothstep(0.04, 0.45, e));
+    const bodyLit = volBase.mul(mix(vec3(0.45, 0.55, 0.65), sunWarm.mul(1.05), sh)).mul(mix(0.10, 1.0, dk));
+
+    const sk = vn(vec3(uvW.x.mul(0.85).sub(tm.mul(0.11)), uvW.y.mul(5.2), 3)).mul(0.65).add(vn(vec3(uvW.x.mul(2.1).sub(tm.mul(0.18)), uvW.y.mul(10.5), 9)).mul(0.35));
+    const underCol = bedLit.mul(trans).add(bodyLit.mul(vec3(1.0).sub(trans))).toVar();
+    underCol.addAssign(volBase.mul(smoothstep(0.58, 0.78, sk).mul(calm).mul(0.13).mul(dk)));
+
+    const backDot = pow(clamp(dot(vW, normalize(U.uSun.add(upW.mul(0.32)))), 0, 1), 3.0);
+    const waveSlope = clamp(length(nOff).mul(2.1), 0, 1);
+    const sssMask = smoothstep(0.06, 0.45, optD).mul(ss(7.0, 1.4, dp).mul(0.75).add(0.25)).mul(sh).mul(dk).mul(inn);
+    const sssCol = mix(mix(vec3(0.05, 0.38, 0.34), vec3(0.06, 0.50, 0.54), jzF), vec3(0.10, 0.30, 0.18), msF);
+    underCol.addAssign(sssCol.mul(backDot.mul(0.46).add(waveSlope.mul(0.28)).add(rapidF.mul(0.32))).mul(sssMask));
+
+    // --- organic contact meniscus, lacy shoreline lap, and rapids whitewater
+    const wob = vn(p.mul(1.85).add(vec3(tm.mul(0.45), 0, tm.mul(0.32)))).toVar();
+    const lace = smoothstep(0.26, 0.68, st.mul(0.72).add(wob.mul(0.38))).toVar();
+    const objMask = step(0.12, dp).mul(step(gap0.mul(1.5).add(0.08), dp)).mul(step(0.002, gap0));
+    const contactW = mix(float(0.18), float(0.45), calm.oneMinus());
+    const contactCore = ss(0.068, 0.004, gap0).mul(mix(lace, float(1.0), 0.72));
+    const contactRim = ss(contactW, 0.018, gap0).mul(lace).mul(0.85);
+    const contactLine = max(contactCore, contactRim).mul(objMask);
+    const lapPh = fract(tm.mul(0.32).add(wob.mul(0.65))).mul(0.34).add(0.14);
+    const lapRing = exp(pow(gap0.sub(lapPh).div(0.044), 2).negate()).mul(lace).mul(mix(0.46, 0.80, calm.oneMinus())).mul(objMask);
+    const shoreBand = smoothstep(0.006, 0.045, optD).mul(ss(mix(0.24, 0.44, calm.oneMinus()), 0.03, optD));
+    const shorePulse = sin(optD.mul(22.0).sub(tm.mul(1.8)).add(wob.mul(4.5))).mul(0.5).add(0.5);
+    const shoreFoam = shoreBand.mul(lace).mul(mix(0.30, 0.60, shorePulse)).mul(mix(0.52, 0.90, calm.oneMinus()));
+    const rapidFoam = smoothstep(0.78, 2.15, fl).mul(smoothstep(0.42, 0.66, st)).add(smoothstep(1.35, 2.55, fl).mul(smoothstep(0.26, 0.48, st.add(sin(uvW.x.mul(8.5).add(tm.mul(5.5))).mul(0.08)))));
+    const foamA = clamp(contactLine.mul(0.92).add(lapRing.mul(0.58)).add(shoreFoam).add(rapidFoam), 0, 0.95).mul(step(-0.02, dp)).toVar();
+    const foamCol = mix(vec3(0.66, 0.76, 0.80), vec3(0.95, 0.98, 0.97), sh.mul(0.75).add(0.25)).mul(mix(0.10, 1.0, dk));
+
+    // --- liquid-rippled SSR mirror + crisp sky fallback + physical Fresnel
+    const rw = normalize(vec4(reflect(V.negate(), N), 0).mul(cameraViewMatrix).xyz).toVar(), hh = max(dot(rw, upW), 0);
+    const skyRefl = mix(vec3(0.012, 0.02, 0.04), mix(vec3(0.52, 0.68, 0.88), vec3(0.14, 0.30, 0.64), smoothstep(0, 0.55, hh)), dk).add(vec3(1.0, 0.82, 0.56).mul(pow(max(dot(rw, U.uSun), 0), 28).mul(0.075)).mul(smoothstep(0, 0.1, e))).toVar();
+    const pRc = skyRefl.toVar(), pHit = float(0).toVar();
     if (SSR) {
-      // the bank is mirrored by marching the reflected ray through the frame, about the water's own (curved) normal, so it lines up wherever
-      // the water is. The ripples are smooth noise laid on the water itself (arc length round the ring, distance along the axis), never
-      // anything tied to the camera; its scale is picked per pixel from a ladder of octaves so a ripple spans some 8 px across its narrowest
-      // screen extent; seen at a glance the noise is squashed along the line of sight, so it tears the mirrored bank into short, uneven
-      // horizontal strokes, and up close it is a gentle wobble
       If(dot(vW, upW).lessThan(-0.01), () => {
-        const near = smoothstep(1.5, 6, dd).toVar(), lv = max(0, log2(fw.mul(8 / 0.22))).toVar(), l0 = floor(lv).toVar(), lf = lv.sub(l0).toVar(), kk0 = float(1).div(exp2(l0).mul(0.22)).toVar(), kk1 = kk0.mul(0.5).toVar();
-        const wn = smoothstep(0.3, 0.75, vn(vec3(la.mul(0.035), p.z.mul(0.035), tm.mul(0.05))).mul(0.7).add(vn(p.mul(0.11).add(7)).mul(0.3))).toVar(); // calm patches and rippled ones, as wind catches the surface
-        const wq = vec2(la.mul(0.93).add(p.z.mul(0.37)), p.z.mul(0.93).sub(la.mul(0.37))).toVar(), n0 = vec3(wq.mul(kk0), tm.mul(0.55)).toVar(), n1 = vec3(wq.mul(kk1).add(17.3), tm.mul(0.4)).toVar(); // (a little off the ring's axes)
-        const rip = o => vn(n0.add(o)).sub(0.5).mul(lf.oneMinus()).add(vn(n1.add(o)).sub(0.5).mul(lf)).mul(2).mul(wn).mul(near), haze = vec3(0.12, 0.19, 0.19).mul(mix(0.1, 1, dk)).toVar();
+        const near = smoothstep(1.2, 5.5, dd).toVar(), lv = max(0, log2(fw.mul(8 / 0.22))).toVar(), l0 = floor(lv).toVar(), lf = lv.sub(l0).toVar(), kk0 = float(1).div(exp2(l0).mul(0.22)).toVar(), kk1 = kk0.mul(0.5).toVar();
+        const wn = smoothstep(0.28, 0.75, vn(vec3(la.mul(0.035), p.z.mul(0.035), tm.mul(0.05))).mul(0.7).add(vn(p.mul(0.11).add(7)).mul(0.3))).toVar();
+        const wq = vec2(la.mul(0.93).add(p.z.mul(0.37)), p.z.mul(0.93).sub(la.mul(0.37))).toVar(), n0 = vec3(wq.mul(kk0), tm.mul(0.55)).toVar(), n1 = vec3(wq.mul(kk1).add(17.3), tm.mul(0.4)).toVar();
+        const rip = o => vn(n0.add(o)).sub(0.5).mul(lf.oneMinus()).add(vn(n1.add(o)).sub(0.5).mul(lf)).mul(2).mul(wn).mul(near);
         const rd = reflect(vW, upW).toVar(), h = ssrMarch(p.add(upW.mul(0.03)).toVar(), rd, 0.5), hw = p.add(rd.mul(h.t)).toVar(), dh = length(p.xy).sub(length(hw.xy)).toVar();
-        // steep rays, far hits, anything high above the water or on the glass end walls would bring in the land overhead and the dome; heights on
-        // the drum are measured from its axis (on the tangent plane the floor curving up some d^2/2R ahead read a river bed below the
-        // water as well above it), and a ray that would meet the scene below the water's surface (the bed of the river beyond an arch,
-        // which the depth holds as the water is drawn after it) sees the water there, not the bed: no grey disc in the arch's reflection
         h.al.mulAssign(ss(0.62, 0.38, dot(rd, upW)).mul(ss(210, 130, h.hz)).mul(ss(45, 28, dh)).mul(smoothstep(-0.05, 0.5, dh)).mul(ss(HW, HW - 3, abs(hw.z))));
         If(h.al.greaterThan(0.001), () => {
-          const px = vec2(1).div(screenSize), u0 = h.q.add(px.mul(vec2(rip(0).mul(0.7), rip(41.7).mul(-0.5)))).toVar(), c = vec3(0).toVar(), wt = float(0).toVar(); // (only the faintest shiver: a wider one tore the edges of the mirrored banks into combs; a nearly still mirror, as the water of The Witness)
-          // a short vertical soften (2.4 px) that only takes texels at about the depth of the hit, so nothing nearer is dragged into it
-          for (let i = 0; i < 5; i++) { const u = clamp(u0.add(vec2(0, px.y.mul((i - 2) * 0.6))), 0.001, 0.999).toVar(), w = exp(abs(zAt(u).sub(h.hz)).negate().div(h.hz.mul(0.08).add(1))).mul(i == 2 ? 1.5 : 1).toVar(); c.addAssign(scn.sample(u).level(0).rgb.mul(w)); wt.addAssign(w); }
-          pRc.assign(mix(haze, min(c.div(max(wt, 1e-3)), vec3(3)), h.al)); pRefl.assign(mix(near.mul(0.45), smoothstep(0, 2, dd), h.al)); // (where a hit fades out it fades into the haze below, never through bare water: no hard ring round a far reflection)
-        }).Else(() => { pRc.assign(haze); pRefl.assign(near.mul(0.45)); }); // nothing in the frame: the haze of the far land
-        pRc.mulAssign(rip(83.1).mul(0.16).add(1)); // the tilt of the ripple: its eye-facing faces a little lighter, the far ones darker
+          const px = vec2(1).div(screenSize);
+          const ripAmp = smoothstep(0.08, 0.9, optD).mul(smoothstep(1.5, 7.0, dd).mul(0.65).add(0.35));
+          const u0 = h.q.add(px.mul(vec2(nOff.x.mul(14.0).add(rip(0).mul(1.6)), nOff.y.mul(-6.0).add(rip(41.7).mul(-0.8))).mul(ripAmp))).toVar();
+          const c = vec3(0).toVar(), wt = float(0).toVar();
+          for (let i = 0; i < 5; i++) { const u = clamp(u0.add(vec2(0, px.y.mul((i - 2) * 0.65))), 0.001, 0.999).toVar(), w = exp(abs(zAt(u).sub(h.hz)).negate().div(h.hz.mul(0.08).add(1))).mul(i == 2 ? 1.5 : 1).toVar(); c.addAssign(scn.sample(u).level(0).rgb.mul(w)); wt.addAssign(w); }
+          const ssrCol = min(c.div(max(wt, 1e-3)), vec3(3.0)).mul(rip(83.1).mul(0.14).add(1));
+          pRc.assign(mix(skyRefl, ssrCol.mul(vec3(0.93, 0.94, 0.91)), h.al));
+          pHit.assign(h.al);
+        });
       });
     }
-    // --- composed
-    const fr = pow(nv.oneMinus(), 5).mul(0.975).add(0.025).toVar(); if (SSR) fr.assign(clamp(fr.mul(1.7).add(0.1), 0, 1)); fr.mulAssign(0.4);
-    const rw = normalize(vec4(reflect(V.negate(), N), 0).mul(cameraViewMatrix).xyz).toVar(), hh = max(dot(rw, upW), 0); // (row vector: the inverse of the view's rotation)
-    const sky = mix(vec3(0.012, 0.018, 0.035), mix(vec3(0.5, 0.64, 0.84), vec3(0.14, 0.28, 0.6), smoothstep(0, 0.55, hh)), dk).add(vec3(1, 0.8, 0.55).mul(pow(max(dot(rw, U.uSun), 0), 24).mul(0.0525)).mul(smoothstep(0, 0.1, e))); // (no pinpoint sun glints to sparkle)
-    // the shade: how much of the sun falls here, as the lit (vertex-coloured) water had it against its paint
-    const sh = clamp(dot(rl.directDiffuse.mul(mix(wc0, vec3(0.8, 0.86, 0.86), foam.mul(0.9))).mul(vc), vec3(4 / Math.PI)).div(max(dot(gWp, vec3(1)), 0.05)), 0, 1).toVar();
-    // the mirrored scene covers most of a calm surface (more at a glancing view), a little darker and greener than the bank itself; the
-    // shallow rim, where the bed shows through, and the foam keep their own colour; looking straight down, mostly the water's own colour
-    const rA = pRefl.mul(pow(nv.oneMinus(), 2.5).mul(0.78).add(0.14)).mul(foam.oneMinus()).mul(smoothstep(0, 0.12, dp)).toVar();
-    rl.indirectDiffuse.assign(mix(gWp.mul(mix(0.1, 1, dk)).mul(mix(0.62, 1, sh)), pRc.mul(vec3(0.86, 0.85, 0.8)), rA)); rl.directDiffuse.assign(vec3(0));
-    al.assign(max(al, rA.mul(0.95))); fr.mulAssign(rA.oneMinus());
-    const env = min(radiance, vec3(1.5)).mul(EnvironmentBRDF({ dotNV: nv, specularColor: vec3(0.04), specularF90: float(1), roughness })).mul(mix(0.2, 1, dk)).mul(0.2); // (its brightest spots held down: the sun's own disc in the captured sky sparkled on night water)
-    rl.indirectSpecular.assign(sky.mul(fr).mul(0.8).add(env));
-    diffuseColor.a.assign(mix(al, 1, fr.mul(0.95)).mul(step(0.004, al)));
+
+    const fres = pow(nv.oneMinus(), 3.6).mul(0.84).add(0.045).toVar();
+    const reflW = clamp(fres.mul(mix(float(0.72), float(1.36), pHit)), 0, 0.90).mul(smoothstep(0.03, 0.32, dp)).mul(foamA.oneMinus()).mul(rapidF.mul(0.55).oneMinus()).toVar();
+    const surfCol = mix(underCol, pRc, reflW).toVar();
+    surfCol.assign(mix(surfCol, foamCol, foamA));
+    const isBelow = step(0.0, dot(vW, upW));
+    const uwUp = mix(vec3(0.025, 0.14, 0.16).mul(mix(0.1, 1, dk)), skyRefl.mul(0.85), smoothstep(0.45, 0.82, nv));
+    rl.indirectDiffuse.assign(mix(surfCol, uwUp, isBelow));
+    rl.directDiffuse.assign(vec3(0));
+    rl.directSpecular.mulAssign(foamA.oneMinus().mul(isBelow.oneMinus()).mul(mix(0.2, 1.0, dk)));
+    const env = min(radiance, vec3(1.5)).mul(EnvironmentBRDF({ dotNV: nv, specularColor: vec3(0.03), specularF90: float(1), roughness })).mul(mix(0.15, 1.0, dk)).mul(0.18).mul(foamA.oneMinus()).mul(pHit.oneMinus());
+    rl.indirectSpecular.assign(env.mul(isBelow.oneMinus()));
+    const edgeA = smoothstep(0.0, 0.05, gap0).mul(smoothstep(-0.02, 0.03, dp));
+    const outA = max(edgeA, foamA.mul(smoothstep(0.0, 0.012, gap0)));
+    diffuseColor.a.assign(mix(outA, float(1.0), isBelow).mul(step(0.002, outA.add(isBelow))));
   }
 }
 export const waterTSL = (tex, foam) => ({ position: () => waterPos(), setup(n) {
-  // (the vertex colours are read by hand: they only weigh the shade)
   n.vertexColors = false; n.setupLightingModel = () => new WaterLighting(foam);
-  const uvW = uv(); n.normalNode = normalMap(mix(flowS(tex.water1_n, uvW, 0.55, 1).mul(0.5).add(flowS(tex.water2_n, uvW, 1.7, 1.35).mul(0.5)), vec4(0.5, 0.5, 1, 1), 0.65), vec2(0.55));
+  const uvW = uv(), dd = length(positionWorld.sub(cameraPosition));
+  const nBroad = flowS(tex.water1_n, uvW, 0.36, 0.78);
+  const nFine = flowS(tex.water2_n, uvW, 1.32, 1.25);
+  const nMix = mix(nBroad, nFine, mix(float(0.38), float(0.06), smoothstep(18, 95, dd)));
+  const shoreCalm = smoothstep(0.0, 0.25, aDp).mul(0.55).add(0.45);
+  const nAmp = mix(float(0.48), float(0.88), smoothstep(0.65, 2.2, aFl)).mul(shoreCalm).mul(mix(float(1.0), float(0.55), smoothstep(45, 160, dd)));
+  n.normalNode = normalMap(nMix, vec2(nAmp));
 } });
