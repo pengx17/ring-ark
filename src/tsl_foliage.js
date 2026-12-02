@@ -42,7 +42,9 @@ export const clumpHooks = () => ({
   directK: () => vec3(1.3, 1.22, 0.92), indirectK: () => mix(vec3(0.7, 0.8, 0.76), vec3(0.86, 0.66, 0.5), smoothstep(0, 0.3, diffuseColor.r.sub(diffuseColor.g))), // soft, creamy crowns: a light sage shade that never goes inky, a sunlit side that does not glare
   tsl: { opacity: cardOpacity, normal: clumpNormal, emissive: () => diffuseColor.rgb.mul(vec3(0.16, 0.18, 0.13)), setup: n => { n.receivedShadowPositionNode = clumpShadowPos(); } } });
 // the trunks (styM): the birch's black marks over the plain colour
-export const birchHooks = () => ({ tsl: { color: n => vec4(materialReference('color', 'color', n).mul(birchMarks()), 1) } });
+// (dark bark: a little less of the sun, which turns it to caramel, and a warmer, fuller shade, so it is a deep brown in the shade, not ink)
+const pale = () => smoothstep(0.14, 0.4, diffuseColor.g);
+export const birchHooks = () => ({ directK: () => mix(vec3(0.58, 0.58, 0.6), vec3(1), pale()), indirectK: () => mix(vec3(2.9, 2.05, 1.45), vec3(1), pale()), tsl: { color: n => vec4(materialReference('color', 'color', n).mul(birchMarks()), 1) } });
 // grass: the blades darker at the foot, brighter where a gust passes, and in the same swaths of light and dark as the ground they grow from (terrainRGB in tsl_terrain.js);
 // only the very tips soften: a solid turf with a soft top, not transparent wisps. Matte from every side: the vertex normal on both faces
 export function grassHooks({ k, gk, shrink }) {

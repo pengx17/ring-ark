@@ -1,5 +1,5 @@
 import * as T from 'three';
-import { Fn, pass, rtt, sample, sqrt, normalView, select, textureSize, mrt, output, materialReference, texture, uniform, float, vec2, vec3, vec4, mix, smoothstep, dot, fract, normalize, pow, exp, screenUV, screenCoordinate, renderOutput, positionLocal, positionWorld, cameraPosition, clamp as tclamp, abs as tabs, max as tmax, shadow as shadowTSL } from 'three/tsl';
+import { Fn, pass, rtt, sample, sqrt, normalView, select, textureSize, mrt, output, materialReference, texture, uniform, float, vec2, vec3, vec4, mix, smoothstep, dot, fract, normalize, pow, exp, screenUV, screenCoordinate, renderOutput, positionLocal, positionWorld, cameraPosition, clamp as tclamp, abs as tabs, max as tmax, shadow as shadowTSL, floor as floorT } from 'three/tsl';
 import { ao } from 'three/addons/tsl/display/GTAONode.js';
 import { bloom } from 'three/addons/tsl/display/BloomNode.js';
 import { smaa } from 'three/addons/tsl/display/SMAANode.js';
@@ -133,11 +133,13 @@ async function main() {
   // The map is redrawn a tile at a time into a back map, sixteen tiles over as many frames, and copied to the front when it is whole: no frame
   // is heavy, so the map can follow the sun in steps too small to see (redrawn at once every second and a half it made a stutter, and every
   // shadow in the land jumped together)
-  const front = new T.DepthTexture(SM, SM); front.compareFunction = renderer.reversedDepthBuffer ? T.GreaterEqualCompare : T.LessEqualCompare;
+  const front = new T.DepthTexture(SM, SM); front.minFilter = front.magFilter = T.LinearFilter; front.compareFunction = renderer.reversedDepthBuffer ? T.GreaterEqualCompare : T.LessEqualCompare;
   const sh = { busy: false, full: true, tile: 0, mat: new T.Matrix4(), ready: false }, TN = 4, shadowN = shadowTSL(sun, sun.shadow); sun.shadow.shadowNode = shadowN;
-  sun.shadow.filterNode = Fn(({ shadowCoord }) => { const d = 0.8 / SM; let s = float(0);
-    for (const i of [-1, 0, 1]) for (const j of [-1, 0, 1]) s = s.add(texture(front, shadowCoord.xy.add(vec2(i * d, j * d))).compare(shadowCoord.z).mul((i ? 1 : 2) * (j ? 1 : 2)));
-    return s.div(16); });
+  // (a 5 x 5 tent in nine hardware-filtered taps, after Castano: the edge of a shadow is a smooth ramp, where nine taps on a plain grid left a weave of squares)
+  sun.shadow.filterNode = Fn(({ shadowCoord }) => { const uv0 = shadowCoord.xy.mul(SM), bs = floorT(uv0.add(0.5)), f = uv0.add(0.5).sub(bs).toVar(), o = bs.sub(0.5);
+    const W = [f.mul(-3).add(4), vec2(7), f.mul(3).add(1)], D = [f.mul(-2).add(3).div(W[0]).sub(2), f.add(3).div(7), f.div(W[2]).add(2)]; let s = float(0);
+    for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) s = s.add(texture(front, o.add(vec2(D[i].x, D[j].y)).div(SM)).compare(shadowCoord.z).mul(W[i].x).mul(W[j].y));
+    return s.div(144); });
   shadowN.renderShadow = ({ renderer: rn, scene: sc_ }) => { const { shadow: sw, shadowMap: rt } = shadowN, c = sw.camera, all = sh.full || !sh.ready;
     if (all || sh.tile == 0) { const keep = sw.matrix.clone(); sw.updateMatrices(sun); sh.mat.copy(sw.matrix); if (sh.ready) sw.matrix.copy(keep); } // (the front map keeps its own place until the back one is whole)
     rt.setSize(SM, SM);
@@ -410,6 +412,7 @@ async function main() {
     const f = K('KeyW', 'KeyS') + tMove.y, s = K('KeyD', 'KeyA') + tMove.x, run = keys.ShiftLeft || keys.ShiftRight;
     look(K('ArrowRight', 'ArrowLeft') * dt * 900, K('ArrowDown', 'ArrowUp') * dt * 600);
     raftBoat.visible = raft || !!(cine && cine.boat);
+    if (lockS && !raft) { lockS = null; for (const l of world.locks) { l.done = false; l.idle(); } } // (left in mid-lock: the lock goes back to rest)
     if (cine) stepCine(dt);
     else if (raft && !fly) { // drift downstream on the river, free to look around
       // at the dam and the pump station the boat leaves the river for the ship lock beside it: in, gate shut, water down (or up), gate open, out

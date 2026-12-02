@@ -3,6 +3,7 @@ import { ConvexGeometry } from 'three/examples/jsm/geometries/ConvexGeometry.js'
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { PI, TAU, sin, cos, max, min, hypot, floor, sm, lerp, noise, rng, merge, crease, patch } from './common.js';
 import { clumpHooks } from './tsl_foliage.js';
+import { woodSkin } from './wood.js';
 
 // bamboo clump: jointed culms leaning out from the clump, a pale ring at every node, under a soft canopy (userData.body, drawn with clumpCardMat)
 export function lpBamboo(seed, n = 9, lo = false, hs = 1) {
@@ -72,7 +73,7 @@ const FORMS = {
   multi:   { tl: [1.0, 1.5], lean: 0.08, bend: 0.14, forks: [3, 2, 2], ang: [0.38, 0.55, 0.5], lk: [7.5, 0.38, 0.55], up: 0.2, cr: [1.6, 2.0], fl: 0.74, lv: 3, tr: 0.5, sub: 2, fill: 1 },
   young:   { tl: [2.0, 2.6], lean: 0.1, bend: 0.1, forks: [3, 2], ang: [0.6, 0.55], lk: [0.85, 0.65], up: 0.25, cr: [1.0, 1.3], fl: 0.8, lv: 2, tr: 0.22, sub: 2 },
   lean:    { tl: [2.6, 3.4], lean: 0.3, bend: 0.24, forks: [2, 3], ang: [0.6, 0.6], lk: [0.75, 0.55], up: 0.3, cr: [1.6, 2.1], fl: 0.64, lv: 2, tr: 0.36, sub: 3, fill: 1 }, // (leaning out over the water at some 17°, not a felled post)
-  old:     { tl: [3.4, 4.0], lean: 0.08, bend: 0.22, forks: [4, 2], ang: [0.68, 0.55], lk: [1.1, 0.62], up: 0.2, cr: [2.3, 2.9], fl: 0.66, lv: 2, tr: 0.8, sub: 3, roots: 1, fill: 1 },
+  old:     { tl: [4.6, 5.2], lean: 0.08, bend: 0.22, forks: [4, 2], ang: [0.68, 0.55], lk: [1.1, 0.62], up: 0.2, cr: [2.3, 2.9], fl: 0.66, lv: 2, tr: 0.8, sub: 3, roots: 1, fill: 1 },
   maple:   { tl: [2.2, 3.0], lean: 0.35, bend: 0.22, forks: [3, 3], ang: [0.75, 0.65], lk: [1.3, 0.55], up: 0.08, cr: [1.5, 1.95], fl: 0.56, lv: 2, tr: 0.38, sub: 3, pads: 1 },
   topiary: { tl: [2.4, 3.0], lean: 0.1, bend: 0.2, forks: [3, 2], ang: [0.6, 0.55], lk: [1.0, 0.65], up: 0.2, cr: [1.6, 2.0], fl: 0.7, lv: 2, tr: 0.4, sub: 1, topi: 1 }, // a pruned garden tree: solid clipped pads
   shrub:   { tl: [0.12, 0.2], lean: 0.1, bend: 0.1, forks: [6], ang: [1.2], lk: [4.6], up: 0.04, cr: [0.6, 0.8], fl: 0.62, lv: 1, tr: 0.08, sub: 2, shrub: 1 }, // a shrub is not a small tree: many stems from the ground, a low dense mound of small dark leaves // a garden shrub: a few stems, a low mound of clumps
@@ -147,9 +148,14 @@ function needlePine(seed, tint, lo = false) {
   const trunk = merge(bark.map(g => done(paintV(g, v => { const k = 0.7 + 0.3 * sm(-0.4, 4, v.y); return [0.13 * k, 0.085 * k, 0.055 * k]; }))));
   return { leaf: null, cards, trunk, trunkLo: trunk, rad: R0 * 1.2, pine: true, needle: false, anime: true, ntex: 1, leanA: la, sty: 1 };
 }
+// bark: a deep, quiet brown, cooler and darker towards the foot, darker still in the hollows; broad streaks a little warmer or greyer run
+// up it, so it is never one flat colour (the trunks of The Witness stay dark in full sun, and the crowns shine against them)
+const barkPaint = birch => (v, open) => { const u = sm(-0.4, 5, v.y), n = noise(v.x * 2.2 + 3, v.y * 0.3, v.z * 2.2), k = (0.75 + 0.25 * u) * (0.35 + 0.65 * open) * (1 + 0.4 * n);
+  if (birch) { const f = sm(-0.4, 0.6, v.y), o = 0.7 + 0.3 * open; return [lerp(0.1, 0.62, f) * o, lerp(0.09, 0.6, f) * o, lerp(0.08, 0.55, f) * o]; } /* (the black marks are drawn per pixel: birchMarks in tsl_foliage.js) */
+  return [(0.072 + 0.014 * n) * k, (0.057 + 0.005 * n) * k, (0.048 - 0.003 * n) * k]; };
 export function branchTree(seed, form, tint, lo = false) {
   if (form == 'pine') return needlePine(seed, tint, lo);
-  const F = FORMS[form], r = rng(seed * 61 + 17), up = new T.Vector3(0, 1, 0), bark = [], clumps = [], BIRCH = form == 'young'; /* BIRCH: pale bark with dark marks, as the Witness' birch woods */
+  const F = FORMS[form], r = rng(seed * 61 + 17), up = new T.Vector3(0, 1, 0), bark = [], wood = [], clumps = [], BIRCH = form == 'young'; /* BIRCH: pale bark with dark marks, as the Witness' birch woods */
   const side = lo ? 5 : 8, rnd = (a, b) => a + (b - a) * r();
   const perp = d => { const a = Math.abs(d.y) < 0.9 ? up : new T.Vector3(1, 0, 0); return new T.Vector3().crossVectors(d, a).normalize(); };
   // a limb: a polyline that bends a little at every step and tends up (or, for the cloud pine's limbs, out level)
@@ -157,18 +163,20 @@ export function branchTree(seed, form, tint, lo = false) {
     for (let i = 1; i <= n; i++) { d.applyAxisAngle(ax, bendK / n * 2.2 * (r() < 0.5 ? 1 : 0.6)); d.y += F.up / n; d.normalize(); const st = PD ? dd.copy(pdir).lerp(d, sm(0, 0.45, i / n)).normalize() : d; /* (a branch leaves along its parent and swings out to its own way: a fork, not a stick pushed into a pipe) */ const q0 = pts[pts.length - 1], sub = flare && i <= 2 && !lo ? 3 : 1; for (let k = 1; k <= sub; k++) pts.push(q0.clone().addScaledVector(st, len / n * k / sub)); }
     if (!lo && pts.length > 2) { const cv = new T.CatmullRomCurve3(pts.slice()), m = Math.round(pts.length * (r0 > 0.2 ? 1.5 : 1.1)), sm_ = []; for (let i = 0; i <= m; i++) sm_.push(cv.getPoint(i / m)); pts.splice(0, pts.length, ...sm_); } // limbs flow in curves, not bent pipes
     const nn = pts.length - 1;
+    wood.push({ pts, r0, r1, flare: flare * (F.roots ? 0.3 : 0.5) /* (the roots spread the foot) */, cap: r1 > 0.05, sides: r0 > 0.22 ? 20 : r0 > 0.1 ? 12 : 6, k: max(0.05, (pr || r0) * 0.7) });
     bark.push(btube(pts, r0, r1, lo ? side : r0 > 0.22 ? 8 : r0 > 0.1 ? 6 : 4, flare, r0 > 0.12 ? (form == 'old' ? 0.2 : 0.06) : 0, r1 > 0.05, PD && pr > r0 ? pr / r0 - 1 : 0, max(0.25, pr * 3))); return { end: pts[nn], dir: d, pts }; };
   const clump = (c, rad) => { clumps.push([c.clone(), rad, r()]); r(); r(); r(); r(); }; // (four more draws of an older crown, kept: every tree grows as it did)
   // the trunk
-  const tl = rnd(...F.tl) * ({ camphor: 1.05, round: 1.15, multi: 1.1, lean: 1.1, young: 2.1, autumn: 0.95 }[form] || 1), la = r() * TAU, /* (clear boles under a high crown, as in the Witness' woods) */ lean = F.lean * (0.6 + 0.6 * r()), d0 = new T.Vector3(sin(lean) * cos(la), cos(lean), sin(lean) * sin(la)).normalize(), R0 = F.tr * (0.68 + 0.64 * r()) /* (trunks of many girths) */ * (BIRCH ? 1.5 : form == 'old' ? 1.5 : form == 'cloud' ? 0.95 : 1.05) /* (stout trunks: the trees of The Witness stand on thick, characterful boles) */;
+  const tl = rnd(...F.tl) * ({ camphor: 1.05, round: 1.15, multi: 1.1, lean: 1.1, young: 2.1, autumn: 0.95 }[form] || 1), la = r() * TAU, /* (clear boles under a high crown, as in the Witness' woods) */ lean = F.lean * (0.6 + 0.6 * r()), d0 = new T.Vector3(sin(lean) * cos(la), cos(lean), sin(lean) * sin(la)).normalize(), R0 = F.tr * (0.68 + 0.64 * r()) /* (trunks of many girths) */ * (BIRCH ? 1.5 : form == 'old' ? 1.15 : form == 'cloud' ? 0.95 : 1.05) /* (stout trunks: the trees of The Witness stand on thick, characterful boles) */;
   const trunk = limb(new T.Vector3(0, -0.4, 0), d0, tl + 0.4, R0, R0 * (F.side ? 0.25 : 0.68), F.roots ? 1.1 : form == 'young' ? 0.35 : 0.75);
   // surface roots: a few run out from the collar and dive into the soil, so the tree grips the ground instead of standing in it like a post
   { const nr = form == 'young' ? 3 : F.roots ? 6 : 3 + floor(r() * 3), a0 = r() * TAU; for (let k = 0; k < nr; k++) { const a = a0 + k / nr * TAU + (r() - 0.5) * 0.7, L = R0 * (F.roots ? 2.4 : 2.0) * (0.75 + 0.5 * r()), h0 = R0 * (F.roots ? 0.7 : 0.55), c = cos(a), sn = sin(a), bend = (r() - 0.5) * 0.9; if (lo) continue;
-    const rt = (u, y) => { const aa = a + bend * u; return new T.Vector3(cos(aa) * L * u, y, sin(aa) * L * u); }; bark.push(btube([new T.Vector3(c * R0 * 0.55, h0, sn * R0 * 0.55), rt(0.3, h0 * 0.4), rt(0.6, 0.06), rt(1, -0.25)], R0 * (form == 'young' ? 0.75 : 0.5), R0 * (form == 'young' ? 0.2 : 0.1), 5)); } } /* each root sweeps sideways as it runs out and sinks */
+    const rt = (u, y) => { const aa = a + bend * u; return new T.Vector3(cos(aa) * L * u, y, sin(aa) * L * u); }; const rp = [new T.Vector3(c * R0 * 0.55, h0, sn * R0 * 0.55), rt(0.3, h0 * 0.4), rt(0.6, 0.06), rt(1, -0.25)], rr0 = R0 * (form == 'young' ? 0.75 : 0.5), rr1 = R0 * (form == 'young' ? 0.2 : 0.1); bark.push(btube(rp, rr0, rr1, 5)); { const big = !!F.roots, y0 = R0 * (big ? 1.5 : 1.0), LL = L * (big ? 1.05 : 1.1), rq = (u, y) => { const aa = a + bend * u * u; return new T.Vector3(cos(aa) * LL * u, y, sin(aa) * LL * u); }; /* a rib up the bole that leans out into the root: the foot spreads in buttresses, and each root thins into the soil, its tip well below it */
+      wood.push({ pts: new T.CatmullRomCurve3([rq(0.08, y0), rq(0.2, y0 * 0.5), rq(0.38, R0 * 0.3), rq(0.58, R0 * 0.02), rq(0.8, -R0 * 0.2), rq(1, -R0 * 0.55)]).getPoints(10), r0: rr0 * (big ? 0.8 : 0.72), r1: rr1 * 0.9, sides: 10, k: R0 * 0.4 }); } } } /* each root sweeps sideways as it runs out and sinks */
   if (F.side) { // a leader with side limbs along it (cloud pines)
     for (let k = 0; k < F.side; k++) { const u = lerp(F.u0, 0.92, k / (F.side - 1)) + (r() - 0.5) * 0.03, pi = Math.min(trunk.pts.length - 1, Math.round(u * (trunk.pts.length - 1))), p = trunk.pts[pi], a = k * 2.4 + r() * 0.8;
       const dir = d0.clone().applyAxisAngle(perp(d0).applyAxisAngle(d0, a), F.ang[0] * (0.8 + 0.3 * r())), L = tl * F.lk[0] * (1.15 - 0.6 * u) * (0.8 + 0.4 * r());
-      if (dir.y < 0.08) { dir.y = 0.08; dir.normalize(); } const b = limb(p, dir, L, R0 * (1 - u) * 0.55 + 0.04, 0.04); if (b.end.y < Math.max(1.2, tl * 0.42)) { bark.pop(); continue; } /* a limb that bent down low is not grown at all: a cloud pine's lower bole stays bare */ clump(b.end, rnd(...F.cr) * (1.1 - 0.35 * u));} /* (conifers taper: the tufts shrink up the tree) */
+      if (dir.y < 0.08) { dir.y = 0.08; dir.normalize(); } const b = limb(p, dir, L, R0 * (1 - u) * 0.55 + 0.04, 0.04); if (b.end.y < Math.max(1.2, tl * 0.42)) { bark.pop(); wood.pop(); continue; } /* a limb that bent down low is not grown at all: a cloud pine's lower bole stays bare */ clump(b.end, rnd(...F.cr) * (1.1 - 0.35 * u));} /* (conifers taper: the tufts shrink up the tree) */
     clump(trunk.end, rnd(...F.cr) * 0.9); }
   else { // repeated forking
     // a fork as a tree grows one: a leader carries on near the parent's line, the side limbs are thinner and leave it a little
@@ -207,7 +215,9 @@ export function branchTree(seed, form, tint, lo = false) {
           const k = dk * (0.9 + 0.2 * sm(cC.y - cA.y, cC.y + cA.y, py)); cd.col.push(tint[0] * k, tint[1] * k, tint[2] * k); }
         cd.idx.push(b0, b0 + 2, b0 + 1, b0, b0 + 3, b0 + 2); } } }
   const cards = new T.BufferGeometry(); cards.setAttribute('position', new T.Float32BufferAttribute(cd.pos, 3)); cards.setAttribute('normal', new T.Float32BufferAttribute(cd.nor, 3)); cards.setAttribute('uv', new T.Float32BufferAttribute(cd.uv, 2)); cards.setAttribute('color', new T.Float32BufferAttribute(cd.col, 3)); cards.setAttribute('cen', new T.Float32BufferAttribute(cd.cen, 4)); cards.setIndex(cd.idx);
-  const trunkG = merge(bark.map(g => done(paintV(g, v => { const u = sm(-0.4, 5, v.y), k = 0.66 + 0.42 * u; if (BIRCH) { const f = sm(-0.4, 0.6, v.y); /* (the black marks are drawn per pixel: birchMarks in tsl_foliage.js) */ return [lerp(0.1, 0.62, f), lerp(0.09, 0.6, f), lerp(0.08, 0.55, f)]; } return [lerp(0.11, 0.17, u) * k, lerp(0.075, 0.11, u) * k, lerp(0.05, 0.07, u) * k]; })))); /* (near-black bark, as the trunks of The Witness) */ // dark trunks and limbs, painted from a cool dark foot to a warmer top
+  if (!lo && form == 'old') { const rk = rng(seed * 17 + 3); for (let k = 0; k < 5; k++) { const p = trunk.pts[Math.round((trunk.pts.length - 1) * (0.2 + 0.65 * rk()))], a = rk() * TAU, rb = R0 * (0.22 + 0.16 * rk()), o = R0 * (0.62 + 0.12 * rk()); /* burls: healed wounds swell the bole */
+    wood.push({ pts: [new T.Vector3(p.x + cos(a) * o, p.y - rb * 0.4, p.z + sin(a) * o), new T.Vector3(p.x + cos(a) * o * 1.03, p.y + rb * 0.4, p.z + sin(a) * o * 1.03)], r0: rb, r1: rb * 0.9, sides: 10, k: R0 * 0.35, cap: 1 }); } }
+  const trunkG = !lo && !F.shrub ? woodSkin(wood, seed, { flute: BIRCH ? 0.05 : form == 'old' ? 0.3 : 0.25, gnarl: form == 'old' ? 0.6 : 0.3, paint: barkPaint(BIRCH) }) : merge(bark.map(g => done(paintV(g, v => barkPaint(BIRCH)(v, 0.85))))); // (far off: plain tubes in the same bark, so a trunk keeps its colour as one walks up to it)
   { const S = form == 'young' ? 1.15 : 1.3; cards.scale(S, S, S); trunkG.scale(S, S, S); const ce = cards.attributes.cen; for (let k = 0; k < ce.array.length; k++) ce.array[k] *= S; } /* (the clump centres and radii scale with the cards) */ // big trees, as in The Witness
   return { cards, trunk: trunkG, rad: Math.max(0.25, R0 * 1.1), pine: form == 'cloud', leanA: la, ntex: form == 'cloud' ? 1 : F.shrub ? 5 : 0 };
 }
