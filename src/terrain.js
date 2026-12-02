@@ -1,5 +1,5 @@
 import * as T from 'three';
-import { R, HW, W, PI, TAU, WATER, sin, cos, abs, max, min, hypot, floor, sm, lerp, clamp, wrap, memo, noise, fbm, P, patch } from './common.js';
+import { liftTex, R, HW, W, PI, TAU, WATER, sin, cos, abs, max, min, hypot, floor, sm, lerp, clamp, wrap, memo, noise, fbm, P, patch } from './common.js';
 import { terrainTSL, waterTSL } from './tsl_terrain.js';
 
 const NT = 1920, NZ = 208, UN = 542;
@@ -324,6 +324,7 @@ export function stamp(t, z, rad, dirt = 0.7, dark = 0.45) {
   }
 }
 export function buildTerrain(scene, tex) {
+  { const d = liftTex.image.data; for (let i = 0; i < 2048; i++) d[i] = T.DataUtils.toHalfFloat(riverLift((i + 0.5) / 2048 * TAU)); liftTex.needsUpdate = true; }
   for (let i = 0; i <= NT; i++) for (let j = 0; j <= NZ; j++) HF[i * N1 + j] = terrainH((i % NT) / NT * TAU, -HW + j / NZ * W);
   // climbable massing, after the way Minecraft builds hills out of blocks: high ground is broken into irregular cells (a jittered
   // Voronoi pattern ~9 m across, smaller in the stone forest), each levelled to a whole step of 2.6 m, so every hill is a stack of
@@ -365,6 +366,10 @@ export function buildTerrain(scene, tex) {
     const wT = sm(2.5, 6, h - waterLevel(t, z)) * sm(7, 14, abs(z - pathZ(t))) * (1 - gorgeM(t) * sm(riverW(t) + 30, riverW(t) + 6, abs(z - riverZ(t)))) * (1 - biome(t, 'bamboo')); // the karst towers of the bamboo reach keep their own rounded, wooded shapes
     HF[a] = lerp(h, TIER(t, z), m * wT);
   }
+  { // the snowy range's open tops and slopes: drifts of snow lie smooth, with no flutes or ribs across them (walks, yards, rock faces and banks left alone)
+    const on = new Float32Array((NT + 1) * N1); for (let i = 0; i < NT; i++) { const t = i / NT * TAU, bA = biome(t, 'alpine'); if (bA < 0.05) continue; for (let j = 2; j < NZ - 1; j++) { const z = -HW + j / NZ * W, a = i * N1 + j, hw = HF[a] - waterLevel(t, z), [s_, sd_] = siteDist(t, z); on[a] = sm(0.05, 0.35, bA) * sm(10, 17, hw) * sm(7, 13, abs(z - pathZ(t))) * sm(s_.r * 1.1, s_.r * 1.6, sd_) * (falls.some(f => abs(wrap(t - f.t)) * R < 20 && z < riverZ(t)) ? 0 : 1); } }
+    for (let pass = 0; pass < 7; pass++) { const O = Float32Array.from(HF), at = (i, j) => O[((i + NT) % NT) * N1 + j]; for (let i = 0; i < NT; i++) for (let j = 2; j < NZ - 1; j++) { const a = i * N1 + j, k = on[a]; if (k <= 0) continue; HF[a] = lerp(O[a], (at(i - 1, j) + at(i + 1, j) + at(i, j - 1) + at(i, j + 1)) * 0.15 + (at(i - 1, j - 1) + at(i + 1, j + 1) + at(i - 1, j + 1) + at(i + 1, j - 1)) * 0.1, k); } }
+    for (let j = 0; j <= NZ; j++) HF[NT * N1 + j] = HF[j]; }
   carveTrails(); layPools();
   // rock faces in big planes, as The Witness cuts its cliffs: steep ground away from paths, trails, water and works is laid on a coarse
   // lattice (8 cells, ~7 m) split along the same diagonal as the fine mesh, so each facet is exactly flat; a vertex is moved only when

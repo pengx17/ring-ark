@@ -2,7 +2,7 @@
 // the two ends of the day a thin layer over the river and in the woods. Never a veil over everything: above it, and across the drum, the air is clear
 import * as T from 'three';
 import { Fn, float, vec2, vec3, vec4, uniform, texture, screenUV, screenCoordinate, fract, dot, length, normalize, min, max, mix, smoothstep, exp, pow, atan, sin, abs, select, clamp, getViewPosition, textureSize, rtt, texture3D, If, Loop, sqrt } from 'three/tsl';
-import { R, HW, TAU, U, rng, sm, wrap, min as mn, max as mx, abs as ab } from './common.js';
+import { R, HW, TAU, U, rng, noise, sm, wrap, min as mn, max as mx, abs as ab } from './common.js';
 import { terrain, waterLevel, riverZ, riverW, biome, gorgeM, TD, autumn } from './terrain.js';
 
 // a map of the land (round the ring by across it): the level the mist lies on, how dense it is at any hour, how dense at dawn and dusk, and how high it reaches
@@ -20,11 +20,17 @@ function mistMap() {
 const C0 = 78, C1 = 136, RC = R - 104;
 function cloudMap() {
   const w = 1024, h = 192, d = new Uint16Array(w * h * 4), th = new Float32Array(w * h), bs = new Float32Array(w * h).fill(C0 + 6), r = rng(4177), hf = T.DataUtils.toHalfFloat, kx = TAU * RC / w, kz = 2 * HW / h;
-  const N = 10; for (let c = 0; c < N; c++) { let tc = (c + 0.5 + (r() - 0.5) * 0.6) / N * TAU; if (tc > 1.6 && tc < 3.9) tc += 2.3; /* (none before the lake and the dam to begin with) */ const s0 = tc / TAU * w * kx, z0 = ((c % 2 ? 1 : -1) * (10 + 44 * r()) + (r() - 0.5) * 16), base = C0 + 4 + 16 * r(), L = 20 + 24 * r(), nb = 8 + Math.floor(5 * r()), big = 1.05 + 0.6 * r();
-    for (let b = 0; b < nb; b++) { const f = nb > 1 ? b / (nb - 1) * 2 - 1 : 0, rad = big * (6.5 + 7 * r()) * (1 - 0.4 * f * f), sx = s0 + f * L + (r() - 0.5) * 5, zz = z0 + (r() - 0.5) * 11;
-      for (let j = Math.max(0, Math.floor((zz - rad + HW) / kz)); j <= Math.min(h - 1, Math.ceil((zz + rad + HW) / kz)); j++) for (let i = Math.floor((sx - rad) / kx); i <= Math.ceil((sx + rad) / kx); i++) { const q = Math.hypot((i + 0.5) * kx - sx, (j + 0.5) * kz - HW - zz) / rad; if (q >= 1) continue;
-        const k = j * w + ((i % w) + w) % w, v = Math.pow(1 - q * q, 0.8) * rad / 14; if (v > th[k]) th[k] = v; bs[k] = base; } }
-    for (let j = 0; j < h; j++) for (let i = Math.floor((s0 - L - 30) / kx); i < (s0 + L + 30) / kx; i++) bs[j * w + ((i % w) + w) % w] = base; }
+  // a few banks of very different size, each a cloud of its own shape: a body of big puffs heaped toward one end, smaller ones crowding its edges, a ragged
+  // tail streaming off it, scraps torn away; the outline eaten into by noise, so no row of balls is to be seen from above
+  const puff = (sx, zz, rad, ht, base, rag) => { for (let j = Math.max(0, Math.floor((zz - rad * 1.25 + HW) / kz)); j <= Math.min(h - 1, Math.ceil((zz + rad * 1.25 + HW) / kz)); j++) for (let i = Math.floor((sx - rad * 1.25) / kx); i <= Math.ceil((sx + rad * 1.25) / kx); i++) { const X = (i + 0.5) * kx, Z = (j + 0.5) * kz - HW, wb = 1 + rag * (noise(X * 0.085, Z * 0.085, base) + 0.6 * noise(X * 0.21, Z * 0.21, base + 9)), q = Math.hypot(X - sx, Z - zz) / (rad * wb); if (q >= 1) continue;
+      const k = j * w + ((i % w) + w) % w, v = Math.pow(1 - q * q, 0.75) * ht / 14; th[k] = Math.max(v, th[k] + 0.3 * v * (th[k] > 0 ? 1 : 0) * (1 - Math.min(1, th[k] / Math.max(v, 1e-3)))); bs[k] = base; } };
+  const BANKS = [[4.12, 18, 1.25], [4.5, -40, 0.7], [4.93, 34, 0.5], [5.28, -14, 1.0], [5.72, 44, 0.85], [6.2, -34, 0.55], [0.42, 30, 1.1], [0.86, -46, 0.6], [1.22, 40, 0.45]];
+  for (const [tc, z0, big] of BANKS) { const s0 = tc / TAU * w * kx, base = C0 + 4 + 16 * r(), ang = (r() - 0.5) * 1.3, ca = Math.cos(ang), sa = Math.sin(ang), L = (15 + 15 * r()) * big, Wd = (8 + 5 * r()) * big, head = r() < 0.5 ? -1 : 1, at = (u, v) => [s0 + (u * L) * ca - (v * Wd) * sa, z0 + (u * L) * sa * 0.8 + (v * Wd) * ca];
+    for (let i = 0; i < 5; i++) { const u = head * (0.35 + 0.35 * (r() - 0.5)) + (r() - 0.5) * 0.5, v = (r() - 0.5) * 0.9, rad = big * (9 + 6 * r()); puff(...at(u, v), rad, rad * (0.85 + 0.35 * r()), base, 0.42); } // its body
+    for (let i = 0; i < 12; i++) { const a = r() * TAU, u = Math.cos(a) * (0.75 + 0.35 * r()) + head * 0.15, v = Math.sin(a) * (0.9 + 0.4 * r()), rad = big * (3.2 + 4.2 * r()); puff(...at(u, v), rad, rad * (0.8 + 0.4 * r()), base, 0.5); } // the lesser puffs about it
+    for (let i = 0; i < 8; i++) { const f = i / 7, rad = big * (5.5 - 3.6 * f) * (0.8 + 0.4 * r()); puff(...at(-head * (0.8 + 1.3 * f), (r() - 0.5) * (0.7 + 0.9 * f)), rad, rad * (0.75 - 0.3 * f), base, 0.65); } // a tail
+    for (let i = 0; i < 4; i++) puff(...at((r() - 0.5) * 3.6, (r() < 0.5 ? -1 : 1) * (1.5 + 0.9 * r())), big * (1.6 + 1.8 * r()), big * (1.4 + 1.2 * r()), base, 0.7); // scraps
+    for (let j = 0; j < h; j++) for (let i = Math.floor((s0 - 3 * L - 30) / kx); i < (s0 + 3 * L + 30) / kx; i++) { const k = j * w + ((i % w) + w) % w; if (th[k] <= 0) bs[k] = base; } }
   for (let k = 0; k < w * h; k++) { d[k * 4] = hf(th[k]); d[k * 4 + 1] = hf(bs[k]); d[k * 4 + 3] = hf(1); }
   const tx = new T.DataTexture(d, w, h, T.RGBAFormat, T.HalfFloatType); tx.wrapS = T.RepeatWrapping; tx.magFilter = tx.minFilter = T.LinearFilter; tx.needsUpdate = true; return tx; }
 // billows: 1 in the heart of a puff, 0 in the clefts (two octaves of cellular noise, tiling)

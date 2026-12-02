@@ -399,7 +399,7 @@ export function buildWorld(scene, mats) {
     B.at(new T.Matrix4());
   }
   // axle and the spoked front wheel; a smaller wheel and finial astern
-  B.cyl('frameNS', 2.4, 2.4, 2 * HW + 122, 0, 0, 3, { seg: 16, rx: PI / 2 });
+  B.cyl('frameNS', 2.4, 2.4, 188, 0, 0, 42 - 94, { seg: 16, rx: PI / 2 }); B.cyl('frameNS', 3.3, 3.3, 1.6, 0, 0, 42, { seg: 16, rx: PI / 2 }); B.add('frameNS', new T.ConeGeometry(2.4, 12, 16).rotateX(PI / 2), 0, 0, 48.5); // (the axle ends in a point before the sun: the way in through the front wheel stands open)
   const ZF = HW + 52, RF = R + 10, RH = 26;
   B.add('frameNS', new T.TorusGeometry(RF, 6, 10, 220), 0, 0, ZF).add('frameNS', new T.TorusGeometry(RF - 9, 0.9, 6, 220), 0, 0, ZF).add('frameNS', new T.TorusGeometry(RH, 4.5, 10, 56), 0, 0, ZF).add('frameNS', new T.TorusGeometry(R * 0.52, 1.1, 6, 160), 0, 0, ZF);
   for (let i = 0; i < 8; i++) {

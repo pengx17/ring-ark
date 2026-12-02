@@ -1,7 +1,7 @@
 // The land and the water as node materials
 import * as T from 'three';
 import { Fn, If, Loop, Break, Discard, pass, float, vec2, vec3, vec4, mix, smoothstep, step, clamp, dot, cross, normalize, max, min, abs, pow, sin, cos, atan, fract, floor, length, reflect, mod, log2, exp, exp2, fwidth, uniformArray, positionWorld, positionLocal, positionView, positionViewDirection, normalGeometry, normalView, normalMap, uv, varying, attribute, vertexColor, diffuseColor, roughness, texture, cameraPosition, cameraViewMatrix, cameraProjectionMatrix, cameraNear, cameraFar, screenUV, screenSize, perspectiveDepthToViewZ, BRDF_GGX, EnvironmentBRDF } from 'three/tsl';
-import { U, R, HW, WATER, TAU, PI, LOW } from './common.js';
+import { liftTex, U, R, HW, WATER, TAU, PI, LOW } from './common.js';
 import { sunE, insideF, dayF, lampGate } from './tsl.js';
 
 // smoothstep that also takes its edges the other way round (WGSL refuses constant edges that fall)
@@ -22,7 +22,7 @@ const hash1 = (x, k = 43758.5) => fract(sin(x).mul(k));
 // paving: where two meet, soft noise decides the edge), then only the layers that show at this pixel are painted
 const terrainRGB = Fn(() => {
   const p = positionWorld.toVar(), spl = attribute('splat', 'vec3').toVar(), aut = attribute('aut', 'float').toVar(), vc = vertexColor().rgb.toVar(), vcN = max(vc, vec3(0.2)).toVar();
-  const rr = length(p.xy).toVar(), hg = float(R).sub(rr).toVar(), th = atan(p.x, p.y.negate()).toVar(), sA = th.mul(R).toVar();
+  const rr = length(p.xy).toVar(), hg = float(R).sub(rr).toVar(), th = atan(p.x, p.y.negate()).toVar(), hgw = hg.sub(texture(liftTex, vec2(th.div(TAU), 0.5)).level(0).r).toVar(), /* (its height over the river there) */ sA = th.mul(R).toVar();
   const bam = ss(0.66, 0.3, ringD(th, 4.52)).toVar(); // the bamboo reach
   const w = vec4(max(0, float(1).sub(spl.x).sub(spl.y).sub(spl.z)), spl).toVar(), has = step(0.004, w).toVar();
   const b2 = vn(p.mul(0.9).add(5)).toVar(), bw = has.toVar();
@@ -55,17 +55,17 @@ const terrainRGB = Fn(() => {
   const nUp = dot(normalize(varying(normalGeometry)), vec3(normalize(p.xy.negate()), 0)).toVar(), up = nUp.toVar(), gR = bw.x.add(bw.z).toVar(), alp = ss(0.8, 0.45, ringD(th, 0.22)).toVar();
   If(nUp.lessThan(mix(float(0.82), float(0.997), step(0.001, bam))), () => { up.addAssign(vn(p.mul(0.35)).sub(0.5).mul(0.06)); });
   const mar = ss(0.78, 0.5, ringD(th, 3)), lo = float(0.7).sub(bam.mul(0.5)).sub(mar.mul(0.7)).toVar(); // (bamboo: the karst towers are clothed in green, rock only on the sheerest faces; the marsh: its slopes stay grass, rock only on true cliffs)
-  const rockF = max(smoothstep(lo, lo.add(0.06), up).oneMinus(), bam.mul(smoothstep(5, 7, hg)).mul(smoothstep(0.93, 0.965, up).oneMinus())).mul(gR); // (the karst's flanks under their boulders a dark cleft-stone, so no lit hill skin shows between them)
+  const rockF = max(smoothstep(lo, lo.add(0.06), up).oneMinus(), bam.mul(smoothstep(5, 7, hgw)).mul(smoothstep(0.93, 0.965, up).oneMinus())).mul(gR); // (the karst's flanks under their boulders a dark cleft-stone, so no lit hill skin shows between them)
   const rkT = mix(mix(vec3(0.2, 0.188, 0.17), vec3(0.15, 0.132, 0.1), bam), vec3(0.11, 0.12, 0.14), alp).mul(0.99); // slate in the snowy range, warm grey elsewhere; linear values, so they read as mid-dark rock after the light
   out.assign(mix(out, rkT.div(vcN), rockF));
   If(alp.greaterThan(0), () => { // snow lies on every face it can hold on above the snow line, and caps the summits
     const hs = vn(p.mul(0.12).add(7)).toVar();
     const line = mix(float(1e3), hs.sub(0.5).mul(6).add(21).add(vn(p.mul(0.03)).mul(6)).add(vn(p.mul(0.21).add(13)).sub(0.5).mul(5)), alp).toVar(); // (a ragged edge: no smooth cream contour)
-    const snow = smoothstep(line.sub(0.8), line.add(0.8), hg).mul(smoothstep(0.3, 0.38, up.add(step(line.add(14), hg).mul(0.25)))).mul(gR);
+    const snow = smoothstep(line.sub(0.8), line.add(0.8), hgw).mul(smoothstep(0.3, 0.38, up.add(step(line.add(14), hgw).mul(0.25)))).mul(gR);
     out.assign(mix(out, vec3(0.7, 0.74, 0.8).mul(hs.mul(0.06).add(0.94)).div(vcN), snow)); }); // (snow a soft blue-white, below paper white: it no longer glares as a flat sheet from across the drum)
   out.mulAssign(smoothstep(0.18, 0.45, spl.x).mul(smoothstep(0.62, 0.92, spl.x).oneMinus()).mul(-0.3).add(1)); // the path's edge: a band of darker, damp, trodden earth where it meets the grass
   out.assign(mix(out, vec3(0.42, 0.44, 0.47), smoothstep(1.5, 1.85, vc.y))); // (the snow painted into the vertex colours)
-  const uw = ss(WATER + 0.05, WATER - 0.5, hg).toVar(); // the light's net on the bed of the water
+  const uw = ss(WATER + 0.05, WATER - 0.5, hgw).toVar(); // the light's net on the bed of the water
   If(uw.greaterThan(0), () => { const net = x => pow(max(sin(vn(x).mul(12.566)).mul(0.5).add(0.5), 0), 6), ca = net(p.mul(1.3).add(U.uTime.mul(0.22))).add(net(p.mul(2.1).sub(U.uTime.mul(0.17))).mul(0.5));
     out.mulAssign(uw.mul(ca).mul(1.3).mul(dayF(p)).mul(insideF(p)).add(1)); });
   return out;

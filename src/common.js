@@ -55,6 +55,8 @@ export function frame(t, z, h, yaw = 0, s = 1, o = new T.Matrix4()) {
   return o.compose(_v, _q, _s.set(s, s, s));
 }
 
+// the river's level round the ring (its height over WATER; filled when the land is built), for the shaders
+export const liftTex = (() => { const t = new T.DataTexture(new Uint16Array(2048), 2048, 1, T.RedFormat, T.HalfFloatType); t.wrapS = T.RepeatWrapping; t.magFilter = t.minFilter = T.LinearFilter; return t; })();
 // the shared uniforms (TSL uniform nodes; .value reads and writes)
 export const U = {
   uSun: uniform(new T.Vector3(1, 0, 0)), uLamps: uniform(0), /* (1 while any lamp burns: see lampGate) */ uSunS: uniform(new T.Vector3(1, 0, 0)), /* (uSunS: the same sun without the steps, for the worlds outside) */ uFogK: uniform(0),
@@ -154,7 +156,7 @@ export class Builder {
   finish(scene, mats, noShadow = []) {
     const out = {};
     for (const k in this.parts) {
-      const mesh = new T.Mesh(merge(this.parts[k]), mats[k]);
+      const mesh = new T.Mesh(merge(this.parts[k]), mats[k]); this.parts[k] = null; // (the pieces are let go: kept, they took as much room again as all that is drawn)
       mesh.castShadow = !noShadow.includes(k); mesh.receiveShadow = true;
       scene.add(mesh); out[k] = mesh;
     }

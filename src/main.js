@@ -266,6 +266,10 @@ async function main() {
   };
   setSun();
 
+  if (LOW || Q.has('slim')) { // on a phone there is little room: what the vertices carry is packed (normals in bytes, colours in halves)
+    const seen = new Set(); scene.traverse(q => { const g = q.geometry; if (!g || seen.has(g)) return; seen.add(g); for (const n of ['normal', 'color', 'uv', 'splat']) { const a = g.attributes[n]; if (!a || a.isInterleavedBufferAttribute || !(a.array instanceof Float32Array)) continue; const S = a.array, N = S.length; let lo = 0, hi = 0; for (let i = 0; i < N; i++) { const v = S[i]; if (v < lo) lo = v; else if (v > hi) hi = v; }
+      if (n == 'normal') { const o = new Int8Array(N); for (let i = 0; i < N; i++) o[i] = Math.round(clamp(S[i], -1, 1) * 127); g.setAttribute(n, new T.BufferAttribute(o, a.itemSize, true)); }
+      else if (lo >= 0 && hi <= 1) { const o = new Uint16Array(N); for (let i = 0; i < N; i++) o[i] = Math.round(S[i] * 65535); g.setAttribute(n, new T.BufferAttribute(o, a.itemSize, true)); } } }); }
   // environment capture (rotates with the sun)
   await tick('采集环境光');
   const phi0 = phi;
@@ -273,7 +277,8 @@ async function main() {
     const crt = new T.CubeRenderTarget(256, { type: T.HalfFloatType, generateMipmaps: true, minFilter: T.LinearMipmapLinearFilter });
     const cc = new T.CubeCamera(1, 16000, crt); P(phi - PI / 2, 4, 90, cc.position);
     sunSprite.visible = false; U.uCamDay.value = 1; scene.updateMatrixWorld(true);
-    cc.update(renderer, scene); sunSprite.visible = true;
+    const hid = []; if (LOW || Q.has('lowenv')) scene.traverse(q => { if (q.isInstancedMesh && q.visible) { q.visible = false; hid.push(q); } }); // (on a phone the sky's light is taken without the plants: six more views of each of them were six more sets of the GPU's buffers, and it ran out of room)
+    cc.update(renderer, scene); sunSprite.visible = true; for (const q of hid) q.visible = true;
     scene.environment = crt.texture; scene.environmentIntensity = 0.55;
   }
 
@@ -441,6 +446,7 @@ async function main() {
     sh.full = fr.full = true; sh.busy = true; sun.shadow.needsUpdate = true; pipe.render(); // (once for real: the shadow map's shaders, and the post chain's)
     for (const [o, v, f] of all) { o.visible = v; o.frustumCulled = f; }
     cam.position.copy(p0); cam.quaternion.copy(q0); cam.updateMatrixWorld(); shadowKey = ''; } // (that drew the shadow map from another spot: draw it again)
+  if (LOW || Q.has('slim')) scene.traverse(q => { const g = q.geometry; if (!g) return; for (const a of [...Object.values(g.attributes), g.index]) if (a && a.usage == T.StaticDrawUsage && !a.isInterleavedBufferAttribute && a.array.length > 600 && renderer.backend.has(a) && renderer.backend.get(a).buffer) { if (a == g.attributes.position) { g.boundingSphere || g.computeBoundingSphere(); } a.array = new a.array.constructor(0); } }); // (and the copies the page itself kept of what the GPU now holds are let go)
   frames = 0; expo = 1;
   intro.classList.add('ready'); prog.textContent = '点击 或 按回车 进入';
   if (Q.has('shot')) { intro.style.display = 'none'; hud.style.display = 'none'; }

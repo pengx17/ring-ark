@@ -1,9 +1,9 @@
 import * as T from 'three';
-import { R, PI, ALPHA, sin, cos, abs, max, sm, lerp, rng, P, wrap, frame, patch, merge, setColor, crease, U, AX, min, floor } from './common.js';
-import { float, vec3, vec4, uniform, texture, uv, clamp, cross, dot, fract, mix, mod, normalize, pow, sin as tSin, smoothstep, cameraPosition, cameraViewMatrix, vertexStage } from 'three/tsl';
+import { R, HW, PI, TAU, ALPHA, sin, cos, abs, max, sm, lerp, rng, P, wrap, frame, patch, merge, setColor, crease, U, AX, min, floor, hypot } from './common.js';
+import { Fn, Loop, If, float, vec2, vec3, vec4, uniform, uniformArray, texture, uv, clamp, cross, dot, fract, length, mix, mod, normalize, pow, sin as tSin, cos as tCos, max as tMax, min as tMin, smoothstep, cameraPosition, cameraViewMatrix, vertexStage, varyingProperty, positionGeometry, normalGeometry } from 'three/tsl';
 import { pointQuads, inst, disc, sstep } from './tsl_props.js';
 import { softDepthFade } from './tsl_terrain.js';
-import { waterLevel, riverZ, riverW, terrain, SPLASH } from './terrain.js';
+import { waterLevel, riverZ, riverW, riverLift, terrain, biome, inGorge, chZ, chW, G0, G1, pools, SPLASH, LOCKZ, STEPS } from './terrain.js';
 
 export const makeBoatGeo = () => {
   const NS = 32, Lh = 3.25, pos = [], col = [], idx = [];
@@ -206,6 +206,53 @@ export const makeRaftGeo = () => {
   return merge(parts);
 };
 
+// sculpted stylized koi/carp/trout geometry (local +Z snout -> -Z forked tail, flared pectoral fins for top-down readability)
+const makeFishGeo = () => {
+  const rings = [
+    [0.50, 0.014, 0.016, 0.00],
+    [0.38, 0.095, 0.088, 0.01],
+    [0.18, 0.148, 0.145, 0.015],
+    [-0.04, 0.132, 0.138, 0.01],
+    [-0.26, 0.082, 0.095, 0.00],
+    [-0.44, 0.036, 0.052, 0.00],
+    [-0.52, 0.016, 0.028, 0.00],
+  ];
+  const NS = 6, pos = [], idx = [];
+  for (let i = 0; i < rings.length; i++) {
+    const [z, rx, ry, yc] = rings[i];
+    for (let j = 0; j < NS; j++) {
+      const a = j / NS * TAU;
+      pos.push(sin(a) * rx, yc + cos(a) * ry, z);
+    }
+    if (i < rings.length - 1) {
+      for (let j = 0; j < NS; j++) {
+        const a = i * NS + j, b = i * NS + (j + 1) % NS, c = a + NS, d = b + NS;
+        idx.push(a, b, c, b, d, c);
+      }
+    }
+  }
+  const sn = pos.length / 3; pos.push(0, 0, 0.53);
+  for (let j = 0; j < NS; j++) idx.push(sn, (j + 1) % NS, j);
+
+  const pushTri = (a, b, c) => {
+    const k = pos.length / 3;
+    pos.push(...a, ...b, ...c);
+    idx.push(k, k + 1, k + 2, k, k + 2, k + 1);
+  };
+  pushTri([0, 0.028, -0.48], [0, 0.165, -0.76], [0, 0.0, -0.62]);
+  pushTri([0, -0.028, -0.48], [0, 0.0, -0.62], [0, -0.155, -0.75]);
+  pushTri([0, 0.138, 0.14], [0, 0.235, -0.08], [0, 0.092, -0.24]);
+  for (const s of [-1, 1]) {
+    pushTri([s * 0.11, -0.02, 0.25], [s * 0.34, -0.06, 0.02], [s * 0.12, -0.05, 0.02]);
+    pushTri([s * 0.08, -0.04, -0.08], [s * 0.20, -0.08, -0.24], [s * 0.06, -0.05, -0.22]);
+  }
+  const g = new T.BufferGeometry();
+  g.setAttribute('position', new T.Float32BufferAttribute(pos, 3));
+  g.setIndex(idx);
+  g.computeVertexNormals();
+  return g;
+};
+
 // birds, fireflies and chimney smoke
 export function buildLife(scene, smokes) {
   const r = rng(404);
@@ -276,8 +323,240 @@ export function buildLife(scene, smokes) {
     if (me) { const dS = abs(wrap(o.t - me.t)) * R, k = sm(40, 16, dS); if (k > 0) { const l = roomAt(f, o.t, -1), rr = roomAt(f, o.t, 1), sd = f.sd || (f.sd = off >= 0 ? (rr > 2.2 || rr >= l ? 1 : -1) : (l > 2.2 || l >= rr ? -1 : 1)), far = sd * min(3.4, sd < 0 ? l : rr); off += (far - off) * k; } else f.sd = 0; }
     o.z = riverZ(o.t) + off; return o; };
   const b0 = {}, b1 = {}, _rp0 = new T.Vector3(), _rp1 = new T.Vector3();
+
+  // ---- underwater fish schools: dynamically discovered from terrain(), waterLevel() & pools()
+  const MAX_THREAT = 5;
+  const fishThreats = Array.from({ length: MAX_THREAT }, () => new T.Vector4(0, 0, 1e6, 0));
+  const uFishThreat = uniformArray(fishThreats, 'vec4');
+  const fishSchools = [];
+  const fishMesh = (() => {
+    const rf = rng(731);
+    const probeOval = (t0, z0, rx, rz, minDep, allowGorge = false) => {
+      if (abs(z0) > HW - 8 || (!allowGorge && inGorge(t0))) return null;
+      const wl0 = waterLevel(t0, z0);
+      let worstDep = 999, maxBed = -999;
+      for (const l of LOCKZ) if (hypot(wrap(t0 - l.t) * R, z0 - l.z) < 13 + rx) return null;
+      for (const sp of SPLASH) if (hypot(wrap(t0 - sp.t) * R, z0 - sp.z) < 20 + rx) return null;
+      for (const [st] of STEPS) if (abs(wrap(t0 - st)) * R < 9 + rx) return null;
+      const check = (t, z) => {
+        if (abs(z) > HW - 6 || (!allowGorge && inGorge(t))) return false;
+        const wl = waterLevel(t, z), bh = terrain(t, z), dp = wl - bh;
+        if (dp < minDep || abs(wl - wl0) > 0.25) return false;
+        if (abs(riverLift(t + 0.015) - riverLift(t - 0.015)) > 0.26) return false;
+        if (dp < worstDep) worstDep = dp;
+        if (bh > maxBed) maxBed = bh;
+        return true;
+      };
+      if (!check(t0, z0)) return null;
+      const mx = rx + 1.6, mz = rz + 1.6;
+      for (let k = 0; k < 12; k++) {
+        const a = k / 12 * TAU;
+        if (!check(t0 + cos(a) * mx / R, z0 + sin(a) * mz)) return null;
+      }
+      for (let k = 0; k < 6; k++) {
+        const a = k / 6 * TAU;
+        if (!check(t0 + cos(a) * rx * 0.55 / R, z0 + sin(a) * rz * 0.55)) return null;
+      }
+      return { wl: wl0, minDep: worstDep, maxBed };
+    };
+    const farEnough = (t, z, minD) => fishSchools.every(s => hypot(wrap(t - s.t) * R, z - s.z) >= minD);
+
+    // 1. Large lake schools (auto-discovers across entire reservoir regardless of extent)
+    for (let t = 0; t < TAU; t += 0.032) {
+      if (fishSchools.length >= 9) break;
+      if (inGorge(t)) continue;
+      const w = riverW(t); if (w < 24) continue;
+      const rz0 = riverZ(t);
+      for (const zf of [0.34, -0.30, 0.04, 0.56, -0.52]) {
+        if (fishSchools.length >= 9) break;
+        const z = rz0 + zf * w * 0.72;
+        if (!farEnough(t, z, 20)) continue;
+        const rx = 4.8 + rf() * 3.4, rz = 3.4 + rf() * 2.4;
+        const ok = probeOval(t, z, rx, rz, 2.4);
+        if (!ok) continue;
+        const isKoi = fishSchools.length % 2 === 0;
+        const sub = isKoi ? 0.95 + rf() * 0.75 : 1.45 + rf() * 1.05;
+        const swimH = max(ok.maxBed + 0.45, ok.wl - sub);
+        fishSchools.push({
+          kind: isKoi ? 'lake_koi' : 'lake_trout', t, z, rx, rz, wl: ok.wl, swimH, maxBed: ok.maxBed,
+          count: 18 + floor(rf() * 9), speed: (rf() < 0.5 ? 1 : -1) * (0.20 + rf() * 0.14),
+          scale0: isKoi ? 0.62 : 0.54, scale1: isKoi ? 1.02 : 0.86, scatR: 2.6,
+        });
+      }
+    }
+
+    // 2. Marsh & reed shallows schools
+    let nMarsh = 0;
+    for (let t = 0; t < TAU && nMarsh < 6; t += 0.05) {
+      if (inGorge(t) || biome(t, 'marsh') < 0.20 || riverW(t) > 24) continue;
+      const rz0 = riverZ(t), w = riverW(t);
+      for (const zf of [0.0, 0.42, -0.42]) {
+        const z = rz0 + zf * w * 0.58;
+        if (!farEnough(t, z, 14)) continue;
+        const rx = 2.4 + rf() * 1.8, rz = 1.6 + rf() * 1.3;
+        const ok = probeOval(t, z, rx, rz, 0.52);
+        if (!ok) continue;
+        const swimH = min(ok.wl - 0.28, ok.maxBed + 0.24 + rf() * 0.18);
+        fishSchools.push({
+          kind: 'marsh', t, z, rx, rz, wl: ok.wl, swimH, maxBed: ok.maxBed,
+          count: 14 + floor(rf() * 6), speed: (rf() < 0.5 ? 1 : -1) * (0.28 + rf() * 0.18),
+          scale0: 0.26, scale1: 0.46, scatR: 1.6,
+        });
+        nMarsh++; break;
+      }
+    }
+
+    // 3. Flowing river reach schools around the rest of the ring
+    let nRiv = 0;
+    for (let t = 0; t < TAU && nRiv < 14; t += 0.072) {
+      if (inGorge(t)) continue;
+      const w = riverW(t); if (w > 24 || biome(t, 'marsh') >= 0.20) continue;
+      const z = riverZ(t) + (rf() - 0.5) * w * 0.4;
+      if (!farEnough(t, z, 22)) continue;
+      const rx = 2.8 + rf() * 2.2, rz = min(w * 0.34, 1.5 + rf() * 1.3);
+      const ok = probeOval(t, z, rx, rz, 0.62);
+      if (!ok) continue;
+      const swimH = ok.minDep < 1.8 ? min(ok.wl - 0.30, ok.maxBed + 0.24 + rf() * 0.20) : max(ok.maxBed + 0.38, ok.wl - (0.85 + rf() * 0.75));
+      fishSchools.push({
+        kind: 'river', t, z, rx, rz, wl: ok.wl, swimH, maxBed: ok.maxBed,
+        count: 10 + floor(rf() * 6), speed: (rf() < 0.5 ? 1 : -1) * (0.26 + rf() * 0.18),
+        scale0: 0.30, scale1: 0.56, scatR: 1.8,
+      });
+      nRiv++;
+    }
+
+    // 4. Tiny colorful minnow/koi schools inside the calm terraced bowls (falls[0] pools)
+    const Pq = pools ? pools() : [];
+    for (let k = 0; k < Pq.length; k += 2) {
+      const p = Pq[k];
+      if (!p || p.rx < 3.6 || p.rz < 3.0) continue;
+      fishSchools.push({
+        kind: 'pool', t: p.t, z: p.z, rx: p.rx * 0.38, rz: p.rz * 0.36, wl: p.lv,
+        swimH: p.lv - 0.42, maxBed: p.lv - 0.95, count: 6 + floor(rf() * 4),
+        speed: (k % 4 === 0 ? 1 : -1) * (0.32 + rf() * 0.14),
+        scale0: 0.22, scale1: 0.36, scatR: 0.9,
+      });
+    }
+
+    // 5. Calm pocket schools inside Hidden Gorge channels (adapts dynamically to chZ.length)
+    const nCh = chZ ? chZ.length : 0, maxGorge = max(2, min(6, nCh * 2));
+    let nGorge = 0;
+    for (let ci = 0; ci < nCh && nGorge < maxGorge; ci++) {
+      for (let t = G0 + 0.07; t < G1 - 0.03 && nGorge < maxGorge; t += 0.05) {
+        const hw = chW(ci, t); if (hw < 3.2) continue;
+        const z = chZ[ci](t);
+        if (!farEnough(t, z, 15)) continue;
+        const rx = min(2.6, hw * 0.52), rz = min(1.5, hw * 0.34);
+        const ok = probeOval(t, z, rx, rz, 1.05, true);
+        if (!ok) continue;
+        const swimH = max(ok.maxBed + 0.30, ok.wl - (0.55 + rf() * 0.45));
+        fishSchools.push({
+          kind: 'gorge', t, z, rx, rz, wl: ok.wl, swimH, maxBed: ok.maxBed,
+          count: 8 + floor(rf() * 5), speed: (rf() < 0.5 ? 1 : -1) * (0.28 + rf() * 0.16),
+          scale0: 0.32, scale1: 0.54, scatR: 1.4,
+        });
+        nGorge++;
+      }
+    }
+
+    const NF = fishSchools.reduce((a, s) => a + s.count, 0);
+    if (!NF) return null;
+    const cArr = new Float32Array(NF * 4), axArr = new Float32Array(NF * 4), ofArr = new Float32Array(NF * 4), clArr = new Float32Array(NF * 4);
+    const KOI_PAL = [[0.82, 0.14, 0.02], [0.88, 0.36, 0.03], [0.86, 0.82, 0.72], [0.76, 0.22, 0.03], [0.88, 0.58, 0.08]];
+    const TROUT_PAL = [[0.20, 0.42, 0.40], [0.16, 0.32, 0.38], [0.34, 0.50, 0.46], [0.46, 0.42, 0.22]];
+    const MARSH_PAL = [[0.62, 0.34, 0.06], [0.36, 0.38, 0.14], [0.74, 0.20, 0.04], [0.26, 0.34, 0.16]];
+    const RIV_PAL = [[0.24, 0.38, 0.34], [0.38, 0.34, 0.16], [0.68, 0.28, 0.05], [0.18, 0.30, 0.30]];
+    const cp0 = new T.Vector3();
+    let fi = 0;
+    for (const s of fishSchools) {
+      P(s.t, s.z, s.swimH, cp0);
+      const pal = (s.kind == 'lake_koi' || s.kind == 'pool') ? KOI_PAL : s.kind == 'lake_trout' ? TROUT_PAL : s.kind == 'marsh' ? MARSH_PAL : RIV_PAL;
+      const basePh = rf() * TAU, diveRoom = max(0.05, min(0.55, s.swimH - (s.maxBed + 0.22)));
+      for (let k = 0; k < s.count; k++) {
+        cArr.set([cp0.x, cp0.y, cp0.z, s.scatR], fi * 4);
+        axArr.set([s.rx, s.rz, s.speed, basePh], fi * 4);
+        const u = (k + 0.5) / s.count - 0.5;
+        const dR = (((k * 0.618034) % 1) - 0.5) * min(3.0, s.rz * 0.84);
+        const dY = (rf() - 0.5) * min(0.48, max(0.08, (s.wl - 0.32 - (s.maxBed + 0.24)) * 0.48));
+        const dPh = u * 1.45 + (rf() - 0.5) * 0.22;
+        const sc = lerp(s.scale0, s.scale1, rf());
+        ofArr.set([dR, min(s.wl - 0.28 - s.swimH, max(-(s.swimH - s.maxBed - 0.22), dY)), dPh, sc], fi * 4);
+        const pc = pal[floor(rf() * pal.length)], jit = 0.88 + rf() * 0.22;
+        clArr.set([min(1, pc[0] * jit), min(1, pc[1] * jit), min(1, pc[2] * jit), diveRoom], fi * 4);
+        fi++;
+      }
+    }
+
+    const aFCtr = inst(cArr, 4), aFAxes = inst(axArr, 4), aFOff = inst(ofArr, 4), aFCol = inst(clArr, 4);
+    const vFishNor = varyingProperty('vec3', 'vFishNor');
+    const fishPos = Fn(() => {
+      const ctr = aFCtr.xyz, scatR = aFCtr.w, diveR = aFCol.w, ax = aFAxes, off = aFOff, tm = U.uTime;
+      const camD = length(ctr.sub(cameraPosition));
+      const vis = sstep(84.0, 62.0, camD);
+      const upW = normalize(vec3(ctr.x.negate(), ctr.y.negate(), 0)).toVar();
+      const fwdW = normalize(cross(upW, vec3(0, 0, 1))).toVar();
+      const latW = vec3(0, 0, 1);
+
+      const ang = tm.mul(ax.z).add(ax.w).add(off.z);
+      const rx_ = ax.x.add(off.x), rz_ = ax.y.add(off.x.mul(0.65));
+      const lx = tCos(ang).mul(rx_).add(tSin(ang.mul(2.0).add(off.z.mul(3.0))).mul(0.28));
+      const lz = tSin(ang).mul(rz_).add(tCos(ang.mul(1.7).add(off.z.mul(4.0))).mul(0.20));
+      const ly = off.y.add(tSin(tm.mul(1.1).add(off.z.mul(7.0))).mul(0.06));
+      const baseP = ctr.add(fwdW.mul(lx)).add(latW.mul(lz)).add(upW.mul(ly)).toVar();
+      const dirSign = ax.z.greaterThanEqual(0).select(float(1), float(-1));
+      const orbDir = normalize(fwdW.mul(tSin(ang).negate().mul(rx_).mul(dirSign)).add(latW.mul(tCos(ang).mul(rz_).mul(dirSign)))).toVar();
+
+      const flee = vec3(0).toVar(), panic = float(0).toVar();
+      Loop(MAX_THREAT, ({ i }) => {
+        const th = uFishThreat.element(i);
+        const dv = baseP.sub(th.xyz).toVar(), dist = length(dv);
+        If(dist.lessThan(th.w).and(th.w.greaterThan(2.0)), () => {
+          const sc = smoothstep(float(1.5), th.w, dist).oneMinus();
+          const flat = dv.sub(upW.mul(dot(dv, upW)));
+          flee.addAssign(normalize(flat.add(orbDir.mul(0.05))).mul(sc.mul(scatR)));
+          panic.assign(tMax(panic, sc));
+        });
+      });
+      const fleeL = length(flee);
+      const fleeCl = flee.mul(tMin(fleeL, scatR).div(tMax(fleeL, 1e-4)));
+      const fishP = baseP.add(fleeCl).sub(upW.mul(panic.mul(diveR)));
+      const fleeDir = normalize(fleeCl.add(orbDir.mul(0.05)));
+      const swimDir = normalize(mix(orbDir, fleeDir, panic.mul(0.85))).toVar();
+      const fRight = normalize(cross(upW, swimDir)).toVar();
+
+      const pLoc = positionGeometry;
+      const tailW = sstep(0.32, -0.72, pLoc.z);
+      const wPh = tm.mul(float(6.8).add(panic.mul(11.0))).add(off.z.mul(17.0)).add(pLoc.z.mul(7.2));
+      const sway = tSin(wPh).mul(tailW).mul(float(0.115).add(panic.mul(0.065)));
+      const lp = vec3(pLoc.x.add(sway), pLoc.y, pLoc.z).mul(off.w).mul(vis);
+
+      const ng = normalGeometry;
+      vFishNor.assign(normalize(fRight.mul(ng.x).add(upW.mul(ng.y)).add(swimDir.mul(ng.z))));
+      return fishP.add(fRight.mul(lp.x)).add(upW.mul(lp.y)).add(swimDir.mul(lp.z));
+    });
+    const fishMat = patch(new T.MeshLambertMaterial({ side: T.DoubleSide }), {
+      key: 'fish',
+      noMist: true,
+      indirectK: () => float(0.92),
+      tsl: {
+        position: () => fishPos(),
+        color: () => vec4(vertexStage(aFCol.rgb.mul(tMax(normalGeometry.y, 0).mul(0.18).add(0.84))), 1),
+        normal: () => normalize(cameraViewMatrix.mul(vec4(vFishNor, 0)).xyz),
+      },
+    });
+    const im = new T.InstancedMesh(makeFishGeo(), fishMat, NF);
+    const idM = new T.Matrix4();
+    for (let i = 0; i < NF; i++) im.setMatrixAt(i, idM);
+    im.instanceMatrix.needsUpdate = true;
+    im.frustumCulled = false;
+    im.castShadow = false;
+    im.receiveShadow = true;
+    scene.add(im);
+    return im;
+  })();
+
   return {
-    boatGeo, raftGeo, boatMat: boats.material, fleet, placeBoat,
+    boatGeo, raftGeo, boatMat: boats.material, fleet, placeBoat, fishSchools, fishMesh,
     resize(px, h) { uPx.value = px; uH.value = h * px * 0.9; },
     update(tm, phi, me, cp) {
       for (let i = 0; i < NB; i++) {
@@ -312,6 +591,15 @@ export function buildLife(scene, smokes) {
           const c = cands[k];
           if (c) { bPos[k].set(c[1], c[2], c[3], c[4]); bDir[k].set(c[5], c[6], c[7], c[8]); }
           else bPos[k].set(0, 0, 1e6, 0);
+        }
+      }
+      if (cp) fishThreats[0].set(cp.x, cp.y, cp.z, 9.0);
+      else fishThreats[0].set(0, 0, 1e6, 0);
+      if (bPos) {
+        for (let k = 0; k < 4; k++) {
+          const bp = bPos[k];
+          if (bp && bp.w > 0.01) fishThreats[k + 1].set(bp.x, bp.y, bp.z, 10.5);
+          else fishThreats[k + 1].set(0, 0, 1e6, 0);
         }
       }
       boats.instanceMatrix.needsUpdate = true;

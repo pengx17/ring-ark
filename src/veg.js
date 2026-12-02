@@ -246,7 +246,7 @@ export function buildVeg(scene, tex, colliders, blocked) {
     kinds[floor(r() * nP)].list.push(frame(t, z, h - 0.5, r() * TAU, 0.3 + r() * 0.25).clone()); n++;
   }
   const nearMeshes = [];
-  const inst = (g, m, list, shadow = true, near = 0, NB = 1, NK = 24) => {
+  const inst = (g, m, list, shadow = true, near = 0, NB = 1, NK = LOW ? 10 : 24) => {
     if (!g || !list.length) return;
     const bk = [...Array(NK * NB)].map(() => []); // one mesh per sector of the ring (and, for dense heavy plants, per band across it), so culling and the detail switch work
     for (const mm of list) { const e = mm.elements; bk[(((floor(Math.atan2(e[12], -e[13]) / TAU * NK) % NK) + NK) % NK) * NB + min(NB - 1, floor((e[14] + HW) / (2 * HW) * NB))].push(mm); }
@@ -298,14 +298,19 @@ export function buildVeg(scene, tex, colliders, blocked) {
     const V_ = new T.Vector3(), B_ = new T.Vector3(), solid = [...HEAP, ...ledges.flatMap(k => k.list.map(([m]) => [m, null]))].map(([m, bb]) => { const c = new T.Vector3().setFromMatrixPosition(m), sc = new T.Vector3().setFromMatrixScale(m); return { inv: m.clone().invert(), c, rr: (max(sc.x, sc.y, sc.z) * 1.8) ** 2, h: bb ? bb.getSize(new T.Vector3()).multiplyScalar(0.5) : null, o: bb ? bb.getCenter(new T.Vector3()) : null }; });
     const buried = m => { B_.setFromMatrixPosition(m); const l = hypot(B_.x, B_.y); for (const up of [0.7, 1.5]) for (const q of solid) { V_.set(B_.x * (1 - up / l), B_.y * (1 - up / l), B_.z); if (V_.distanceToSquared(q.c) > q.rr) continue; V_.applyMatrix4(q.inv); if (q.h) { V_.sub(q.o); if ((V_.x / q.h.x) ** 2 + (V_.y / q.h.y) ** 2 + (V_.z / q.h.z) ** 2 < 0.9) return true; } else if (max(abs(V_.x), abs(V_.y), abs(V_.z)) < 0.95) return true; } return false; };
     let n0 = 0, n1 = 0; for (const k of kinds) { n0 += k.list.length; k.list = k.list.filter(m => !buried(m)); n1 += k.list.length; } if (typeof window != 'undefined') window.__buried = [n0, n0 - n1]; }
+  let hearts = null; const qs_ = new URLSearchParams(location.search), GKX = +(qs_.get('gkx') ?? 6), GKN = +(qs_.get('gkn') ?? 48), GKC = +(qs_.get('gkc') ?? 0.42);
   { // the great ginkgo: its wood one solid, its crown some eighty masses of gold leaves, each a whole crown of the clump cards
     const G_ = GINKGO, f = ginkgoForm(), M0 = frame(G_.t, G_.z, terrain(G_.t, G_.z) - 0.15, 0).clone(), bp = barkPaint(false), v5 = new T.Vector3();
     const wg = woodSkin(f.limbs, 77, { flute: 0.3, gnarl: 0.5, paint: (v, o) => bp(v5.set(v.x, v.y + 0.6, v.z), 0.35 + 0.65 * o).map((c, i) => c * [1.5, 1.4, 1.25][i]) }); wg.scale(f.K, f.K, f.K);
     const wm = new T.Mesh(wg, patch(new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.92 }), { key: 'ginkgo', ...birchHooks() })); wm.applyMatrix4(M0); wm.castShadow = wm.receiveShadow = true; scene.add(wm);
     const vs = [[91, 'round', [0.9, 0.5, 0.03]], [93, 'camphor', [0.92, 0.56, 0.04]], [95, 'autumn', [0.86, 0.43, 0.02]]].map(([sd, fm, tn]) => [branchTree(sd, fm, tn).cards, branchTree(sd, fm, tn, true).cards].map(g => { g.computeBoundingBox(); const c = g.boundingBox.getCenter(new T.Vector3()), z = g.boundingBox.getSize(new T.Vector3()), k = 2 / max(z.x, z.z); g.translate(-c.x, -c.y, -c.z); const a = g.attributes.cen.array; for (let i = 0; i < a.length; i += 4) { a[i] -= c.x; a[i + 1] -= c.y; a[i + 2] -= c.z; } return scaleCards(g, k); }));
     const ls = vs.map(() => []), rg = rng(555), T1 = new T.Matrix4(), S1 = new T.Matrix4(), R1 = new T.Matrix4();
-    for (const { p, s } of f.crowns) { const k = s * 5.4; ls[floor(rg() * vs.length)].push(M0.clone().multiply(T1.makeTranslation(p.x * f.K, p.y * f.K, p.z * f.K)).multiply(R1.makeRotationY(rg() * TAU)).multiply(S1.makeScale(k, k * 0.86, k))); }
-    vs.forEach(([hi, lo], i) => { inst(hi, clumpCardMat(0), ls[i], true, 110); inst(lo, clumpCardMat(4), ls[i], true, -110); }); }
+    const CR = f.crowns.map(({ p, s }) => ({ p, s, x: p.x * f.K, y: p.y * f.K, z: p.z * f.K, r: s * 5.4, on: true })); { // a mass that stands wholly within its neighbours is never seen: it is left out (they cost the GPU most of the tree)
+      const D = [...Array(48)].map((_, i) => { const e = Math.asin((i + 0.5) / 24 - 1), a = i * 2.39996; return [cos(a) * cos(e), Math.sin(e) * 0.86, sin(a) * cos(e)]; }), cy = 1.9 * f.K; for (const c of CR.slice().sort((a, b) => hypot(a.x, a.y - cy, a.z) - hypot(b.x, b.y - cy, b.z))) { let out = 0; for (const [dx, dy, dz] of D) { const x = c.x + dx * c.r * 0.8, y = c.y + dy * c.r * 0.8, z = c.z + dz * c.r * 0.8; if (!CR.some(o => o !== c && o.on && ((x - o.x) ** 2 + ((y - o.y) / 0.86) ** 2 + (z - o.z) ** 2) < (o.r * 0.86) ** 2)) out++; } if (out < GKX) c.on = false; } if (typeof window != 'undefined') window.__gk = [CR.length, CR.filter(c => c.on).length, ...vs.map(([g]) => { g.computeBoundingBox(); return g.boundingBox.min.y.toFixed(2) + '..' + g.boundingBox.max.y.toFixed(2); })]; }
+    for (const { p, s } of CR.filter(c => c.on)) { const k = s * 5.4; ls[floor(rg() * vs.length)].push(M0.clone().multiply(T1.makeTranslation(p.x * f.K, p.y * f.K, p.z * f.K)).multiply(R1.makeRotationY(rg() * TAU)).multiply(S1.makeScale(k, k * 0.86, k))); }
+    if (GKC > 0) { // the heart of each mass, a plain ball of shaded leaves: it fills the crown's depths and lets the GPU skip all that lies behind it
+      const g = new T.IcosahedronGeometry(GKC, 2); g.scale(1, +(qs_.get('gky') ?? 0.5), 1); g.translate(0, +(qs_.get('gkd') ?? -0.2), 0); const m = patch(new T.MeshStandardMaterial({ color: new T.Color(0.4, 0.2, 0.012), roughness: 1 }), { key: 'ginkgoHeart' }), L = ls.flat(), x = new T.InstancedMesh(g, m, L.length); L.forEach((mm, i) => x.setMatrixAt(i, mm)); x.receiveShadow = true; x.renderOrder = -2; scene.add(x); hearts = x; }
+    vs.forEach(([hi, lo], i) => { inst(hi, clumpCardMat(0), ls[i], true, GKN); inst(lo, clumpCardMat(4), ls[i], true, -GKN); }); }
   for (const k of kinds) { inst(k.trunk, styM, k.list, true, 90); inst(k.trunkLo, styM, k.list, true, -90); inst(k.cards, clumpCardMat(k.ntex || 0), k.list, true, 90); inst(k.loCards, clumpCardMat(4), k.list, true, -90); }
   if (LOW) { // on phones far trees have no shadow (the shadow map reaches some 85 m): beyond it each stands on a soft dark pool of its own
     // shade, a little toward the side away from the sun, so the wood sits on the ground instead of floating over smooth turf
@@ -407,15 +412,15 @@ export function buildVeg(scene, tex, colliders, blocked) {
   };
 
   // grass in sectors (opaque pointed blades for Early-Z; aoK kept 0 in grassHooks)
-  const NS = 150, grassMat = patch(new T.MeshLambertMaterial({ vertexColors: true, side: T.DoubleSide }), {
+  const NS = LOW ? 60 : 150, /* (a phone has room for few buffers: fewer, larger sectors) */ grassMat = patch(new T.MeshLambertMaterial({ vertexColors: true, side: T.DoubleSide }), {
     key: 'grass', noRim: 1,
     ...grassHooks({ k: 0.24, gk: 4.0, shrink: [24, 40] }) });
   const tufts = [witnessTuft(1), witnessTuft(2, true)], flowers = [flowerGeo(7), flowerGeo(8)], sectors = [], c = new T.Color();
   for (let s = 0; s < NS; s++) {
-    const GB = 6, gb = z => min(GB - 1, max(0, floor((z + HW) / (2 * HW) * GB)));
+    const GB = LOW ? 3 : 6, gb = z => min(GB - 1, max(0, floor((z + HW) / (2 * HW) * GB)));
     const lists = [...Array(GB)].map(() => tufts.map(() => [])), fl = [...Array(GB)].map(() => flowers.map(() => []));
     const sec = { t: (s + 0.5) / NS * TAU, meshes: [] };
-    for (let i = 0; i < (LOW ? 3200 : 12200); i++) {
+    for (let i = 0; i < (LOW ? 8000 : 12200); i++) {
       const t = (s + r()) / NS * TAU, z = (r() * 2 - 1) * (HW - 0.5), gm = grassMask(t, z);
       if (gm < 0.20) continue;
       const x = R * cos(t), y = R * sin(t);
@@ -467,8 +472,10 @@ export function buildVeg(scene, tex, colliders, blocked) {
     for (let bi = 0; bi < GB; bi++) { lists[bi].forEach((l, i) => mk(tufts[i], l, bi)); fl[bi].forEach((l, i) => mk(flowers[i], l, bi)); }
     sectors.push(sec);
   }
+  if (LOW) { for (const k of [...kinds, ...bushes, ...rocks, ...ledges]) k.list = []; HEAP.length = EXROCK.length = 0; } // (on a phone: the plants stand; the lists they were set out from are let go)
   return Object.assign(cam => {
     const p = cam.position, rr = hypot(p.x, p.y), out = rr > R + 8 || abs(p.z) > HW + 40, ct = Math.atan2(p.x, -p.y);
+    if (hearts) hearts.visible = R - hypot(p.x, p.y) > terrain(GINKGO.t, GINKGO.z) + 24; // (seen only from above: from beneath they would show among the boughs)
     let ch = false; for (const n of nearMeshes) { const ad = n.ha ? hypot(max(0, abs(wrap(n.t - ct)) * R - n.ha), max(0, abs(p.z - n.z) - n.hz)) : hypot(abs(wrap(n.t - ct)) * R, max(0, abs(p.z - n.z) - n.hz) * (n.hz < HW)) - 35, v = n.d > 0 ? !out && ad < n.d : out || ad >= -n.d; if (v != n.m.visible) { n.m.visible = v; ch = true; } }
     for (const s of sectors) { const da = abs(wrap(s.t - ct)) * R; for (const q of s.meshes) q.m.visible = !out && da < 44 && hypot(max(0, da - 5.5), max(0, abs(p.z - q.zc) - q.hz)) < 41; }
     return ch;

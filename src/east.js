@@ -144,9 +144,10 @@ export function pagoda(B, r, tiers = 5) {
   const snow = tiers >= 7;
   const CRIM = [0.58, 0.14, 0.10], WALL = [0.91, 0.89, 0.83], BRZ = [0.36, 0.28, 0.18], BRZ_HI = [0.56, 0.44, 0.26];
   const STONE_A = [0.76, 0.77, 0.78], STONE_B = [0.85, 0.86, 0.87];
-  // true 8-sided octagonal prism (Builder.cyl rounds anything with r > 0.6 m up to 24 sides)
+  // true 8-sided octagonal prism with flat-faceted normals (Builder.cyl rounds r > 0.6 m up to 24 sides)
   const octPrism = (mat, rt, rb, h, yy, c, tl = 3.5) => {
-    const g = new T.CylinderGeometry(rt, rb, h, 8); g.rotateY(PI / 8);
+    const g = new T.CylinderGeometry(rt, rb, h, 8).toNonIndexed();
+    g.rotateY(PI / 8); g.computeVertexNormals();
     const uv = g.attributes.uv, nr = g.attributes.normal, ps = g.attributes.position, cir = TAU * max(rt, rb) / tl;
     for (let i = 0; i < uv.count; i++) {
       if (abs(nr.getY(i)) > 0.9) uv.setXY(i, ps.getX(i) / tl, ps.getZ(i) / tl);
@@ -163,9 +164,27 @@ export function pagoda(B, r, tiers = 5) {
       y += hs;
     }
   } else {
-    octPrism('slab', 6.2, 6.5, 5.2, -1.6, STONE_A, 4);
-    octPrism('slab', 5.2, 5.3, 0.65, 1.32, STONE_B, 4);
-    y = 1.65;
+    const STONE_C = [0.68, 0.69, 0.70];
+    // stepped octagonal stacked-stone bastion (envelops the smooth cylindrical plinth beneath marsh watchtowers)
+    const tiersB = [
+      [5.90, 6.32, 3.0, -5.65, STONE_C, 6.08, -4.08],
+      [5.44, 5.78, 2.4, -2.90, STONE_A, 5.60, -1.64],
+      [4.96, 5.26, 1.8, -0.82, STONE_B, 5.14, 0.04],
+    ];
+    for (const [rt, rb, h, yy, col, rc, yc] of tiersB) {
+      octPrism('slab', rt, rb, h, yy, col, 3.2);
+      octPrism('slab', rc, rc + 0.05, 0.24, yc, STONE_B, 3.2);
+      const rm = (rt + rb) * 0.5;
+      for (let i = 0; i < 8; i++) {
+        const a = i / 8 * TAU + PI / 8;
+        B.box('slab', 0.44, h * 0.88, 0.44, sin(a) * (rm - 0.04), yy, cos(a) * (rm - 0.04), { ry: a, c: col == STONE_B ? STONE_A : STONE_B, tile: 3 });
+      }
+    }
+    for (let s = 0; s < 3; s++) {
+      const rs = 5.04 - s * 0.36, hs = 0.48;
+      octPrism('slab', rs, rs + 0.04, hs, y + hs * 0.5, s % 2 ? STONE_B : STONE_A, 3.5);
+      y += hs;
+    }
   }
 
   let rad = snow ? 4.05 : 4.25;
