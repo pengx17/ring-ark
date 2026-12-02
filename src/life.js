@@ -83,7 +83,7 @@ export function buildLife(scene, smokes) {
   // awning boats drifting on the lake and the Li River reach
   // awning boat: a solid lofted hull (gunwale, bilge, keel, with a deck closing it), ends swept up, arched mat cover on hoops, bow lantern
   const boatGeo = makeBoatGeo(), raftGeo = makeRaftGeo();
-  const NBT = 9, boats = new T.InstancedMesh(boatGeo, patch(new T.MeshLambertMaterial({ vertexColors: true, side: T.DoubleSide })), NBT); boats.frustumCulled = false; boats.castShadow = true; scene.add(boats);
+  const NBT = 9, boats = new T.InstancedMesh(boatGeo, patch(new T.MeshLambertMaterial({ vertexColors: true, side: T.DoubleSide })), NBT); boats.frustumCulled = false; scene.add(boats);
   // three boats on the reservoir, each keeping to its own stretch of water clear of the islands, so they never bunch up; the rest drift on the river reaches
   const LAKE = [[3.165, -16, 5], [3.29, 20, 6], [3.405, -10, 5]], RIVT = [4.18, 4.62, 4.9, 5.5, 1.7, 0.45];
   const fleet = [...Array(NBT)].map((_, i) => i < 3 ? { lake: 1, t0: LAKE[i][0], z0: LAKE[i][1] * 2, rad: LAKE[i][2], sp: (i % 2 ? 1 : -1) * 0.35, ph: i * 1.7 } : { t0: RIVT[i - 3], sp: i % 2 ? 1 : -1, ph: i * 2.1, off: (i % 2 ? 1 : -1) * 2.2 });

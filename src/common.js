@@ -55,7 +55,7 @@ export function frame(t, z, h, yaw = 0, s = 1, o = new T.Matrix4()) {
 
 // the shared uniforms (TSL uniform nodes; .value reads and writes)
 export const U = {
-  uSun: uniform(new T.Vector3(1, 0, 0)), uSunS: uniform(new T.Vector3(1, 0, 0)), /* (uSunS: the same sun without the steps, for the worlds outside) */ uFogK: uniform(0),
+  uSun: uniform(new T.Vector3(1, 0, 0)), uLamps: uniform(0), /* (1 while any lamp burns: see lampGate) */ uSunS: uniform(new T.Vector3(1, 0, 0)), /* (uSunS: the same sun without the steps, for the worlds outside) */ uFogK: uniform(0),
   uTime: uniform(0), uAlp: uniform(0), uCamDay: uniform(1), uFogDay: uniform(new T.Color(0.52, 0.6, 0.6)), uFogNight: uniform(new T.Color(0.012, 0.02, 0.035)),
 };
 

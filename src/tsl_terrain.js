@@ -2,7 +2,7 @@
 import * as T from 'three';
 import { Fn, If, Loop, Break, Discard, pass, float, vec2, vec3, vec4, mix, smoothstep, step, clamp, dot, normalize, max, min, abs, pow, sin, atan, fract, floor, length, reflect, mod, log2, exp, exp2, fwidth, positionWorld, positionLocal, positionView, positionViewDirection, normalGeometry, normalView, normalMap, uv, varying, attribute, vertexColor, diffuseColor, roughness, texture, cameraPosition, cameraViewMatrix, cameraProjectionMatrix, cameraNear, cameraFar, screenUV, screenSize, perspectiveDepthToViewZ, BRDF_GGX, EnvironmentBRDF } from 'three/tsl';
 import { U, R, HW, WATER, TAU, PI, LOW } from './common.js';
-import { sunE, insideF, dayF } from './tsl.js';
+import { sunE, insideF, dayF, lampGate } from './tsl.js';
 
 // smoothstep that also takes its edges the other way round (WGSL refuses constant edges that fall)
 const ss = (a, b, x) => a <= b ? smoothstep(a, b, x) : smoothstep(b, a, x).oneMinus();
@@ -138,7 +138,7 @@ class WaterLighting extends T.LightingModel {
   constructor(foam) { super(); this.foam = foam; }
   direct({ lightDirection, lightColor, reflectedLight, lightNode }) {
     const glint = lc => reflectedLight.directSpecular.addAssign(lc.mul(max(dot(normalView, lightDirection), 0)).mul(BRDF_GGX({ lightDirection, f0: vec3(0.04), f90: float(1), roughness })).mul(0.15));
-    if (!lightNode?.light?.isDirectionalLight) { glint(lightColor); return; } // (the lamps only glint: they take no dusk tint, and the sun's shade is the sun's alone)
+    if (!lightNode?.light?.isDirectionalLight) { lampGate(lightNode, () => glint(lightColor)); return; } // (the lamps only glint: they take no dusk tint, and the sun's shade is the sun's alone)
     const p = positionWorld, e = sunE(p), inn = insideF(p), nl = dot(normalView, lightDirection);
     const lc = lightColor.mul(mix(vec3(1), mix(vec3(1, 0.52, 0.24), vec3(1), smoothstep(0.02, 0.62, e)).mul(smoothstep(-0.05, 0.05, e)), inn));
     const cl = float(1).sub(smoothstep(0.45, 0.75, vn(p.mul(0.03).add(vec3(U.uTime.mul(0.012), 0, U.uTime.mul(0.004))))).mul(0.08));

@@ -4,7 +4,7 @@
 // - o.sway, o.translucent: leaves and grass that move in the wind, leaves that glow against the sun
 // - o.tsl: each material's own hooks ({ color, opacity, position, normal, emissive, setup })
 import * as T from 'three';
-import { Fn, float, vec3, vec4, mix, smoothstep, clamp, dot, normalize, max, min, abs, pow, sin, cos, atan, fract, floor, length, positionWorld, positionLocal, positionGeometry, positionView, normalView, cameraViewMatrix, diffuseColor, attribute, BRDF_Lambert, texture, materialReference, materialEmissive, normalMap, vertexColor, reference, exp, step, cameraPosition, distance, modelWorldMatrix, referenceAttribute, varyingProperty } from 'three/tsl';
+import { Fn, If, float, vec3, vec4, mix, smoothstep, clamp, dot, normalize, max, min, abs, pow, sin, cos, atan, fract, floor, length, positionWorld, positionLocal, positionGeometry, positionView, normalView, cameraViewMatrix, diffuseColor, attribute, BRDF_Lambert, texture, materialReference, materialEmissive, normalMap, vertexColor, reference, exp, step, cameraPosition, distance, modelWorldMatrix, referenceAttribute, varyingProperty } from 'three/tsl';
 import { U, R } from './common.js';
 
 // ---- shared helpers -------------------------------------------------------------------------------
@@ -18,9 +18,13 @@ export const sunE = Fn(([p]) => dot(normalize(p.xy.negate().add(1e-4)), U.uSun.x
 export const dayF = Fn(([p]) => smoothstep(-0.08, 0.3, sunE(p)));
 
 // ---- the painted light ---------------------------------------------------------------------------------------------------------
+// the lamps (village, boat) stay in the scene's list of lights day and night, so the shaders need never be made again at dusk (that froze the
+// picture for seconds on Windows); by day one test of a uniform skips all their work
+export const lampGate = (lightNode, f) => { if (lightNode?.light?.userData.lamp) If(U.uLamps.greaterThan(0.5), () => { f(); }); else f(); };
 class PaintedLighting extends T.LightingModel {
   constructor(o) { super(); this.o = o; }
-  direct({ lightDirection, lightColor, reflectedLight, lightNode }) {
+  direct(a) { lampGate(a.lightNode, () => this.lit(a)); }
+  lit({ lightDirection, lightColor, reflectedLight, lightNode }) {
     // (a lamp is scaled by the sun's terminator over its Lambert, as the first painted release had it: a lamp shows on faces turned to the
     // sun's side. The dusk tint sunK is the sun's alone)
     const isSun = !!lightNode?.light?.isDirectionalLight;

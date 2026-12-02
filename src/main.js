@@ -1,5 +1,5 @@
 import * as T from 'three';
-import { Fn, pass, rtt, sample, sqrt, normalView, select, textureSize, mrt, output, materialReference, texture, uniform, float, vec2, vec3, vec4, mix, smoothstep, dot, fract, normalize, pow, exp, screenUV, screenCoordinate, renderOutput, positionLocal, positionWorld, cameraPosition, clamp as tclamp, abs as tabs, max as tmax } from 'three/tsl';
+import { Fn, pass, rtt, sample, sqrt, normalView, select, textureSize, mrt, output, materialReference, texture, uniform, float, vec2, vec3, vec4, mix, smoothstep, dot, fract, normalize, pow, exp, screenUV, screenCoordinate, renderOutput, positionLocal, positionWorld, cameraPosition, clamp as tclamp, abs as tabs, max as tmax, shadow as shadowTSL } from 'three/tsl';
 import { ao } from 'three/addons/tsl/display/GTAONode.js';
 import { bloom } from 'three/addons/tsl/display/BloomNode.js';
 import { smaa } from 'three/addons/tsl/display/SMAANode.js';
@@ -22,7 +22,7 @@ let stage = 0;
 const tick = s => new Promise(r => { prog.textContent = s; intro.style.setProperty('--p', Math.min(1, ++stage / 8)); setTimeout(r, 30); });
 
 async function main() {
-  const renderer = new T.WebGPURenderer({ antialias: false, reversedDepthBuffer: true, powerPreference: 'high-performance' }); await renderer.init();
+  const renderer = new T.WebGPURenderer({ antialias: false, trackTimestamp: Q.has('gpu'), /* (?gpu: the GPU's own time, window.__gpu) */ reversedDepthBuffer: true, powerPreference: 'high-performance' }); await renderer.init();
   if (!renderer.backend.isWebGPUBackend) throw new Error('需要支持 WebGPU 的浏览器'); // (three would fall back to WebGL2, which this scene is not made for)
   let dynK = qn('rs', 1); // render scale chosen at run time from the measured frame time
   // render at the screen's real resolution (up to 2x and 4K worth of pixels); the adaptive scale below lowers it only when frames run long
@@ -97,7 +97,7 @@ async function main() {
   const { sky, sun: sunSprite, starMat } = buildSky(scene);
   const life = buildLife(scene, world.smokes);
   const _rx = new T.Matrix4();
-  const raftBoat = new T.Mesh(life.raftGeo, life.boatMat); raftBoat.visible = false; raftBoat.castShadow = true; scene.add(raftBoat);
+  const raftBoat = new T.Mesh(life.raftGeo, life.boatMat); raftBoat.visible = false; /* (casts none: the map is drawn over many frames, a moving boat's shadow would lag behind it and jump) */ scene.add(raftBoat);
 
   // air glow: a thin atmosphere that turns the sky blue by day, amber toward the low sun, and clears to stars at night
   const air = new T.Mesh(new T.SphereGeometry(5200, 32, 16), new T.MeshBasicNodeMaterial({ side: T.BackSide, transparent: true, depthWrite: false, fog: false }));
@@ -121,7 +121,7 @@ async function main() {
   const hubLight = new T.PointLight(0xffd29a, 0.3, 0, 0); scene.add(hubLight);
   const boatLight = new T.PointLight(0xffc78a, 0, 45, 1.1); scene.add(boatLight); boatLight.layers.enable(1);
   const pool = [0, 1, 2, 3].map(() => { const l = new T.PointLight(0xffc78a, 0, 22, 1.6); scene.add(l); return l; });
-  let plOn = true, plOff = -1e9;
+  for (const l of [boatLight, ...pool]) l.userData.lamp = 1; // (see lampGate)
 
   // colliders -> bins
   const NB = 128, bins = [...Array(NB)].map(() => []);
@@ -130,10 +130,21 @@ async function main() {
   // soft shadows without noise: three's PCF turns a few taps by a per-pixel noise (meant for a TAA we do not run), which leaves a fine sieve
   // over every shadowed surface and streaks on culms. A fixed 3x3 grid of hardware-filtered taps with Gaussian weights instead, as The
   // Witness did when it threw out its stochastic sampling
-  sun.shadow.filterNode = Fn(({ depthTexture, shadowCoord }) => { const d = 0.8 / SM; let s = float(0);
-    for (const i of [-1, 0, 1]) for (const j of [-1, 0, 1]) s = s.add(texture(depthTexture, shadowCoord.xy.add(vec2(i * d, j * d))).compare(shadowCoord.z).mul((i ? 1 : 2) * (j ? 1 : 2)));
+  // The map is redrawn a tile at a time into a back map, sixteen tiles over as many frames, and copied to the front when it is whole: no frame
+  // is heavy, so the map can follow the sun in steps too small to see (redrawn at once every second and a half it made a stutter, and every
+  // shadow in the land jumped together)
+  const front = new T.DepthTexture(SM, SM); front.compareFunction = renderer.reversedDepthBuffer ? T.GreaterEqualCompare : T.LessEqualCompare;
+  const sh = { busy: false, full: true, tile: 0, mat: new T.Matrix4(), ready: false }, TN = 4, shadowN = shadowTSL(sun, sun.shadow); sun.shadow.shadowNode = shadowN;
+  sun.shadow.filterNode = Fn(({ shadowCoord }) => { const d = 0.8 / SM; let s = float(0);
+    for (const i of [-1, 0, 1]) for (const j of [-1, 0, 1]) s = s.add(texture(front, shadowCoord.xy.add(vec2(i * d, j * d))).compare(shadowCoord.z).mul((i ? 1 : 2) * (j ? 1 : 2)));
     return s.div(16); });
-  sun.shadow.autoUpdate = false; sun.shadow.needsUpdate = true; // (redrawn when setSun says so)
+  shadowN.renderShadow = ({ renderer: rn, scene: sc_ }) => { const { shadow: sw, shadowMap: rt } = shadowN, c = sw.camera, all = sh.full || !sh.ready;
+    if (all || sh.tile == 0) { const keep = sw.matrix.clone(); sw.updateMatrices(sun); sh.mat.copy(sw.matrix); if (sh.ready) sw.matrix.copy(keep); } // (the front map keeps its own place until the back one is whole)
+    rt.setSize(SM, SM);
+    if (all) { rt.viewport.set(0, 0, SM, SM); rt.scissor.set(0, 0, SM, SM); rt.scissorTest = false; rn.render(sc_, c); sh.tile = TN * TN; }
+    else { const q = SM / TN, x = sh.tile % TN * q, y = floor(sh.tile / TN) * q; c.setViewOffset(SM, SM, x, y, q, q); rt.viewport.set(x, y, q, q); rt.scissor.set(x, y, q, q); rt.scissorTest = true; rn.autoClear = sh.tile == 0; rn.render(sc_, c); c.clearViewOffset(); sh.tile++; }
+    if (sh.tile >= TN * TN) { rn.initTexture(front); rn.copyTextureToTexture(rt.depthTexture, front); sw.matrix.copy(sh.mat); sh.busy = sh.full = false; sh.ready = true; sh.tile = 0; } };
+  sun.shadow.autoUpdate = false; sun.shadow.needsUpdate = true; // (drawn when setSun says so)
 
   // post: one TSL pipeline. The scene is drawn with MSAA into its own pass; on its result run the contact shade (GTAO at half
   // size from the scene's own depth, its normals rebuilt from that depth: no second pass over the geometry), the glow off the brightest
@@ -186,24 +197,29 @@ async function main() {
   let phi = qn('phi', th + 0.8), timeScale = 1, tm = 0, raft = false; 
   const sunAt = t => sin(ALPHA) * sin(phi - t); // the sun's height at a place
   let boatNext = false, lockS = null;
+  // the raft on the water: its heading along the stream, and how it rocks there (rolls and nods gently on slow water, more on a rapid)
+  let rockH = 0; const rock = { roll: 0, nod: 0, m: new T.Matrix4(), r: new T.Matrix4() }, raftHead = (t, zf) => Math.atan((zf(t + 3.2 / R) - zf(t - 0.8 / R)) / 4);
+  const raftRock = tb => { const k = 1 + 2.2 * min(0.5, tb); rock.roll = k * (0.022 * sin(tm * 0.83) + 0.012 * sin(tm * 1.57 + 1.1)); rock.nod = k * (0.015 * sin(tm * 0.67 + 0.6) + 0.009 * sin(tm * 1.31 + 2.2)); return rock.m.makeRotationX(rock.nod).multiply(rock.r.makeRotationZ(rock.roll)); };
   const raftPose = () => { boatNext = true; th = 4.02; z = riverZ(th); hf = waterLevel(th, z) + 0.35 + 1.25 - EYE; yaw = -PI / 2; pitch = -0.02; fly = false; };
   const DAY = qn('day', 1500), fq = new T.Quaternion(), qa = new T.Quaternion(), v = new T.Vector3(), vel = new T.Vector2(), keys = {};
   hf = ground(th, z);
   if (Q.has('fly')) { fly = true; const a = Q.get('fly').split(',').map(Number), b = (Q.get('at') || (Q.get('look') || '').includes(',') && Q.get('look') || '0,0,0').split(',').map(Number); cam.position.set(...a); cam.up.set(-a[0], -a[1], 0).normalize(); cam.lookAt(...b); fq.copy(cam.quaternion); }
 
-  const sAx = new T.Vector3(), sAy = new T.Vector3(), sC = new T.Vector3();
-  let shadowTick = 0, shadowKey = '', shadowPhi = -1, shadowAt = -1e9, shadowDirty = false;
+  const sAx = new T.Vector3(), sAy = new T.Vector3(), sAz = new T.Vector3(), sC = new T.Vector3(), shadowAtP = new T.Vector3();
+  let shadowKey = '', shadowPhi = -1, shadowAt = -1e9, shadowDirty = false;
   const setSun = () => {
-    const phiQ = Math.round(phi / 0.006) * 0.006; // the sun moves in tiny steps rather than every frame, so shadow edges do not crawl and shimmer
-    U.uSun.value.set(sin(ALPHA) * cos(phiQ), sin(ALPHA) * sin(phiQ), cos(ALPHA));
     sky.rotation.z = phi; U.uSunS.value.set(sin(ALPHA) * cos(phi), sin(ALPHA) * sin(phi), cos(ALPHA)); // (the heavens turn every frame, not only when the shadows are redrawn: the planet went in jerks)
-    // shadow frustum follows the camera (snapped to texels); wide and coarse when viewing from outside
-    if (LOW && shadowTick++ % 3) return;
-    const cp = cam.position, far_ = hypot(cp.x, cp.y) > R + 3 || abs(cp.z) > HW + 1, half = far_ ? R + 40 : SH, sc = sun.shadow.camera;
+    const now_ = performance.now(), cp = cam.position, far_ = hypot(cp.x, cp.y) > R + 3 || abs(cp.z) > HW + 1, half = far_ ? R + 40 : SH, sc = sun.shadow.camera;
+    // the whole map at once only when it must be: the first time, after a leap of the camera, or when the hours run fast
+    const full = !shadowKey || abs(phi - shadowPhi) > 0.03 || shadowAtP.distanceTo(cp) > 25; shadowAtP.copy(cp); // (a leap: more than 25 m in one frame. Flying in through the glass is no leap: the front map keeps its own place until the new one is whole)
+    if (sh.busy && !full) { sun.shadow.needsUpdate = true; return; } // (the next tile)
+    const phiQ = Math.round(phi / 0.0025) * 0.0025; // the sun's light moves in steps too small to see (some 3 cm of a tall tree's shadow)
+    const sd = sAz.set(sin(ALPHA) * cos(phiQ), sin(ALPHA) * sin(phiQ), cos(ALPHA)), ux = sAx.set(-sd.y, sd.x, 0).normalize(), uy = sAy.crossVectors(sd, ux).normalize(), tx = 2 * half / SM;
+    // the frustum follows the camera, snapped to texels; wide and coarse when viewing from outside
+    const c0 = far_ ? sC.set(0, 0, 0) : cp, gs = tx * 144, a1 = Math.round(c0.dot(ux) / gs) * gs, a2 = Math.round(c0.dot(uy) / gs) * gs, a3 = Math.round(c0.dot(sd) / gs) * gs; // re-centred in whole-texel steps of ~6 m
+    const k = a1.toFixed(2) + ':' + a2.toFixed(2) + ':' + a3.toFixed(1) + ':' + half; if (!full && ((phiQ == shadowPhi && k == shadowKey && !shadowDirty) || now_ - shadowAt < 400)) return;
     if (sc.right != half) { sc.left = sc.bottom = -half; sc.right = sc.top = half; sc.updateProjectionMatrix(); }
-    const sd = U.uSun.value, ux = sAx.set(-sd.y, sd.x, 0).normalize(), uy = sAy.crossVectors(sd, ux).normalize(), tx = 2 * half / SM;
-    const c0 = far_ ? sC.set(0, 0, 0) : cp, gs = tx * 144, a1 = Math.round(c0.dot(ux) / gs) * gs, a2 = Math.round(c0.dot(uy) / gs) * gs, a3 = Math.round(c0.dot(sd) / gs) * gs; // re-centred in whole-texel steps of ~6 m: the map is redrawn only then or when the sun steps, never every frame
-    { const k = a1.toFixed(2) + ':' + a2.toFixed(2) + ':' + a3.toFixed(1) + ':' + half; const now_ = performance.now(); if (phiQ == shadowPhi && k == shadowKey && !(shadowDirty && now_ - shadowAt > 1500)) return; if (shadowKey && now_ - shadowAt < 1500 && k.endsWith(':' + half) && abs(phiQ - shadowPhi) < 0.03) return; shadowAt = now_; shadowDirty = false; shadowKey = k; shadowPhi = phiQ; sun.shadow.needsUpdate = true; } // (redrawn at most every 1.5 s for small changes: each redraw is a heavy frame, and a run of them shows as a stutter) // redrawn only when the sun steps or the shadowed area shifts by a texel
+    shadowAt = now_; shadowDirty = false; shadowKey = k; shadowPhi = phiQ; U.uSun.value.copy(sd); sh.busy = true; sh.full = full; sh.tile = 0; sun.shadow.needsUpdate = true;
     sun.target.position.set(0, 0, 0).addScaledVector(ux, a1).addScaledVector(uy, a2).addScaledVector(sd, a3);
     sun.position.copy(sun.target.position).addScaledVector(sd, 750);
   };
@@ -243,7 +259,7 @@ async function main() {
   // ---- fly-in: from space, past the hub, down into the valley
   let cine = null;
   const walkQuat = o => o.setFromAxisAngle(AZ, th).multiply(qa.setFromAxisAngle(AY, yaw)).multiply(qa.setFromAxisAngle(AX, pitch));
-  let last = performance.now(), frames = 0, expo = 1; const EXK = qn('ex', 1);
+  let last = performance.now(), last0 = last, frames = 0, expo = 1; const EXK = qn('ex', 1);
   const fogD0 = U.uFogDay.value.clone(), fogN0 = U.uFogNight.value.clone(), fogUW = new T.Color(0.03, 0.2, 0.19), fogUWn = new T.Color(0.004, 0.02, 0.025), fogB = new T.Color(0.32, 0.5, 0.36), fogMp = new T.Color(0.6, 0.68, 0.7), fogA = new T.Color(0.74, 0.8, 0.88), fogF = new T.Color(0.7, 0.72, 0.56), fogMs = new T.Color(0.5, 0.56, 0.5); let wasUnder = false;
   // touch: left half of the screen is a movement stick, right half drags the view
   const tMove = new T.Vector2(), touches = {};
@@ -347,23 +363,28 @@ async function main() {
   const K = (a, b) => (keys[a] ? 1 : 0) - (keys[b] ? 1 : 0);
   const lampD = world.lamps.map(() => 0);
   if (Q.has('walk')) keys[Q.get('walk')] = 1;
-  { const p0 = cam.position.clone(), q0 = cam.quaternion.clone(); // compile the inside's shaders now, so flying in does not stall on them
-    for (const tt of [4.02, 1.0, 5.5]) { P(tt, riverZ(tt), waterLevel(tt, riverZ(tt)) + 3, cam.position); cam.quaternion.setFromAxisAngle(AZ, tt).multiply(qa.setFromAxisAngle(AY, -PI / 2)); cam.updateMatrixWorld(); await renderer.compileAsync(scene, cam); pipe.render(); }
-    cam.position.copy(p0); cam.quaternion.copy(q0); cam.updateMatrixWorld(); shadowKey = ''; } // the warm-up drew the shadow map with the plants near other spots shown: draw it again
+  { // every shader is compiled now, behind the loading screen, for the targets it is really drawn to: the scene's own pass, the water's, the shadow
+    // map. (Compiled for the canvas instead they were all made again in flight, as each thing came into sight; on Windows each took a long moment)
+    const all = []; scene.traverse(o => { if (o.isMesh || o.isPoints || o.isSprite || o.isLine) { let on = true; for (let p = o.parent; p; p = p.parent) if (!p.visible) on = false; if (on) { all.push([o, o.visible, o.frustumCulled]); o.visible = true; o.frustumCulled = false; } } });
+    const p0 = cam.position.clone(), q0 = cam.quaternion.clone(); P(4.02, riverZ(4.02), waterLevel(4.02, riverZ(4.02)) + 3, cam.position); cam.quaternion.setFromAxisAngle(AZ, 4.02).multiply(qa.setFromAxisAngle(AY, -PI / 2)); cam.updateMatrixWorld();
+    for (const p of [scenePass, wOver.pass]) await p.compileAsync(renderer);
+    sh.full = true; sh.busy = true; sun.shadow.needsUpdate = true; pipe.render(); // (once for real: the shadow map's shaders, and the post chain's)
+    for (const [o, v, f] of all) { o.visible = v; o.frustumCulled = f; }
+    cam.position.copy(p0); cam.quaternion.copy(q0); cam.updateMatrixWorld(); shadowKey = ''; } // (that drew the shadow map from another spot: draw it again)
   frames = 0; expo = 1;
   intro.classList.add('ready'); prog.textContent = '点击 或 按回车 进入';
   if (Q.has('shot')) { intro.style.display = 'none'; hud.style.display = 'none'; }
 
   let refit = false; // a new render scale is applied at the start of the next frame: resizing the canvas clears it, and doing that after this frame was drawn would show a black frame
   renderer.setAnimationLoop(now => {
-    if (refit) { refit = false; fit(); }
+    if (refit) { refit = false; const ip = pixRatio(); for (const p of [scenePass, wOver.pass]) p.setResolutionScale(min(1, ip / renderer.getPixelRatio())); starMat.uniforms.uPx.value = ip; life.resize(ip, innerHeight); } // (only the passes change size, not the canvas: resizing that too stalled for a moment)
     const dt = Q.has('freeze') ? 0 : clamp((now - last) / 1e3, 0, 0.05); /* (?freeze: time stands still, for exact picture comparisons) */ last = now; tm += dt;
-    phi += dt * TAU / DAY * timeScale; setSun();
+    phi += (Q.get('freeze') == 'sway' ? clamp((now - last0) / 1e3, 0, 0.05) : dt) * TAU / DAY * timeScale; setSun(); last0 = now; /* (?freeze=sway: only the sun goes on, to see its shadows move) */
     U.uTime.value = tm;
     const f = K('KeyW', 'KeyS') + tMove.y, s = K('KeyD', 'KeyA') + tMove.x, run = keys.ShiftLeft || keys.ShiftRight;
     look(K('ArrowRight', 'ArrowLeft') * dt * 900, K('ArrowDown', 'ArrowUp') * dt * 600);
     raftBoat.visible = raft || !!(cine && cine.boat && cine.t > cine.dur - 4);
-    if (cine && cine.boat && raftBoat.visible) { raftBoat.matrixAutoUpdate = false; frame(th + 1.5 / R, riverZ(th + 1.5 / R), waterLevel(th, z) - 0.12, PI / 2, 1, raftBoat.matrix); raftBoat.matrixWorldNeedsUpdate = true; }
+    if (cine && cine.boat && raftBoat.visible) { raftBoat.matrixAutoUpdate = false; frame(th + 1.5 / R, riverZ(th + 1.5 / R), waterLevel(th, z) - 0.12, PI / 2 - raftHead(th, riverZ), 1, raftBoat.matrix).multiply(raftRock(0)); raftBoat.matrixWorldNeedsUpdate = true; }
     if (cine) stepCine(dt);
     else if (raft && !fly) { // drift downstream on the river, free to look around
       // at the dam and the pump station the boat leaves the river for the ship lock beside it: in, gate shut, water down (or up), gate open, out
@@ -377,10 +398,13 @@ async function main() {
       const tb = lockS ? 0 : max(0, min(2.6, 0.25 + 1.5 / riverW(th) + min(3.2, abs(riverLift(th + 0.006) - riverLift(th - 0.006)) * 3.2) + 1.5 * gorgeM(th) - 0.7)) * 0.2; // (the rapids' waves heave the surface by as much: the raft rides their crests)
       hf = wl + tb + 0.35 + 0.05 * sin(tm * 1.3);
       P(th, z, hf + 1.25, cam.position);
+      // it points down the stream: the bow turns into a bend first, and the eyes follow a little after
+      const head = lockS ? 0 : raftHead(th, t => lerp(riverZ(t), L.z, sm(-0.045, -0.016, wrap(t - L.t)) * (1 - sm(0.016, 0.045, wrap(t - L.t))))); rockH += (head - rockH) * min(1, dt * 0.7); const hd = head + 0.035 * sin(tm * 0.31); // (its middle 1.5 m ahead of the one who stands on it, along its own heading)
       { // the raft rides the water: on a rapid it lies along the slope of the surface and sits on its highest point, never ploughed in under the foam
         const w0 = lockS ? wl : waterLevel(th - 1.7 / R, z), w1 = lockS ? wl : waterLevel(th + 4.7 / R, z), ws = lockS ? wl : max(wl, waterLevel(th + 1.5 / R, z), (w0 + w1) / 2);
-        const ta = max(-0.12, min(0.12, Math.atan2(w1 - w0, 6.4))), lift = 3.2 * abs(Math.sin(ta)), hs_ = max(ws, w0 + lift, w1 + lift, waterLevel(th + 0.4 / R, z) + lift * 0.6, waterLevel(th + 2.9 / R, z) + lift * 0.6); /* (both ends and the quarters above their own water, whichever way the raft lies: never a deck awash) */ raftBoat.matrixAutoUpdate = false; frame(th + 1.5 / R, z, hs_ + tb + 0.06 + 0.03 * sin(tm * 1.3), PI / 2, 1, raftBoat.matrix).multiply(_rx.makeRotationX(-ta)); raftBoat.matrixWorldNeedsUpdate = true; if (hs_ + tb + 0.53 > hf) { hf = hs_ + tb + 0.53 + 0.03 * sin(tm * 1.3); /* (the eye stands on the deck, which floats with the tops of its poles some 25 cm above the crests) */ P(th, z, hf + 1.25, cam.position); } }
-      cam.quaternion.setFromAxisAngle(AZ, th).multiply(qa.setFromAxisAngle(AY, yaw)).multiply(qa.setFromAxisAngle(AX, pitch));
+        const ta = max(-0.12, min(0.12, Math.atan2(w1 - w0, 6.4))), lift = 3.2 * abs(Math.sin(ta)), hs_ = max(ws, w0 + lift, w1 + lift, waterLevel(th + 0.4 / R, z) + lift * 0.6, waterLevel(th + 2.9 / R, z) + lift * 0.6); /* (both ends and the quarters above their own water, whichever way the raft lies: never a deck awash) */ raftBoat.matrixAutoUpdate = false; frame(th + 1.5 * cos(hd) / R, z + 1.5 * sin(hd), hs_ + tb + 0.06 + 0.03 * sin(tm * 1.3), PI / 2 - hd, 1, raftBoat.matrix).multiply(_rx.makeRotationX(-ta)).multiply(raftRock(tb)); raftBoat.matrixWorldNeedsUpdate = true; if (hs_ + tb + 0.53 > hf) { hf = hs_ + tb + 0.53 + 0.03 * sin(tm * 1.3); /* (the eye stands on the deck, which floats with the tops of its poles some 25 cm above the crests) */ P(th, z, hf + 1.25, cam.position); } }
+      { raftRock(tb); const rel = yaw + PI / 2, rc = 0.3 * (rock.roll * cos(rel) - rock.nod * sin(rel)), pc = 0.3 * (rock.nod * cos(rel) + rock.roll * sin(rel)); // (standing on the deck one sways with it a little)
+        cam.quaternion.setFromAxisAngle(AZ, th).multiply(qa.setFromAxisAngle(AY, yaw - rockH)).multiply(qa.setFromAxisAngle(AX, pitch + pc)).multiply(qa.setFromAxisAngle(AZ, rc)); }
     } else if (fly) {
       const sp = (run ? 280 : 60) * dt;
       fq.multiply(qa.setFromAxisAngle(AZ, K('KeyQ', 'KeyE') * dt)).normalize();
@@ -434,10 +458,7 @@ async function main() {
       l.position.copy(L.p); l.intensity = (L.big ? 200 : 22) * (L.w || 1) * night * (1 - sm(35, 60, Math.sqrt(bd))); l.distance = L.big ? 60 : 22;
     }
     { const on = raftBoat.visible; boatLight.intensity = on ? 40 * (1 - sm(-0.04, 0.1, sunAt(th))) : 0; /* (lit as the light goes, and soft: at dusk it no longer bleaches the bank) */ if (on) boatLight.position.set(0, 2.6, 5).applyMatrix4(raftBoat.matrix); }
-    { // the point lights cost every lit pixel a loop over them even at zero strength: by day (all dark) they are taken out of the scene
-      // altogether, and put back as dusk falls (one change of the shaders' light count each way, not every frame)
-      const any = boatLight.intensity > 0.01 || pool.some(l => l.intensity > 0.01); if (any) plOff = tm; const want = any || tm - plOff < 3;
-      if (want != plOn) { plOn = want; for (const l of [boatLight, ...pool]) l.visible = want; } }
+    U.uLamps.value = boatLight.intensity > 0.01 || pool.some(l => l.intensity > 0.01) ? 1 : 0; // (by day, all dark, the shaders skip them)
     for (const a of world.anim) a(tm);
     life.update(tm, phi, raftBoat.visible ? { t: th + 1.5 / R, z } : null, cam.position);
     if (updateGrass(cam)) shadowDirty = true; // (a detail switch changes what casts: redrawn with the next rate-limited redraw, not at once)
@@ -446,15 +467,15 @@ async function main() {
       let sd = 1e9; for (const [st] of STEPS) sd = min(sd, hypot(wrap(ct - st) * R, p.z - riverZ(st)));
       audio.update(inside, camDay, wn, sm(60, 8, fd), sm(3.04, 3.12, ctn) * (1 - sm(3.44, 3.5, ctn)) * wn, max(sm(3.5, 3.56, ctn) * (1 - sm(3.98, 4.06, ctn)) * sm(45, 6, abs(p.z - riverZ(ct))), 0.7 * sm(28, 5, sd)), sm(22, 3, bd),
         { boat: raftBoat.visible ? 1 : 0, alt: R - rr - ground(ct, p.z), alpine: biome(ct, 'alpine'), bamboo: biome(ct, 'bamboo'), marsh: biome(ct, 'marsh'), under }); }
-    const c0_ = performance.now(); pipe.render(); if (window.__pf) (window.__pf.cpu ||= []).push(performance.now() - c0_);
-    if (!Q.has('shot') && !Q.has('dpr') && entered && !document.hidden) { // adaptive resolution: drop the render scale while frames run long, try to win it back later
+    const c0_ = performance.now(); pipe.render(); if (window.__pf) (window.__pf.cpu ||= []).push(performance.now() - c0_); if (Q.has('gpu')) { const q0 = performance.now(); renderer.resolveTimestampsAsync('render').then(() => (window.__gpu ||= []).push([performance.now(), renderer.info.render.timestamp])); renderer.backend.device.queue.onSubmittedWorkDone().then(() => (window.__done ||= []).push(performance.now() - q0)); }
+    if (!Q.has('shot') && !Q.has('dpr') && entered && !cine && !document.hidden) { // adaptive resolution: drop the render scale while frames run long, try to win it back later
       const ad = window.__ad || (window.__ad = { sum: 0, n: 0, t: tm, hold: 0, failAt: -1e9 }); ad.sum += min(dt, 0.1); ad.n++;
       if (tm - ad.t > 2.5) { const ms = ad.sum / ad.n * 1000; ad.sum = ad.n = 0; ad.t = tm;
         // (quality first: the scale only gives way below ~30 fps and never under 0.8; a 60 Hz display that misses a frame now and then
         // averages above 17 ms, which must not drag the image down to a blocky half resolution)
         if (ms > 30 && dynK > 0.81) { if (tm - ad.hold < 6) ad.failAt = tm; dynK = max(0.8, dynK - 0.1); ad.hold = tm; refit = true; }
         else if (ms < 24 && dynK < 0.99 && tm - ad.hold > 10 && tm - ad.failAt > 45) { dynK = min(1, dynK + 0.1); ad.hold = tm; refit = true; } } }
-    if (Q.has('dbg')) { window.__scene = scene; window.__sun = sun; window.__dynK = dynK; }
+    if (Q.has('dbg')) { window.__scene = scene; window.__sun = sun; window.__sh = sh; window.__dynK = dynK; }
     if (++frames == 3) document.title = 'ready';
     if (Q.has('hide') && frames < 30) { const hs = Q.get('hide').split(','); scene.traverse(o => { if (o.isMesh && o.material && o.material.name) { const k = o.material.name; if (hs.some(h => k.startsWith(h))) o.material.visible = false; } }); } // (profiling: hide materials by key)
     if (Q.has('stats') && frames == 12) { const agg = {}; scene.traverse(o => { if (!o.isMesh || !o.visible) return; const g = o.geometry, n = (g.index ? g.index.count : g.attributes.position.count) / 3 * (o.isInstancedMesh ? o.count : 1), k = (o.material.name || o.material.type) + (o.isInstancedMesh ? '*' : ''); agg[k] = (agg[k] || 0) + n; }); window.__top = Object.entries(agg).sort((x, y) => y[1] - x[1]).slice(0, 12).map(([k, n]) => k + '=' + (n / 1e6).toFixed(2) + 'M').join(' '); console.log('TOP ' + Object.entries(agg).sort((x, y) => y[1] - x[1]).slice(0, 9).map(([k, n]) => k + '=' + (n / 1e6).toFixed(2) + 'M').join(' ')); }
