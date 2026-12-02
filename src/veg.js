@@ -1,8 +1,10 @@
 import * as T from 'three';
 import { LOW, R, HW, PI, TAU, sin, cos, abs, max, min, hypot, floor, sm, lerp, wrap, noise, fbm, rng, P, frame, patch, TREESPOTS } from './common.js';
 import { birchHooks, grassHooks, blobNodes } from './tsl_foliage.js';
-import { lpBamboo, branchTree, clumpCardMat, facetRock, cliffBlock, scaleCards } from './trees.js';
-import { KNOLLS, stamp, terrain, grassMask, siteDist, waterLevel, TD, TP, biome, riverZ, riverW, pathZ, falls, fallC, trailDist, autumn, gorgeM, groundCol, raftZ } from './terrain.js';
+import { lpBamboo, branchTree, clumpCardMat, facetRock, cliffBlock, scaleCards, barkPaint } from './trees.js';
+import { woodSkin } from './wood.js';
+import { ginkgoForm } from './ginkgo.js';
+import { KNOLLS, stamp, terrain, grassMask, siteDist, waterLevel, TD, TP, biome, riverZ, riverW, pathZ, falls, fallC, trailDist, autumn, gorgeM, groundCol, raftZ, GINKGO, pools, POOLS_ON } from './terrain.js';
 
 // grass as in The Witness: a tuft of narrow curved blades whose normals all point straight up, so the grass takes exactly the light
 // of the ground it grows from and melts into it; dark at the root, lighter at the tip
@@ -92,7 +94,7 @@ export function buildVeg(scene, tex, colliders, blocked) {
   // the autumn wood's floor: low rounded shrubs of small leaves, drawn like the crowns (long flat fern strips read as orange wedges)
   for (const [sd, tn] of [[26, [0.74, 0.18, 0.012]], [27, [0.6, 0.07, 0.015]], [28, [0.82, 0.36, 0.02]]]) { const b = shrub(sd, tn, 0.8, 0.75, 0.8), l = []; bushes.push({ leaf: b.trunk, mat: styM, list: l, fern: 1 }, { leaf: b.cards, mat: clumpCardMat(5), list: l, fern: 2 }); }
   const slopeDeg = (t, z, d = 1.5) => Math.atan(Math.hypot((terrain(t + d / R, z) - terrain(t - d / R, z)) / (2 * d), (terrain(t, z + d) - terrain(t, z - d)) / (2 * d))) * 57.3;
-  const inFall = (t, z) => z < riverZ(t) && falls.some(f => abs(wrap(t - f.t) * R - fallC(f, z)) < 6);
+  const inFall = (t, z) => z < riverZ(t) && falls.some((f, i) => abs(wrap(t - f.t) * R - fallC(f, z)) < (i || !POOLS_ON ? 6 : 15)); // (the first comes down through its basins)
   const stp = (t, z, d = 1.2) => abs(terrain(t + d / R, z) - terrain(t - d / R, z)) + abs(terrain(t, z + d) - terrain(t, z - d));
   // seat a rock: lowest ground under its footprint, then bury a little, so no edge ever hangs in the air
   const seat = (t, z, sc) => { let g = terrain(t, z); for (let k = 0; k < 6; k++) { const a = k / 6 * TAU; g = min(g, terrain(t + cos(a) * sc * 0.8 / R, z + sin(a) * sc * 0.8)); } return g - 0.1 * sc; };
@@ -111,6 +113,7 @@ export function buildVeg(scene, tex, colliders, blocked) {
     if (abs(z) > HW - 7 && r() < 0.85) continue; // not a row of trees along the glass end wall
     const x = R * cos(t), y = R * sin(t), f = fbm(x * 0.022 + 11, y * 0.022, z * 0.022, 3), h = terrain(t, z);
     const bB = biome(t, 'bamboo'), bMp = biome(t, 'maple'), bA = biome(t, 'alpine'), bMs = biome(t, 'marsh'), bF = biome(t, 'meadow');
+    if (hypot(wrap(t - GINKGO.t) * R, z - GINKGO.z) < 30) continue; // (nothing else grows on the ginkgo's island but grass and a few bushes)
     const aut = autumn(t, z), dens0 = (1 - 0.45 * bA * sm(30, 8, abs(z - pathZ(t)))) * max(0.012 + 0.06 * bMp, 0.85 * sm(-0.05, 0.22, f)) * sm(3, 9, abs(z - pathZ(t))) * (1 - 0.55 * bB) * (1 - 0.93 * bMs) * (1 - bF * sm(-HW + 2, -HW + 10, z));
     const dens = max(dens0, (0.16 + 0.5 * sm(-0.12, 0.18, fbm(x * 0.022 + 210, y * 0.022, z * 0.03, 2))) * sm(0.4, 0.8, aut)); // (thick stands and open glades by turns)
     // the strip between the path and the river is kept open (a few specimen trees only), so the walk always looks out over the water to the far bank
@@ -186,6 +189,8 @@ export function buildVeg(scene, tex, colliders, blocked) {
           Cw.setRGB(...(hb < 0.4 ? [0.72, 0.66, 0.56] : hb < 0.75 ? [0.76, 0.66, 0.52] : [0.8, 0.75, 0.64]).map(x => x * v0 * gk * 0.6)); /* the same warm grey as the rock of the slope they are set in (lighter blocks read as a pile of boxes) */ /* warm greys and ochres, as the rock of The Witness */
           ledges[floor(rr() * ledges.length)].list.push([M, Cw.clone()]); }
         if (full < 10) break; topY -= H * (0.72 + 0.2 * rr()); if (topY - foot < 1.5) break; } } }
+  if (POOLS_ON) { // the basins' stair: great stones at its bends and along the far side, bushes between
+    const rb = rng(771), f = falls[0], Pq = pools(); for (let k = 0; k < 26; k++) { const z = lerp(Pq[0].z - 3, Pq[8].z + 2, rb()), sd = rb() < 0.5 ? -1 : 1, x = fallC(f, z) + sd * (sd < 0 ? 16 + 1.6 * rb() : 13 + 3 * rb()), t = f.t + x / R, sc = 0.7 + 1.5 * rb() * rb(); if (k % 3) rocks[floor(rb() * 5)].list.push(frame(t, z, seat(t, z, sc) - 0.1, rb() * TAU, sc).clone()); else for (const b of bushes.filter(q => q.list === bushes[0].list).slice(0, 1)) b.list.push(frame(t, z, terrain(t, z) - 0.1, rb() * TAU, 0.8 + 0.5 * rb()).clone()); } }
   { // the bare banks: here and there a group of stones that has come down to the water, one large and a few small about it, with a low bush behind
     const rb = rng(20261), got = [];
     for (let i = 0; i < 14000 && got.length < 320; i++) { const t = rb() * TAU, sd = rb() < 0.5 ? 1 : -1, z = riverZ(t) + sd * (riverW(t) - 0.6 + 4.6 * Math.pow(rb(), 1.6)), wl = waterLevel(t, z), h = terrain(t, z);
@@ -278,6 +283,14 @@ export function buildVeg(scene, tex, colliders, blocked) {
     const V_ = new T.Vector3(), B_ = new T.Vector3(), solid = [...HEAP, ...ledges.flatMap(k => k.list.map(([m]) => [m, null]))].map(([m, bb]) => { const c = new T.Vector3().setFromMatrixPosition(m), sc = new T.Vector3().setFromMatrixScale(m); return { inv: m.clone().invert(), c, rr: (max(sc.x, sc.y, sc.z) * 1.8) ** 2, h: bb ? bb.getSize(new T.Vector3()).multiplyScalar(0.5) : null, o: bb ? bb.getCenter(new T.Vector3()) : null }; });
     const buried = m => { B_.setFromMatrixPosition(m); const l = hypot(B_.x, B_.y); for (const up of [0.7, 1.5]) for (const q of solid) { V_.set(B_.x * (1 - up / l), B_.y * (1 - up / l), B_.z); if (V_.distanceToSquared(q.c) > q.rr) continue; V_.applyMatrix4(q.inv); if (q.h) { V_.sub(q.o); if ((V_.x / q.h.x) ** 2 + (V_.y / q.h.y) ** 2 + (V_.z / q.h.z) ** 2 < 0.9) return true; } else if (max(abs(V_.x), abs(V_.y), abs(V_.z)) < 0.95) return true; } return false; };
     let n0 = 0, n1 = 0; for (const k of kinds) { n0 += k.list.length; k.list = k.list.filter(m => !buried(m)); n1 += k.list.length; } if (typeof window != 'undefined') window.__buried = [n0, n0 - n1]; }
+  { // the great ginkgo: its wood one solid, its crown some eighty masses of gold leaves, each a whole crown of the clump cards
+    const G_ = GINKGO, f = ginkgoForm(), M0 = frame(G_.t, G_.z, waterLevel(G_.t, G_.z) + G_.top - 0.15, 0).clone(), bp = barkPaint(false), v5 = new T.Vector3();
+    const wg = woodSkin(f.limbs, 77, { flute: 0.3, gnarl: 0.5, paint: (v, o) => bp(v5.set(v.x, v.y + 0.6, v.z), 0.35 + 0.65 * o).map((c, i) => c * [1.5, 1.4, 1.25][i]) }); wg.scale(f.K, f.K, f.K);
+    const wm = new T.Mesh(wg, patch(new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.92 }), { key: 'ginkgo', ...birchHooks() })); wm.applyMatrix4(M0); wm.castShadow = wm.receiveShadow = true; scene.add(wm);
+    const vs = [[91, 'round', [0.9, 0.5, 0.03]], [93, 'camphor', [0.92, 0.56, 0.04]], [95, 'autumn', [0.86, 0.43, 0.02]]].map(([sd, fm, tn]) => [branchTree(sd, fm, tn).cards, branchTree(sd, fm, tn, true).cards].map(g => { g.computeBoundingBox(); const c = g.boundingBox.getCenter(new T.Vector3()), z = g.boundingBox.getSize(new T.Vector3()), k = 2 / max(z.x, z.z); g.translate(-c.x, -c.y, -c.z); const a = g.attributes.cen.array; for (let i = 0; i < a.length; i += 4) { a[i] -= c.x; a[i + 1] -= c.y; a[i + 2] -= c.z; } return scaleCards(g, k); }));
+    const ls = vs.map(() => []), rg = rng(555), T1 = new T.Matrix4(), S1 = new T.Matrix4(), R1 = new T.Matrix4();
+    for (const { p, s } of f.crowns) { const k = s * 5.4; ls[floor(rg() * vs.length)].push(M0.clone().multiply(T1.makeTranslation(p.x * f.K, p.y * f.K, p.z * f.K)).multiply(R1.makeRotationY(rg() * TAU)).multiply(S1.makeScale(k, k * 0.86, k))); }
+    vs.forEach(([hi, lo], i) => { inst(hi, clumpCardMat(0), ls[i], true, 110); inst(lo, clumpCardMat(4), ls[i], true, -110); }); }
   for (const k of kinds) { inst(k.trunk, styM, k.list, true, 90); inst(k.trunkLo, styM, k.list, true, -90); inst(k.cards, clumpCardMat(k.ntex || 0), k.list, true, 90); inst(k.loCards, clumpCardMat(4), k.list, true, -90); }
   if (LOW) { // on phones far trees have no shadow (the shadow map reaches some 85 m): beyond it each stands on a soft dark pool of its own
     // shade, a little toward the side away from the sun, so the wood sits on the ground instead of floating over smooth turf

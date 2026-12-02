@@ -1,6 +1,6 @@
 import * as T from 'three';
 import { R, HW, TAU, abs, max, min, hypot, floor, wrap } from './common.js';
-import { terrain, waterLevel, riverZ, riverW, riverLift, pathZ, sites, bridges, decks, biome, TP, TD, falls, fallC, tribAt, tribSpan, TRAILS } from './terrain.js';
+import { terrain, waterLevel, riverZ, riverW, riverLift, pathZ, sites, bridges, decks, biome, TP, TD, falls, fallC, tribAt, tribSpan, pools, POOLS_ON, TRAILS } from './terrain.js';
 
 // terrain plausibility: every rule is something a real landscape obeys; the report lists how often each is broken and where
 const slope = (t, z, d = 1.5) => { const a = (terrain(t + d / R, z) - terrain(t - d / R, z)) / (2 * d), b = (terrain(t, z + d) - terrain(t, z - d)) / (2 * d); return Math.atan(hypot(a, b)) * 57.3; };
@@ -17,7 +17,7 @@ export function terrainCheck(world, veg) {
   // 2 the river has a bed: the centre line lies below the surface by a real depth, and the banks hold it in
   { const bad = [], spill = []; for (const t of ts) { const rz = riverZ(t), w = riverW(t), wl = waterLevel(t, rz), d = wl - terrain(t, rz);
       if (d < 0.6 && abs(wrap(t - TD)) * R > 8 && abs(wrap(t - TP)) * R > 8) bad.push(`${fmt(t, rz)} depth ${d.toFixed(2)}m`);
-      for (const s of [-1, 1]) { const zb = rz + s * (w + 4); if (!(t > 3.07 && t < 3.49) && abs(zb) < HW - 2 && terrain(t, zb) < wl - 0.1 && biome(t, 'marsh') < 0.3 && !(s < 0 && falls.some(f => abs(wrap(t - f.t)) * R < 12))) { spill.push(`${fmt(t, zb)} bank ${(terrain(t, zb) - wl).toFixed(2)}m`); break; } } }
+      for (const s of [-1, 1]) { const zb = rz + s * (w + 4); if (!(t > 3.07 && t < 3.49) && !(s < 0 && t > TD && t < TD + 0.36) /* (the basin below the dam runs wider on its far side) */ && abs(zb) < HW - 2 && terrain(t, zb) < wl - 0.1 && biome(t, 'marsh') < 0.3 && !(s < 0 && falls.some(f => abs(wrap(t - f.t)) * R < 12))) { spill.push(`${fmt(t, zb)} bank ${(terrain(t, zb) - wl).toFixed(2)}m`); break; } } }
     rule('河道有足够水深（≥0.6m）', bad, N); rule('河岸高于水面（不漫出河道）', spill, N, 6); }
   // 3 the river is never a ditch
   { const bad = []; for (const t of ts) if (riverW(t) * 2 < 9) bad.push(`${fmt(t, riverZ(t))} width ${(riverW(t) * 2).toFixed(1)}m`); rule('河宽 ≥ 9m', bad, N); }
@@ -43,7 +43,7 @@ export function terrainCheck(world, veg) {
     for (let i = 0; i < pts.length; i++) for (let j = i + 1; j < pts.length && (pts[j][0] - pts[i][0]) * R < 3.5; j++) if (pts[i][2] != pts[j][2] && hypot((pts[j][0] - pts[i][0]) * R, pts[j][1] - pts[i][1]) < 3.5) { mix.push(fmt(pts[i][0], pts[i][1])); break; }
     rule('树不长在水里', wet, n); rule('大树不长在 >42° 的陡坡', steep, n, floor(n * 0.01)); rule('雪线以上没有阔叶树', high, n); rule('针叶林、阔叶林不混杂（3.5m 内）', mix, n, floor(n * 0.02)); }
   // 8b side streams: the surface only drops toward the river, and the bed lies below the stream's banks
-  { const up = [], over = []; let n = 0; for (const f of falls) { const [zs, z0] = tribSpan(f); let prev = -1e9; for (let z = zs + 0.25; z < z0; z += 0.5) { n++; const lv = tribAt(f, z); if (lv == null) continue; if (lv > prev + 0.01 && prev > -1e9) up.push(`${fmt(f.t, z)} +${(lv - prev).toFixed(2)}m`); prev = lv;
+  { const up = [], over = []; let n = 0; for (const f of falls) { const [zs, z0_] = tribSpan(f), z0 = POOLS_ON && f === falls[0] ? pools()[0].z - 4 : z0_; /* (below, the basins have rims of their own) */ let prev = -1e9; for (let z = zs + 0.25; z < z0; z += 0.5) { n++; const lv = tribAt(f, z); if (lv == null) continue; if (lv > prev + 0.01 && prev > -1e9) up.push(`${fmt(f.t, z)} +${(lv - prev).toFixed(2)}m`); prev = lv;
       const t = f.t + fallC(f, z) / R, g = terrain(t, z), side = min(terrain(t + 4 / R, z), terrain(t - 4 / R, z)); const nearStep = [-1.2, -0.6, 0.6, 1.2].some(q => (tribAt(f, z + q) ?? lv) != lv); if (z < z0 - 4 && !nearStep && (g > lv - 0.3 || side < lv + 0.2)) over.push(`${fmt(t, z)} bed ${(g - lv).toFixed(1)} bank ${(side - lv).toFixed(1)}`); } }
     rule('支流水面只往河的方向下降', up, n); rule('支流河床低于水面、两岸高于水面', over, n, floor(n * 0.03)); }
   // 8c mountain trails: walkable all the way, dry, and reaching a summit well above the valley

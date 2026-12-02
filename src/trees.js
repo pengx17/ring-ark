@@ -152,7 +152,7 @@ function needlePine(seed, tint, lo = false) {
 }
 // bark: a deep, quiet brown, cooler and darker towards the foot, darker still in the hollows; broad streaks a little warmer or greyer run
 // up it, so it is never one flat colour (the trunks of The Witness stay dark in full sun, and the crowns shine against them)
-const barkPaint = birch => (v, open) => { const u = sm(-0.4, 5, v.y), n = noise(v.x * 2.2 + 3, v.y * 0.3, v.z * 2.2), k = (0.75 + 0.25 * u) * (0.35 + 0.65 * open) * (1 + 0.4 * n);
+export const barkPaint = birch => (v, open) => { const u = sm(-0.4, 5, v.y), n = noise(v.x * 2.2 + 3, v.y * 0.3, v.z * 2.2), k = (0.75 + 0.25 * u) * (0.35 + 0.65 * open) * (1 + 0.4 * n);
   if (birch) { const f = sm(-0.4, 0.6, v.y), o = 0.7 + 0.3 * open; return [lerp(0.1, 0.62, f) * o, lerp(0.09, 0.6, f) * o, lerp(0.08, 0.55, f) * o]; } /* (the black marks are drawn per pixel: birchMarks in tsl_foliage.js) */
   return [(0.072 + 0.014 * n) * k, (0.057 + 0.005 * n) * k, (0.048 - 0.003 * n) * k]; };
 export function branchTree(seed, form, tint, lo = false) {

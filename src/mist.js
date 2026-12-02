@@ -9,8 +9,8 @@ import { terrain, waterLevel, riverZ, riverW, biome, gorgeM, TD, autumn } from '
 function mistMap() {
   const w = 768, h = 96, d = new Uint16Array(w * h * 4), hf = T.DataUtils.toHalfFloat;
   for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) { const t = (i + 0.5) / w * TAU, z = -HW + (j + 0.5) / h * 2 * HW, wl = waterLevel(t, z), g = terrain(t, z), rz = riverZ(t), rw = riverW(t), off = ab(z - rz);
-    const marsh = biome(t, 'marsh'), gorge = gorgeM(t), bam = biome(t, 'bamboo'), au = autumn(t, z), low = 1 - sm(2, 9, g - wl), river = 1 - sm(rw, rw + 10, off), fall = Math.exp(-((wrap(t - TD - 0.035) * R / 14) ** 2)) * (1 - sm(10, 24, off));
-    const floor = mx(wl, mn(g, wl + 6)), always = 0.0045 * marsh * low * (1 - sm(20, 46, off)) + 0.004 * gorge * (1 - sm(rw + 3, rw + 16, off)) + 0.0075 * fall;
+    const marsh = biome(t, 'marsh'), gorge = gorgeM(t), bam = biome(t, 'bamboo'), au = autumn(t, z), low = 1 - sm(2, 9, g - wl), river = 1 - sm(rw, rw + 10, off), fall = Math.exp(-((wrap(t - TD - 0.11) * R / 16) ** 2)) * (1 - sm(12, 30, off));
+    const floor = mx(wl, mn(g, wl + 6)), always = 0.0045 * marsh * low * (1 - sm(20, 46, off)) + 0.004 * gorge * (1 - sm(rw + 3, rw + 16, off)) + 0.0022 * fall;
     const dawn = 0.014 * river * low + 0.016 * marsh * low + 0.010 * mx(bam, au) * (1 - sm(6, 20, g - wl)), hs = 1.8 + 5.5 * gorge + 6 * fall + 2.2 * mx(bam, au) + 0.8 * marsh, k = (j * w + i) * 4;
     d[k] = hf(floor); d[k + 1] = hf(always); d[k + 2] = hf(dawn); d[k + 3] = hf(hs); }
   const tx = new T.DataTexture(d, w, h, T.RGBAFormat, T.HalfFloatType); tx.wrapS = T.RepeatWrapping; tx.magFilter = tx.minFilter = T.LinearFilter; tx.needsUpdate = true; return tx; }

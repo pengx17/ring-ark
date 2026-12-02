@@ -5,8 +5,9 @@ import { dressMats } from './tsl_props.js';
 import { R, HW, W, PI, TAU, WATER, sin, cos, abs, max, min, hypot, sm, lerp, wrap, noise, rng, P, frame, patch, Builder, setColor, merge } from './common.js';
 import { pavilion, pagoda, eastRoof } from './east.js';
 import { facetRock } from './trees.js';
+import { ginkgoForm } from './ginkgo.js';
 import { buildVillages, waterTown } from './village.js';
-import { terrain, sites, bridges, decks, LIFT, MID, TP, TD, STEPS, TRAILS, waterLevel, riverLift, riverZ, riverW, pathZ, LOCKZ, DAMG, raftZ } from './terrain.js';
+import { terrain, sites, bridges, decks, LIFT, MID, TP, TD, STEPS, TRAILS, waterLevel, riverLift, riverZ, riverW, pathZ, LOCKZ, LOCKDZ, DAMZ, SPLASH, sag, GINKGO, raftZ, pools, POOLS_ON, poolR, falls, fallC } from './terrain.js';
 
 const DARK = [0.32, 0.25, 0.2];
 // (village houses are built in src/village.js)
@@ -38,14 +39,14 @@ function lockAt(B, scene, mats, t, zl, lo, hi, crest) {
   for (const sx of [-1, 1]) for (const zz of [-5.2, 7.2]) B.box('metalDark', 0.5, H + 1.6, 0.5, sx * 3.1, bot + (H + 1.6) / 2, zz).box('metalDark', 0.3, 0.3, 6.6, 0, crest + 1.2, zz);
   B.at(new T.Matrix4());
   const M = new T.Matrix4(), mk = (g, m) => { const o = new T.Mesh(g, m); o.matrixAutoUpdate = false; o.castShadow = true; scene.add(o); return o; };
-  const water = mk(new T.PlaneGeometry(6, 12.6).rotateX(-PI / 2), new T.MeshStandardMaterial({ color: 0x123c4a, roughness: 0.35, metalness: 0 })); water.castShadow = false;
+  const water = mk(new T.PlaneGeometry(6, 12.6).rotateX(-PI / 2), new T.MeshStandardMaterial({ color: 0x1b5560, roughness: 1, metalness: 0 })); water.castShadow = false;
   const gm = new T.MeshStandardMaterial({ color: 0x5a4632, roughness: 0.9 }), gH = hi - lo + 3.5, gate = () => { const p = [new T.BoxGeometry(6, gH, 0.4)]; for (let y = 1.2; y < gH; y += 2.6) p.push(new T.BoxGeometry(6, 0.45, 0.8).translate(0, y - gH / 2, 0)); for (const x of [-2.8, -1, 1, 2.8]) p.push(new T.BoxGeometry(0.3, gH, 0.66).translate(x, 0, 0)); return mergeGeometries(p); }, gU = mk(gate(), gm), gD = mk(gate(), gm); // (a frame of timbers, ribs every few metres)
   const L = { t, z: zl, lo, hi, level: lo, up: 1, dn: 0, base, water, gU, gD }, pD = new T.Vector3(0, 0, 7.2).applyMatrix4(base), zU = wrap(Math.atan2(pD.x, -pD.y) - t) > 0 ? -5.2 : 7.2, zD = 2 - zU; // zU: the gate the boat meets first
   L.set = (level, up, dn) => { L.level = level; L.up = up; L.dn = dn;
     water.matrix.copy(base).multiply(M.makeTranslation(0, level, 1)); water.matrixWorldNeedsUpdate = true;
     gU.matrix.copy(base).multiply(M.makeTranslation(0, lo - 3 + gH / 2 - up * (gH - 0.4), zU)); gU.matrixWorldNeedsUpdate = true;
     gD.matrix.copy(base).multiply(M.makeTranslation(0, lo - 3 + gH / 2 - dn * (gH - 0.4), zD)); gD.matrixWorldNeedsUpdate = true; };
-  L.idle = () => L.set(abs(wrap(t - TD)) < 0.01 ? hi : lo, 1, 0); L.idle(); // gates are open when sunk into the sill
+  L.idle = () => L.set(abs(wrap(t - TD)) < 0.1 ? hi : lo, 1, 0); L.idle(); // gates are open when sunk into the sill
   return L;
 }
 
@@ -201,127 +202,75 @@ export function buildWorld(scene, mats) {
 
   // (the wall outlets were removed with the solid wall: the side streams now simply rise in the mountains)
 
-  // ---- the dam across the main river and the pump station that lifts water back into the reservoir
+  // ---- the dam across the main river and the pump station that lifts water back into the reservoir: plain pale concrete, whose size is told only by small
+  // things: a thin railing, a row of lamp posts, a service door
   {
-    const RES = WATER + LIFT, zc = riverZ(TD), w = riverW(TD), top = RES + 1.3, LO = WATER + MID, bot = LO - 2.6, H = top - bot, G = DAMG, GH = H + 4.4;
-    let L0 = w + 18, L1 = w + 18; for (let s = w + 3; s < w + 18; s++) if (terrain(TD - 0.012, zc - s) > top - 0.2) { L0 = s; break; } for (let s = w + 3; s < w + 18; s++) if (terrain(TD - 0.012, zc + s) > top - 0.2) { L1 = s; break; }
-    const span = L0 + L1 + 8, mid = (L1 - L0) / 2, xs = mid;
-    B.at(frame(TD, zc + mid, 0, PI / 2)); // local X runs across the river (toward -z), local +Z points downstream
-    // The dam: a wall that spreads at its foot like a skirt, two great water-gate towers on either side of a spillway whose water lies on the curve and comes
-    // down the last part in three steps, tall blind arches beside them, and along the top a roofed gallery with a many-tiered hall over the water: the
-    // reach's landmark, known by its roofs from across the drum
-    const zb = y => 2 + 9.5 * Math.pow(min(1, max(0, (top - y) / H)), 2.1), PALE = [0.84, 0.88, 0.94], FACE = [0.74, 0.79, 0.87], DEEP = [0.55, 0.6, 0.69], SILL = [0.92, 0.94, 0.97];
-    const skirt = (u0, u1, off, y0, y1, c, back = -2, lean = 0, foot = off) => { const n = 20, pos = [], quad = (a, b, cc, d) => pos.push(...a, ...b, ...cc, ...a, ...cc, ...d); // (lean: how much narrower at the top on each side)
-      for (let k = 0; k < n; k++) { const ya = lerp(y0, y1, k / n), yb = lerp(y0, y1, (k + 1) / n), za = zb(ya) + lerp(foot, off, Math.sqrt(k / n)), zc_ = zb(yb) + lerp(foot, off, Math.sqrt((k + 1) / n)), la = lean * k / n, lb = lean * (k + 1) / n;
-        quad([u0 + la, ya, za], [u1 - la, ya, za], [u1 - lb, yb, zc_], [u0 + lb, yb, zc_]); quad([u1 - la, ya, za], [u1 - la, ya, back], [u1 - lb, yb, back], [u1 - lb, yb, zc_]); quad([u0 + la, ya, back], [u0 + la, ya, za], [u0 + lb, yb, zc_], [u0 + lb, yb, back]);
-        quad([u1 - la, ya, back], [u0 + la, ya, back], [u0 + lb, yb, back], [u1 - lb, yb, back]); }
-      quad([u0 + lean, y1, zb(y1) + off], [u1 - lean, y1, zb(y1) + off], [u1 - lean, y1, back], [u0 + lean, y1, back]);
-      const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new T.BufferAttribute(new Float32Array(pos.length / 3 * 2), 2)); g.computeVertexNormals(); B.add('slab', g, 0, 0, 0, { c }); };
-    // a panel with a round-headed opening, w wide between its edges, its head's crown at yt
-    const archPanel = (u0, u1, y0, y1, z0, z1, rib, c) => { const q = new T.Shape(), hw = (u1 - u0) / 2 - rib, cx = (u0 + u1) / 2, yc = y1 - 1.1 - hw; q.moveTo(u0, y0); q.lineTo(u0 + rib, y0); q.lineTo(u0 + rib, yc); q.absarc(cx, yc, hw, PI, 0, true); q.lineTo(u1 - rib, y0); q.lineTo(u1, y0); q.lineTo(u1, y1); q.lineTo(u0, y1); q.closePath();
-      const g = new T.ExtrudeGeometry(q, { depth: z1 - z0, bevelEnabled: false, curveSegments: 14 }); g.translate(0, 0, z0); g.setAttribute('uv', new T.BufferAttribute(new Float32Array(g.attributes.position.count * 2), 2)); B.add('slab', g, 0, 0, 0, { c }); };
-    const rail = (u0, u1, z) => { B.box('slab', u1 - u0, 1.0, 0.4, (u0 + u1) / 2, top + 0.5, z, { c: PALE }).box('slab', u1 - u0 + 0.1, 0.16, 0.6, (u0 + u1) / 2, top + 1.06, z, { c: SILL }); };
-    const lamp_ = (x, y, z) => { B.box('lampGlow', 0.3, 0.42, 0.3, x, y, z); lamps.push({ p: new T.Vector3(x, y, z).applyMatrix4(B.base), t: TD }); };
-    for (let u = -20; u <= 20; u += 8) { const cp = new T.Vector3(xs + u, 0, 15).applyMatrix4(B.base); keepOut.push({ t: Math.atan2(cp.x, -cp.y), z: cp.z, r: 8 }); } // (no tree before its foot)
-    const GA = [[-span / 2, xs - G - 8.4], [xs + G + 8.8, span / 2]];
-    for (const [ua, ub] of GA) { const ww = ub - ua; if (ww < 2) continue; const n = max(1, Math.round(ww / 4.2)), p = ww / n;
-      skirt(ua, ub, -0.5, bot, top, DEEP); // the wall behind the arches
-      for (let k = 0; k <= n; k++) { const u = ua + k * p; skirt(u - 0.65, u + 0.65, 0.5, bot, top - 1.6, FACE); }
-      for (let k = 0; k < n; k++) archPanel(ua + k * p, ua + (k + 1) * p, top - 9, top - 1.4, 1.0, zb(top - 6) + 0.35, 0.72, FACE);
-      B.box('slab', ww + 0.6, 0.5, 3.6, (ua + ub) / 2, top - 1.3, 1.6, { c: SILL }).box('slab', ww + 0.3, 0.45, 2.6, (ua + ub) / 2, top - 1.75, 1.7, { c: PALE }).box('slab', ww, 0.9, 4, (ua + ub) / 2, top - 0.5, 0, { c: PALE });
-      skirt(ua, ub, 0.95, bot, LO + 3.2, PALE); // a plain plinth at the water
-      rail(ua, ub, 1.85); rail(ua, ub, -1.85); }
-    // the gallery along the top: red posts, a long tiled roof
-    for (const [ua, ub] of GA) { const ww = ub - ua, um = (ua + ub) / 2; if (ww < 4) continue; const n = max(2, Math.round(ww / 2.6));
-      for (let k = 0; k <= n; k++) for (const sz of [-1, 1]) { const u = ua + 0.5 + (ww - 1) * k / n; B.cyl('beam', 0.15, 0.17, 3.0, u, top + 1.5, sz * 1.62, { seg: 8, c: [0.95, 0.36, 0.26] }); }
-      for (const sz of [-1, 1]) B.box('beam', ww, 0.24, 0.2, um, top + 2.9, sz * 1.62, { c: DARK });
-      const rf = eastRoof(ww / 2 + 0.6, 2.7, ww / 2 - 1.4, 1.5, 0.35, 8); B.add('roof', rf.top, um, top + 3.05, 0, { c: [0.82, 0.86, 0.9] }); B.add('beam', rf.under, um, top + 2.92, 0, { c: [0.42, 0.36, 0.32] }); B.box('roof', ww - 2.6, 0.3, 0.34, um, top + 4.65, 0, { c: [0.6, 0.63, 0.68], tile: 0.8 });
-      for (let k = 1; k < n; k += 2) lamp_(ua + 0.5 + (ww - 1) * k / n, top + 2.45, 1.62); }
-    // a water gate's house on the towers' tops: open below for the walk and the boats, whitewashed above, two roofs
-    const house = (x, z, w, d, y, up) => { B.push(x, y, z);
-      for (const sx of [-1, 1]) for (const sz of [-1, 1]) B.box('slab', 1.3, up, 1.5, sx * (w / 2 - 0.65), up / 2, sz * (d / 2 - 0.75), { c: PALE });
-      for (const sz of [-1, 1]) B.box('slab', w, 1.0, 1.1, 0, up - 0.5, sz * (d / 2 - 0.75), { c: PALE }); B.box('slab', w + 0.9, 0.45, d + 0.9, 0, up + 0.2, 0, { c: SILL });
-      const hw_ = w * 0.4, hd = d * 0.36, hh = 2.9, y0 = up + 0.4; B.box('lime', 2 * hw_, hh, 2 * hd, 0, y0 + hh / 2, 0, { c: [0.95, 0.93, 0.88], tile: 3 });
-      for (const sx of [-1, 1]) for (const sz of [-1, 1]) B.cyl('beam', 0.17, 0.19, hh, sx * (hw_ + 0.05), y0 + hh / 2, sz * (hd + 0.05), { seg: 8, c: [0.95, 0.36, 0.26] });
-      for (const sz of [-1, 1]) for (let k = -1; k <= 1; k++) B.box(k ? 'winDark' : 'winLit', hw_ * 0.46, 1.5, 0.14, k * hw_ * 0.62, y0 + 1.5, sz * (hd + 0.03), { c: k ? [1, 1, 1] : [0.9, 0.6, 0.3] });
-      for (const sx of [-1, 1]) B.box('winDark', 0.14, 1.5, hd * 0.9, sx * (hw_ + 0.03), y0 + 1.5, 0);
-      const r1 = eastRoof(hw_ + 1.7, hd + 1.7, 0.5, 1.5, 0.75, 8); B.add('roof', r1.top, 0, y0 + hh, 0, { c: [0.8, 0.84, 0.88] }); B.add('beam', r1.under, 0, y0 + hh - 0.14, 0, { c: [0.42, 0.36, 0.32] });
-      const h2 = 1.7, y2 = y0 + hh + 0.95; B.box('lime', hw_ * 1.15, h2, hd * 1.15, 0, y2 + h2 / 2, 0, { c: [0.95, 0.93, 0.88], tile: 3 }); for (const sz of [-1, 1]) B.box('winLit', hw_ * 0.5, 0.8, 0.12, 0, y2 + 0.95, sz * (hd * 0.575 + 0.04), { c: [0.9, 0.6, 0.3] });
-      const r2 = eastRoof(hw_ * 0.58 + 1.5, hd * 0.58 + 1.5, 0.35, 2.1, 0.8, 8); B.add('roof', r2.top, 0, y2 + h2, 0, { c: [0.8, 0.84, 0.88] }); B.add('beam', r2.under, 0, y2 + h2 - 0.14, 0, { c: [0.42, 0.36, 0.32] }); B.cyl('roof', 0.08, 0.28, 1.3, 0, y2 + h2 + 2.5, 0, { seg: 8, c: [0.6, 0.63, 0.68] }); B.pop(); };
-    // the left tower, solid, with one deep arch up its front; the lock is the right one
-    { const ua = xs - G - 8.2, ub = xs - G - 0.5, um = (ua + ub) / 2; skirt(ua, ub, 1.3, bot, top, DEEP, -3, 0.5); for (const [a, b] of [[ua - 0.3, ua + 2.1], [ub - 2.1, ub + 0.3]]) skirt(a, b, 3.0, bot, top - 1.2, PALE, -3, 0.25);
-      archPanel(ua + 0.5, ub - 0.5, top - 10, top - 1, 1.6, zb(top - 6) + 2.75, 1.68, PALE); B.box('slab', ub - ua + 1.2, 0.7, 9.2, um, top - 0.45, 0.9, { c: SILL }); skirt(ua - 0.7, ub + 0.7, 3.5, bot, LO + 3.2, FACE, -3);
-      house(um, 0.9, ub - ua, 8.2, top, 4.3); }
-    { const um = xs + G + 4.6; for (const sx of [-1, 1]) { const a = um + sx * 4.15; skirt(a - 0.75, a + 0.75, 3.0, bot, top - 0.2, PALE, -5.5, 0.1); } house(um, 0.9, 9.8, 8.2, top, 5.4); }
-    // the spillway: the curve, the piers that part the water at the top, the steps at its foot
-    const ST = [[LO + 6.6, 0], [LO + 4.4, 2.6], [LO + 2.2, 5.2], [LO - 2, 7.8]], zs = y => { let z = zb(max(y, ST[0][0])); for (const [yy, d] of ST) if (y < yy + 1e-3) z = zb(ST[0][0]) + d; return z; };
-    skirt(xs - G, xs + G, -0.25, ST[0][0], RES - 0.5, DEEP); for (let k = 0; k < 3; k++) B.box('slab', 2 * G, ST[k][0] - bot, zb(ST[0][0]) + ST[k][1] + 2, xs, bot + (ST[k][0] - bot) / 2, (zb(ST[0][0]) + ST[k][1] - 2) / 2, { c: [0.62, 0.67, 0.75] });
-    B.box('slab', 2 * G, ST[0][0] - bot, zb(ST[0][0]) + 2, xs, bot + (ST[0][0] - bot) / 2, (zb(ST[0][0]) - 2) / 2, { c: DEEP });
-    { const path = [[RES + 0.02, -1.6], [RES - 0.05, 1.2]]; for (let k = 0; k <= 22; k++) { const y = lerp(RES - 0.3, ST[0][0] + 0.12, k / 22); path.push([y, zb(y) + 0.2]); }
-      for (let k = 0; k < 3; k++) { const z0 = zb(ST[0][0]) + ST[k][1], y1 = k < 2 ? ST[k + 1][0] : LO; path.push([ST[k][0] + 0.15, z0 + 2.5], [ST[k][0] - 0.25, z0 + 2.95], [y1 + 0.2, z0 + 3.2]); }
-      const L = [0]; for (let k = 1; k < path.length; k++) L.push(L[k - 1] + hypot(path[k][0] - path[k - 1][0], path[k][1] - path[k - 1][1]));
-      const sheet = (u0, u1, dz, c) => { const m = 6, pos = [], uv = [], idx = []; path.forEach(([y, z], k) => { for (let q = 0; q <= m; q++) { pos.push(lerp(u0, u1, q / m), y, z + dz); uv.push(q / m, 1 - L[k] / 34); if (k < path.length - 1 && q < m) { const a = k * (m + 1) + q; idx.push(a + m + 1, a + 1, a, a + m + 1, a + m + 2, a + 1); } } });
-        const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new T.Float32BufferAttribute(uv, 2)); g.setIndex(idx); g.computeVertexNormals(); B.add('fall', g, 0, 0, 0, { c }); };
-      sheet(xs - G, xs + G, 0, [1, 1, 1]); sheet(xs - G + 0.4, xs + G - 0.4, 0.28, [0.6, 0.6, 0.6]); sheet(xs - G + 0.9, xs + G - 0.9, 0.55, [0.4, 0.4, 0.4]); }
-    for (const u of [-G - 0.1, -G / 3, G / 3, G + 0.1]) { skirt(xs + u - 0.55, xs + u + 0.55, 1.3, top - 12, top - 0.2, PALE, -2.6, 0, -0.6); B.cyl('slab', 0.55, 0.55, 7.2, xs + u, top - 3.8, -2.6, { seg: 12, c: PALE }); }
-    for (let k = 0; k < 6; k++) smokes.push({ p: new T.Vector3(xs + (k - 2.5) * 2.3, LO + 0.6, zs(LO) + 2.6).applyMatrix4(B.base), t: TD, mist: 0.5 });
-    // the hall over the water
-    { B.push(xs, top, 0); const W1 = 2 * G + 1.4, D1 = 6.4, C1 = 3.6, RED_ = [0.95, 0.36, 0.26], LIME = [0.95, 0.93, 0.88], UND = [0.42, 0.36, 0.32], TIL = [0.8, 0.84, 0.88];
-      B.box('slab', W1 + 0.8, 0.5, D1 + 0.8, 0, -0.25, 0, { c: SILL });
-      for (let k = 0; k <= 5; k++) for (const sz of [-1, 1]) { B.cyl('beam', 0.2, 0.22, C1, -W1 / 2 + 0.5 + (W1 - 1) * k / 5, C1 / 2, sz * (D1 / 2 - 0.3), { seg: 10, c: RED_ }); if (k < 5) { B.box('beam', (W1 - 1) / 5, 0.14, 0.14, -W1 / 2 + 0.5 + (W1 - 1) * (k + 0.5) / 5, 1.0, sz * (D1 / 2 - 0.3), { c: RED_ }).box('beam', (W1 - 1) / 5, 0.1, 0.1, -W1 / 2 + 0.5 + (W1 - 1) * (k + 0.5) / 5, 0.55, sz * (D1 / 2 - 0.3), { c: RED_ }); } }
-      for (const sz of [-1, 1]) B.box('beam', W1, 0.36, 0.26, 0, C1 - 0.2, sz * (D1 / 2 - 0.3), { c: DARK });
-      const tier = (y, A, D, h, over, rise, lift, n) => { if (h) { B.box('lime', 2 * A, h, 2 * D, 0, y + h / 2, 0, { c: LIME, tile: 3 }); for (const sx of [-1, 1]) for (const sz of [-1, 1]) B.cyl('beam', 0.18, 0.18, h, sx * A, y + h / 2, sz * D, { seg: 8, c: RED_ });
-          for (const sz of [-1, 1]) { for (let k = 0; k < n; k++) B.box(k % 2 ? 'winDark' : 'winLit', 2 * A / n * 0.6, h * 0.5, 0.14, -A + 2 * A * (k + 0.5) / n, y + h * 0.52, sz * (D + 0.03), { c: k % 2 ? [1, 1, 1] : [0.9, 0.6, 0.3] }); B.box('beam', 2 * A + 0.3, 0.2, 0.24, 0, y + h - 0.1, sz * D, { c: DARK }).box('beam', 2 * A + 1.2, 0.12, 0.12, 0, y + 0.75, sz * (D + 0.75), { c: RED_ }); } for (const sx of [-1, 1]) B.box('winDark', 0.14, h * 0.5, D * 0.9, sx * (A + 0.03), y + h * 0.52, 0); B.box('slab', 2 * A + 1.7, 0.2, 2 * D + 1.7, 0, y + 0.05, 0, { c: SILL }); }
-        const rf = eastRoof(A + over, D + over, max(0.4, A - D * 0.75), rise, lift, 10); B.add('roof', rf.top, 0, y + h, 0, { c: TIL }); B.add('beam', rf.under, 0, y + h - 0.16, 0, { c: UND }); return rf; };
-      tier(C1, W1 / 2, D1 / 2, 0, 1.7, 1.7, 0.9); tier(C1 + 1.15, W1 * 0.37, D1 * 0.42, 3.4, 1.8, 1.7, 1.0, 5); tier(C1 + 5.8, W1 * 0.26, D1 * 0.35, 3.1, 1.8, 3.0, 1.1, 3);
-      B.box('roof', W1 * 0.2, 0.36, 0.36, 0, C1 + 12.0, 0, { c: [0.6, 0.63, 0.68] }); B.cyl('roof', 0.06, 0.34, 2.2, 0, C1 + 13.1, 0, { seg: 8, c: [0.6, 0.63, 0.68] }); B.pop();
-      for (const sx of [-1, 1]) lamp_(xs + sx * 3.2, top + 3.0, 2.9); }
-    decks.push({ t: TD, hw: 1.55, z0: zc + mid - span / 2, z1: zc + mid + span / 2, h0: top, h1: top, arch: 0 });
-    locks.push(lockAt(B, scene, mats, TD, zc - G - 4.6, LO, RES, top)); LOCKZ.push({ t: TD, z: zc - G - 4.6, dam: 1 }); B.at(frame(TD, zc + mid, 0, PI / 2));
-    { // reservoir works: a boom of floats across the water before the dam, open where boats head for the lock
+    const RES = WATER + LIFT, LO = WATER + MID, top = RES + 4.4, bot = LO - 4, H = top - bot, CON = [0.84, 0.83, 0.8], TP_ = [0.9, 0.89, 0.86], hash = (a, b) => Math.abs(Math.sin(a * 12.9898 + b * 78.233) * 43758.5453) % 1, PC = [0.34, 0.325, 0.295], PT = [0.37, 0.355, 0.325], tone = (a, b) => PC.map(c => c * (0.95 + 0.1 * hash(a, b))); // (the shell's own tone, a little uneven from pour to pour)
+    const mesh = (mat, pos, nor, col) => { const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); if (col) g.setAttribute('color', new T.Float32BufferAttribute(col, 3)); g.setAttribute('uv', new T.BufferAttribute(new Float32Array(pos.length / 3 * 2), 2)); if (nor) g.setAttribute('normal', new T.Float32BufferAttribute(nor, 3)); else g.computeVertexNormals(); B.add(mat, g); };
+    const railing = (pts) => { for (let k = 0; k < pts.length; k++) { const [a, b] = [pts[k], pts[k + 1]]; B.at(new T.Matrix4()); B.at(frame(a.t, a.z, a.h, 0)); B.box('metalDark', 0.07, 1.05, 0.07, 0, 0.52, 0); if (!b) break; const dx = wrap(b.t - a.t) * R, dz = b.z - a.z, l = hypot(dx, dz); B.at(frame(a.t + dx / 2 / R, (a.z + b.z) / 2, a.h, Math.atan2(dx, dz))); for (const y of [0.55, 1.03]) B.box('metalDark', 0.05, 0.05, l, 0, y, 0); } };
+    const post = (t, z, h) => { B.at(frame(t, z, h, 0)); B.cyl('metalDark', 0.05, 0.07, 3.2, 0, 1.6, 0, { seg: 6 }).box('metalDark', 0.36, 0.06, 0.36, 0, 3.3, 0).box('lampGlow', 0.26, 0.2, 0.26, 0, 3.16, 0); lamps.push({ p: new T.Vector3(0, 3.1, 0).applyMatrix4(B.base), t }); };
+    // a block with a round-headed passage through it, standing at local z0..z1; the passage hw wide each way, its crown at yt
+    const portal = (hwB, hw, y0, y1, yt, z0, z1, c) => { const q = new T.Shape(); q.moveTo(-hwB, y0); q.lineTo(-hw, y0); q.lineTo(-hw, yt - hw); q.absarc(0, yt - hw, hw, PI, 0, true); q.lineTo(hw, y0); q.lineTo(hwB, y0); q.lineTo(hwB, y1); q.lineTo(-hwB, y1); q.closePath(); const g = new T.ExtrudeGeometry(q, { depth: z1 - z0, bevelEnabled: false, curveSegments: 18 }); g.translate(0, 0, z0); g.setAttribute('uv', new T.BufferAttribute(new Float32Array(g.attributes.position.count * 2), 2)); B.add('tower', g, 0, 0, 0, { c }); };
+    // the arch: one shell bowed toward the lake, leaning out a little at its crest, let into the rock at both ends
+    const zA = DAMZ - 64, zB = DAMZ + 54, face = v => 2.4 + 2.4 * Math.pow(1 - v, 1.8) + 2.6 * v * v * v, p3 = (z, off, y, o = new T.Vector3()) => P(TD + (sag(z) + off) / R, z, y, o), up3 = -2.3;
+    B.at(new T.Matrix4());
+    { const pos = [], nor = [], col = [], nc = Math.round((zB - zA) / 2.5), nr = 18, V = [0, 1, 2, 3].map(() => new T.Vector3()), N = new T.Vector3(), a = new T.Vector3(), b = new T.Vector3(), E = 0.4;
+      const at = (z, v, o) => p3(z, face(v), top - v * H, o), nrm = (z, v) => { at(z + E, v, a); at(z - E, v, b); const dz = a.clone().sub(b); at(z, min(1, v + 0.01), a); at(z, max(0, v - 0.01), b); return N.crossVectors(dz, a.sub(b)).normalize(); };
+      for (let c = 0; c < nc; c++) for (let r_ = 0; r_ < nr; r_++) { const z0 = lerp(zA, zB, c / nc), z1 = lerp(zA, zB, (c + 1) / nc), v0 = r_ / nr, v1 = (r_ + 1) / nr; if (z1 > LOCKDZ - 3.4 && z0 < LOCKDZ + 3.4 && v1 * H > 5) continue; /* (the lock's chamber goes through) */ const tn = tone(Math.floor(c / 4), Math.floor(r_ / 2) + 0.5 * (Math.floor(c / 4) % 2)); const q = [[z0, v0], [z1, v0], [z1, v1], [z0, v0], [z1, v1], [z0, v1]]; for (const [z, v] of q) { at(z, v, V[0]); nrm(z, v); pos.push(V[0].x, V[0].y, V[0].z); nor.push(N.x, N.y, N.z); col.push(...tn); } }
+      // (which way the face looks: downstream)
+      { const d = new T.Vector3(cos(TD), sin(TD), 0); if (new T.Vector3(nor[0], nor[1], nor[2]).dot(d) < 0) { for (let k = 0; k < nor.length; k++) nor[k] *= -1; } const A = new T.Vector3().fromArray(pos, 0), B2 = new T.Vector3().fromArray(pos, 3), C2 = new T.Vector3().fromArray(pos, 6); if (B2.sub(A).cross(C2.sub(A)).dot(d) < 0) for (let k = 0; k < pos.length; k += 9) for (let e = 0; e < 3; e++) { const x = pos[k + 3 + e]; pos[k + 3 + e] = pos[k + 6 + e]; pos[k + 6 + e] = x; const y = nor[k + 3 + e]; nor[k + 3 + e] = nor[k + 6 + e]; nor[k + 6 + e] = y; } }
+      mesh('tower', pos, nor, col);
+      // the lake side, the road, its edges
+      const strip = (o0, y0, o1, y1, c) => { const ps = []; for (let k = 0; k < nc; k++) { const z0 = lerp(zA, zB, k / nc), z1 = lerp(zA, zB, (k + 1) / nc); if (y0 < top - 3 && z1 > LOCKDZ - 3.4 && z0 < LOCKDZ + 3.4) continue; const A = p3(z0, o0, y0), B2 = p3(z1, o0, y0), C2 = p3(z1, o1, y1), D = p3(z0, o1, y1); for (const v of [A, C2, B2, A, D, C2]) ps.push(v.x, v.y, v.z); } const cl = []; for (let k = 0; k < ps.length / 3; k++) cl.push(...c); mesh('paint', ps, null, cl); };
+      strip(up3, top - 14, up3, top, PC); strip(-2.8, top, 5.4, top, PT); strip(5.4, top, 5.4, top - 0.55, PT); strip(5.4, top - 0.55, 4.7, top - 1.0, PC); strip(-2.8, top - 0.55, -2.8, top, PT); strip(-2.3, top - 0.9, -2.8, top - 0.55, PC);
+      const edge = off => { const o = []; for (let z = zA + 4; z <= zB - 2; z += 2.2) o.push({ t: TD + (sag(z) + off) / R, z, h: top }); return o; }; railing(edge(5.2)); railing(edge(-2.6));
+      for (let z = zA + 8; z < zB - 4; z += 13) post(TD + (sag(z) + 4.8) / R, z, top);
+      for (let z = zA; z < zB; z += 2.5) decks.push({ t: TD + (sag(z + 1.25) + 1.3) / R, hw: 4.0, z0: z, z1: z + 2.5, h0: top, h1: top, arch: 0 }); }
+    // a service door with its little balcony
+    for (const [z, v] of [[DAMZ + 21, 0.34], [DAMZ - 20, 0.62]]) { const y = top - v * H; B.at(frame(TD + (sag(z) + face(v)) / R, z, 0, PI / 2 + Math.atan(2 * 13 * (z - DAMZ) / 46 / 46))); B.box('winDark', 1.0, 2.1, 0.5, 0, y + 1.05, 0.05).box('metalDark', 2.6, 0.12, 1.3, 0, y, 0.7); for (const yy of [0.55, 1.0]) B.box('metalDark', 2.6, 0.05, 0.05, 0, y + yy, 1.3); for (const x of [-1.25, 0, 1.25]) B.box('metalDark', 0.05, 1.0, 0.05, x, y + 0.5, 1.3); }
+    // three outlets half way up, each throwing a jet far out into the basin
+    for (const dz of [-14, 0, 14]) { const z = DAMZ + dz, y0 = LO + 20.5, v = (top - y0) / H, t = TD + (sag(z) + face(v)) / R; B.at(frame(t, z, 0, PI / 2 + Math.atan(2 * 13 * dz / 46 / 46)));
+      for (const sx of [-1, 1]) B.box('tower', 0.7, 4.6, 1.6, sx * 2.0, y0, 0.3, { c: PT }); for (const sy of [-1, 1]) B.box('tower', 4.7, 0.7, 1.6, 0, y0 + sy * 2.0, 0.3, { c: PT }); B.box('winDark', 3.4, 3.4, 0.3, 0, y0, -0.1);
+      const reach = 23, drop = y0 - LO - 0.2, n = 18, mid = u => [0.4 + reach * u, y0 - 0.5 - drop * u * u], rad = u => 1.15 + 2.5 * Math.pow(u, 1.2);
+      const ribbon = (ang, k, c) => { const ps = [], uv = [], id = []; for (let q = 0; q <= n; q++) { const u = q / n, [zz, yy] = mid(u), sl = 2 * drop * u / reach, nl = hypot(1, sl), w = rad(u) * k; for (const s_ of [-1, 1]) { const a = cos(ang) * s_ * w, b = sin(ang) * s_ * w; ps.push(a, yy + b / nl, zz + b * sl / nl); uv.push(s_ < 0 ? 0 : 1, 1 - u * 1.1); } if (q < n) { const e = q * 2; id.push(e, e + 1, e + 2, e + 1, e + 3, e + 2); } } const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(ps, 3)); g.setAttribute('uv', new T.Float32BufferAttribute(uv, 2)); g.setIndex(id); g.computeVertexNormals(); B.add('fall', g, 0, 0, 0, { c: [c, c, c] }); };
+      for (let k = 0; k < 5; k++) ribbon(k / 5 * PI + 0.2, 1, 1); for (let k = 0; k < 3; k++) ribbon(k / 3 * PI, 1.45, 0.45);
+      { const q = new T.Vector3(0, LO, reach + 0.6).applyMatrix4(B.base); SPLASH.push({ t: Math.atan2(q.x, -q.y), z: q.z }); }
+      const sp = new T.SphereGeometry(1, 16, 10); sp.scale(4.6, 1.2, 5); B.add('fall', sp, 0, LO + 0.1, reach + 0.6, { c: [0.8, 0.8, 0.8] }); for (let k = 0; k < 4; k++) smokes.push({ p: new T.Vector3((k - 1.5) * 2.6, LO + 0.7, reach + 1 + (k % 2) * 2).applyMatrix4(B.base), t: TD, mist: 0.4 }); }
+    for (let z = DAMZ - 30; z <= DAMZ + 26; z += 8) keepOut.push({ t: TD + (sag(z) + 10) / R, z, r: 8 });
+    // the boats' lock, hidden in a plain block at the basin's far edge: only a round-headed mouth shows
+    { const LT = TD + (sag(LOCKDZ) + 1) / R; B.at(frame(LT, LOCKDZ, 0, PI / 2)); for (const sx of [-1, 1]) B.box('tower', 2.4, top - bot, 17, sx * 5.3, bot + (top - bot) / 2, 1.4, { c: PC }); portal(6.5, 3.1, bot, top - 3, LO + 8.6, 8.4, 11.4, PC);
+      const lk = lockAt(B, scene, mats, LT, LOCKDZ, LO, RES, RES + 2.6); lk.dam = 1; locks.push(lk); LOCKZ.push({ t: LT, z: LOCKDZ, dam: 1 }); keepOut.push({ t: LT, z: LOCKDZ, r: 8 }); 
+      for (let k = 1; k < 5; k++) { const t = LT + k * 11 / R; keepOut.push({ t, z: raftZ(t), r: 4.5 }); } }
+    { // a boom of floats across the water before the dam, open where boats head for the lock
       const FLT = new T.CapsuleGeometry(0.2, 1.1, 3, 10).rotateX(PI / 2).scale(1, 0.85, 1), RPE = new T.CylinderGeometry(0.03, 0.03, 2.2, 5).rotateX(PI / 2);
-      for (let k = 0, tb = TD - 0.07; k < 40; k++) { const z = riverZ(tb) - 40 + k * 2.2; if (terrain(tb, z) > RES - 0.6 || abs(z - (zc - G - 4.6)) < 7) continue; /* a gap for boats heading into the lock */ B.at(frame(tb, z, RES - 0.07, 0)); B.add('paint', FLT.clone(), 0, 0, 0, { c: k % 2 ? [0.52, 0.22, 0.11] : [0.62, 0.58, 0.5] }).add('paint', RPE.clone(), 0, 0.06, 0, { c: [0.14, 0.12, 0.1] }); } /* a boom: long floats lying along the line, strung on a rope, not balls bobbing on their own */
-      B.at(frame(TD, zc + mid, 0, PI / 2)); }
-
-    // pump station: intakes on the low side, three riser pipes over the crest that discharge under the reservoir surface
-    const zp = riverZ(TP), wp = riverW(TP), sp2 = 2 * (wp + 13), botP = WATER - 2.6, ptop = RES + 5.5, PH = ptop - botP;
-    B.at(frame(TP, zp, 0, PI / 2));
-    for (const [xa, xb] of [[-sp2 / 2, -4.2], [4.2, sp2 / 2]]) B.box('slab', xb - xa, PH, 8, (xa + xb) / 2, botP + PH / 2, 0.5, { c: DEEP });
-    B.box('slab', sp2 + 3, 1.2, 11.4, 0, ptop + 0.4, 0, { c: SILL }); for (const sz of [-1, 1]) B.box('slab', sp2 + 3, 1.0, 0.4, 0, ptop + 1.5, sz * 5.3, { c: PALE }).box('slab', sp2 + 3.1, 0.16, 0.6, 0, ptop + 2.06, sz * 5.3, { c: SILL });
-    // the lift: on either side of the lock a tall arch, and in it four great water wheels one above the other, each raising the river a stage to the basin
-    // of the next, till it runs out into the lake
-    const A0 = 4.5, A1 = 17.2, AC = 10.9, WR = 4.75, stage = k => WATER + 3.7 + k * 10.05, wheelM = [];
-    B.push(0, 0, 0, PI); // (from here +Z is toward the low river)
-    for (const sx of [-1, 1]) { const ua = sx > 0 ? A0 : -A1, ub = sx > 0 ? A1 : -A0;
-      archPanel(ua, ub, botP, ptop - 0.4, 3.2, 6.9, 1.1, PALE); B.box('slab', A1 - A0 + 0.8, 0.8, 4.4, sx * AC, ptop - 0.5, 4.9, { c: SILL }); B.box('slab', A1 - A0 + 1.2, 3.4 - botP + WATER - 1.6, 4.6, sx * AC, (botP + WATER + 1.8) / 2 - 0.4, 4.2, { c: FACE });
-      B.box('slab', sp2 / 2 - A1, PH, 2.2, sx * (A1 + sp2 / 2) / 2, botP + PH / 2, 4.6, { c: FACE }); for (let y = WATER + 8; y < ptop - 3; y += 9) B.box('slab', sp2 / 2 - A1 + 0.1, 0.7, 2.8, sx * (A1 + sp2 / 2) / 2, y, 4.6, { c: SILL });
-      for (let k = 0; k < 4; k++) { const y = stage(k);
-        wheelM.push(new T.Matrix4().copy(B.base).multiply(new T.Matrix4().makeTranslation(sx * AC, y, 5.4)));
-        B.cyl('beam', 0.28, 0.28, 4.6, sx * AC, y, 5.4, { rx: PI / 2, seg: 10, c: DARK });
-        if (k) { const yb = y - WR - 0.15; B.box('slab', A1 - A0 - 2.1, 0.5, 3.6, sx * AC, yb - 0.25, 5.0, { c: SILL }).box('slab', A1 - A0 - 2.1, 0.7, 0.35, sx * AC, yb + 0.15, 6.65, { c: PALE });
-          const f = new T.PlaneGeometry(1.3, 4.6, 2, 8), p = f.attributes.position; for (let q = 0; q < p.count; q++) { const dr = 2.3 - p.getY(q); p.setZ(q, 0.5 * Math.sqrt(max(0, dr))); } f.computeVertexNormals(); B.add('fall', f, sx * AC + sx * 4.0, yb - 2.1, 6.85); } }
-      house(sx * (sp2 / 2 - 3.6), 0.6, 7.6, 8.6, ptop + 1.0, 3.6);
-      // out into the lake
-      B.box('slab', 5.2, 3.0, 2.4, sx * AC, RES + 1.6, -5.4, { c: PALE }); B.box('winDark', 3.2, 1.6, 0.2, sx * AC, RES + 1.9, -6.56);
-      const f2 = new T.PlaneGeometry(3.0, 2.3, 3, 6), p2 = f2.attributes.position; for (let q = 0; q < p2.count; q++) { const dr = 1.15 - p2.getY(q); p2.setZ(q, -0.9 * Math.sqrt(max(0, dr))); } f2.computeVertexNormals(); B.add('fall', f2, sx * AC, RES + 0.9, -6.6); const pf = new T.SphereGeometry(1, 14, 8); pf.scale(3.0, 0.12, 2.2); B.add('fall', pf, sx * AC, RES + 0.04, -8.4, { c: [0.5, 0.5, 0.5] }); }
-    for (const sx of [-1, 1]) B.box('slab', 1.4, PH, 3.6, sx * 4.7, botP + PH / 2, 5.6, { c: PALE });
-    B.pop();
-    { // the wheels: two rims, spokes, floats between; they turn slowly, one way and the other by turns
-      const g = [], bx = (w, h, d, x, y, z, rz) => g.push(setColor(new T.BoxGeometry(w, h, d).rotateZ(rz).translate(x, y, z), [0.62, 0.42, 0.28])), n = 16; for (const z of [-0.85, 0.85]) { g.push(setColor(new T.TorusGeometry(WR - 0.25, 0.14, 6, 40).translate(0, 0, z), [0.5, 0.33, 0.22]), setColor(new T.TorusGeometry(WR * 0.62, 0.1, 6, 32).translate(0, 0, z), [0.5, 0.33, 0.22])); }
-      for (let k = 0; k < n; k++) { const a = k / n * TAU; for (const z of [-0.85, 0.85]) bx(WR - 0.3, 0.16, 0.13, cos(a) * (WR - 0.3) / 2, sin(a) * (WR - 0.3) / 2, z, a); bx(0.95, 0.1, 1.75, cos(a) * (WR - 0.1), sin(a) * (WR - 0.1), 0, a + 0.35); }
-      const wg = merge(g), im = new T.InstancedMesh(wg, mats.beam, wheelM.length), m = new T.Matrix4(); im.castShadow = im.receiveShadow = true; im.frustumCulled = false; scene.add(im);
-      anim.push(tm => { for (let k = 0; k < wheelM.length; k++) im.setMatrixAt(k, m.makeRotationZ(tm * 0.32 * (k % 2 ? -1 : 1) + k * 0.7).premultiply(wheelM[k])); im.instanceMatrix.needsUpdate = true; }); }
-    { // the hall on the crest
-      const hw = sp2 * 0.2, hy = ptop + 1, hh = 4.2, RED_ = [0.95, 0.36, 0.26]; B.box('lime', 2 * hw, hh, 6.4, 0, hy + hh / 2, 0, { c: [0.95, 0.93, 0.88], tile: 3 });
-      for (let x = -hw + 1.6; x < hw - 1; x += 2.9) for (const sz of [-1, 1]) B.box('winLit', 1.3, 2.0, 0.14, x, hy + 2.3, sz * 3.22, { c: [0.9, 0.6, 0.3] }).box('beam', 1.6, 0.14, 0.18, x, hy + 1.22, sz * 3.26, { c: [0.45, 0.16, 0.12] });
-      for (let k = 0; k <= 6; k++) for (const sz of [-1, 1]) B.cyl('beam', 0.18, 0.2, hh, -hw + 2 * hw * k / 6, hy + hh / 2, sz * 3.3, { seg: 8, c: RED_ }); for (const sz of [-1, 1]) B.box('beam', 2 * hw + 0.4, 0.3, 0.3, 0, hy + hh - 0.1, sz * 3.3, { c: DARK });
-      const r1 = eastRoof(hw + 2, 5.2, hw - 2.6, 1.9, 0.9, 10); B.add('roof', r1.top, 0, hy + hh, 0, { c: [0.8, 0.84, 0.88] }); B.add('beam', r1.under, 0, hy + hh - 0.15, 0, { c: [0.42, 0.36, 0.32] });
-      const h2 = 2.6, y2 = hy + hh + 1.25, a2 = hw * 0.58; B.box('lime', 2 * a2, h2, 3.8, 0, y2 + h2 / 2, 0, { c: [0.95, 0.93, 0.88], tile: 3 }); for (const sz of [-1, 1]) for (let k = -2; k <= 2; k++) B.box(k % 2 ? 'winDark' : 'winLit', a2 * 0.24, 1.2, 0.14, k * a2 * 0.38, y2 + 1.4, sz * 1.93, { c: k % 2 ? [1, 1, 1] : [0.9, 0.6, 0.3] });
-      const r2 = eastRoof(a2 + 1.9, 3.8, a2 - 1.6, 2.2, 1.0, 10); B.add('roof', r2.top, 0, y2 + h2, 0, { c: [0.8, 0.84, 0.88] }); B.add('beam', r2.under, 0, y2 + h2 - 0.15, 0, { c: [0.42, 0.36, 0.32] }); B.box('roof', 2 * a2 - 3, 0.34, 0.36, 0, y2 + h2 + 2.3, 0, { c: [0.6, 0.63, 0.68] }); }
-    decks.push({ t: TP, hw: 4.6, z0: zp - sp2 / 2 - 1.5, z1: zp + sp2 / 2 + 1.5, h0: ptop + 1.0, h1: ptop + 1.0, arch: 0 });
-    locks.push(lockAt(B, scene, mats, TP - 6.5 / R, zp, WATER, RES, ptop - 0.2)); LOCKZ.push({ t: TP - 6.5 / R, z: zp });
+      for (let k = 0, tb = TD - 0.085; k < 44; k++) { const z = riverZ(tb) - 48 + k * 2.2; if (terrain(tb, z) > RES - 0.6 || abs(z - raftZ(tb)) < 7) continue; B.at(frame(tb, z, RES - 0.07, 0)); B.add('paint', FLT.clone(), 0, 0, 0, { c: k % 2 ? [0.52, 0.22, 0.11] : [0.62, 0.58, 0.5] }).add('paint', RPE.clone(), 0, 0.06, 0, { c: [0.14, 0.12, 0.1] }); } }
+    // the pump station: the same plain concrete, a thick wall battered toward the low river, four great half-round risers, two mouths on the lake; the lock in its middle
+    { const zp = riverZ(TP), wp = riverW(TP), sp2 = 2 * (wp + 15), b0 = WATER - 3, pt = RES + 4.4, HH = pt - b0; B.at(frame(TP, zp, 0, PI / 2)); // (+Z: the lake)
+      for (const [u0, u1] of [[-sp2 / 2, -4.2], [4.2, sp2 / 2]]) { const pos = [], col = [], nc = 6, nr = 14, zf = v => -4.4 - 5.2 * v * v; for (let c = 0; c < nc; c++) for (let r_ = 0; r_ < nr; r_++) { const a = lerp(u0, u1, c / nc), b = lerp(u0, u1, (c + 1) / nc), v0 = r_ / nr, v1 = (r_ + 1) / nr, y0 = pt - v0 * HH, y1 = pt - v1 * HH, tn = tone(c + (u0 > 0 ? 9 : 0), Math.floor(r_ / 2)); for (const [x, y, z] of [[a, y0, zf(v0)], [b, y0, zf(v0)], [b, y1, zf(v1)], [a, y0, zf(v0)], [b, y1, zf(v1)], [a, y1, zf(v1)]]) { pos.push(x, y, z); col.push(...tn); } }
+        mesh('paint', pos, null, col); B.box('tower', u1 - u0, HH, 8, (u0 + u1) / 2, b0 + HH / 2, 0.2, { c: PC });
+        for (const f of [0.32, 0.7]) { const x = lerp(u0, u1, f); B.cyl('tower', 1.7, 1.7, HH - 1.6, x, b0 + HH / 2 - 0.8, -5.6, { seg: 24, c: PT }).cyl('tower', 2.0, 2.4, 4.5, x, b0 + 3.5, -6.6, { seg: 24, c: PC }); } }
+      B.box('tower', sp2 + 4, 0.6, 11.4, 0, pt - 0.3, -0.4, { c: PT });
+      for (const sx of [-1, 1]) B.box('tower', 3.0, HH, 13, sx * 5.7, b0 + HH / 2, -7.6, { c: PC }); portal(7.2, 3.1, b0, pt, WATER + 8.6, -15.2, -11.6, PC); B.box('tower', 15, 0.6, 4.2, 0, pt - 0.3, -13.2, { c: PT });
+      for (const sx of [-1, 1]) { B.at(frame(TP, zp, 0, PI / 2)); const x = sx * (sp2 / 2 - 6.5); B.box('tower', 6, 3.4, 3, x, RES + 1.3, 5.2, { c: PT }).box('winDark', 4, 1.9, 0.2, x, RES + 1.7, 6.66); const f2 = new T.PlaneGeometry(3.8, 2.3, 3, 6), p2 = f2.attributes.position; for (let q = 0; q < p2.count; q++) { const dr = 1.15 - p2.getY(q); p2.setZ(q, 0.9 * Math.sqrt(max(0, dr))); } f2.computeVertexNormals(); B.add('fall', f2, x, RES + 0.9, 6.7); const pf = new T.SphereGeometry(1, 14, 8); pf.scale(3.4, 0.12, 2.4); B.add('fall', pf, x, RES + 0.04, 8.6, { c: [0.5, 0.5, 0.5] }); }
+      const ed = off => { const o = []; for (let z = zp - sp2 / 2 - 1.6; z <= zp + sp2 / 2 + 1.6; z += 2.2) o.push({ t: TP + off / R, z, h: pt }); return o; }; railing(ed(-5.9)); railing(ed(5.1)); for (let z = zp - sp2 / 2 + 2; z < zp + sp2 / 2; z += 11) post(TP + 4.6 / R, z, pt);
+      decks.push({ t: TP, hw: 5.6, z0: zp - sp2 / 2 - 1.5, z1: zp + sp2 / 2 + 1.5, h0: pt, h1: pt, arch: 0 });
+      locks.push(lockAt(B, scene, mats, TP - 6.5 / R, zp, WATER, RES, RES + 2.6)); LOCKZ.push({ t: TP - 6.5 / R, z: zp }); }
+    B.at(new T.Matrix4());
   }
 
+  if (POOLS_ON) { // the stair of basins on the first side stream: curved rims of warm stone, each with a lip the water slides over; a stair of flat stones climbs beside it
+    const TOPC = [0.5, 0.42, 0.28], IN = [0.36, 0.3, 0.2], OUT = [0.42, 0.34, 0.22];
+    for (const p of pools()) { B.at(frame(p.t, p.z, p.lv, 0)); const n = 56, pos = [], col = [], quad = (a, b, c, d, k) => { for (const v of [a, b, c, a, c, d]) { pos.push(...v); col.push(...k); } }, dA = a => Math.atan2(sin(a - p.lip), cos(a - p.lip)), gap = a => 1 - sm(p.lw, p.lw + 0.14, abs(dA(a)));
+      const at = (a, out, y) => { const r_ = poolR(p, a), x = cos(a) * p.rx * r_, z = sin(a) * p.rz * r_, l = hypot(x, z); return [x * (1 + out / l), y, z * (1 + out / l)]; }, topY = a => lerp(0.34 + 0.07 * sin(5 * a + p.s), -0.07, gap(a));
+      for (let k = 0; k < n; k++) { const a = k / n * TAU, b = (k + 1) / n * TAU, ya = topY(a), yb = topY(b), wa = 0.85 + 0.25 * sin(3 * a + p.s), wb = 0.85 + 0.25 * sin(3 * b + p.s), dn = -(p.drop + 1.1);
+        quad(at(a, 0, -1.6), at(b, 0, -1.6), at(b, 0, yb), at(a, 0, ya), IN); quad(at(a, 0, ya), at(b, 0, yb), at(b, wb, yb - 0.04), at(a, wa, ya - 0.04), TOPC); quad(at(a, wa, ya - 0.04), at(b, wb, yb - 0.04), at(b, wb + 0.16, yb - 0.5), at(a, wa + 0.16, ya - 0.5), OUT); quad(at(a, wa + 0.16, ya - 0.5), at(b, wb + 0.16, yb - 0.5), at(b, wb - 0.25 + 0.2 * sin(9 * b), dn), at(a, wa - 0.25 + 0.2 * sin(9 * a), dn), k % 7 < 3 ? OUT : IN); }
+      const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new T.Float32BufferAttribute(col, 3)); g.setAttribute('uv', new T.BufferAttribute(new Float32Array(pos.length / 3 * 2), 2)); g.computeVertexNormals(); B.add('paint', g);
+      for (const [dd, c] of [[0.2, 1], [0.34, 0.6]]) { const m = 10, rows = [[-0.25, 0.02], [0.3, 0.03], [0.66, 0.02]], q = [], uv = [], id = []; for (let k = 1; k <= 6; k++) rows.push([0.74 + 0.5 * Math.sqrt(k / 6), 0.02 - (p.drop + 0.15) * k / 6]);
+        rows.forEach(([o, y], i) => { for (let k = 0; k <= m; k++) { const a = p.lip + (p.lw + 0.06) * (k / m * 2 - 1); q.push(...at(a, o + dd, y + 0.02)); uv.push(k / m, 1 - (i < 3 ? i * 0.08 : 0.24 + (i - 2) * p.drop / 40)); if (i < rows.length - 1 && k < m) { const b = i * (m + 1) + k; id.push(b, b + 1, b + m + 1, b + 1, b + m + 2, b + m + 1); } } });
+        const fg = new T.BufferGeometry(); fg.setAttribute('position', new T.Float32BufferAttribute(q, 3)); fg.setAttribute('uv', new T.Float32BufferAttribute(uv, 2)); fg.setIndex(id); fg.computeVertexNormals(); B.add('fall', fg, 0, 0, 0, { c: [c, c, c] }); }
+      keepOut.push({ t: p.t, z: p.z, r: p.rx + 1.5 }); }
+    const f = falls[0], Pq = pools(), zA = Pq[0].z - 5, zB = Pq[8].z + 3; let n = 0;
+    for (let z = zB; z > zA; z -= n % 9 == 0 ? 1.7 : 0.66) { const x = fallC(f, z) - 13.6 + 1.5 * sin(z * 0.3), t = f.t + x / R, dx = 1.5 * 0.3 * cos(z * 0.3), yaw = Math.atan2(dx, 1); B.at(frame(t, z, terrain(t, z) - 0.06, yaw)); if (n % 9 == 0) B.cyl('slab', 1.5, 1.6, 0.34, 0, 0.05, -0.4, { seg: 9, c: [0.94, 0.87, 0.72] }); else B.box('slab', 2.3 + 0.25 * sin(n * 1.7), 0.38, 0.86, 0.12 * sin(n * 2.3), 0, 0, { c: n % 3 ? [0.9, 0.82, 0.67] : [0.84, 0.76, 0.62] }); if (n % 9 == 4) keepOut.push({ t, z, r: 2.2 }); if (n % 18 == 9) lamp(B, lamps, t - 2.0 / R, z, 0); n++; } }
   // ---- five-storey pagoda on the largest island of the lake, a small pavilion on the second
   // mountain trails: stone steps where the track is steep, lanterns along it, a seat and lantern at each rest spot, a pavilion on each summit
   for (const tr of TRAILS) { const P_ = tr.pts;
@@ -351,7 +300,15 @@ export function buildWorld(scene, mats) {
         fixed.push({ t: b.t, z: b.z, r: 9 }); LANDMARKS.push(['cliff temple', b]); }
       B.at(new T.Matrix4()); }
     B.at(new T.Matrix4()); }
-  { const t = 3.24, z = riverZ(3.24) - 14; B.at(frame(t, z, terrain(t, z) - 0.6, 0.4)); pagoda(B, r, 5); colliders.push({ t, z, r: 11 });
+  { const t = 3.21, z = riverZ(3.21) + 27; B.at(frame(t, z, terrain(t, z) - 0.6, 0.4)); pagoda(B, r, 5); colliders.push({ t, z, r: 9 }); fixed.push({ t, z, r: 9 });
+  { // the island of the great ginkgo, a mound of earth: a small landing, a few flat stones up through the grass, lanterns hung in the boughs (the tree: ginkgo.js, veg.js)
+    const G_ = GINKGO, wl = waterLevel(G_.t, G_.z);
+    { let zs = G_.z + 12; while (zs < G_.z + 34 && terrain(G_.t, zs) > wl + 0.25) zs += 0.25; B.at(frame(G_.t, zs, wl, 0)); B.box('wood', 2.6, 0.14, 6.4, 0, 0.5, 1.6, { tile: 1.6 }); for (const sx of [-1, 1]) for (const zz of [-0.8, 1.8, 4.5]) B.cyl('beam', 0.11, 0.13, 3.4, sx * 1.25, -0.5, zz, { seg: 8, c: DARK });
+      for (let k = 0; k < 9; k++) { const z = zs - 1.4 - k * 1.25, t = G_.t + (0.5 * sin(k * 0.9) + (k % 2 ? 0.2 : -0.2)) / R; B.at(frame(t, z, terrain(t, z) - 0.02, 0.5 * sin(k * 2.1))); B.box('slab', 1.25 + 0.25 * sin(k * 1.7), 0.22, 0.85, 0, 0, 0, { c: [0.78, 0.76, 0.7] }); }
+      lamp(B, lamps, G_.t + 2.0 / R, zs - 1.2, 0); }
+    const f = ginkgoForm(); B.at(frame(G_.t, G_.z, wl + G_.top - 0.15, 0));
+    f.hang.forEach((p, k) => { const L = 2.2 + 3.6 * ((k * 0.618) % 1), x = p.x * f.K, y = p.y * f.K, z = p.z * f.K, s_ = 0.8 + 0.5 * ((k * 0.377) % 1); B.cyl('beam', 0.03, 0.03, L, x, y - L / 2, z, { seg: 5, c: DARK }); B.cyl('lampGlow', 0.42 * s_, 0.34 * s_, 1.15 * s_, x, y - L - 0.5 * s_, z, { seg: 8, c: [1, 0.55, 0.28] }).cyl('beam', 0.3 * s_, 0.4 * s_, 0.14, x, y - L + 0.1, z, { seg: 8, c: DARK }); if (k % 9 == 0) lamps.push({ p: new T.Vector3(x, y - L, z).applyMatrix4(B.base), t: G_.t, w: 1.6 }); });
+    colliders.push({ t: G_.t, z: G_.z, r: 5.4 }); fixed.push({ t: G_.t, z: G_.z, r: 15 }); B.at(new T.Matrix4()); }
     const t2 = 3.34, z2 = riverZ(3.34) + 8; B.at(frame(t2, z2, terrain(t2, z2) - 0.5, 1.1)); pavilion(B, r, 4.4, 4.4, 1, lamps); colliders.push({ t: t2, z: z2, r: 6.5 }); }
 
   // ---- Jiangnan water town along the near shore of the lake: a row of whitewashed shop-houses on stone plinths behind the path, facing the water

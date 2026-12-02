@@ -85,7 +85,7 @@ export function buildLife(scene, smokes) {
   const boatGeo = makeBoatGeo(), raftGeo = makeRaftGeo();
   const NBT = 9, boats = new T.InstancedMesh(boatGeo, patch(new T.MeshLambertMaterial({ vertexColors: true, side: T.DoubleSide })), NBT); boats.frustumCulled = false; scene.add(boats);
   // three boats on the reservoir, each keeping to its own stretch of water clear of the islands, so they never bunch up; the rest drift on the river reaches
-  const LAKE = [[3.165, -16, 5], [3.29, 20, 6], [3.37, -10, 5]], RIVT = [4.18, 4.62, 4.9, 5.5, 1.7, 0.45];
+  const LAKE = [[3.15, -3, 5], [3.29, 22, 6], [3.385, 22, 5]], RIVT = [4.18, 4.62, 4.9, 5.5, 1.7, 0.45];
   const fleet = [...Array(NBT)].map((_, i) => i < 3 ? { lake: 1, t0: LAKE[i][0], z0: LAKE[i][1] * 2, rad: LAKE[i][2], sp: (i % 2 ? 1 : -1) * 0.35, ph: i * 1.7 } : { t0: RIVT[i - 3], sp: i % 2 ? 1 : -1, ph: i * 2.1, k: 0 });
   // how far to one side of the stream's middle a boat may go and still float, its whole length over water deep enough (worked out once along each reach)
   const room = (t, side) => { let o = 0; for (let q = 0.4; q < 9; q += 0.2) { let ok = true; for (const ds of [-3.6, 0, 3.6]) { const tt = t + ds / R, zz = riverZ(t) + (riverZ(tt) - riverZ(t)) + side * (q + 0.9); if (terrain(tt, zz) > waterLevel(tt, zz) - 0.4) ok = false; } if (!ok) break; o = q; } return o; };

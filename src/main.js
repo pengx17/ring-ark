@@ -326,13 +326,13 @@ async function main() {
     // from space to the lake, then low over the water: across the lake, over the dam, down the gorge, out to the path
     // approach the spoked front wheel off-axis, thread its hub, pass the armillary, drop through the gate ring to the lake
         const thN = ((th % TAU) + TAU) % TAU, T0 = 3.13, T1 = thN - 0.02, avg = (f, t, w) => { let a = 0; for (let k = -4; k <= 4; k++) a += f(t + k * w / 4); return a / 9; };
-    const hgt = t => waterLevel(t, 0) + lerp(lerp(40, 16, sm(T0, 3.22, t)), 6.5, sm(3.33, 3.46, t)) + 38 * Math.exp(-(((t - 3.515) / 0.07) ** 2)); // glide high over the lake for the wide view, down toward the water, up over the roofs of the dam and down into the gorge
+    const hgt = t => waterLevel(t, 0) + lerp(lerp(40, 16, sm(T0, 3.22, t)), 6.5, sm(3.33, 3.46, t)) + 34 * Math.exp(-(((t - 3.525) / 0.075) ** 2)); // glide high over the lake for the wide view, down toward the water, up over the roofs of the dam and down into the gorge
     // through the hub and down a long slant round the drum, always going forward (a plunge straight down to the lake had the eye look along its own up, and
     // the view spun)
     const at = (a, r, zz) => new T.Vector3(sin(a) * r, -cos(a) * r, zz), hub = [new T.Vector3(0, 0, HW + 52), new T.Vector3(0, 0, HW - 4), at(T0 - 1.2, 13, HW - 27), at(T0 - 1.06, 44, 39), at(T0 - 0.84, 84, 25), at(T0 - 0.6, 124, 15), at(T0 - 0.36, 160, 9), at(T0 - 0.14, 190, 6)], Bp = [];
     for (let t = T0; t < T1; t += 0.02) {
       const k = sm(T1 - 0.2, T1, t);
-      const zz = lerp(avg(riverZ, t, 0.045) + 9 * Math.exp(-(((t - 3.24) / 0.06) ** 2)), z, k); /* (giving the pagoda a wide berth) */ let gmax = -99; for (let q = -2; q <= 2; q++) gmax = max(gmax, terrain(t + q * 0.012, zz), terrain(t, zz + q * 2));
+      const zz = lerp(avg(riverZ, t, 0.045) + 6 * Math.exp(-(((t - 3.27) / 0.08) ** 2)), z, k); /* (giving the great ginkgo a wide berth) */ let gmax = -99; for (let q = -2; q <= 2; q++) gmax = max(gmax, terrain(t + q * 0.012, zz), terrain(t, zz + q * 2));
       Bp.push(P(t, zz, max(lerp(avg(hgt, t, 0.05), hf + EYE + 1.5, k * k), gmax + 3)));
     }
     Bp.push(P(th, z, hf + EYE));
@@ -454,7 +454,7 @@ async function main() {
     else if (raft && !fly) { // drift downstream on the river, free to look around
       // at the dam and the pump station the boat leaves the river for the ship lock beside it: in, gate shut, water down (or up), gate open, out
       let L = null, d = 9; for (const l of world.locks) { const dd = wrap(th - l.t); if (abs(dd) < abs(d)) { d = dd; L = l; } }
-      const stop = 1 / R, isDam = abs(wrap(L.t - TD)) < 0.01, upL = isDam ? L.hi : L.lo, dnL = isDam ? L.lo : L.hi;
+      const stop = 1 / R, isDam = !!L.dam, upL = isDam ? L.hi : L.lo, dnL = isDam ? L.lo : L.hi;
       if (lockS) { lockS.k += dt; const k = lockS.k, e = 2.5 + max(7, 0.42 * abs(dnL - upL)); L.set(lerp(upL, dnL, sm(2.5, e, k)), 1 - sm(0, 2, k), sm(e + 0.5, e + 2.5, k)); if (k > e + 3) { lockS = null; L.done = true; } }
       else { const nth = wrap(th + 3.2 * cos(raftHead(th, raftZ)) * dt / R); /* (the same speed over the water whichever way it goes) */ if (!L.done && d < stop && wrap(nth - L.t) >= stop && abs(d) < 0.05) { th = wrap(L.t + stop); lockS = { k: 0 }; } else th = nth; }
       const dd = wrap(th - L.t); if (L.done && abs(dd) > 0.1) { L.done = false; L.idle(); }
