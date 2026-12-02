@@ -19,6 +19,8 @@ export function rng(seed) {
 export const sm = (a, b, x) => { x = min(1, max(0, (x - a) / (b - a))); return x * x * (3 - 2 * x); };
 export const lerp = (a, b, t) => a + (b - a) * t;
 export const clamp = (x, a, b) => min(b, max(a, x));
+// a function of one number that remembers its last thousand answers (the river's course, width and level are asked for again and again at the same place)
+export const memo = f => { const K = new Float64Array(1024).fill(NaN), V = new Float64Array(1024); return t => { const i = (t * 97531.7 | 0) & 1023; if (K[i] === t) return V[i]; const v = f(t); K[i] = t; return V[i] = v; }; };
 export const wrap = a => a - TAU * Math.round(a / TAU);
 
 const perm = new Uint8Array(512);

@@ -67,7 +67,11 @@ export function buildWorld(scene, mats) {
   const addRect = (t, z, hw, hd, yaw) => { const c = { t, z, hw, hd, yaw, rr: hypot(hw, hd) }; colliders.push(c); rects.push(c); };
   let fixed = [];
   // keep-out test used when scattering trees and rocks: buildings, towers, wells, lamps, bridges, the dam and the pump station
+  let BG = null; const BC = 6, BN = Math.ceil(TAU * R / BC), BZ = Math.ceil(W / BC) + 1; // (once all is built: what stands within 6 m of each 6 m square, so a question is asked of a handful of things and not of every lamp in the land)
+  const grid = () => { BG = Array.from({ length: BN * BZ }, () => []); const put = (f, t, hs, z0, z1) => { const s0 = (((t / TAU) % 1) + 1) % 1 * TAU * R; for (let i = Math.floor((s0 - hs) / BC) - 1; i <= Math.floor((s0 + hs) / BC) + 1; i++) for (let j = max(0, Math.floor((z0 + HW) / BC)); j <= min(BZ - 1, Math.floor((z1 + HW) / BC)); j++) BG[(((i % BN) + BN) % BN) * BZ + j].push(f); };
+    for (const c of rects) put([0, c.t, c.z, c.rr], c.t, c.rr + BC + 1, c.z - c.rr - BC, c.z + c.rr + BC); for (const c of fixed) put([0, c.t, c.z, c.r], c.t, c.r + BC + 1, c.z - c.r - BC, c.z + c.r + BC); for (const d of decks) put([1, d.t, d.hw, d.z0, d.z1], d.t, d.hw + BC + 2, d.z0 - BC - 1, d.z1 + BC + 1); };
   const blocked = (t, z, rad) => {
+    if (BG && rad <= BC && abs(z) < HW) { const s0 = (((t / TAU) % 1) + 1) % 1 * TAU * R; for (const c of BG[min(BN - 1, Math.floor(s0 / BC)) * BZ + Math.floor((z + HW) / BC)]) if (c[0] ? abs(wrap(t - c[1])) * R < c[2] + rad + 1 && z > c[3] - rad - 1 && z < c[4] + rad + 1 : hypot(wrap(t - c[1]) * R, z - c[2]) < c[3] + rad) return true; return false; }
     for (const c of rects) if (hypot(wrap(t - c.t) * R, z - c.z) < c.rr + rad) return true;
     for (const c of fixed) if (hypot(wrap(t - c.t) * R, z - c.z) < c.r + rad) return true;
     for (const d of decks) if (abs(wrap(t - d.t)) * R < d.hw + rad + 1 && z > d.z0 - rad - 1 && z < d.z1 + rad + 1) return true;
@@ -417,6 +421,6 @@ export function buildWorld(scene, mats) {
     const mk = (g, mat, list, sh) => { if (!list.length) return; const im = new T.InstancedMesh(g, mat, list.length); list.forEach((mm, i) => im.setMatrixAt(i, mm)); im.receiveShadow = true; im.castShadow = !!sh; im.renderOrder = 3; scene.add(im); };
     mk(disc(0.42, 0.0, 0.22), leafMat, pads); mk(flower(9, 0.13, 0.035, 0.0), flMat, lilies); mk(leafUp, leafMat, lotusL, 1); mk(flower(12, 0.17, 0.06, 0.62), flMat, lotusF, 1);
   }
-  fixed = colliders.filter(c => c.r);
+  fixed = colliders.filter(c => c.r); grid();
   return { colliders, lamps, anim, blocked, meshes, smokes, locks, LANDMARKS };
 }

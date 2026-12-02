@@ -1,18 +1,19 @@
 import * as T from 'three';
-import { R, HW, W, PI, TAU, WATER, sin, cos, abs, max, min, hypot, floor, sm, lerp, clamp, wrap, noise, fbm, P, patch } from './common.js';
+import { R, HW, W, PI, TAU, WATER, sin, cos, abs, max, min, hypot, floor, sm, lerp, clamp, wrap, memo, noise, fbm, P, patch } from './common.js';
 import { terrainTSL, waterTSL } from './tsl_terrain.js';
 
 const NT = 1920, NZ = 208, UN = 542;
 // biomes around the ring: weight 0..1 for each, blending over ~25 m at the borders
 // order along the ring: lake -> dam and gorge -> village -> bamboo -> maple -> snowy peaks -> high meadow -> marsh -> back into the lake
 const BIO = { bamboo: [4.52, 0.46], maple: [5.5, 0.5], alpine: [0.22, 0.6], meadow: [1.42, 0.56], marsh: [2.5, 0.52] };
-export const biome = (t, k) => { const [c, hw] = BIO[k]; return sm(hw + 0.17, hw - 0.17, abs(wrap(t - c))); };
-export const riverZ = t => 30 * sin(2 * t - 0.317) + 12 * sin(5 * t - 0.79) + 9 * sin(9 * t - 1.43) + 5 * sin(16 * t - 1.6); // wide meanders; phases chosen so the lake sits mid-valley
-const lake = t => sm(3.08, 3.15, t) * (1 - sm(3.41, 3.485, t));
+const BIOM = Object.fromEntries(Object.entries(BIO).map(([k, [c, hw]]) => [k, memo(t => sm(hw + 0.17, hw - 0.17, abs(wrap(t - c))))]));
+export const biome = (t, k) => BIOM[k](t);
+export const riverZ = memo(t => 30 * sin(2 * t - 0.317) + 12 * sin(5 * t - 0.79) + 9 * sin(9 * t - 1.43) + 5 * sin(16 * t - 1.6)); // wide meanders; phases chosen so the lake sits mid-valley
+const lake = memo(t => sm(3.08, 3.15, t) * (1 - sm(3.41, 3.485, t)));
 const jz = t => { const tt = ((t % TAU) + TAU) % TAU; return sm(3.53, 3.6, tt) * (1 - sm(3.97, 4.03, tt)); }; // the stepped colour pools below the dam
-export const riverW = t => max(4.8, 8 + 1.5 * sin(7 * t) + 0.8 * sin(17 * t) + (1.6 * sin(11 * t + 1) + 1.1 * sin(29 * t + 2)) - 1.5 * chute(t)) + (46 + 5 * sin(23 * t) + 3 * sin(41 * t + 1)) * lake(t) + 6 * biome(t, 'marsh') + 6 * biome(t, 'bamboo') + 14 * Math.exp(-Math.pow((((t - TD - 0.05) % TAU + TAU + PI) % TAU - PI) / 0.08, 2)) + (-1.2 * gorgeM(t));
-export const gorgeM = t => { const tt = ((t % TAU) + TAU) % TAU; return sm(TD + 0.03, TD + 0.06, tt) * (1 - sm(TD + 0.44, TD + 0.5, tt)); };
-export const pathZ = t => min(HW - 10, riverZ(t) + riverW(t) + 14 + 12 * lake(t) + 3.5 * sin(3 * t + 1) + 1.5 * sin(9 * t) + 1 * sin(23 * t));
+export const riverW = memo(t => max(4.8, 8 + 1.5 * sin(7 * t) + 0.8 * sin(17 * t) + (1.6 * sin(11 * t + 1) + 1.1 * sin(29 * t + 2)) - 1.5 * chute(t)) + (46 + 5 * sin(23 * t) + 3 * sin(41 * t + 1)) * lake(t) + 6 * biome(t, 'marsh') + 6 * biome(t, 'bamboo') + 14 * Math.exp(-Math.pow((((t - TD - 0.05) % TAU + TAU + PI) % TAU - PI) / 0.08, 2)) + (-1.2 * gorgeM(t)));
+export const gorgeM = memo(t => { const tt = ((t % TAU) + TAU) % TAU; return sm(TD + 0.03, TD + 0.06, tt) * (1 - sm(TD + 0.44, TD + 0.5, tt)); });
+export const pathZ = memo(t => min(HW - 10, riverZ(t) + riverW(t) + 14 + 12 * lake(t) + 3.5 * sin(3 * t + 1) + 1.5 * sin(9 * t) + 1 * sin(23 * t)));
 // the autumn wood: in the maple reach the far bank, away from the path, is one block of colour (orange and red crowns over a floor of
 // fallen leaves and bracken), the way a region of a painted landscape holds one hue; the path side stays green meadow
 export const autumn = (t, z) => biome(t, 'maple') * sm(riverZ(t) - riverW(t) + 2.5, riverZ(t) - riverW(t) - 0.5, z + 2 * sin(t * 37 + z * 0.13));
@@ -31,7 +32,8 @@ const norm = t => ((t % TAU) + TAU) % TAU;
 // the river's water level all round the ring: the lake (highest) behind the dam, a big drop at the dam, rapids down the gorge,
 // then calm reaches broken by low rock sills, each dropping a little, down to the marsh; the pump station lifts it back into the lake
 export const STEPS = [[4.45, 1], [5.25, 1], [6.2, 1], [0.65, 1], [1.15, 0.8], [1.95, 0.8], [2.6, 0.4]]; const GORGE = 6, FJ = 12;
-export function riverLift(t) {
+export const riverLift = memo(riverLift0);
+function riverLift0(t) {
   const tt = norm(t);
   if (tt >= TP - 0.006 && tt < TD) return LIFT * sm(TP - 0.006, TP + 0.006, tt);
   const s = norm(tt - TD); let v = lerp(LIFT, MID, sm(0, 0.005, s)); /* (within the dam's own thickness) */
@@ -39,10 +41,11 @@ export function riverLift(t) {
   for (const [c, d] of STEPS) { const sc = norm(c - TD); v -= d * sm(sc - 0.006, sc + 0.006, s); }
   return v;
 }
-const chute = t => min(1, abs(riverLift(t + 0.008) - riverLift(t - 0.008)) * 1.5);
+const chute = memo(t => min(1, abs(riverLift(t + 0.008) - riverLift(t - 0.008)) * 1.5));
 // the land rises and falls gently; where it stands above the river, the banks become cliffs
+const meanLift = memo(tt => { let sr = 0; for (let k = -4; k <= 4; k++) sr += riverLift(tt + k * 0.03); return sr / 9; });
 function lift(t, z) {
-  const tt = norm(t), rv = riverLift(tt); let sr = 0; for (let k = -4; k <= 4; k++) sr += riverLift(tt + k * 0.03); sr /= 9;
+  const tt = norm(t), rv = riverLift(tt); const sr = meanLift(tt);
   const plateau = tt > TP - 0.74 && tt < TD + 0.92 ? LIFT * sm(TP - 0.72, TP - 0.02, tt) * (1 - sm(TD + 0.03, TD + 0.9, tt)) : 0;
   const fjord = LIFT * sm(TD - 0.1, TD + 0.04, tt) * (1 - sm(TD + 0.3, TD + 0.72, tt)) + FJ * sm(TD + 0.04, TD + 0.27, tt) * (1 - sm(TD + 0.28, TD + 0.56, tt)), land = max(sr, plateau, fjord); // below the dam the tableland stays at the reservoir's level, and a little on stands above it, while the river cuts down through it: a fjord
   if (abs(land - rv) < 0.01) return land;
