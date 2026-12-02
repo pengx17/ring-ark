@@ -177,7 +177,7 @@ export function buildWorld(scene, mats) {
 
   // ---- water wheel mill on the river
   {
-    const t = 1.86, z = riverZ(t) + riverW(t) * 0.75, fm = frame(t, z, WATER + 1.5);
+    const t = 1.86, z = riverZ(t) + riverW(t) * 0.75, axle = waterLevel(t, z) + 1.6, fm = frame(t, z, axle); // (its paddles dip some 70 cm into the stream)
     const BW = new Builder(); BW.box = BW.box.bind(BW);
     BW.add('beam', new T.TorusGeometry(2.3, 0.1, 6, 28), 0, 0, 0.55, { c: [0.6, 0.52, 0.45] }).add('beam', new T.TorusGeometry(2.3, 0.1, 6, 28), 0, 0, -0.55, { c: [0.6, 0.52, 0.45] });
     for (let k = 0; k < 12; k++) { const a = k / 12 * TAU; BW.box('wood', 0.7, 0.05, 1.2, cos(a) * 2.3, sin(a) * 2.3, 0, { rz: a }); if (k % 2 == 0) for (const sz of [-0.55, 0.55]) BW.box('beam', 4.6, 0.09, 0.07, 0, 0, sz, { rz: a, c: [0.55, 0.5, 0.44], grain: 1 }); }
@@ -189,7 +189,7 @@ export function buildWorld(scene, mats) {
     B.at(frame(t, hz, hh - 0.2));
     B.box('stone', 5, 1.8, 4.4, 0, 0.6, 0, { tile: 2.6 }).box('siding', 4.6, 2.6, 4, 0, 2.8, 0, { c: [0.9, 0.88, 0.85], tile: 2.4 });
     for (const s of [-1, 1]) B.box('shingle', 5.6, 0.1, 3.3, 0, 4.9, s * 1.25, { rx: s * 0.75, tile: 2 }).box('wood', 5.5, 0.07, 3.2, 0, 4.82, s * 1.25, { rx: s * 0.75, c: DARK });
-    B.box('wood', 0.25, 0.25, 3.2, 0, 0.9 + (WATER + 1.5 - hh), -3.3, { c: DARK });
+    B.box('wood', 0.25, 0.25, 3.2, 0, 0.2 + axle - hh, -3.3, { c: DARK });
     for (const sx of [-1, 1]) B.tri('siding', [sx * 2.3, 4.1, -2], [sx * 2.3, 4.1, 2], [sx * 2.3, 5.95, 0], { c: [0.9, 0.88, 0.85], tile: 2.4 });
     addRect(t, hz, 2.8, 2.5, 0);
   }
