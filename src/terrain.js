@@ -438,7 +438,7 @@ export function buildWater(scene, tex, foam) {
     const t = i / n * TAU, w0 = riverW(t), w = w0 + 3.5 + 20 * lake(t), q = j / m * 2 - 1; // over the reservoir the water sheet runs wide and the hillsides decide where the shore is
     push(t, riverZ(t) + q * w, i / n * 272, q * w / 6, (0.25 + 1.5 / w0 + min(3.2, abs(riverLift(t + 0.006) - riverLift(t - 0.006)) * 3.2) + 1.5 * gorgeM(t)) * (1 - 0.75 * q * q));
     const dP = abs(wrap(t - TP)) * R, dD = wrap(t - TD) * R, zq = riverZ(t) + q * w; // no river surface inside the pump wall, nor inside the dam's lock chamber (it has its own water)
-    if (i < n && j < m && !(dP < 4.5) && !(wrap(t - TP) * R > -13 && wrap(t - TP) * R < 1 && abs(zq - riverZ(TP)) < 3.6) && !(dD > -6 && dD < 8 && abs(zq - riverZ(TD) + 9.6) < 3.6)) { const a = i * (m + 1) + j, c = a + m + 1; idx.push(a, a + 1, c, a + 1, c + 1, c); }
+    if (i < n && j < m && !(dP < 4.5) && abs(riverLift(t) - riverLift((i + 1) / n * TAU)) < 3 /* (the dam's drop is the waterfall's) */ && !(wrap(t - TP) * R > -13 && wrap(t - TP) * R < 1 && abs(zq - riverZ(TP)) < 3.6) && !(dD > -6 && dD < 8 && abs(zq - riverZ(TD) + DAMG + 4.6) < 3.6)) { const a = i * (m + 1) + j, c = a + m + 1; idx.push(a, a + 1, c, a + 1, c + 1, c); }
   }
   for (const f of falls) {
     const [zs, z0] = tribSpan(f), z1 = riverZ(f.t) - riverW(f.t) * 0.5, base = pos.length / 3, nz = Math.ceil((z1 - zs) / 0.5), mm = 6;

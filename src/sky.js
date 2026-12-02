@@ -1,6 +1,6 @@
 import * as T from 'three';
 import { PI, TAU, ALPHA, sin, cos, abs, max, min, exp, sm, lerp, noise, fbm, rng, patch, U } from './common.js';
-import { uniform, vec3, vec4, mix, pow, dot, normalize, smoothstep, texture, normalWorld, positionWorld, cameraPosition } from 'three/tsl';
+import { uniform, vec3, vec4, mix, pow, dot, normalize, smoothstep, texture, normalWorld, positionWorld, cameraPosition, modelWorldMatrix, select, float, vec2, length, abs as abs_ } from 'three/tsl';
 import { pointQuads, inst, disc, sstep, atmoMat, realLight } from './tsl_props.js';
 
 export function buildSky(scene, tex) {
@@ -32,19 +32,24 @@ export function buildSky(scene, tex) {
   // planet + rings
   const WORLD = { key: 'planet', tsl: { setup: n => realLight(n, 0.04) } }; // (the worlds outside: plainly lit, their night sides all but black)
   // (the gas giant: its cloud tops darken and redden toward the limb, where one looks through more of its air, and glow amber along the line of dusk)
-  const GIANT = { key: 'planet', tsl: { setup: n => { realLight(n, 0.04); const mu = dot(normalWorld, normalize(cameraPosition.sub(positionWorld))).clamp(0, 1), l = dot(normalWorld, U.uSunS); n.colorNode = vec4(texture(n.map).rgb.mul(mix(vec3(0.46, 0.4, 0.38), vec3(1), pow(mu, 0.5))).mul(mix(vec3(1.05, 0.6, 0.38), vec3(1), smoothstep(0, 0.32, l))), 1); return n; } } };
+  const GIANT = { key: 'planet', tsl: { setup: n => { realLight(n, 0.04); const mu = dot(normalWorld, normalize(cameraPosition.sub(positionWorld))).clamp(0, 1), l = dot(normalWorld, U.uSunS); n.colorNode = vec4(texture(n.map).rgb.mul(mix(vec3(0.46, 0.4, 0.38), vec3(1), pow(mu, 0.5))).mul(mix(vec3(1.05, 0.6, 0.38), vec3(1), smoothstep(0, 0.32, l))), 1);
+    // the rings' shadow across the clouds: toward the sun from here, does the light cross the rings, and how thick are they there
+    const c = modelWorldMatrix.mul(vec4(0, 0, 0, 1)).xyz, pole = normalize(modelWorldMatrix.mul(vec4(0, 1, 0, 0)).xyz), q = positionWorld.sub(c), dn = dot(U.uSunS, pole), t = dot(q, pole).negate().div(select(abs_(dn).lessThan(1e-3), float(1e-3), dn)), rr = length(q.add(U.uSunS.mul(t))).sub(PR * 1.4).div(PR * 0.65);
+    const a = texture(rt, vec2(rr.clamp(0, 1), 0.5)).a.mul(t.greaterThan(0).select(float(1), float(0))).mul(smoothstep(0, 0.02, rr)).mul(smoothstep(0.98, 1, rr).oneMinus()); n.colorNode = vec4(pow(n.colorNode.rgb, vec3(1.25)).mul(0.86).mul(a.mul(0.75).oneMinus()), 1); return n; } } };
+  // the planet's own shadow across its rings
+  const RINGM = { key: 'planet', tsl: { setup: n => { realLight(n, 0.04); const c = modelWorldMatrix.mul(vec4(0, 0, 0, 1)).xyz, q = positionWorld.sub(c), d = dot(q, U.uSunS), off = length(q.sub(U.uSunS.mul(d))), sh = smoothstep(PR * 0.97, PR * 1.03, off).oneMinus().mul(smoothstep(0, PR * 0.2, d.negate())); const tx = texture(n.map); n.colorNode = vec4(tx.rgb.mul(sh.mul(0.94).oneMinus()), tx.a); return n; } } };
   const worlds = new T.Group(); sky.add(worlds); // (turned, by face, so the planet stands behind the ship as the flight comes in)
   const PR = 3300, pdir = new T.Vector3(0.3, 0.42, -1).normalize();
+  const rc = document.createElement('canvas'); rc.width = 512; rc.height = 4;
+  { const x = rc.getContext('2d'), im = x.createImageData(512, 4); for (let i = 0; i < 512; i++) { const a = max(0, noise(i * 0.045, 1.5, 0) * 0.6 + noise(i * 0.2, 3, 0) * 0.4 + 0.45) * sm(0, 30, i) * sm(512, 470, i) * (i > 300 && i < 325 ? 0.1 : 1); for (let j = 0; j < 4; j++) { const k = (j * 512 + i) * 4; im.data[k] = 150; im.data[k + 1] = 135; im.data[k + 2] = 115; im.data[k + 3] = min(255, a * 190); } } x.putImageData(im, 0, 0); }
+  const rt = new T.CanvasTexture(rc); rt.colorSpace = T.SRGBColorSpace;
   const planet = new T.Mesh(new T.SphereGeometry(PR, 160, 96), patch(new T.MeshStandardMaterial({ map: tex.giant_c, roughness: 1, fog: false }), GIANT));
   planet.position.copy(pdir).multiplyScalar(D); planet.rotation.set(0.4, 0, 0.3); worlds.add(planet);
   const atmo = new T.Mesh(new T.SphereGeometry(PR * 1.045, 64, 40), atmoMat(vec3(0.35, 0.6, 1)));
   atmo.position.copy(planet.position); worlds.add(atmo);
-  const rc = document.createElement('canvas'); rc.width = 512; rc.height = 4;
-  { const x = rc.getContext('2d'), im = x.createImageData(512, 4); for (let i = 0; i < 512; i++) { const a = max(0, noise(i * 0.045, 1.5, 0) * 0.6 + noise(i * 0.2, 3, 0) * 0.4 + 0.45) * sm(0, 30, i) * sm(512, 470, i) * (i > 300 && i < 325 ? 0.1 : 1); for (let j = 0; j < 4; j++) { const k = (j * 512 + i) * 4; im.data[k] = 150; im.data[k + 1] = 135; im.data[k + 2] = 115; im.data[k + 3] = min(255, a * 190); } } x.putImageData(im, 0, 0); }
   const rg = new T.RingGeometry(PR * 1.4, PR * 2.05, 128, 1), ruv = rg.attributes.uv, rp = rg.attributes.position;
   for (let i = 0; i < ruv.count; i++) ruv.setXY(i, (Math.hypot(rp.getX(i), rp.getY(i)) - PR * 1.4) / (PR * 0.65), 0.5);
-  const rt = new T.CanvasTexture(rc); rt.colorSpace = T.SRGBColorSpace;
-  const ring = new T.Mesh(rg, patch(new T.MeshStandardMaterial({ map: rt, transparent: true, side: T.DoubleSide, fog: false, depthWrite: false, roughness: 1 }), WORLD));
+  const ring = new T.Mesh(rg, patch(new T.MeshStandardMaterial({ map: rt, transparent: true, side: T.DoubleSide, fog: false, depthWrite: false, roughness: 1 }), RINGM));
   ring.position.copy(planet.position); ring.rotation.set(1.25, 0.35, 0); worlds.add(ring);
   // more worlds of this system
   const body = (dir, rad, map, atmoC) => {
@@ -66,7 +71,9 @@ export function buildSky(scene, tex) {
   body(moonAt(4.4, 3.6), 140, tex.rock_c);
   body(ecl(0.42), 45, tex.moon_c);
   // turn the worlds about the axis, and the planet's rings so their sunlit face shows, aslant, from the ship
-  const face = a => { worlds.rotation.z = a; const ax = new T.Vector3(0, 0, 1), c = pdir.clone().negate().applyAxisAngle(ax, a), n = sunDir.clone().addScaledVector(c, -sunDir.dot(c)).normalize().multiplyScalar(0.917).addScaledVector(c, 0.4); ring.quaternion.setFromUnitVectors(ax, n.applyAxisAngle(ax, -a)); };
+  const face = a => { worlds.rotation.z = a; const ax = new T.Vector3(0, 0, 1), c = pdir.clone().negate().applyAxisAngle(ax, a), n = sunDir.clone().addScaledVector(c, -sunDir.dot(c)).normalize().multiplyScalar(0.917).addScaledVector(c, 0.4); ring.quaternion.setFromUnitVectors(ax, n.applyAxisAngle(ax, -a));
+    // (the rings lie over the planet's equator, so its bands run along with them; turned about its pole till the great storm is toward the ship)
+    const Y = new T.Vector3(0, 1, 0), v = pdir.clone().negate(); planet.quaternion.setFromUnitVectors(Y, n.clone().normalize().negate()); v.applyQuaternion(planet.quaternion.clone().invert()); planet.quaternion.multiply(new T.Quaternion().setFromAxisAngle(Y, Math.atan2(v.x, v.z) - Math.atan2(-cos(1.955), sin(1.955)) + 0.5)); };
   return { sky, sun, starMat, sunDir, face };
 }
 const GN = new T.Vector3(0.45, 0.8, 0.4).normalize();

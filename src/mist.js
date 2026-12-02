@@ -17,10 +17,10 @@ function mistMap() {
 
 // A few small clouds afloat in mid-air, between the land and the axis: flat below, heaped above (up is toward the axis), drifting slowly round the ring.
 // Sparse, so the land across the drum stays clear. The map (round the ring by across it) holds how thick the cloud is there and the height of its base
-const C0 = 70, C1 = 118, RC = R - 92;
+const C0 = 78, C1 = 136, RC = R - 104;
 function cloudMap() {
   const w = 1024, h = 192, d = new Uint16Array(w * h * 4), th = new Float32Array(w * h), bs = new Float32Array(w * h).fill(C0 + 6), r = rng(4177), hf = T.DataUtils.toHalfFloat, kx = TAU * RC / w, kz = 2 * HW / h;
-  const N = 13; for (let c = 0; c < N; c++) { const s0 = (c + 0.5 + (r() - 0.5) * 0.7) / N * w * kx, z0 = ((c % 2 ? 1 : -1) * (10 + 44 * r()) + (r() - 0.5) * 16), base = C0 + 4 + 14 * r(), L = 14 + 18 * r(), nb = 6 + Math.floor(5 * r()), big = 0.75 + 0.5 * r();
+  const N = 10; for (let c = 0; c < N; c++) { let tc = (c + 0.5 + (r() - 0.5) * 0.6) / N * TAU; if (tc > 2.9 && tc < 3.8) tc += 0.95; /* (none before the lake and the dam to begin with) */ const s0 = tc / TAU * w * kx, z0 = ((c % 2 ? 1 : -1) * (10 + 44 * r()) + (r() - 0.5) * 16), base = C0 + 4 + 16 * r(), L = 20 + 24 * r(), nb = 8 + Math.floor(5 * r()), big = 1.05 + 0.6 * r();
     for (let b = 0; b < nb; b++) { const f = nb > 1 ? b / (nb - 1) * 2 - 1 : 0, rad = big * (6.5 + 7 * r()) * (1 - 0.4 * f * f), sx = s0 + f * L + (r() - 0.5) * 5, zz = z0 + (r() - 0.5) * 11;
       for (let j = Math.max(0, Math.floor((zz - rad + HW) / kz)); j <= Math.min(h - 1, Math.ceil((zz + rad + HW) / kz)); j++) for (let i = Math.floor((sx - rad) / kx); i <= Math.ceil((sx + rad) / kx); i++) { const q = Math.hypot((i + 0.5) * kx - sx, (j + 0.5) * kz - HW - zz) / rad; if (q >= 1) continue;
         const k = j * w + ((i % w) + w) % w, v = Math.pow(1 - q * q, 0.8) * rad / 14; if (v > th[k]) th[k] = v; bs[k] = base; } }
@@ -41,12 +41,12 @@ function billow() {
 export function mist({ cam, sDep, front, front2, nearM, uFar, uFarOn, rev, lz, steps = 18, scale = 0.4, clouds = 1 }) {
   const cmap = clouds ? cloudMap() : null, bil = clouds ? billow() : null, uCK = uniform(clouds);
   // how deep within a cloud a point lies: 0 outside, 1 a few metres in (without its billows)
-  const inCloud = p => { const rr = length(p.xy), h = float(R).sub(rr), q = atan(p.x, p.y.negate()).sub(U.uTime.mul(0.0011)), m = texture(cmap, vec2(q.div(TAU), p.z.add(HW).div(2 * HW))).level(0), up = h.sub(m.g); return min(up.mul(0.5), m.r.mul(19).sub(up).mul(0.22)).mul(smoothstep(0, 0.12, m.r)).clamp(0, 1); };
+  const inCloud = p => { const rr = length(p.xy), h = float(R).sub(rr), q = atan(p.x, p.y.negate()).sub(U.uTime.mul(0.0011)), m = texture(cmap, vec2(q.div(TAU), p.z.add(HW).div(2 * HW))).level(0), up = h.sub(m.g); return min(up.mul(0.8), m.r.mul(17).sub(up).mul(0.26)).mul(smoothstep(0, 0.14, m.r)).clamp(0, 1); };
   const cloudSpan = (ro, rd, a, b, n, jit, tr, acc) => { If(b.greaterThan(a), () => { const dt = b.sub(a).div(n).toVar(); Loop(n, ({ i }) => { const p = ro.add(rd.mul(a.add(dt.mul(float(i).add(jit))))).toVar(), c = inCloud(p).toVar();
     If(c.greaterThan(0.01).and(tr.greaterThan(0.02)), () => {
-      const q0 = vec3(p.x, p.y, p.z.add(U.uTime.mul(0.25))), n1 = texture3D(bil, q0.mul(0.021)).level(0).r, n2 = texture3D(bil, q0.mul(0.062)).level(0).r, den = c.mul(1.7).sub(n1.oneMinus().mul(1.15)).sub(n2.oneMinus().mul(0.6)).clamp(0, 1).mul(0.3).mul(uCK).toVar();
+      const q0 = vec3(p.x, p.y, p.z.add(U.uTime.mul(0.25))), n1 = texture3D(bil, q0.mul(0.021)).level(0).r, n2 = texture3D(bil, q0.mul(0.062)).level(0).r, den = c.mul(1.75).sub(n1.oneMinus().mul(1.1)).sub(n2.oneMinus().mul(0.55)).clamp(0, 1).mul(0.46).mul(uCK).toVar();
       If(den.greaterThan(0.001), () => { const e = dot(normalize(p.xy.negate()), U.uSun.xy), od = inCloud(p.add(U.uSun.mul(4))).mul(5).add(inCloud(p.add(U.uSun.mul(10))).mul(7)).add(inCloud(p.add(U.uSun.mul(19))).mul(9)).mul(0.2).toVar();
-        const hk = float(R).sub(length(p.xy)).sub(C0).div(C1 - C0).clamp(0, 1), day = smoothstep(-0.12, 0.2, e), sunC = mix(vec3(1, 0.52, 0.3), vec3(1, 0.95, 0.86), smoothstep(0.0, 0.5, e)).mul(day), sky = mix(vec3(0.022, 0.032, 0.06), vec3(0.42, 0.5, 0.62), smoothstep(-0.15, 0.35, e));
+        const hk = float(R).sub(length(p.xy)).sub(C0).div(C1 - C0).clamp(0, 1), day = smoothstep(-0.12, 0.2, e), sunC = mix(vec3(1, 0.52, 0.3), vec3(1, 0.95, 0.86), smoothstep(0.0, 0.5, e)).mul(day), sky = mix(vec3(0.075, 0.095, 0.15), vec3(0.42, 0.5, 0.62), smoothstep(-0.15, 0.35, e));
         const L_ = sunC.mul(exp(od.mul(-1.15)).mul(0.95).add(exp(od.mul(-0.25)).mul(0.34))).add(sky.mul(hk.mul(0.75).add(0.36))), T_ = exp(den.mul(dt).negate()); acc.addAssign(tr.mul(T_.oneMinus()).mul(L_)); tr.mulAssign(T_); }); }); }); }); };
   const map = mistMap(), uPI = uniform(cam.projectionMatrixInverse), uCW = uniform(cam.matrixWorld), uK = uniform(1), sg = rev ? 1 : -1, DMAX = 240;
   const half = { type: T.HalfFloatType, minFilter: T.LinearFilter, magFilter: T.LinearFilter, depthBuffer: false, resolutionScale: scale };
@@ -70,7 +70,7 @@ export function mist({ cam, sDep, front, front2, nearM, uFar, uFarOn, rev, lz, s
       const r1 = R - C1, r2 = R - C0, far = min(length(dv), 520), A = max(dot(rd.xy, rd.xy), 1e-5), Bq = dot(ro.xy, rd.xy), Cq = dot(ro.xy, ro.xy), d2 = Bq.mul(Bq).sub(A.mul(Cq.sub(r2 * r2))).toVar(), d1 = Bq.mul(Bq).sub(A.mul(Cq.sub(r1 * r1))).toVar();
       const zt = v => v.sub(ro.z).div(select(abs(rd.z).lessThan(1e-4), float(1e-4), rd.z)), za = zt(float(-HW)), zb = zt(float(HW)), z0 = max(min(za, zb), 0), z1 = min(max(za, zb), far); // (within the end walls)
       If(d2.greaterThan(0), () => { const o = sqrt(d2).toVar(), i = sqrt(max(d1, 0)).toVar(), hit = d1.greaterThan(0), t0 = Bq.negate().sub(o).div(A), t3 = Bq.negate().add(o).div(A), t1 = select(hit, Bq.negate().sub(i).div(A), t3), t2 = select(hit, Bq.negate().add(i).div(A), t3);
-        cloudSpan(ro, rd, max(t0, z0).toVar(), min(t1, z1).toVar(), 22, jit, tr, acc); cloudSpan(ro, rd, max(t2, z0).toVar(), min(t3, z1).toVar(), 16, jit, tr, acc); }); }
+        cloudSpan(ro, rd, max(t0, z0).toVar(), min(t1, z1).toVar(), 44, jit, tr, acc); cloudSpan(ro, rd, max(t2, z0).toVar(), min(t3, z1).toVar(), 32, jit, tr, acc); }); }
     return vec4(acc, tr); })(), null, null, { ...half, minFilter: T.NearestFilter, magFilter: T.NearestFilter });
   // a small blur within one surface clears the few steps' grain
   const soft = rtt(Fn(() => { const px = vec2(1).div(vec2(textureSize(raw, 0))), z0 = lz(low.sample(screenUV).r).toVar(), acc = vec4(0).toVar(), ws = float(0).toVar();
