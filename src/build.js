@@ -4,6 +4,7 @@ import { float } from 'three/tsl';
 import { dressMats } from './tsl_props.js';
 import { crease, R, HW, W, PI, TAU, WATER, sin, cos, abs, max, min, hypot, sm, lerp, wrap, noise, rng, P, frame, patch, Builder, setColor, merge } from './common.js';
 import { pavilion, pagoda, eastRoof } from './east.js';
+import { buildCliffHouses } from './cliffhouse.js';
 import { ROPES, SAG } from './ropes.js';
 import { buildSun } from './sun.js';
 import { facetRock } from './trees.js';
@@ -278,6 +279,7 @@ export function buildWorld(scene, mats) {
       const topAt = (i, sd, t) => Math.max(...[6, 7, 8].map(q => terrain(t, chZ[i](t) + sd * (chW(i, t) + q)))) + 0.1, wl = t => waterLevel(t, chZ[0](t));
       plank(-1, 2.43, 2.815, u => lerp(topAt(1, -1, 2.43), wl(2.8) + 1.3, min(1, u / 0.93)), 1.7, t => chZ[1](t)); // (from the tops down to the lake)
       for (const [tc, i] of [[2.46, 1], [2.55, 1], [2.64, 1], [2.48, 0], [2.6, 0]]) { let best = null; for (let t = tc - 0.04; t <= tc + 0.04; t += 0.004) { const zc = chZ[i](t), hw = chW(i, t) + 8; let za = zc - hw, zb = zc + hw; const h0 = terrain(t, za), h1 = terrain(t, zb); if (min(h0, h1) < wl(t) + 12) continue; while (terrain(t, za + 0.4) > h0 - 2 && za < zc) za += 0.4; while (terrain(t, zb - 0.4) > h1 - 2 && zb > zc) zb -= 0.4; const sc = abs(h0 - h1) + 0.15 * (zb - za) + 20 * abs(t - tc); if (abs(h0 - h1) < 5 && zb - za < 46 && !ROPES.some(o => abs(o.t - t) * R < 14 && (o.i == i)) && (!best || sc < best.sc)) best = { sc, i, t, za: za - 0.6, zb: zb + 0.6, h0: terrain(t, za - 0.8) + 0.08, h1: terrain(t, zb + 0.8) + 0.08 }; } if (best) ROPES.push(best); } // (slung where the two rims stand level and near)
+      buildCliffHouses(B, { colliders, keepOut, ROPES });
       for (const r_ of ROPES) { decks.push({ t: r_.t, hw: 0.8, z0: r_.za, z1: r_.zb, h0: r_.h0, h1: r_.h1, arch: -SAG * (r_.zb - r_.za), rope: 1 }); lamp2(r_.t + 1.9 / R, r_.za - 0.6, terrain(r_.t + 1.9 / R, r_.za - 0.6)); keepOut.push({ t: r_.t, z: r_.za, r: 3 }, { t: r_.t, z: r_.zb, r: 3 }); }
       for (let i = 0; i < 2; i++) for (let k = 0; k < 7; k++) { const t = 2.36 + i * 0.02 + k * 0.062, sd = (k + i) % 2 ? 1 : -1; if (t > 2.8) continue; let z = chZ[i](t) + sd * 2; while (rim(t, z) < 0.1 && abs(z - chZ[i](t)) < 16) z += sd * 0.2; if (abs(z - chZ[i](t)) > 15) continue; const h = waterLevel(t, z) + 4.2; // lanterns on brackets out of the slots' walls, for the rafts below
         B.at(frame(t, z - sd * 0.5, h, 0)); B.box('beam', 0.12, 0.12, 1.8, 0, 0, 0, { c: DARK }).box('beam', 0.09, 0.09, 0.8, 0, -0.35, sd * 0.3, { rx: sd * 0.8, c: DARK }).box('beam', 0.04, 0.4, 0.04, 0, -0.22, -sd * 0.75, { c: DARK }).box('beam', 0.4, 0.06, 0.4, 0, -0.42, -sd * 0.75, { c: DARK }).box('lampGlow', 0.28, 0.4, 0.28, 0, -0.66, -sd * 0.75); lamps.push({ p: new T.Vector3(0, -0.9, -sd * 0.75).applyMatrix4(B.base), t }); }

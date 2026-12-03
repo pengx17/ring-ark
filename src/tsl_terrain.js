@@ -310,23 +310,39 @@ class WaterLighting extends T.LightingModel {
     // its own width from one frame to the next and the rapids flickered)
     // Note: foamTex() already carries a 5:1 longitudinal stretch, so keep sy modest and domain-warp laterally for chunky organic ribbons
     const fw = max(max(fwidth(la), fwidth(p.z)), 1e-4).toVar();
+    const farF = smoothstep(0.03, 0.12, fw).toVar(); // (from high above fine detail melts into soft patches)
+    const aaW = mix(clamp(fw.mul(0.55), 0.006, 0.055), float(0.085), farF).toVar();
     const wStream = smoothstep(0.48, 1.22, fl).toVar(), wRapid = smoothstep(1.02, 2.05, fl).toVar();
     const bsF = smoothstep(3.45, 3.53, th).mul(ss(4.08, 3.88, th)).toVar();
+    const grgF = smoothstep(2.22, 2.28, th).mul(ss(2.90, 2.83, th)).toVar();
     const wob = vn(p.mul(1.85).add(vec3(tm.mul(0.45), 0, tm.mul(0.32)))).toVar();
-    const uvWarp = vec2(uvW.x.mul(mix(float(1.0), float(0.55), bsF)), uvW.y.mul(mix(float(1.0), float(0.46), bsF)).add(sin(la.mul(0.24).sub(tm.mul(2.0))).mul(cos(p.z.mul(0.26))).mul(0.055))).toVar();
+    const puffWarpX = float(0).toVar(), curPatch = float(0.5).toVar(), lobeBig = float(0.5).toVar(), lobeF = float(0.5).toVar(), holeCut = float(0).toVar();
+    If(wStream.greaterThan(0.01), () => {
+      const flowS1 = la.sub(tm.mul(6.8)), flowS2 = la.sub(tm.mul(9.6));
+      const wx = vn(vec3(flowS1.mul(0.24), p.z.mul(0.24), tm.mul(0.30))).sub(0.5).mul(2.4).toVar();
+      const wy = vn(vec3(flowS1.mul(0.24).add(11.3), p.z.mul(0.24).add(5.7), tm.mul(0.30))).sub(0.5).mul(2.4).toVar();
+      puffWarpX.assign(wx);
+      const pCloud1 = vn(vec3(flowS1.add(wx).mul(0.34), p.z.add(wy).mul(0.34), tm.mul(0.24))).toVar();
+      const pCloud2 = vn(vec3(flowS2.add(wx.mul(0.60)).mul(0.86).add(7.1), p.z.add(wy.mul(0.60)).mul(0.86).add(3.9), tm.mul(0.36))).toVar();
+      lobeBig.assign(pCloud1);
+      const cp = pCloud1.mul(0.64).add(pCloud2.mul(0.36)).toVar();
+      curPatch.assign(cp);
+      const fine = vn(vec3(flowS2.add(wx.mul(0.5)).mul(2.3).add(3.7), p.z.add(wy.mul(0.5)).mul(2.3).add(8.9), tm.mul(0.6))).toVar(); // (round blobs alone looked like a cow's hide: their edges are broken into small scallops)
+      lobeF.assign(mix(cp.mul(0.74).add(fine.mul(0.26)), pCloud1.mul(0.78).add(pCloud2.mul(0.22)), farF));
+      If(farF.lessThan(0.95), () => {
+        const holeN = vn(vec3(flowS2.add(wx.mul(0.35)).mul(2.9).add(21.7), p.z.add(wy.mul(0.35)).mul(2.9).add(14.3), tm.mul(0.45)));
+        holeCut.assign(smoothstep(float(0.60).sub(aaW.mul(2.4)), float(0.60).add(aaW.mul(2.4)), holeN).mul(farF.oneMinus()).mul(0.8));
+      });
+    });
     const stCalm = panTex(this.foam, uvW, 0.95, 1.0, 0.16, 0.0, 0.0).r.toVar();
-    const stRapidA = panTex(this.foam, uvWarp, 0.42, 1.48, 0.62, 0.23, 0.41).r.toVar();
-    const stRapidB = panTex(this.foam, uvWarp, 0.74, 2.25, 1.45, 0.61, 0.19).r.toVar();
-    const stStream = stCalm.mul(0.45).add(stRapidA.mul(0.55)).toVar();
-    const stRapid = stRapidA.mul(0.54).add(stRapidB.mul(0.46)).toVar();
-    const st = mix(mix(stCalm, stStream, wStream), stRapid, wRapid).toVar();
+    const st = mix(stCalm, lobeF, wStream).toVar();
     const calm = smoothstep(0.48, 1.18, fl).oneMinus().toVar(), rapidF = smoothstep(0.82, 1.95, fl).toVar();
     const jzF = smoothstep(3.52, 3.60, th).mul(ss(4.05, 3.96, th)).toVar();
     const lkF = smoothstep(2.85, 2.94, th).mul(ss(3.52, 3.44, th)).toVar();
     const msF = ss(0.46, 0.18, ringD(th, 1.98)).toVar();
     const alF = ss(0.72, 0.30, ringD(th, 0.22)).toVar();
     const sh = clamp(dot(rl.directDiffuse, vec3(0.28, 0.56, 0.16)).div(max(dk.mul(4.5), 0.3)), 0, 1).toVar();
-    const lace = smoothstep(0.26, 0.68, st.mul(0.72).add(wob.mul(0.38))).toVar();
+    const lace = mix(smoothstep(0.26, 0.68, stCalm.mul(0.72).add(wob.mul(0.38))), smoothstep(float(0.56).sub(aaW), float(0.56).add(aaW), lobeF), rapidF).toVar();
 
     // --- physical boat/raft water contact: hull waterline meniscus, outward ripples, bow wave, Kelvin V-wake, stern trail & underwater hull shadow
     const sunD = sunDirAt(p).toVar();
@@ -412,8 +428,8 @@ class WaterLighting extends T.LightingModel {
       });
     });
 
-    If(dd.lessThan(38.0).and(fl.greaterThan(0.38)).and(dp.greaterThan(0.16)).and(lkF.lessThan(0.5)), () => {
-      const colFade = ss(38.0, 18.0, dd).mul(smoothstep(4.2, 9.5, dd)).mul(smoothstep(0.16, 0.48, dp)).mul(lkF.oneMinus());
+    If(dd.lessThan(68.0).and(fl.greaterThan(0.38)).and(dp.greaterThan(0.16)).and(lkF.lessThan(0.5)), () => {
+      const colFade = ss(68.0, 26.0, dd).mul(smoothstep(3.5, 8.5, dd)).mul(smoothstep(0.16, 0.48, dp)).mul(lkF.oneMinus());
       const flowK = smoothstep(0.34, 1.15, fl).mul(msF.oneMinus().mul(0.75).add(0.25));
       const fV = cameraViewMatrix.mul(vec4(flowDir, 0)).xyz;
       const probeObs = len => {
@@ -424,11 +440,10 @@ class WaterLighting extends T.LightingModel {
         return smoothstep(-0.55, -0.06, og).mul(ss(0.24, -0.02, og)).mul(ok);
       };
       const hitDn = probeObs(float(0.45).add(rapidF.mul(0.32)));
-      const hitUp = probeObs(float(-0.90).sub(rapidF.mul(0.85)));
-      const softObs = pow(smoothstep(0.36, 0.88, lace), 1.45);
-      const pileUp = hitDn.mul(sq(flowK)).mul(softObs).mul(0.42);
-      const leeWake = hitUp.mul(flowK).mul(softObs).mul(0.36);
-      wakeFoam.addAssign(pileUp.add(leeWake).mul(colFade));
+      const hitUp = probeObs(float(-0.80).sub(rapidF.mul(0.60))); // (a longer reach left chips of foam lying about in clear water)
+      const obsEnv = clamp(hitDn.mul(sq(flowK)).mul(0.95).add(hitUp.mul(flowK).mul(1.10)), 0, 1).mul(colFade);
+      const obsCrisp = smoothstep(float(0.82).sub(aaW.mul(1.5)), float(0.82).add(aaW.mul(1.5)), lobeF.mul(0.95).add(obsEnv.mul(0.36))).mul(smoothstep(0.02, 0.2, obsEnv)).mul(holeCut.mul(0.85).oneMinus()).mul(0.6); // (broken up by the foam's own pattern: filled whole it drew a second outline of each stone beside it, like a white boomerang)
+      wakeFoam.addAssign(obsCrisp);
       wakeGradW.subAssign(flowDir.mul(hitDn.mul(sq(flowK)).mul(cos(tm.mul(7.2).add(wob.mul(4.5))).mul(0.45).add(0.55)).mul(0.32).mul(colFade)));
       wakeGradW.addAssign(vec3(0, 0, 1).mul(hitUp.mul(flowK).mul(sin(la.mul(3.4).sub(tm.mul(7.8)).add(wob.mul(3.0)))).mul(0.22).mul(colFade)));
     });
@@ -469,6 +484,7 @@ class WaterLighting extends T.LightingModel {
 
     // --- crystal-clear per-channel Beer-Lambert absorption with distinct biome water palettes
     const sigma = vec3(0.76, 0.24, 0.20).toVar();
+    sigma.assign(mix(sigma, vec3(0.58, 0.115, 0.10), grgF));
     sigma.assign(mix(sigma, vec3(0.88, 0.14, 0.105), jzF));
     sigma.assign(mix(sigma, vec3(0.72, 0.20, 0.115), lkF));
     sigma.assign(mix(sigma, vec3(0.72, 0.24, 0.50), msF));
@@ -476,6 +492,7 @@ class WaterLighting extends T.LightingModel {
     const trans = exp(optD.mul(sigma).negate()).toVar();
 
     const shalC = vec3(0.072, 0.42, 0.37).toVar(), deepC = vec3(0.020, 0.180, 0.195).toVar();
+    shalC.assign(mix(shalC, vec3(0.048, 0.46, 0.42), grgF)); deepC.assign(mix(deepC, vec3(0.012, 0.195, 0.225), grgF));
     shalC.assign(mix(shalC, vec3(0.055, 0.56, 0.54), jzF)); deepC.assign(mix(deepC, vec3(0.015, 0.27, 0.37), jzF));
     shalC.assign(mix(shalC, vec3(0.042, 0.34, 0.42), lkF)); deepC.assign(mix(deepC, vec3(0.011, 0.130, 0.255), lkF));
     shalC.assign(mix(shalC, vec3(0.11, 0.33, 0.14), msF)); deepC.assign(mix(deepC, vec3(0.030, 0.145, 0.072), msF));
@@ -485,39 +502,55 @@ class WaterLighting extends T.LightingModel {
     const sunWarm = mix(vec3(1, 0.68, 0.45), vec3(1.02, 1.0, 0.96), smoothstep(0.04, 0.45, e));
     const nW = normalize(vec4(N, 0).mul(cameraViewMatrix).xyz).toVar();
     const ndSun = clamp(dot(nW, sunD), 0.0, 1.0).toVar();
-    const troughShade = mix(float(0.84), float(1.10), smoothstep(-0.36, 0.36, vWaveH));
-    const faceLit = mix(float(0.90), float(1.10), ndSun);
-    const waveSculpt = mix(float(1.0), troughShade.mul(faceLit), smoothstep(0.32, 2.00, dp));
-    const bodyLit = volBase.mul(mix(vec3(0.52, 0.62, 0.70), sunWarm.mul(1.08), sh)).mul(waveSculpt).mul(mix(0.10, 1.0, dk));
+    const troughShade = mix(float(0.78), float(1.16), smoothstep(-0.32, 0.32, vWaveH));
+    const faceLit = mix(float(0.84), float(1.16), ndSun);
+    const curShift = mix(float(1.0), mix(float(0.72), float(1.28), smoothstep(0.24, 0.76, curPatch)), rapidF.mul(smoothstep(0.16, 1.25, dp)));
+    const waveSculpt = mix(float(1.0), troughShade.mul(faceLit), smoothstep(0.22, 1.65, dp));
+    const bodyLit = volBase.mul(mix(vec3(0.52, 0.62, 0.70), sunWarm.mul(1.08), sh)).mul(waveSculpt).mul(curShift).mul(mix(0.10, 1.0, dk));
 
     const objMask = smoothstep(0.04, 0.16, dp).mul(smoothstep(0.02, 0.14, dp.sub(vertD.mul(1.15)))).mul(smoothstep(0.001, 0.010, vertD));
-    const contactLine = ss(mix(float(0.065), float(0.11), calm.oneMinus()), 0.003, vertD).mul(smoothstep(0.001, 0.010, vertD)).mul(mix(smoothstep(0.24, 0.78, lace), float(0.88), 0.52)).mul(mix(float(0.42), float(0.78), objMask));
+    const contactLine = ss(mix(float(0.065), float(0.075), calm.oneMinus()), 0.003, vertD).mul(smoothstep(0.001, 0.010, vertD)).mul(mix(smoothstep(0.28, 0.74, lace), float(0.82), 0.22)).mul(mix(float(0.30), float(0.84), objMask));
+    const rockEnv = objMask.mul(ss(0.52, 0.02, vertD)).mul(rapidF).mul(bsF.mul(0.85).oneMinus());
+    const rockBoil = smoothstep(float(0.64).sub(aaW), float(0.64).add(aaW), lobeF.mul(0.56).add(rockEnv.mul(0.58))).mul(holeCut.mul(0.82).oneMinus()).mul(0.86);
     const shoreMask = ss(0.28, 0.05, dp).mul(objMask.oneMinus());
     const surfDepth = smoothstep(0.008, 0.035, vertD).mul(ss(mix(float(0.09), float(0.20), lkF), 0.022, vertD)).mul(shoreMask);
     const surfPh = vertD.mul(18.0).sub(tm.mul(2.15)).add(wob.mul(2.4));
     const surfCrest = pow(sin(surfPh).mul(0.5).add(0.5), 3.0);
     const shoreFoam = surfDepth.mul(mix(float(0.42), lace, 0.58)).mul(mix(0.10, 0.46, surfCrest)).mul(mix(0.26, 0.56, lkF.add(calm.oneMinus()).min(1.0))).mul(msF.mul(0.55).oneMinus());
+    const wallEnv = ss(0.50, 0.03, dp).mul(smoothstep(-0.01, 0.04, dp)).mul(rapidF).mul(bsF.mul(0.85).oneMinus()); // (not in the dam's basin: a thick white line ran round its blocky rim)
+    const wallFoam = smoothstep(float(0.68).sub(aaW), float(0.68).add(aaW), lobeF.mul(0.62).add(wallEnv.mul(0.46))).mul(holeCut.mul(0.75).oneMinus()).mul(0.80);
 
     const crestFoam = float(0).toVar();
     if (this.fft) {
       const shoalF = smoothstep(0.22, 1.5, dp);
-      const wavePeak = smoothstep(0.20, 0.50, vWaveH).mul(wRapid.mul(0.62).add(lkF.mul(0.10)));
-      crestFoam.assign(smoothstep(0.34, 0.72, wavePeak.add(lace.mul(0.22))).mul(smoothstep(0.12, 0.38, wavePeak)).mul(shoalF).mul(mix(float(0.18), float(0.72), wRapid)));
+      const wavePeak = smoothstep(0.28, 0.48, vWaveH).mul(wRapid.mul(0.52).add(lkF.mul(0.08))).mul(shoalF);
+      crestFoam.assign(smoothstep(float(0.70).sub(aaW.mul(2)), float(0.74).add(aaW.mul(2)), lobeF.mul(0.60).add(wavePeak.mul(0.60))).mul(holeCut.mul(0.80).oneMinus()).mul(0.6));
     }
 
-    const strRib = wStream.mul(wRapid.oneMinus()).mul(smoothstep(0.56, 0.80, stStream)).mul(0.28).mul(bsF.mul(0.90).oneMinus());
-    const ribBody = smoothstep(0.44, 0.72, stRapidA.mul(0.72).add(wob.mul(0.22))).mul(0.68);
-    const ribFast = smoothstep(0.48, 0.74, stRapidB).mul(0.62);
-    const ribSurge = smoothstep(0.46, 0.74, stRapid.add(smoothstep(0.08, 0.36, vWaveH).mul(0.32)));
-    const farF = smoothstep(0.03, 0.12, fw); // (from high above the fine streaks melt into soft patches: drawn a pixel wide they looked like rain)
-    const gorgePatch = mix(clamp(ribBody.mul(0.55).add(ribFast.mul(0.52)).add(ribSurge.mul(0.36)), 0.0, 0.86), smoothstep(0.3, 0.8, stRapidA.mul(0.5).add(wob.mul(0.5))).mul(0.34), farF);
-    const basinChunk = pow(smoothstep(0.46, 0.78, bWisp), 1.4).mul(ss(68.0, 14.0, dd).mul(0.85).add(0.15)).mul(0.38);
-    const rapidFoam = strRib.add(rapidF.mul(mix(gorgePatch, basinChunk, bsF))).mul(smoothstep(0.14, 0.52, dp));
-    const foamA = clamp(max(contactLine.add(shoreFoam), max(crestFoam, rapidFoam)).add(wakeFoam), 0, 0.94).mul(step(-0.02, dp)).toVar();
-    const foamCol = mix(vec3(0.74, 0.84, 0.88), vec3(0.98, 1.0, 0.99), sh.mul(ndSun.mul(0.38).add(0.62)).mul(0.75).add(0.25)).mul(mix(0.10, 1.0, dk));
+    const inGorgeSteps = smoothstep(2.25, 2.27, th).mul(ss(2.805, 2.765, th)).toVar();
+    const stepQ = th.sub(2.26).div(0.58).mul(8.0).add(puffWarpX.mul(0.22)).toVar();
+    const stepQf = fract(stepQ);
+    const stepFoot = smoothstep(0.50, 0.64, stepQf).mul(ss(0.86, 0.68, stepQf));
+    const flDrop = smoothstep(2.5, 3.6, fl).mul(0.55);
+    const dropZone = max(inGorgeSteps.mul(stepFoot), flDrop.mul(smoothstep(2.84, 2.86, th).add(ss(2.26, 2.24, th)).min(1.0))).toVar();
+    const two = (f, c, w) => smoothstep(float(c + 0.07).sub(w), float(c + 0.07).add(w), f).mul(0.66).add(smoothstep(float(c - 0.04).sub(w), float(c - 0.04).add(w), f).mul(0.34)); // (a crisp white heart, and a thin veil round it)
+    const dropMask = two(lobeF.mul(0.66).add(dropZone.mul(0.46)), 0.68, aaW).mul(smoothstep(0.0, 0.08, dropZone));
+    const dropFoam = dropMask.mul(holeCut.mul(0.86).oneMinus()).mul(mix(float(0.88), float(0.76), farF));
+
+    const mouthSeam = smoothstep(2.800, 2.822, th).mul(ss(2.885, 2.835, th)).mul(exp(sq(p.z.add(4.0).add(puffWarpX.mul(1.6)).div(2.6)).negate())); // (the thin line where the two ways meet below the point)
+    const forkMeet = smoothstep(2.23, 2.27, th).mul(ss(2.34, 2.29, th));
+    const collideZone = clamp(mouthSeam.mul(1.08).add(forkMeet.mul(0.5)), 0.0, 1.0).toVar();
+    const collideMask = two(lobeF.mul(0.72).add(collideZone.mul(0.36)), 0.68, aaW).mul(smoothstep(0.0, 0.08, collideZone));
+    const collideFoam = collideMask.mul(holeCut.mul(0.86).oneMinus()).mul(mix(float(0.72), float(0.55), farF));
+
+    const basinChunk = pow(smoothstep(0.46, 0.78, bWisp), 1.4).mul(ss(68.0, 14.0, dd).mul(0.85).add(0.15)).mul(0.36);
+    const rapidFoam = mix(max(dropFoam, collideFoam), basinChunk, bsF).mul(smoothstep(0.14, 0.52, dp));
+    const edgeFoam = clamp(max(contactLine.add(shoreFoam), max(rockBoil, wallFoam)), 0, 0.88);
+    const foamA = clamp(max(edgeFoam, max(crestFoam, rapidFoam)).add(wakeFoam), 0, 0.90).mul(step(-0.02, dp)).toVar();
+    const foamCol = mix(vec3(0.82, 0.90, 0.92), vec3(0.99, 1.0, 0.99), sh.mul(ndSun.mul(0.38).add(0.62)).mul(0.72).add(0.28)).mul(mix(0.10, 1.0, dk));
 
     const uwShMask = smoothstep(0.06, 0.42, optD).mul(exp(optD.mul(-0.45))).mul(foamA).mul(sh).mul(dk);
-    bedLit.mulAssign(float(1.0).sub(uwShMask.mul(0.24)));
+    bedLit.mulAssign(float(1.0).sub(uwShMask.mul(0.10)));
 
     const underCol = bedLit.mul(trans).add(bodyLit.mul(vec3(1.0).sub(trans))).toVar();
 
@@ -527,10 +560,10 @@ class WaterLighting extends T.LightingModel {
     const waveSlope = clamp(length(nOff).mul(1.8), 0, 1);
     const sssMask = smoothstep(0.26, 0.90, vertD).mul(ss(10.0, 1.6, dp).mul(0.65).add(0.35)).mul(sh).mul(dk).mul(inn);
     const sssCol = mix(mix(mix(vec3(0.05, 0.52, 0.45), vec3(0.04, 0.64, 0.62), jzF), vec3(0.09, 0.36, 0.16), msF), vec3(0.14, 0.48, 0.52), alF);
-    underCol.addAssign(sssCol.mul(hgLobe.mul(crestLift.mul(0.78).add(0.22)).mul(0.68).add(backlit.mul(crestLift).mul(1.15)).add(crestLift.mul(0.40)).add(waveSlope.mul(0.22)).add(rapidF.mul(0.20))).mul(sssMask));
-    const aerateK = clamp(splashAerate, 0.0, 0.85);
-    const aerateCol = vec3(0.09, 0.52, 0.56).mul(mix(vec3(0.48, 0.62, 0.68), sunWarm.mul(1.06), sh)).mul(mix(0.10, 1.0, dk));
-    underCol.assign(mix(underCol, aerateCol, aerateK.mul(0.52)));
+    underCol.addAssign(sssCol.mul(hgLobe.mul(crestLift.mul(0.78).add(0.22)).mul(0.68).add(backlit.mul(crestLift).mul(1.15)).add(crestLift.mul(0.40)).add(waveSlope.mul(0.22)).add(rapidF.mul(0.04))).mul(sssMask));
+    const aerateK = clamp(splashAerate.add(dropZone.mul(dropMask).mul(0.32)).add(collideZone.mul(collideMask).mul(0.24)), 0.0, 0.85);
+    const aerateCol = vec3(0.10, 0.56, 0.58).mul(mix(vec3(0.50, 0.64, 0.70), sunWarm.mul(1.08), sh)).mul(mix(0.10, 1.0, dk));
+    underCol.assign(mix(underCol, aerateCol, aerateK.mul(0.38)));
 
     // --- coherent wave-rippled SSR (rapids skip SSR -> zero blocky canyon wall reflections & big Mac GPU savings!)
     const fres = clamp(fresnelDielectric(nv, ETA_AW), 0.02, 0.96).toVar();
@@ -587,11 +620,11 @@ export const waterTSL = (tex, foam) => {
     const shoreCalm = smoothstep(0.0, 0.25, aDp).mul(0.55).add(0.45);
     const nLite = mix(
       panTex(tex.water1_n, uvW, 0.36, 0.36, 0.14, 0.0, 0.0),
-      panTex(tex.water1_n, uvW, 0.56, 1.35, 0.85, 0.27, 0.43),
+      panTex(tex.water1_n, uvW, 0.62, 0.70, 0.86, 0.27, 0.43),
       smoothstep(0.62, 1.65, aFl)
     );
     if (fft) {
-      const nAmp = mix(float(0.015), float(0.075), smoothstep(0.65, 2.1, aFl)).mul(shoreCalm).mul(ss(130, 30, dd));
+      const nAmp = mix(float(0.015), float(0.125), smoothstep(0.65, 2.1, aFl)).mul(shoreCalm).mul(ss(130, 30, dd));
       const baseN = normalMap(nLite, vec2(nAmp));
       n.normalNode = Fn(() => {
         const p = positionWorld, upW = vec3(normalize(p.xy.negate()), 0);
