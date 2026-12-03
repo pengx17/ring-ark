@@ -38,7 +38,7 @@ const roofColor = Fn(() => {
   return vec4(tile, 1);
 });
 // Layered opaque-core waterfall curtain & sculpted cloud-foam spheres
-// Adapted from abenoharukas/waterfall & CaptainProton42/GodotWaterfallShader (MIT)
+// Adapted from CaptainProton42/GodotWaterfallShader (MIT); the layering of streaks is an idea seen in abenoharukas/waterfall (no code taken: it carries no licence)
 const fallPos = Fn(() => {
   const u = uv(), drop = clamp(float(1.0).sub(u.y), 0.0, 1.15);
   const vcR = vertexColor().r, t = U.uTime, p = positionLocal;

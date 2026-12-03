@@ -13,6 +13,7 @@ import { waterOver } from './tsl_terrain.js';
 import { mist } from './mist.js';
 import { sunDir, unroll, aoShare, brass } from './tsl.js';
 import { scaler } from './scaler.js';
+import { credits } from './credits.js';
 import { buildWorld } from './build.js';
 import { buildVeg } from './veg.js';
 import { buildSky } from './sky.js';
@@ -398,7 +399,8 @@ async function main() {
   audio.preload(); // (the sound comes in when it is ready; the picture does not wait for it)
   await tick('准备画面');
   let entered = false;
-  const enter = () => { if (entered) return; entered = true; lockMouse(); audio.start(!Q.has('nocine')); const veil = document.createElement('div'); veil.style.cssText = 'position:fixed;inset:0;background:#000;opacity:0;transition:opacity .28s;pointer-events:none;z-index:50'; document.body.appendChild(veil); veil.offsetWidth; veil.style.opacity = 1; setTimeout(() => { veil.style.transition = 'opacity .7s'; veil.style.opacity = 0; setTimeout(() => veil.remove(), 900); go(); }, Q.has('probe') ? 0 : 300); }; /* (a blink of black, in which the station is set to the turn that brings the flight in true) */
+  const cred = credits();
+  const enter = () => { if (entered) return; entered = true; cred.hide(); lockMouse(); audio.start(!Q.has('nocine')); const veil = document.createElement('div'); veil.style.cssText = 'position:fixed;inset:0;background:#000;opacity:0;transition:opacity .28s;pointer-events:none;z-index:50'; document.body.appendChild(veil); veil.offsetWidth; veil.style.opacity = 1; setTimeout(() => { veil.style.transition = 'opacity .7s'; veil.style.opacity = 0; setTimeout(() => veil.remove(), 900); go(); }, Q.has('probe') ? 0 : 300); }; /* (a blink of black, in which the station is set to the turn that brings the flight in true) */
   const go = () => { intro.style.display = 'none'; if (!Q.has('nocine')) { try { if (cine && cine.fixed) { cine.fixed = false; cine.t = 0; phi = PHB + turnAt(0); } else startCine(); } catch (err) { console.error('CINE-ERR ' + err.message); cine = null; hud.style.opacity = ''; hud.textContent = '开场镜头出错：' + err.message; } } if (Q.has('probe')) setTimeout(() => console.log('PROBE cine=' + (cine ? 'on t=' + cine.t.toFixed(2) + ' dur=' + cine.dur.toFixed(1) : 'off') + ' cam=' + cam.position.toArray().map(v => v.toFixed(0)).join(',')), 2500); };
   if (Q.has('probe')) setTimeout(enter, qn('probe', 300));
   intro.onclick = enter; addEventListener('keydown', e => { if (!entered && (e.code == 'Enter' || e.code == 'Space')) { e.stopImmediatePropagation(); enter(); } }, true);
@@ -467,7 +469,7 @@ async function main() {
   if (LOW || Q.has('slim')) scene.traverse(q => { const g = q.geometry; if (!g) return; for (const a of [...Object.values(g.attributes), g.index]) if (a && a.usage == T.StaticDrawUsage && !a.isInterleavedBufferAttribute && a.array.length > 600 && renderer.backend.has(a) && renderer.backend.get(a).buffer) { if (a == g.attributes.position) { g.boundingSphere || g.computeBoundingSphere(); } a.array = new a.array.constructor(0); } }); // (and the copies the page itself kept of what the GPU now holds are let go)
   frames = 0; expo = 1;
   window.__load?.(1, 1.2); intro.classList.add('ready'); prog.textContent = LOW ? '点击进入' : '点击 或 按回车 进入';
-  if (Q.has('shot')) { intro.style.display = 'none'; hud.style.display = 'none'; }
+  if (Q.has('shot')) { intro.style.display = 'none'; hud.style.display = 'none'; } else cred.show();
 
   let refit = false; // a new render scale is applied at the start of the next frame: resizing the canvas clears it, and doing that after this frame was drawn would show a black frame
   const HZ = Q.has('hz') && { n: 0, js: 0, dr: 0, t: performance.now(), q: 0, w: 0, el: document.body.appendChild(Object.assign(document.createElement('div'), { style: 'position:fixed;left:8px;top:calc(8px + env(safe-area-inset-top));color:#fff;background:#000a;padding:4px 8px;font:13px/1.5 monospace;z-index:9;pointer-events:none;white-space:pre' })) }; // (?hz: how long a frame takes, and where)
