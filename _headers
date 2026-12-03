@@ -1,0 +1,17 @@
+/
+  Cache-Control: no-cache
+
+/index.html
+  Cache-Control: no-cache
+
+/version.json
+  Cache-Control: no-store
+
+/a/*
+  Cache-Control: public, max-age=31536000, immutable
+
+/p-*.bin
+  Cache-Control: public, max-age=31536000, immutable
+
+/app-*.html
+  Cache-Control: public, max-age=31536000, immutable
