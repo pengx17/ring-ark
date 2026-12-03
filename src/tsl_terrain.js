@@ -275,15 +275,15 @@ class WaterLighting extends T.LightingModel {
       const ggx = min(lc.mul(max(dot(normalView, lightDirection), 0)).mul(BRDF_GGX({ lightDirection, f0: vec3(0.014), f90: float(0.65), roughness: specR })).mul(k), vec3(0.32));
       if (!isSun) { reflectedLight.directSpecular.addAssign(ggx); return; }
       const p = positionWorld, tm = U.uTime;
-      const band = pow(max(dot(normalView, H), 0), 72.0).toVar();
-      const sharp = vec3(0).toVar();
-      If(band.greaterThan(0.001), () => {
-        const sp1 = vn(vec3(p.x.mul(3.1).add(tm.mul(1.4)), p.y.mul(3.1).sub(tm.mul(1.0)), p.z.mul(3.1).add(tm.mul(0.8))));
-        const sp2 = vn(vec3(p.x.mul(7.4).sub(tm.mul(2.1)), p.y.mul(7.4).add(tm.mul(1.6)), p.z.mul(7.4).sub(tm.mul(1.3))).add(7.3));
-        const facet = smoothstep(0.60, 0.88, sp1.mul(0.45).add(sp2.mul(0.55)));
-        const fineN = normalize(normalView.add(vec3(sp1.sub(0.5), sp2.sub(0.5), float(0)).mul(0.28)));
-        const pin = pow(max(dot(fineN, H), 0), 680.0).mul(facet).mul(band.mul(0.80).add(0.20));
-        sharp.assign(min(lc.mul(pin).mul(0.75).mul(vec3(1.0, 0.96, 0.86)), vec3(0.85)));
+      // the sun's glitter: points fixed to the water, each lighting up and going out in its own slow time, over a band that moves smoothly with the eye. (They hung on the ripples'
+      // slant to the eye, so all of them changed with the least turn of the view.) Two sizes of them; each fades before its points grow finer than a pixel
+      const sharp = vec3(0).toVar(), upS = normalize(cameraViewMatrix.mul(vec4(normalize(vec3(p.xy.negate(), 0)), 0)).xyz), lobe = pow(max(dot(upS, H), 0), 190.0).toVar();
+      const sz = vec2(atan(p.x, p.y.negate()).mul(R), p.z), px = max(fwidth(p.z), length(vec2(p.x.dFdx(), p.y.dFdx())).max(length(vec2(p.x.dFdy(), p.y.dFdy())))).toVar();
+      If(lobe.greaterThan(0.01), () => {
+        const pts = (cell, seed) => { const q = sz.div(cell).add(seed), c = floor(q), f = fract(q), h1 = fract(sin(dot(c, vec2(12.9898, 78.233))).mul(43758.5453)), h2 = fract(sin(dot(c, vec2(39.346, 11.135))).mul(24634.6345)), h3 = fract(sin(dot(c, vec2(73.156, 52.235))).mul(35412.332));
+          const d = length(f.sub(vec2(h1.mul(0.6).add(0.2), h2.mul(0.6).add(0.2)))), on = pow(sin(tm.mul(h3.mul(0.7).add(0.7)).add(h1.mul(40))).mul(0.5).add(0.5), 5.0), r_ = max(float(0.09), px.div(cell).mul(0.8));
+          return ss(r_, r_.mul(0.35), d).mul(on).mul(step(0.45, h2)).mul(ss(0.45, 0.2, px.div(cell))); };
+        sharp.assign(min(lc.mul(lobe).mul(pts(0.55, 0).add(pts(1.7, 31.7)).mul(0.5)).mul(vec3(1.0, 0.96, 0.86)), vec3(0.85)));
       });
       reflectedLight.directSpecular.addAssign(ggx.mul(0.55).add(sharp));
     };
@@ -306,6 +306,8 @@ class WaterLighting extends T.LightingModel {
     const th = mod(atan(p.x, p.y.negate()), TAU).toVar(), la = th.mul(R).toVar();
     const vW = p.sub(cameraPosition).toVar(), dd = length(vW).toVar(); vW.divAssign(max(dd, 1e-4));
     // screen derivatives and mip-mapped texture fetches outside every branch
+    // (a uv is some 6 m along the river: a pan of sp at scale sx runs at 6 sp / sx m/s. The white water goes at 9 and 12 m/s, the raft at 4: at 45, as it was, every streak jumped
+    // its own width from one frame to the next and the rapids flickered)
     // Note: foamTex() already carries a 5:1 longitudinal stretch, so keep sy modest and domain-warp laterally for chunky organic ribbons
     const fw = max(max(fwidth(la), fwidth(p.z)), 1e-4).toVar();
     const wStream = smoothstep(0.48, 1.22, fl).toVar(), wRapid = smoothstep(1.02, 2.05, fl).toVar();
@@ -313,8 +315,8 @@ class WaterLighting extends T.LightingModel {
     const wob = vn(p.mul(1.85).add(vec3(tm.mul(0.45), 0, tm.mul(0.32)))).toVar();
     const uvWarp = vec2(uvW.x.mul(mix(float(1.0), float(0.55), bsF)), uvW.y.mul(mix(float(1.0), float(0.46), bsF)).add(sin(la.mul(0.24).sub(tm.mul(2.0))).mul(cos(p.z.mul(0.26))).mul(0.055))).toVar();
     const stCalm = panTex(this.foam, uvW, 0.95, 1.0, 0.16, 0.0, 0.0).r.toVar();
-    const stRapidA = panTex(this.foam, uvWarp, 0.42, 1.48, 3.15, 0.23, 0.41).r.toVar();
-    const stRapidB = panTex(this.foam, uvWarp, 0.74, 2.25, 4.65, 0.61, 0.19).r.toVar();
+    const stRapidA = panTex(this.foam, uvWarp, 0.42, 1.48, 0.62, 0.23, 0.41).r.toVar();
+    const stRapidB = panTex(this.foam, uvWarp, 0.74, 2.25, 1.45, 0.61, 0.19).r.toVar();
     const stStream = stCalm.mul(0.45).add(stRapidA.mul(0.55)).toVar();
     const stRapid = stRapidA.mul(0.54).add(stRapidB.mul(0.46)).toVar();
     const st = mix(mix(stCalm, stStream, wStream), stRapid, wRapid).toVar();
@@ -507,7 +509,8 @@ class WaterLighting extends T.LightingModel {
     const ribBody = smoothstep(0.44, 0.72, stRapidA.mul(0.72).add(wob.mul(0.22))).mul(0.68);
     const ribFast = smoothstep(0.48, 0.74, stRapidB).mul(0.62);
     const ribSurge = smoothstep(0.46, 0.74, stRapid.add(smoothstep(0.08, 0.36, vWaveH).mul(0.32)));
-    const gorgePatch = clamp(ribBody.mul(0.55).add(ribFast.mul(0.52)).add(ribSurge.mul(0.36)), 0.0, 0.86);
+    const farF = smoothstep(0.03, 0.12, fw); // (from high above the fine streaks melt into soft patches: drawn a pixel wide they looked like rain)
+    const gorgePatch = mix(clamp(ribBody.mul(0.55).add(ribFast.mul(0.52)).add(ribSurge.mul(0.36)), 0.0, 0.86), smoothstep(0.3, 0.8, stRapidA.mul(0.5).add(wob.mul(0.5))).mul(0.34), farF);
     const basinChunk = pow(smoothstep(0.46, 0.78, bWisp), 1.4).mul(ss(68.0, 14.0, dd).mul(0.85).add(0.15)).mul(0.38);
     const rapidFoam = strRib.add(rapidF.mul(mix(gorgePatch, basinChunk, bsF))).mul(smoothstep(0.14, 0.52, dp));
     const foamA = clamp(max(contactLine.add(shoreFoam), max(crestFoam, rapidFoam)).add(wakeFoam), 0, 0.94).mul(step(-0.02, dp)).toVar();
@@ -584,7 +587,7 @@ export const waterTSL = (tex, foam) => {
     const shoreCalm = smoothstep(0.0, 0.25, aDp).mul(0.55).add(0.45);
     const nLite = mix(
       panTex(tex.water1_n, uvW, 0.36, 0.36, 0.14, 0.0, 0.0),
-      panTex(tex.water1_n, uvW, 0.56, 1.35, 2.35, 0.27, 0.43),
+      panTex(tex.water1_n, uvW, 0.56, 1.35, 0.85, 0.27, 0.43),
       smoothstep(0.62, 1.65, aFl)
     );
     if (fft) {

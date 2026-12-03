@@ -181,7 +181,7 @@ const cliffPaint = Fn(([vc]) => {
   const vGeo = vertexStage(Fn(() => {
     const pw = positionWorld, rr = length(pw.xy), hg = float(R).sub(rr), th = atan(pw.x, pw.y.negate()), sA = th.mul(R);
     const wl = float(WATER).add(texture(liftTex, vec2(th.div(TAU), 0.5)).level(0).r);
-    const dip = sA.mul(0.024).sub(pw.z.mul(0.030)).add(sin(sA.mul(0.042)).mul(cos(pw.z.mul(0.042))).mul(1.25));
+    const dip = sA.mul(0.024).sub(pw.z.mul(0.030)).add(sin(sA.mul(0.042)).mul(cos(pw.z.mul(0.042))).mul(0.45));
     return vec4(sA, hg, hg.sub(wl), dip);
   })()).toVar();
   const sA = vGeo.x, hg = vGeo.y, hW = vGeo.z, dip = vGeo.w;
@@ -196,7 +196,7 @@ const cliffPaint = Fn(([vc]) => {
   const nStrata = vnF(vec3(sA.mul(0.055), hg.mul(0.095), p.z.mul(0.055))).toVar();
 
   const yBed = hg.add(dip).toVar();
-  const st = yBed.mul(0.28).add(sin(yBed.mul(0.22)).mul(0.85)).add(sin(yBed.mul(0.51).add(1.4)).mul(0.32)).add(nStrata.sub(0.5).mul(1.10)).toVar();
+  const st = yBed.mul(0.28).add(sin(yBed.mul(0.22)).mul(0.85)).add(sin(yBed.mul(0.51).add(1.4)).mul(0.32)).add(nStrata.sub(0.5).mul(0.3)).toVar(); // (beds all but level: wavier, one bed's edge on a wall read as a great see-through disc)
   const bId = floor(st), bf = fract(st);
   const hb = fract(sin(bId.mul(12.9898).add(4.13)).mul(43758.5453)).toVar();
   const hb2 = fract(sin(bId.mul(39.346).add(11.7)).mul(24634.6345)).toVar();

@@ -3,6 +3,7 @@ import { modelWorldMatrix, Fn, pass, rtt, sample, sqrt, normalView, select, text
 import { ao } from 'three/addons/tsl/display/GTAONode.js';
 import { bloom } from 'three/addons/tsl/display/BloomNode.js';
 import { smaa } from 'three/addons/tsl/display/SMAANode.js';
+import { fsr1 } from 'three/addons/tsl/display/FSR1Node.js';
 import { BIGT, sunAtP, LEAN, LOW, R, HW, WATER, EYE, PI, TAU, ALPHA, sin, cos, abs, max, min, hypot, floor, sm, lerp, clamp, wrap, P, AX, AY, AZ, U, patch, frame } from './common.js';
 import { terrainCheck, reportText } from './check.js';
 import { buildWonder } from './wonder.js';
@@ -29,7 +30,8 @@ async function main() {
   if (!renderer.backend.isWebGPUBackend) throw new Error('需要支持 WebGPU 的浏览器'); // (three would fall back to WebGL2, which this scene is not made for)
   let dynK = qn('rs', 1); // render scale chosen at run time from the measured frame time
   // render at the screen's real resolution (up to 2x and 4K worth of pixels); the adaptive scale below lowers it only when frames run long
-  const basePR = () => min(devicePixelRatio, qn('dpr', 2), Math.sqrt(qn('maxpx', BIGT ? 1.8e6 : LOW ? 0.85e6 : 8.3e6) / (innerWidth * innerHeight))), pixRatio = () => dynK * basePR();
+  // the canvas is as fine as the screen (up to 2x and 4K worth of pixels; on a touch screen 2.6 million); the scene is drawn at that or smaller and enlarged by FSR (rescale, below)
+  const AREA = () => innerWidth * innerHeight, basePR = () => min(devicePixelRatio, qn('dpr', 2), Math.sqrt((LOW ? 2.6e6 : 8.3e6) / AREA())), pixRatio = () => max(0.5 * basePR(), dynK * min(basePR(), Math.sqrt(qn('maxpx', BIGT ? 1.3e6 : LOW ? 0.85e6 : 8.3e6) / AREA())));
   renderer.setPixelRatio(basePR()); // (the canvas stays at full resolution: when the scale is lowered the scene is drawn smaller and stretched by the post chain, see fit)
   if (Q.has('stats')) renderer.info.autoReset = false;
   renderer.shadowMap.enabled = true; renderer.shadowMap.type = T.PCFShadowMap;
@@ -189,6 +191,8 @@ async function main() {
   // (aoK is blended by aoW: a veil that writes no depth, such as smoke, glass, a glow, leaves what stands behind it as it was)
   { const w = materialReference('aoW', 'float'); // (the material's own blending, so only veils blend: blending on every material's pixels turned off the GPU's hidden-surface removal and cost 16 ms a frame)
     scenePass.setMRT(mrt({ output, aoK: vec4(vec3(materialReference('aoK', 'float').mul(aoShare.mul(0.5).add(0.5)), normalView.xy.mul(0.5).add(0.5)).mul(w), w) }).setBlendMode('aoK', new T.BlendMode(T.MaterialBlending))); } { const t = scenePass.getTexture('aoK'); t.type = T.UnsignedByteType; t.format = T.RGBAFormat; t.colorSpace = T.NoColorSpace; } // (aoK: in r, 0 where the contact shade does not belong: leaf cards, grass, water, glass; see toNode; in gb the view normal)
+  const lite = { ao: 1, mist: 1, set: [] }, aoU = uniform(1); // (on a machine that cannot keep up even with the picture drawn small, the contact shade and then the mist are left out)
+  const parts = []; // (every step of the picture, with its size as a part of the whole: all are drawn smaller together when the scale is lowered, see rescale)
   const sCol = scenePass.getTextureNode('output'), sDep = scenePass.getTextureNode('depth'), sAoK = scenePass.getTextureNode('aoK');
   let hdr = sCol.rgb.max(0).min(64); // (a stray negative or huge pixel would otherwise be smeared across the screen by the bloom)
   // the water in a pass of its own, over the finished land: its shader reads the scene's resolved colour and depth (contact foam, reflections)
@@ -205,16 +209,19 @@ async function main() {
     const aoB = rtt(Fn(() => { const px = vec2(1).div(vec2(textureSize(aoDep, 0))), z0 = lz(aoDep.sample(screenUV).r).toVar(), acc = float(0).toVar(), ws = float(0).toVar();
       for (let i = -qn('aob', 2); i <= qn('aob', 2); i++) for (let j = -qn('aob', 2); j <= qn('aob', 2); j++) { const u = screenUV.add(px.mul(vec2(i, j))), /* (5 x 5: the AO's noise tile, so its pattern cancels out) */ w = smoothstep(0.02, 0.06, tabs(lz(aoDep.sample(u).r).sub(z0)).div(z0)).oneMinus().add(1e-4); acc.addAssign(aoT.sample(u).r.mul(w)); ws.addAssign(w); }
       return vec4(acc.div(ws), 0, 0, 1); })(), null, null, { ...half, type: T.HalfFloatType, minFilter: T.LinearFilter, magFilter: T.LinearFilter });
-    hdr = hdr.mul(mix(float(1), aoB.sample(screenUV).r, tclamp(sAoK.r.sub(0.5).mul(2), 0, 1).mul(qn('aok', 0.95)))); // (only the sky's part of the light is dimmed, never the sun's)
+    const ub_ = aoN.updateBefore.bind(aoN); aoN.updateBefore = f => { if (lite.ao) ub_(f); }; lite.set.push(() => { aoDep.autoUpdate = aoB.autoUpdate = !!lite.ao; aoU.value = lite.ao; });
+    parts.push([aoDep, 0.5], [aoB, 0.5], [{ setResolutionScale: v => { aoN.resolutionScale = v; } }, 0.5]);
+    hdr = hdr.mul(mix(float(1), aoB.sample(screenUV).r, tclamp(sAoK.r.sub(0.5).mul(2), 0, 1).mul(qn('aok', 0.95)).mul(aoU))); // (only the sky's part of the light is dimmed, never the sun's)
   }
   // mist in the low, wet places (mist.js), over the finished land and water
-  const mst = qn('mist', LOW ? 0 : 1) ? mist({ clouds: qn('clouds', 1), cam, sDep, lit: litMist, rev: renderer.reversedDepthBuffer, lz: d => float(cam.near * cam.far).div(d.mul(cam.far - cam.near).add(cam.near)) }) : null; if (mst) { mst.uK.value = qn('mist', 1); hdr = mst.over(hdr); }
+  const mst = qn('mist', LOW ? 0 : 1) ? mist({ clouds: qn('clouds', 1), cam, sDep, lit: litMist, rev: renderer.reversedDepthBuffer, lz: d => float(cam.near * cam.far).div(d.mul(cam.far - cam.near).add(cam.near)) }) : null; if (mst) { parts.push(...mst.parts); lite.set.push(() => { for (const [p] of mst.parts) p.autoUpdate = !!lite.mist; mst.uOn.value = lite.mist; }); mst.uK.value = qn('mist', 1); hdr = mst.over(hdr); }
   // the glow starts from an average of four taps weighed by how dim each is (Karis): one bright speck of water or glass no longer flares and goes out
   // from frame to frame as it crosses a pixel
   const hdrT = rtt(vec4(hdr, 1), null, null, { type: T.HalfFloatType, depthBuffer: false }), glow = bloom(hdrT, 3 * qn('bls', 0.2), qn('blt', 0.62), 3); // (only lamps and windows glow; times 3, as UnrealBloomPass did inside)
   glow.highPassFn = Fn(({ threshold, smoothWidth }) => { const px = vec2(1).div(vec2(textureSize(hdrT, 0))), acc = vec3(0).toVar(), ws = float(0).toVar();
     for (const [x, y] of [[-0.5, -0.5], [0.5, -0.5], [-0.5, 0.5], [0.5, 0.5]]) { const c = hdrT.sample(screenUV.add(px.mul(vec2(x, y).mul(1.0)))).rgb, w = float(1).div(dot(c, vec3(0.2126, 0.7152, 0.0722)).add(1)); acc.addAssign(c.mul(w)); ws.addAssign(w); }
     const c = acc.div(ws), l = dot(c, vec3(0.2126, 0.7152, 0.0722)); return vec4(c.mul(smoothstep(threshold, threshold.add(smoothWidth), l)), 1); });
+  parts.push([hdrT, 1], [glow, 0.5]);
   hdr = hdrT.rgb.add(glow);
   const ldr = renderOutput(hdr, renderer.toneMapping, T.SRGBColorSpace); // (explicit: the pipeline turns the renderer's tone mapping off while it draws)
   const gE = uniform(0.5), gLk = 0.35, ign = Fn(([p]) => fract(fract(dot(p, vec2(0.06711056, 0.00583715))).mul(52.9829189)));
@@ -230,8 +237,12 @@ async function main() {
     c.addAssign(ign(screenCoordinate.xy).sub(0.5).mul(0.006).mul(float(1).sub(l.mul(0.5))).add(ign(screenCoordinate.xy.mul(1.7)).sub(0.5).div(255))); // (dither: no banding in the sky's gradients)
     return vec4(c, 1); });
   const graded = gradeF(ldr);
-  pipe.outputNode = qn('smaa', 1) ? smaa(graded) : graded;
-  const fit = () => { const ip = pixRatio(); renderer.setPixelRatio(basePR()); for (const p of [scenePass, wOver.pass]) p.setResolutionScale(min(1, ip / renderer.getPixelRatio())); renderer.setSize(innerWidth, innerHeight); cam.aspect = innerWidth / innerHeight; cam.updateProjectionMatrix(); starMat.uniforms.uPx.value = ip; life.resize(ip, innerHeight); };
+  // the finished picture, smoothed, is enlarged to the screen by FSR 1 when it was drawn smaller; at full size it is shown as it is
+  const gradedT = rtt(graded, null, null, { type: T.HalfFloatType, depthBuffer: false }); parts.push([gradedT, 1]); let fin = gradedT;
+  if (qn('smaa', 1)) { const sn = smaa(gradedT), ss = sn.setSize.bind(sn); sn.sK = 1; sn.setSize = (w, h) => ss(max(1, floor(w * sn.sK)), max(1, floor(h * sn.sK))); parts.push([{ setResolutionScale: v => { sn.sK = v; } }, 1]); fin = sn.getTextureNode(); }
+  const big = fsr1(fin, float(qn('sharp', 0.7))), outs = [fin, big.getTextureNode()]; let outK = -1;
+  const rescale = K_ => { for (const p of [scenePass, wOver.pass]) p.setResolutionScale(K_); for (const [p, k] of parts) p.setResolutionScale(k * K_); const o = K_ < 0.995 && qn('fsr', 1) ? 1 : 0; if (o != outK) { outK = o; pipe.outputNode = outs[o]; pipe.needsUpdate = true; } };
+  const fit = () => { const ip = pixRatio(); renderer.setPixelRatio(basePR()); rescale(min(1, ip / renderer.getPixelRatio())); renderer.setSize(innerWidth, innerHeight); cam.aspect = innerWidth / innerHeight; cam.updateProjectionMatrix(); starMat.uniforms.uPx.value = ip; life.resize(ip, innerHeight); };
   addEventListener('resize', fit); fit();
 
   // state
@@ -458,7 +469,7 @@ async function main() {
 
   let refit = false; // a new render scale is applied at the start of the next frame: resizing the canvas clears it, and doing that after this frame was drawn would show a black frame
   renderer.setAnimationLoop(now => {
-    if (refit) { refit = false; const ip = pixRatio(); for (const p of [scenePass, wOver.pass]) p.setResolutionScale(min(1, ip / renderer.getPixelRatio())); starMat.uniforms.uPx.value = ip; life.resize(ip, innerHeight); } // (only the passes change size, not the canvas: resizing that too stalled for a moment)
+    if (refit) { refit = false; const ip = pixRatio(); rescale(min(1, ip / renderer.getPixelRatio())); starMat.uniforms.uPx.value = ip; life.resize(ip, innerHeight); } // (only the passes change size, not the canvas: resizing that too stalled for a moment)
     const dt = Q.has('freeze') ? 0 : clamp((now - last) / 1e3, 0, 0.05); /* (?freeze: time stands still, for exact picture comparisons) */ last = now; tm += dt;
     phi += (Q.get('freeze') == 'sway' ? clamp((now - last0) / 1e3, 0, 0.05) : dt) * TAU / DAY * timeScale; setSun(); last0 = now; /* (?freeze=sway: only the sun goes on, to see its shadows move) */
     U.uTime.value = tm; spinWorlds(tm);
@@ -540,14 +551,19 @@ async function main() {
         { boat: raft ? 1 : 0, alt: R - rr - ground(ct, p.z), alpine: biome(ct, 'alpine'), bamboo: biome(ct, 'bamboo'), marsh: biome(ct, 'marsh'), under }); }
     wOver.update(renderer, tm, dt);
     const c0_ = performance.now(); pipe.render(); if (window.__pf) (window.__pf.cpu ||= []).push(performance.now() - c0_); if (Q.has('gpu')) { const q0 = performance.now(); renderer.resolveTimestampsAsync('render').then(() => (window.__gpu ||= []).push([performance.now(), renderer.info.render.timestamp])); renderer.resolveTimestampsAsync('compute').then(() => (window.__gpuC ||= []).push([performance.now(), renderer.info.compute.timestamp])); renderer.backend.device.queue.onSubmittedWorkDone().then(() => (window.__done ||= []).push(performance.now() - q0)); }
+    if (Q.has('auto')) { window.__fc = (window.__fc || 0) + 1; window.__scale = () => ({ dynK, ao: lite.ao, mist: lite.mist, pr: renderer.getPixelRatio() }); } // (to watch the choice being made)
     if (!Q.has('shot') && !Q.has('dpr') && entered && !cine && !document.hidden) { // adaptive resolution: drop the render scale while frames run long, try to win it back later
-      const ad = window.__ad || (window.__ad = { sum: 0, n: 0, t: tm, hold: 0, failAt: -1e9 }); ad.sum += min(dt, 0.1); ad.n++;
+      const ad = window.__ad || (window.__ad = { sum: 0, n: 0, t: tm, hold: 0, up: -1e9, failAt: -1e9 }); ad.sum += min(dt, 0.1); ad.n++;
       if (tm - ad.t > 2.5) { const ms = ad.sum / ad.n * 1000; ad.sum = ad.n = 0; ad.t = tm;
-        // (quality first: the scale only gives way below ~30 fps and never under 0.8; a 60 Hz display that misses a frame now and then
-        // averages above 17 ms, which must not drag the image down to a blocky half resolution)
-        if (ms > 30 && dynK > 0.81) { if (tm - ad.hold < 6) ad.failAt = tm; dynK = max(0.8, dynK - 0.1); ad.hold = tm; refit = true; }
-        else if (ms < 24 && dynK < 0.99 && tm - ad.hold > 10 && tm - ad.failAt > 45) { dynK = min(1, dynK + 0.1); ad.hold = tm; refit = true; } } }
-    if (Q.has('dbg')) { window.__pose = (a, b, c, d, up = 0) => { fly = false; th = a; z = b; yaw = c; pitch = d; hf = ground(th, z) + up; }; window.__fly = (a, b, h, c, d) => { fly = true; P(a, b, h, cam.position); fq.setFromAxisAngle(AZ, a).multiply(qa.setFromAxisAngle(AY, c)).multiply(qa.setFromAxisAngle(AX, d)); }; window.__life = life; window.__land = { terrain, waterLevel, riverZ, riverW, raftZ, R }; window.__scene = scene; window.__sun = sun; window.__sh = sh; window.__dynK = dynK; }
+        // the picture keeps its full size while a frame takes under 1/55 s; else it is drawn smaller a step at a time, down to 0.58, and then the contact shade and the mist go.
+        // Every so often a step back up is tried; one that fails is not tried again for a while
+        const ST = [1, 0.85, 0.75, 0.67, 0.58], q = ST.reduce((m, v, k) => Math.abs(v - dynK) < Math.abs(ST[m] - dynK) ? k : m, 0);
+        // (a step down that wins nothing is taken back, and none is tried for two minutes: then it is not the pixels that are slow, or the browser itself holds the frames back)
+        if (ad.skip > 0) ad.skip--;
+        else if (ad.prev && ms > ad.prev.ms * 0.94) { dynK = ad.prev.k; refit = true; ad.prev = null; ad.stuck = tm + 120; ad.hold = tm; }
+        else if (ms > 18.5 && tm > (ad.stuck || 0)) { if (tm - ad.up < 6) ad.failAt = tm; ad.prev = null; if (q < ST.length - 1) { ad.prev = { k: dynK, ms }; ad.skip = 1; dynK = ST[min(ST.length - 1, q + (ms > 30 ? 2 : 1))]; refit = true; ad.hold = tm; } else if (ms > 22 && lite.ao) { lite.ao = 0; ad.hold = tm; lite.set.forEach(f => f()); } else if (ms > 22 && lite.mist) { lite.mist = 0; ad.hold = tm; lite.set.forEach(f => f()); } }
+        else if (ad.prev = null, ms < 17.2 && tm - ad.hold > 15 && tm - ad.failAt > 90) { if (!lite.mist || !lite.ao) { if (!lite.mist) lite.mist = 1; else lite.ao = 1; lite.set.forEach(f => f()); ad.up = ad.hold = tm; } else if (q > 0) { dynK = ST[q - 1]; refit = true; ad.up = ad.hold = tm; } } } }
+    if (Q.has('dbg')) { window.__cam = cam; window.__pose = (a, b, c, d, up = 0) => { fly = false; th = a; z = b; yaw = c; pitch = d; hf = ground(th, z) + up; }; window.__fly = (a, b, h, c, d) => { fly = true; P(a, b, h, cam.position); fq.setFromAxisAngle(AZ, a).multiply(qa.setFromAxisAngle(AY, c)).multiply(qa.setFromAxisAngle(AX, d)); }; window.__life = life; window.__land = { terrain, waterLevel, riverZ, riverW, raftZ, R }; window.__scene = scene; window.__sun = sun; window.__sh = sh; window.__dynK = dynK; }
     if (++frames == 3) document.title = 'ready';
     if (Q.has('hide') && frames < 30) { const hs = Q.get('hide').split(','); scene.traverse(o => { if (o.isMesh && o.material && o.material.name) { const k = o.material.name; if (hs.some(h => k.startsWith(h))) o.material.visible = false; } }); } // (profiling: hide materials by key)
     if (Q.has('stats') && frames == 12) { const agg = {}; scene.traverse(o => { if (!o.isMesh || !o.visible) return; const g = o.geometry, n = (g.index ? g.index.count : g.attributes.position.count) / 3 * (o.isInstancedMesh ? o.count : 1), k = (o.material.name || o.material.type) + (o.isInstancedMesh ? '*' : ''); agg[k] = (agg[k] || 0) + n; }); window.__top = Object.entries(agg).sort((x, y) => y[1] - x[1]).slice(0, 12).map(([k, n]) => k + '=' + (n / 1e6).toFixed(2) + 'M').join(' '); console.log('TOP ' + Object.entries(agg).sort((x, y) => y[1] - x[1]).slice(0, 9).map(([k, n]) => k + '=' + (n / 1e6).toFixed(2) + 'M').join(' ')); }

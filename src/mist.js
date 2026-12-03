@@ -56,7 +56,7 @@ export function mist({ cam, sDep, lit, rev, lz, steps = 18, scale = 0.4, clouds 
       If(den.greaterThan(0.001), () => { const e = float(0.8), sd_ = sunDir(p).toVar(), od = inCloud(p.add(sd_.mul(4))).mul(5).add(inCloud(p.add(sd_.mul(10))).mul(7)).add(inCloud(p.add(sd_.mul(19))).mul(9)).mul(0.2).toVar();
         const hk = float(R).sub(length(p.xy)).sub(C0).div(C1 - C0).clamp(0, 1), day = smoothstep(-0.12, 0.2, e), sunC = mix(vec3(1, 0.52, 0.3), vec3(1, 0.95, 0.86), smoothstep(0.0, 0.5, e)).mul(day), sky = mix(vec3(0.075, 0.095, 0.15), vec3(0.42, 0.5, 0.62), smoothstep(-0.15, 0.35, e));
         const L_ = sunC.mul(exp(od.mul(-1.15)).mul(0.95).add(exp(od.mul(-0.25)).mul(0.34))).add(sky.mul(hk.mul(0.75).add(0.36))), T_ = exp(den.mul(dt).negate()); acc.addAssign(tr.mul(T_.oneMinus()).mul(L_)); tr.mulAssign(T_); }); }); }); }); };
-  const map = mistMap(), uPI = uniform(cam.projectionMatrixInverse), uCW = uniform(cam.matrixWorld), uK = uniform(1), sg = rev ? 1 : -1, DMAX = 240;
+  const map = mistMap(), uOn = uniform(1), uPI = uniform(cam.projectionMatrixInverse), uCW = uniform(cam.matrixWorld), uK = uniform(1), sg = rev ? 1 : -1, DMAX = 240;
   const half = { type: T.HalfFloatType, minFilter: T.LinearFilter, magFilter: T.LinearFilter, depthBuffer: false, resolutionScale: scale };
   const sunVis = p => lit(unroll(p)); // (main.js: in the near shadow map, or the far one)
   // the depth it is marched to: of the few pixels a texel covers, the nearest in one square of a checkerboard and the farthest in the next, so beside every
@@ -86,5 +86,5 @@ export function mist({ cam, sDep, lit, rev, lz, steps = 18, scale = 0.4, clouds 
   const up = Fn(() => { const n = vec2(textureSize(low, 0)), st = screenUV.mul(n).sub(0.5), b = st.floor().toVar(), f = st.sub(b).toVar(), z0 = lz(sDep.sample(screenUV).r).toVar(), acc = vec4(0).toVar(), ws = float(0).toVar();
     for (const [i, j] of [[0, 0], [1, 0], [0, 1], [1, 1]]) { const u = b.add(vec2(i + 0.5, j + 0.5)).div(n), w = (i ? f.x : f.x.oneMinus()).mul(j ? f.y : f.y.oneMinus()).mul(smoothstep(0.04, 0.2, abs(lz(low.sample(u).r).sub(z0)).div(z0)).oneMinus().add(2e-3)); acc.addAssign(soft.sample(u).mul(w)); ws.addAssign(w); }
     return acc.div(ws); });
-  return { over: hdr => { const m = up().toVar(); return hdr.mul(clamp(m.a, 0, 1)).add(m.rgb.max(0).min(8)); }, uK };
+  return { parts: [[low, scale], [raw, scale], [soft, scale]], uOn, over: hdr => { const m = up().toVar(); return hdr.mul(mix(float(1), clamp(m.a, 0, 1), uOn)).add(m.rgb.max(0).min(8).mul(uOn)); }, uK };
 }
