@@ -102,7 +102,7 @@ function btube(pts, r0, r1, sides, flare = 0, wob = 0, cap = false, collar = 0, 
 // (kind 1): a spray of needles fanning out from the middle, a spiky outline
 const CLTEX = [], CLMAT = [], SOFT = 1.6; // (SOFT: how far the leaves' edges are blurred)
 function clumpCardTex(kind = 0) {
-  if (CLTEX[kind]) return CLTEX[kind]; const n = 512, c = document.createElement('canvas'); c.width = c.height = n; const x = c.getContext('2d'), r = rng(4242 + kind * 17);
+  if (CLTEX[kind]) return CLTEX[kind]; const n = kind == 4 ? 256 : 512, c = document.createElement('canvas'); c.width = c.height = n; const x = c.getContext('2d'), r = rng(4242 + kind * 17);
   x.fillStyle = x.strokeStyle = 'rgb(246,246,246)';
   if (kind == 5) for (let i = 0; i < 900; i++) { const u = Math.pow(r(), 0.5), a = r() * TAU, d = u * n * 0.42, L = n * (0.011 + 0.008 * r()), W = L * (0.7 + 0.2 * r()); if (u > 0.8 && r() < (u - 0.8) * 4) continue; x.save(); x.translate(n / 2 + cos(a) * d, n / 2 + sin(a) * d); x.rotate(r() * TAU); x.beginPath(); x.ellipse(0, 0, W, L, 0, 0, TAU); x.fill(); x.restore(); } // a shrub: a dense mat of tiny round leaves, an even close edge (box, holly), unlike the loose tufts of a crown
   else if (kind == 4) { x.beginPath(); x.arc(n / 2, n / 2, n * 0.4, 0, TAU); x.fill(); }

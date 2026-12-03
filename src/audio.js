@@ -84,6 +84,7 @@ export function makeAudio() {
       if (playArrival) { nextMusic = 1e9; music('arrival').then(b => play('arrival', b, ARRIVAL)).catch(() => { nextMusic = ac.currentTime + 4; }); }
       else nextMusic = ac.currentTime + 3;
     },
+    wake() { if (ac) ac.resume(); }, // (called while a finger is down or just lifted: sound may begin only then)
     toggle() { on = !on; if (master) master.gain.setTargetAtTime(on ? MASTER : 0, ac.currentTime, 0.1); },
     // inside: in the drum; day 0 night..1 day; water: near the river; fallNear/lakeNear/rapNear/brookNear: near that kind of water (all 0..1)
     // o (optional): boat 0..1 riding the boat; alt metres above the ground; alpine, bamboo, marsh biome weights 0..1; under: camera under water

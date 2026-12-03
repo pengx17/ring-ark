@@ -11,9 +11,12 @@ import { buildRopes, ROPES, WALK } from './ropes.js';
 import { LIFT, raftLane, GINKGO, TRAILS, buildTerrain, buildWater, foamTex, waterLevel, biome, terrain, ground, pathZ, riverZ, riverW, TD, STEPS, riverLift, gorgeM, raftZ } from './terrain.js';
 import { waterOver } from './tsl_terrain.js';
 import { mist } from './mist.js';
-import { sunDir, unroll, aoShare, brass } from './tsl.js';
+import { sunDir, unroll, aoShare, brass, inlay, oldBrass } from './tsl.js';
 import { scaler } from './scaler.js';
 import { credits } from './credits.js';
+import { stroke, wheelFigure } from './stroke.js';
+import { chime } from './chime.js';
+import { hatch, hatchPaint } from './hatch.js';
 import { buildWorld } from './build.js';
 import { buildVeg } from './veg.js';
 import { buildSky } from './sky.js';
@@ -26,7 +29,7 @@ const Q = new URLSearchParams(location.search), qn = (k, d) => Q.has(k) ? parseF
 const hud = document.getElementById('hud'), intro = document.getElementById('intro'), prog = document.getElementById('prog');
 let stage = 0;
 const tick = s => new Promise(r => { if (Q.has('dbg')) console.log('TICK ' + (performance.now() / 1000).toFixed(1) + ' ' + s); prog.textContent = s; window.__load?.(...(LOADS[stage++] || [0.97, 4])); setTimeout(r, document.hidden ? 30 : 400); requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(r, 0)))); }); // (the light's next move is on its way to the screen before the page is busy again; a hidden tab has no frames, hence the clock too)
-const LOADS = [[0.44, 0.6], [0.52, 2], [0.58, 1.4], [0.7, 3], [0.72, 0.4], [0.75, 0.6], [0.96, 11], [0.98, 2]]; // (how far each stage brings the bar, and about how long it takes)
+const LOADS = [[0.44, 0.5], [0.57, 1.8], [0.67, 1.4], [0.79, 1.7], [0.81, 0.4], [0.83, 0.4], [0.97, 4.5], [0.98, 2]]; // (how far each stage brings the bar, and about how long it takes)
 
 async function main() {
   const renderer = new T.WebGPURenderer({ antialias: false, trackTimestamp: Q.has('gpu'), /* (?gpu: the GPU's own time, window.__gpu) */ reversedDepthBuffer: true, powerPreference: 'high-performance' }); await renderer.init();
@@ -84,6 +87,7 @@ async function main() {
     hull: real('hull', { metalnessMap: tex.hull_m, metalness: 0.65, aoMapIntensity: 0.75, side: T.DoubleSide, color: new T.Color(1.1, 0.78, 0.45) }),
     metalDark: S({ vertexColors: true, roughness: 0.95, color: new T.Color(0.2, 0.17, 0.14) }),
     strut: S({ roughness: 1 }, { tsl: brass() }), // (the great rings, the spokes and the hub: aged brass)
+    inlay: S({ roughness: 1 }, { tsl: inlay() }), wheel: S({ roughness: 1 }, { tsl: oldBrass(0.75) }), // (the figure in the front wheel, and the wheel)
     frame: S({ roughness: 1 }, { tsl: brass(0.36) }), // (the glazing bars: the same, a little duller, so the fine ones do not glitter)
     winLit: S({ color: 0x2a3a48, metalness: 0.3, emissive: new T.Color(1, 0.62, 0.28), emissiveIntensity: 2.8, roughness: 0.1, vertexColors: true }, { night: true }),
     winDark: S({ color: 0x2b2622, roughness: 0.7, metalness: 0, vertexColors: true }),
@@ -100,13 +104,15 @@ async function main() {
   await tick('建造村落与船体');
   const world = buildWorld(scene, mats);
   buildRopes(scene);
+  const door = hatch(scene, S({ roughness: 1, side: T.DoubleSide }, { tsl: hatchPaint() }));
   buildWonder(scene, mats, world.lamps, world.smokes);
   if (world.meshes.glass) world.meshes.glass.renderOrder = 3;
   await tick('种植植被');
-  const updateGrass = buildVeg(scene, tex, world.colliders, world.blocked);
+  const initTh = Q.has('th') ? qn('th', 4.1) : (!Q.has('shot') && !Q.has('nocine') && !Q.has('fly') || Q.has('raft') || Q.has('idle')) ? 4.02 : 4.1;
+  const updateGrass = buildVeg(scene, tex, world.colliders, world.blocked, initTh);
   if (Q.has('hgrid')) { const [t0, t1] = Q.get('hgrid').split(',').map(Number), rows = []; for (let z = -84; z <= 84; z += 6) { let row = (z + '').padStart(4) + ' '; for (let t = t0; t <= t1 + 1e-9; t += 6 / R) { const h = terrain(t, z) - waterLevel(t, z); row += h < 0 ? ' ~' : h > 99 ? '##' : String(Math.round(h)).padStart(2); } rows.push(row); } console.log('HGRID ' + t0 + '..' + t1 + ' step 6m\n' + rows.join('\n')); }
   if (Q.has('prof')) { const tp = qn('prof', 0); const hs = []; const pz0 = pathZ(tp); for (let z = pz0 - 4; z < pz0 + 16; z += 0.5) hs.push(terrain(tp, z).toFixed(2)); hs.unshift('pz=' + pz0.toFixed(1)); console.log('PROF ' + hs.join(' ')); }
-  if (Q.has('tcheck')) { let bt = 0, bz = 0, bh = -1; for (let t = 4.3; t < 4.8; t += 0.004) for (let z = -80; z < 80; z += 2) { const h = terrain(t, z); if (h > bh) { bh = h; bt = t; bz = z; } } const hs = []; for (let q = -30; q < 30; q += 0.85) hs.push(terrain(bt + q / 260, bz).toFixed(1)); console.log('PROFILE ' + bt.toFixed(3) + ',' + bz + ' ' + hs.join(' ')); const rs = terrainCheck(world, updateGrass); console.log('TCHECK\n' + reportText(rs)); console.log('LANDMARKS ' + JSON.stringify(world.LANDMARKS)); console.log('TRAILS ' + TRAILS.map(tr => tr.pts[0].map(v => v.toFixed(2)).join(',') + '->' + tr.summit.map(v => v.toFixed(2)).join(',') + ' n=' + tr.pts.length).join(' / ')); window.__tcheck = rs; }
+  if (Q.has('tcheck')) { updateGrass.warmAll(); let bt = 0, bz = 0, bh = -1; for (let t = 4.3; t < 4.8; t += 0.004) for (let z = -80; z < 80; z += 2) { const h = terrain(t, z); if (h > bh) { bh = h; bt = t; bz = z; } } const hs = []; for (let q = -30; q < 30; q += 0.85) hs.push(terrain(bt + q / 260, bz).toFixed(1)); console.log('PROFILE ' + bt.toFixed(3) + ',' + bz + ' ' + hs.join(' ')); const rs = terrainCheck(world, updateGrass); console.log('TCHECK\n' + reportText(rs)); console.log('LANDMARKS ' + JSON.stringify(world.LANDMARKS)); console.log('TRAILS ' + TRAILS.map(tr => tr.pts[0].map(v => v.toFixed(2)).join(',') + '->' + tr.summit.map(v => v.toFixed(2)).join(',') + ' n=' + tr.pts.length).join(' / ')); window.__tcheck = rs; }
   await tick('点亮星空');
   const { sky, sun: sunSprite, starMat, face: faceWorlds, spin: spinWorlds } = buildSky(scene, tex);
   const life = buildLife(scene, world.smokes);
@@ -149,6 +155,7 @@ async function main() {
   const sh = { busy: false, full: true, tile: 0, ready: false, c: [0, 0], at: [1e9, 1e9] }, TN = 4, shadowN = shadowTSL(sun, sun.shadow); sun.shadow.shadowNode = shadowN;
   const FW = qn('fm', LOW ? 0 : 8192), FH = FW / 8, VH = 132, LEN = TAU * R, HB = -10, HT = 118, /* (what floats higher, by the star itself, would lay a quarter of the ring in its shade: it casts none) */ fr = { ready: false }, sgn = renderer.reversedDepthBuffer ? 1 : -1;
   const front2 = new T.DepthTexture(max(1, FW), max(1, FH)); front2.minFilter = front2.magFilter = T.LinearFilter; front2.wrapS = T.RepeatWrapping; front2.compareFunction = front.compareFunction;
+  renderer.initTexture(front); renderer.initTexture(front2); // pre-allocate 1x shadow depth textures before 4x MSAA scenePass.compileAsync
   const rt2 = FW ? new T.RenderTarget(FW, FH, { format: T.RGBAFormat, depthTexture: new T.DepthTexture(FW, FH) }) : null; if (rt2) rt2.depthTexture.compareFunction = front.compareFunction;
   const uNear = uniform(new T.Vector3(0, 0, SH)), uFarOn = uniform(0), uDraw = uniform(new T.Vector4()), uDrawH = uniform(new T.Vector2(1, 1)); // (the near map's middle and half its breadth; what is being drawn: its middle and half its breadths)
   { // every caster drawn straight into the unrolled map; what lies on the far side of the ring is put out of reach (a triangle must not be stretched across the seam)
@@ -164,12 +171,17 @@ async function main() {
   const nearAt = q => { const d = q.x.sub(uNear.x).add(LEN / 2), w = d.sub(floorT(d.div(LEN)).mul(LEN)).sub(LEN / 2); return vec2(w, uNear.y.sub(q.y)).div(uNear.z).mul(0.5).add(0.5); };
   const farAt = q => { const u = q.x.div(LEN); return vec2(u.sub(floorT(u)), float(0.5).sub(q.y.div(2 * VH))); };
   const litMist = q0 => { const q = q0.toVar(), n = nearAt(q).toVar(), e = tmax(tabs(n.x.sub(0.5)), tabs(n.y.sub(0.5))), f = FW ? select(uFarOn.greaterThan(0.5), texture(front2, farAt(q)).compare(depthAt(q.z, 0.6)), float(1)) : float(1); return select(e.lessThan(0.46), texture(front, n).compare(depthAt(q.z, 0.3)), f); };
-  shadowN.setupShadowFilter = () => Fn(() => {
+  const leafShadow = (map, size, uvz) => { const d = vec2(0.65).div(size);
+    return texture(map, uvz.xy.add(vec2(d.x.negate(), d.y.negate()))).compare(uvz.z)
+      .add(texture(map, uvz.xy.add(vec2(d.x, d.y.negate()))).compare(uvz.z))
+      .add(texture(map, uvz.xy.add(vec2(d.x.negate(), d.y))).compare(uvz.z))
+      .add(texture(map, uvz.xy.add(d)).compare(uvz.z)).mul(0.25); };
+  shadowN.setupShadowFilter = () => Fn((_, b) => { const isLeaf = /^clcard/.test(b?.material?.name || '');
     const gz = float(1).sub(tclamp(dot(normalWorld, sunDir(shadowPositionWorld)), 0, 1)).toVar(), /* (the more a face slants to the light, the farther off it the map is asked: steep rock was ruled with fine lines) */ q = unroll(shadowPositionWorld.add(normalWorld.mul(mix(float(0.06), float(0.3), gz)))).toVar(), c = nearAt(q).toVar(), e = tmax(tabs(c.x.sub(0.5)), tabs(c.y.sub(0.5))).mul(2).toVar(), w = tclamp(e.sub(0.86).div(0.1), 0, 1).toVar(), lit = float(1).toVar(); // (w: 0 within the near map, 1 beyond it)
     IfT(q.z.greaterThan(-2.5).and(q.z.lessThan(HT - 2)).and(tabs(shadowPositionWorld.z).lessThan(HW + 1.2)), () => { // (none on the hull's outside, nor on the wheel before it)
       const n = float(1).toVar(), f = float(1).toVar();
-      IfT(w.lessThan(1), () => { n.assign(tent(front, float(SM), vec3(c, depthAt(q.z, 0.16)))); });
-      if (FW) IfT(w.greaterThan(0).and(uFarOn.greaterThan(0.5)), () => { const g = unroll(shadowPositionWorld.add(normalWorld.mul(mix(float(0.25), float(1.1), gz)))).toVar(); f.assign(tent(front2, vec2(FW, FH), vec3(farAt(g), depthAt(g.z, 0.5)))); });
+      IfT(w.lessThan(1), () => { n.assign((isLeaf ? leafShadow : tent)(front, float(SM), vec3(c, depthAt(q.z, 0.16)))); });
+      if (FW) IfT(w.greaterThan(0).and(uFarOn.greaterThan(0.5)), () => { const g = unroll(shadowPositionWorld.add(normalWorld.mul(mix(float(0.25), float(1.1), gz)))).toVar(); f.assign((isLeaf ? leafShadow : tent)(front2, vec2(FW, FH), vec3(farAt(g), depthAt(g.z, 0.5)))); });
       lit.assign(FW ? mix(n, f, w) : mix(n, float(1), w)); });
     return lit; })();
   const eyeAt = (c, t, zc, hx, hy) => { P(t, zc, 240, c.position); c.up.set(0, 0, 1); c.left = -hx; c.right = hx; c.top = hy; c.bottom = -hy; c.near = 1; c.far = 290; c.lookAt(P(t, zc, 0, new T.Vector3())); c.updateProjectionMatrix(); c.updateMatrixWorld(); }; // (only what it might see is drawn)
@@ -201,18 +213,19 @@ async function main() {
   let hdr = sCol.rgb.max(0).min(64); // (a stray negative or huge pixel would otherwise be smeared across the screen by the bloom)
   // the water in a pass of its own, over the finished land: its shader reads the scene's resolved colour and depth (contact foam, reflections)
   const wOver = waterOver(water, scene, cam, scenePass); hdr = hdr.mul(wOver.tex.a.oneMinus()).add(wOver.tex.rgb.max(0).min(64));
+  const onceRtt = r => { const s = r.setup, p = Object.getPrototypeOf(Object.getPrototypeOf(r)).setup; r.setup = function (b) { return this._quadMesh.material.fragmentNode === this.node ? p.call(this, b) : s.call(this, b); }; return r; };
   if (qn('ao', LOW ? 0 : 1)) {
     // (the AO's own depth, at half size: where a leaf card, a blade of grass, water or glass stands, as far as the sky, so they neither take
     // the contact shade nor cast it; then a small blur that stays within one surface, for the few taps' noise)
     const half = { format: T.RedFormat, minFilter: T.NearestFilter, magFilter: T.NearestFilter, depthBuffer: false, resolutionScale: 0.5 };
-    const aoDep = rtt(vec4(select(sAoK.r.lessThan(0.25), float(0), sDep.r), 0, 0, 1), null, null, { ...half, type: T.FloatType });
+    const aoDep = onceRtt(rtt(vec4(select(sAoK.r.lessThan(0.25), float(0), sDep.r), 0, 0, 1), null, null, { ...half, type: T.FloatType }));
     const aoNor = sample(u => { const xy = sAoK.sample(u).gb.mul(2).sub(1); return vec3(xy, sqrt(tmax(float(1).sub(dot(xy, xy)), 0))); }); /* (the surface's own normal, from the mask's spare channels: rebuilt from the half-size depth it striped the walls) */
     const aoN = ao(aoDep, aoNor, cam); aoN.resolutionScale = qn('aor', 0.5); // (half size: a soft contact shade needs no more, and costs a quarter)
     aoN.radius.value = 1.1; aoN.distanceExponent.value = 1.4; aoN.thickness.value = qn('aot', 0.5); aoN.scale.value = 1.15; aoN.samples.value = qn('aos', 9); aoN.distanceFallOff.value = 1;
     const aoT = aoN.getTextureNode(), nf = [cam.near, cam.far], lz = d => float(nf[0] * nf[1]).div(d.mul(nf[1] - nf[0]).add(nf[0])); // (reversed depth)
-    const aoB = rtt(Fn(() => { const px = vec2(1).div(vec2(textureSize(aoDep, 0))), z0 = lz(aoDep.sample(screenUV).r).toVar(), acc = float(0).toVar(), ws = float(0).toVar();
+    const aoB = onceRtt(rtt(Fn(() => { const px = vec2(1).div(vec2(textureSize(aoDep, 0))), z0 = lz(aoDep.sample(screenUV).r).toVar(), acc = float(0).toVar(), ws = float(0).toVar();
       for (let i = -qn('aob', 2); i <= qn('aob', 2); i++) for (let j = -qn('aob', 2); j <= qn('aob', 2); j++) { const u = screenUV.add(px.mul(vec2(i, j))), /* (5 x 5: the AO's noise tile, so its pattern cancels out) */ w = smoothstep(0.02, 0.06, tabs(lz(aoDep.sample(u).r).sub(z0)).div(z0)).oneMinus().add(1e-4); acc.addAssign(aoT.sample(u).r.mul(w)); ws.addAssign(w); }
-      return vec4(acc.div(ws), 0, 0, 1); })(), null, null, { ...half, type: T.HalfFloatType, minFilter: T.LinearFilter, magFilter: T.LinearFilter });
+      return vec4(acc.div(ws), 0, 0, 1); })(), null, null, { ...half, type: T.HalfFloatType, minFilter: T.LinearFilter, magFilter: T.LinearFilter }));
     const ub_ = aoN.updateBefore.bind(aoN); aoN.updateBefore = f => { if (lite.ao) ub_(f); }; lite.set.push(() => { aoDep.autoUpdate = aoB.autoUpdate = !!lite.ao; aoU.value = lite.ao; });
     parts.push([aoDep, 0.5], [aoB, 0.5], [{ setResolutionScale: v => { aoN.resolutionScale = v; } }, 0.5]);
     hdr = hdr.mul(mix(float(1), aoB.sample(screenUV).r, tclamp(sAoK.r.sub(0.5).mul(2), 0, 1).mul(qn('aok', 0.95)).mul(aoU))); // (only the sky's part of the light is dimmed, never the sun's)
@@ -221,7 +234,7 @@ async function main() {
   const mst = qn('mist', LOW ? 0 : 1) ? mist({ clouds: qn('clouds', 1), cam, sDep, lit: litMist, rev: renderer.reversedDepthBuffer, lz: d => float(cam.near * cam.far).div(d.mul(cam.far - cam.near).add(cam.near)) }) : null; if (mst) { parts.push(...mst.parts); lite.set.push(() => { for (const [p] of mst.parts) p.autoUpdate = !!lite.mist; mst.uOn.value = lite.mist; }); mst.uK.value = qn('mist', 1); hdr = mst.over(hdr); }
   // the glow starts from an average of four taps weighed by how dim each is (Karis): one bright speck of water or glass no longer flares and goes out
   // from frame to frame as it crosses a pixel
-  const hdrT = rtt(vec4(hdr, 1), null, null, { type: T.HalfFloatType, depthBuffer: false }), glow = bloom(hdrT, 3 * qn('bls', 0.2), qn('blt', 0.62), 3); // (only lamps and windows glow; times 3, as UnrealBloomPass did inside)
+  const hdrT = onceRtt(rtt(vec4(hdr, 1), null, null, { type: T.HalfFloatType, depthBuffer: false })), glow = bloom(hdrT, 3 * qn('bls', 0.2), qn('blt', 0.62), 3); // (only lamps and windows glow; times 3, as UnrealBloomPass did inside)
   glow.highPassFn = Fn(({ threshold, smoothWidth }) => { const px = vec2(1).div(vec2(textureSize(hdrT, 0))), acc = vec3(0).toVar(), ws = float(0).toVar();
     for (const [x, y] of [[-0.5, -0.5], [0.5, -0.5], [-0.5, 0.5], [0.5, 0.5]]) { const c = hdrT.sample(screenUV.add(px.mul(vec2(x, y).mul(1.0)))).rgb, w = float(1).div(dot(c, vec3(0.2126, 0.7152, 0.0722)).add(1)); acc.addAssign(c.mul(w)); ws.addAssign(w); }
     const c = acc.div(ws), l = dot(c, vec3(0.2126, 0.7152, 0.0722)); return vec4(c.mul(smoothstep(threshold, threshold.add(smoothWidth), l)), 1); });
@@ -242,7 +255,7 @@ async function main() {
     return vec4(c, 1); });
   const graded = gradeF(ldr);
   // the finished picture, smoothed, is enlarged to the screen by FSR 1 when it was drawn smaller; at full size it is shown as it is
-  const gradedT = rtt(graded, null, null, { type: T.HalfFloatType, depthBuffer: false }); parts.push([gradedT, 1]); let fin = gradedT;
+  const gradedT = onceRtt(rtt(graded, null, null, { type: T.HalfFloatType, depthBuffer: false })); parts.push([gradedT, 1]); let fin = gradedT;
   if (qn('smaa', 1)) { const sn = smaa(gradedT), ss = sn.setSize.bind(sn); sn.sK = 1; sn.setSize = (w, h) => ss(max(1, floor(w * sn.sK)), max(1, floor(h * sn.sK))); parts.push([{ setResolutionScale: v => { sn.sK = v; } }, 1]); fin = sn.getTextureNode(); }
   const big = fsr1(fin, float(qn('sharp', 0.7))), outs = [fin, big.getTextureNode()]; let outK = -1;
   const rescale = K_ => { for (const p of [scenePass, wOver.pass]) p.setResolutionScale(K_); for (const [p, k] of parts) p.setResolutionScale(k * K_); const o = K_ < 0.995 && qn('fsr', 1) ? 1 : 0; if (o != outK) { outK = o; pipe.outputNode = outs[o]; pipe.needsUpdate = true; } };
@@ -275,7 +288,7 @@ async function main() {
   setSun();
 
   if (LOW || Q.has('slim')) { // on a phone there is little room: what the vertices carry is packed (normals in bytes, colours in halves)
-    const seen = new Set(), done = new Map(); /* (pieces that share one attribute go on sharing it: a copy each, the land's 32 took more room than was saved) */ scene.traverse(q => { const g = q.geometry; if (!g || seen.has(g)) return; seen.add(g); for (const n of ['normal', 'color', 'uv', 'splat']) { const a = g.attributes[n]; if (done.has(a)) { g.setAttribute(n, done.get(a)); continue; } if (!a || a.isInterleavedBufferAttribute || !(a.array instanceof Float32Array)) continue; const S = a.array, N = S.length; let lo = 0, hi = 0; for (let i = 0; i < N; i++) { const v = S[i]; if (v < lo) lo = v; else if (v > hi) hi = v; }
+    const seen = new Set(), done = new Map(); /* (pieces that share one attribute go on sharing it: a copy each, the land's 32 took more room than was saved) */ scene.traverse(q => { const g = q.geometry; if (!g || seen.has(g) || g.userData?.keepCPU) return; seen.add(g); for (const n of ['normal', 'color', 'uv', 'splat']) { const a = g.attributes[n]; if (done.has(a)) { g.setAttribute(n, done.get(a)); continue; } if (!a || a.isInterleavedBufferAttribute || !(a.array instanceof Float32Array)) continue; const S = a.array, N = S.length; let lo = 0, hi = 0; for (let i = 0; i < N; i++) { const v = S[i]; if (v < lo) lo = v; else if (v > hi) hi = v; }
       if (n == 'normal') { const o = new Int8Array(N); for (let i = 0; i < N; i++) o[i] = Math.round(clamp(S[i], -1, 1) * 127); g.setAttribute(n, new T.BufferAttribute(o, a.itemSize, true)); done.set(a, g.attributes[n]); }
       else if (lo >= 0 && hi <= 1) { const o = new Uint16Array(N); for (let i = 0; i < N; i++) o[i] = Math.round(S[i] * 65535); g.setAttribute(n, new T.BufferAttribute(o, a.itemSize, true)); done.set(a, g.attributes[n]); } } }); }
   // environment capture (rotates with the sun)
@@ -285,8 +298,9 @@ async function main() {
     const crt = new T.CubeRenderTarget(256, { type: T.HalfFloatType, generateMipmaps: true, minFilter: T.LinearMipmapLinearFilter });
     const cc = new T.CubeCamera(1, 16000, crt); P(phi - PI / 2, 4, 90, cc.position);
     sunSprite.visible = false; U.uCamDay.value = 1; scene.updateMatrixWorld(true);
-    const hid = []; if (!Q.has('fullenv')) scene.traverse(q => { if (q.isInstancedMesh && q.visible) { q.visible = false; hid.push(q); } }); // skip instanced foliage/rocks during 256px env capture to avoid compiling ~40 extra non-MRT pipelines
-    cc.update(renderer, scene); sunSprite.visible = true; for (const q of hid) q.visible = true;
+    const hid = []; if (!Q.has('fullenv')) scene.traverse(q => { const m = q.material; if ((q.isMesh || q.isPoints || q.isSprite || q.isLine) && q.visible && (q.isInstancedMesh || !(q == world.meshes.tower || q == world.meshes.glass || m?.name == 'terrain' || m?.name == 'planet' || m?.map == tex.skyway_c || (!m?.fog && (m?.isMeshBasicNodeMaterial || (m?.isPointsNodeMaterial && m.blending == T.AdditiveBlending)))))) { q.visible = false; hid.push(q); } });
+    const shOn = renderer.shadowMap.enabled; renderer.shadowMap.enabled = false;
+    cc.update(renderer, scene); renderer.shadowMap.enabled = shOn; sunSprite.visible = true; for (const q of hid) q.visible = true;
     scene.environment = crt.texture; scene.environmentIntensity = 0.55;
   }
 
@@ -335,6 +349,8 @@ async function main() {
     const rel = yaw + PI / 2, rc = 0.3 * (rock.roll * cos(rel) - rock.nod * sin(rel)), pc = 0.3 * (rock.nod * cos(rel) + rock.roll * sin(rel)); // (standing on the deck one sways with it a little)
     rideQ.setFromAxisAngle(AZ, th).multiply(qa.setFromAxisAngle(AY, yaw - rockH)).multiply(qa.setFromAxisAngle(AX, pitch + pc)).multiply(qa.setFromAxisAngle(AZ, rc));
   };
+  // square before the great front wheel, as far off as shows all of it
+  const frontZ = () => { const k = Math.tan(cam.fov * PI / 360), asp = innerWidth / innerHeight; return HW + 52 + (R + 16) / min(0.8 * k, 0.88 * k * asp); };
   const startCine = fixed => {
     // from space to the lake, then low over the water: across the lake, over the dam, down the gorge, out to the path
     // approach the spoked front wheel off-axis, thread its hub, pass the armillary, drop through the gate ring to the lake
@@ -358,14 +374,15 @@ async function main() {
       up.copy(ups[i0]); c.getTangentAt(u1 * i0 / n, t0); up.addScaledVector(t0, -up.dot(t0)).normalize(); for (let i = i0 - 1; i >= 0; i--) { c.getTangentAt(u1 * i / n, t1); qq.setFromUnitVectors(t0, t1); up.applyQuaternion(qq).normalize(); ups[i] = up.clone(); t0.copy(t1); } return ups; };
     const inside = new T.CatmullRomCurve3([...hub, ...Bp], false, 'centripetal'); inside.arcLengthDivisions = 12000;
     const ua = carry(inside, 1200, 1)[0].clone(); ua.z = 0; ua.normalize(); faceWorlds(Math.atan2(ua.y, ua.x) + 1.582);
-    const p0 = new T.Vector3(0, 0, 1150).addScaledVector(ua, -520).applyAxisAngle(ua, 0.5), A = [p0, new T.Vector3(0, 0, HW + 330).addScaledVector(ua, -60), ...hub];
+    const p0 = new T.Vector3(0, 0, 1150).addScaledVector(ua, -520).applyAxisAngle(ua, 0.5), F = new T.Vector3(0, 0, frontZ()), A = [F, ...hub];
+    const upT = carry(new T.CatmullRomCurve3([p0, new T.Vector3(0, 0, HW + 330).addScaledVector(ua, -60), ...hub, ...Bp], false, 'centripetal'), 1200, 1)[0]; // (how the eye is held at the title)
     const cA = new T.CatmullRomCurve3([...A, Bp[0]], false, 'centripetal'), curve = new T.CatmullRomCurve3([...A, ...Bp], false, 'centripetal');
     curve.arcLengthDivisions = 24000; cA.arcLengthDivisions = 8000;
     const L = curve.getLength(), La = cA.getLength(), Lb = L - La, vB = 11, vH = 56, /* (a rush through space, on through the hub and down the slant, slowing to a glide over the water) */ Lh = (() => { const p = new T.Vector3(); let q = 0; while (q < 0.9 && curve.getPointAt(q, p).z > HW + 30) q += 0.0005; return q * L; })(), tO = 10, tI = (La - Lh) / ((vH + vB) / 2), dA = tO + tI, bump = t => sin(PI * Math.pow(t / tO, 0.7)) ** 2, v0 = t => lerp(14, vH, t / tO), vp = (Lh - (14 + vH) / 2 * tO) / (() => { let q = 0; for (let t = 0.025; t < tO; t += 0.05) q += bump(t) * 0.05; return q; })(), dE = 3.5, vEnd = boatNext ? 3.2 : 0.6, dB = (Lb - (vB + vEnd) / 2 * dE) / vB + dE, dur = dA + dB;
     const tab = [0]; for (let t = 0, x = 0; t < dur; t += 0.05) { const v = t < tO ? v0(t) + vp * bump(t) : t < dA ? lerp(vH, vB, (t - tO) / tI) : t < dur - dE ? vB : lerp(vB, vEnd, (t - (dur - dE)) / dE); x += v * 0.05; tab.push(min(1, x / L)); }
     phi = PHB + (fixed != null ? 0 : turnAt(0));
     cine = { t: fixed != null ? fixed * dur : 0, dur, fixed: fixed != null, curve, tab, L, uA: La / L, q1: walkQuat(new T.Quaternion()), tv: new T.Vector3(), up: new T.Vector3(), tg: new T.Vector3(0, 0, HW - 20) };
-    cine.ups = carry(curve, 2400, 1);
+    cine.ups = carry(curve, 2400, 1); cine.title = { p0, upT, F, upF: cine.ups[0].clone() };
     { // where it looks, over the land: some fifty metres on along its way, but steadied: averaged over a long stretch of the path, so the eye neither nods nor swings with every bend
       const N = 2400, q = new T.Vector3(), w = new T.Vector3(), raw = [], F = []; let i0 = N; for (let i = 0; i <= N; i++) { curve.getPointAt(i / N, q); if (abs(q.z) < HW - 4 && hypot(q.x, q.y) > R - 130) { i0 = i; break; } }
       for (let i = 0; i <= N; i++) { curve.getPointAt(i / N, q); curve.getPointAt(min(1, i / N + 50 / L), w); if (i / N + 50 / L > 1) { curve.getTangentAt(1, w); w.multiplyScalar(50).add(q); } w.sub(q).normalize(); const l = hypot(q.x, q.y) || 1, ux = -q.x / l, uy = -q.y / l; raw.push([w.x * uy - w.y * ux, w.x * ux + w.y * uy, w.z]); } // (in the place's own axes: along, up, across)
@@ -373,11 +390,20 @@ async function main() {
       cine.gaze = { F, i0, N }; }
     hud.style.opacity = 0; cine.boat = boatNext; boatNext = false;
   };
-  const cineObj = new T.PerspectiveCamera();
+  const cineObj = new T.PerspectiveCamera(); let eyeZ = 1e9;
   // out in space the eye does not turn with the station: it hangs still among the stars, and the station is seen to spin. Coming in it takes up the station's own turning,
   // gently, and has it by the time it passes the hub
   const TURN = 9.5, turnAt = t => t < TURN ? -TAU / DAY * TURN / 2 * (1 - t / TURN) ** 2 : 0;
+  // at the title: the slanting view, and after a click the swing round to square before the wheel (swing 0 to 1). The eye hangs still among the stars
+  let swing = 0, swingOn = false; const tp = new T.Vector3(), tu = new T.Vector3();
+  const stepTitle = dt => {
+    if (cine.boat) ride(waterLevel(th, z), 0, 1e3);
+    if (swingOn) swing = min(1, swing + dt / 3); const e = swing * swing * swing * (swing * (6 * swing - 15) + 10), o = cine.title, a = phi - PHB;
+    tp.lerpVectors(o.p0, o.F, e).applyAxisAngle(AZ, a); tu.lerpVectors(o.upT, o.upF, e).normalize().applyAxisAngle(AZ, a);
+    cineObj.position.copy(tp); cineObj.up.copy(tu); cineObj.lookAt(cine.tg); cam.position.copy(tp); cam.quaternion.copy(cineObj.quaternion);
+  };
   const stepCine = dt => {
+    if (cine.fixed && !cine.t && !Q.has('cinecheck') && !(Q.has('dbg') && window.__cineT != null)) { stepTitle(dt); return; }
     if (Q.has('dbg') && window.__cineT != null) { cine.t = window.__cineT * cine.dur; dt = 0; } else if (!cine.fixed) cine.t += dt; else if (!Q.has('cinecheck')) dt = 0;
     const x = clamp(cine.t, 0, cine.dur) / 0.05, i0 = min(cine.tab.length - 2, floor(x)), u = lerp(cine.tab[i0], cine.tab[i0 + 1], x - i0), c = cam.position;
     cine.curve.getPointAt(u, c); cine.curve.getPointAt(min(1, u + 50 / cine.L), cine.tv);
@@ -388,22 +414,29 @@ async function main() {
     const kr = cine.boat ? sm(cine.dur - 9, cine.dur - 5.5, cine.t) : 0, w = cine.boat ? sm(cine.dur - 2.8, cine.dur - 0.05, cine.t) : 0;
     { const g = cine.gaze, x = u * g.N, i = min(g.N - 1, floor(x)); if (i >= g.i0) { const A = g.F[i], B = g.F[i + 1], f = x - i, l = hypot(c.x, c.y), ux = -c.x / l, uy = -c.y / l, d = [lerp(A[0], B[0], f), lerp(A[1], B[1], f), lerp(A[2], B[2], f)]; cine.tv.set(c.x + 50 * (d[0] * uy + d[1] * ux), c.y + 50 * (-d[0] * ux + d[1] * uy), c.z + 50 * d[2]); cine.up.set(ux, uy, 0); } }
     cine.tv.lerp(cine.tg, sm(HW + 20, HW + 170, c.z));
-    { const a = cine.fixed && !cine.t && !Q.has('cinecheck') ? phi - PHB : turnAt(cine.t); if (a) { c.applyAxisAngle(AZ, a); cine.tv.applyAxisAngle(AZ, a); cine.up.applyAxisAngle(AZ, a); } }
+    { const a = turnAt(cine.t); if (a) { c.applyAxisAngle(AZ, a); cine.tv.applyAxisAngle(AZ, a); cine.up.applyAxisAngle(AZ, a); } }
     v.copy(cine.tv).sub(c);
     if (kr > 0) v.normalize().lerp(cine.tv.copy(rideT).sub(c).normalize(), kr); // (rideT: the raft's middle)
     cineObj.position.copy(c); cineObj.up.copy(cine.up); cineObj.lookAt(cine.tv.copy(c).add(v)); if (cine.boat) { cineObj.quaternion.slerp(rideQ, w); c.lerp(rideP, w); } else cineObj.quaternion.slerp(cine.q1, sm(0.955, 1, u));
     if (!cine.init || dt <= 0) { cam.quaternion.copy(cineObj.quaternion); cine.init = dt > 0; } else cam.quaternion.slerp(cineObj.quaternion, 1 - Math.exp(-dt / lerp(cine.gaze && u * cine.gaze.N > cine.gaze.i0 ? 0.16 : 0.35, 0.05, w)));
-    if (cine.t >= cine.dur) { if (cine.boat) raft = true; cine = null; hud.style.opacity = ''; }
+    eyeZ = c.z; if (cine.t >= cine.dur) { if (cine.boat) raft = true; cine = null; hud.style.opacity = ''; }
   };
   const audio = makeAudio();
   audio.preload(); // (the sound comes in when it is ready; the picture does not wait for it)
   await tick('准备画面');
   let entered = false;
   const cred = credits();
-  const enter = () => { if (entered) return; entered = true; cred.hide(); lockMouse(); audio.start(!Q.has('nocine')); const veil = document.createElement('div'); veil.style.cssText = 'position:fixed;inset:0;background:#000;opacity:0;transition:opacity .28s;pointer-events:none;z-index:50'; document.body.appendChild(veil); veil.offsetWidth; veil.style.opacity = 1; setTimeout(() => { veil.style.transition = 'opacity .7s'; veil.style.opacity = 0; setTimeout(() => veil.remove(), 900); go(); }, Q.has('probe') ? 0 : 300); }; /* (a blink of black, in which the station is set to the turn that brings the flight in true) */
-  const go = () => { intro.style.display = 'none'; if (!Q.has('nocine')) { try { if (cine && cine.fixed) { cine.fixed = false; cine.t = 0; phi = PHB + turnAt(0); } else startCine(); } catch (err) { console.error('CINE-ERR ' + err.message); cine = null; hud.style.opacity = ''; hud.textContent = '开场镜头出错：' + err.message; } } if (Q.has('probe')) setTimeout(() => console.log('PROBE cine=' + (cine ? 'on t=' + cine.t.toFixed(2) + ' dur=' + cine.dur.toFixed(1) : 'off') + ' cam=' + cam.position.toArray().map(v => v.toFixed(0)).join(',')), 2500); };
+  const enter = smooth => { if (entered) return; entered = true; cred.hide(); lockMouse(); audio.start(!Q.has('nocine')); if (smooth) { go(1); return; } const veil = document.createElement('div'); veil.style.cssText = 'position:fixed;inset:0;background:#000;opacity:0;transition:opacity .28s;pointer-events:none;z-index:50'; document.body.appendChild(veil); veil.offsetWidth; veil.style.opacity = 1; setTimeout(() => { veil.style.transition = 'opacity .7s'; veil.style.opacity = 0; setTimeout(() => veil.remove(), 900); go(); }, Q.has('probe') ? 0 : 300); }; /* (a blink of black, in which the station is set to the turn that brings the flight in true) */
+  const go = smooth => { intro.style.display = 'none'; if (!Q.has('nocine')) { try { if (cine && cine.fixed) { cine.fixed = false; cine.t = 0; if (smooth) cine.init = true; else phi = PHB + turnAt(0); } else startCine(); } catch (err) { console.error('CINE-ERR ' + err.message); cine = null; hud.style.opacity = ''; hud.textContent = '开场镜头出错：' + err.message; } } if (Q.has('probe')) setTimeout(() => console.log('PROBE cine=' + (cine ? 'on t=' + cine.t.toFixed(2) + ' dur=' + cine.dur.toFixed(1) : 'off') + ' cam=' + cam.position.toArray().map(v => v.toFixed(0)).join(',')), 2500); };
   if (Q.has('probe')) setTimeout(enter, qn('probe', 300));
-  intro.onclick = enter; addEventListener('keydown', e => { if (!entered && (e.code == 'Enter' || e.code == 'Space')) { e.stopImmediatePropagation(); enter(); } }, true);
+  // the way in: a click swings the eye round till the wheel stands square before it; then one stroke is to be drawn on it, out of the hub and once round the rim.
+  // The closed circle turns the station like a dial to the angle from which the flight runs true, and the flight goes on from there without a cut
+  const bells = chime(); let title = null, dial = null, open = 1, warm = 0, wt = 0, lock = 0; // (open: the hub's door, 0 shut, 1 open; lock: 1 fallen, 2 the petals turn)
+  const drawn = () => { audio.wake(); setTimeout(() => { const goal = PHB + turnAt(0); let d = (goal - phi) % TAU; while (d < PI * 0.8) d += TAU; dial = { t: 0, dur: 2.2 + d / TAU * 1.3, a: phi, d }; }, 350); };
+  const stepDial = dt => { dial.t += dt; const u = min(1, dial.t / dial.dur), e = u * u * u * (u * (6 * u - 15) + 10), w = TAU / DAY * dial.dur; phi = dial.a + (dial.d - w) * e + w * u; if (u > 0.62) title?.fadeOut(dial.dur * 0.36); if (u > 0.93 && !lock) { lock = 1; bells.lock(); } if (u >= 1) { dial = null; enter(1); title?.end(); title = null; } }; // (it starts and ends at the station's own speed)
+  const toFront = () => { if (swingOn || !cine || !cine.fixed) return; swingOn = true; cred.hide(); intro.classList.add('draw'); };
+  const shut = () => { if (cine && cine.fixed && !Q.has('probe') && !Q.has('cinecheck')) { open = 0; door.set(0); } };
+  const stepWay = dt => { wt += dt; if (lock == 1 && cine && !cine.fixed && cine.t > 0.1 && eyeZ < HW + 52 + 290) { lock = 2; bells.door(); } if (lock == 2 && open < 1) open = min(1, open + dt / 2.5); { const w = warm + ((lock ? 1.15 * (1 - open) : swingOn ? (title && title.on ? 1 : 0.3 + 0.24 * sin(wt * 1.9) + 0.6 * (title ? title.hover : 0)) : 0.12) - warm) * min(1, dt * 4); if (w != warm || open < 1) { warm = w; door.set(open, warm); } } if (dial) stepDial(dt); if (swingOn && swing >= 1 && !title && !entered && !dial) title = stroke(intro, cam, { ...wheelFigure(33, HW + 52 + 6.2), sound: bells, onDone: drawn, onUp: () => audio.wake() }); if (Q.has('dbg')) window.__title = title; };
   addEventListener('keydown', e => { if (cine && !cine.fixed && (e.code == 'Escape' || e.code == 'Enter' || e.code == 'Space')) cine.t = cine.dur; if (e.code == 'KeyM') audio.toggle(); });
   if (Q.has('cinecheck')) { raftPose(); // numeric acceptance test of the arrival flight: clearance, speed and turn rate, sampled at 30 fps
     startCine(0); const dur0 = cine.dur, n = Math.floor(cine.dur * 30) - 1, pp = new T.Vector3(), fw = new T.Vector3(), pf = new T.Vector3(); const series = [], qPrev = cam.quaternion.clone(); let maxRoll = 0, rollT = 0, minC = 1e9, minT = 0, maxTurn = 0, turnT = 0, maxAcc = 0, accT = 0, pv = 0;
@@ -461,15 +494,17 @@ async function main() {
     const all = []; scene.traverse(o => { if (o.isMesh || o.isPoints || o.isSprite || o.isLine) { let on = true; for (let p = o.parent; p; p = p.parent) if (!p.visible) on = false; if (on) { all.push([o, o.visible, o.frustumCulled]); o.visible = true; o.frustumCulled = false; } } });
     const p0 = cam.position.clone(), q0 = cam.quaternion.clone(); P(4.02, riverZ(4.02), waterLevel(4.02, riverZ(4.02)) + 3, cam.position); cam.quaternion.setFromAxisAngle(AZ, 4.02).multiply(qa.setFromAxisAngle(AY, -PI / 2)); cam.updateMatrixWorld();
     wOver.update(renderer, 0, 0.016);
-    for (const p of [scenePass, wOver.pass]) await p.compileAsync(renderer);
+    await scenePass.compileAsync(renderer);
     if (Q.has('dbg')) console.log('TICK ' + (performance.now() / 1000).toFixed(1) + ' passes compiled');
     sh.full = sh.busy = sh.bake = true; sun.shadow.needsUpdate = true; pipe.render(); // (once for real: the shadow map's shaders, and the post chain's)
     for (const [o, v, f] of all) { o.visible = v; o.frustumCulled = f; }
     cam.position.copy(p0); cam.quaternion.copy(q0); cam.updateMatrixWorld(); sh.at = [1e9, 1e9]; sh.ready = false; shadowDirty = true; } // (that drew the shadow map from another spot: draw it again)
-  if (LOW || Q.has('slim')) scene.traverse(q => { const g = q.geometry; if (!g) return; for (const a of [...Object.values(g.attributes), g.index]) if (a && a.usage == T.StaticDrawUsage && !a.isInterleavedBufferAttribute && a.array.length > 600 && renderer.backend.has(a) && renderer.backend.get(a).buffer) { if (a == g.attributes.position) { g.boundingSphere || g.computeBoundingSphere(); } a.array = new a.array.constructor(0); } }); // (and the copies the page itself kept of what the GPU now holds are let go)
+  if (LOW || Q.has('slim')) scene.traverse(q => { const g = q.geometry; if (!g || g.userData?.keepCPU) return; for (const a of [...Object.values(g.attributes), g.index]) if (a && a.usage == T.StaticDrawUsage && !a.isInterleavedBufferAttribute && a.array.length > 600 && renderer.backend.has(a) && renderer.backend.get(a).buffer) { if (a == g.attributes.position) { g.boundingSphere || g.computeBoundingSphere(); } a.array = new a.array.constructor(0); } }); // (and the copies the page itself kept of what the GPU now holds are let go)
   frames = 0; expo = 1;
   window.__load?.(1, 1.2); intro.classList.add('ready'); prog.textContent = LOW ? '点击进入' : '点击 或 按回车 进入';
-  if (Q.has('shot')) { intro.style.display = 'none'; hud.style.display = 'none'; } else cred.show();
+  if (Q.has('shot')) { intro.style.display = 'none'; hud.style.display = 'none'; } else if (!entered) cred.show();
+  shut();
+  if (cine && cine.fixed && !Q.has('probe')) { intro.onclick = toFront; addEventListener('keydown', e => { if (!entered && (e.code == 'Enter' || e.code == 'Space')) { e.stopImmediatePropagation(); toFront(); } }, true); let rz = 0; addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(() => { if (cine && cine.fixed && !cine.t && !dial) { const ph = phi; startCine(0); cine.boat = true; phi = ph; } }, 250); }); } else intro.onclick = () => enter();
 
   let refit = false; // a new render scale is applied at the start of the next frame: resizing the canvas clears it, and doing that after this frame was drawn would show a black frame
   const HZ = Q.has('hz') && { n: 0, js: 0, dr: 0, t: performance.now(), q: 0, w: 0, el: document.body.appendChild(Object.assign(document.createElement('div'), { style: 'position:fixed;left:8px;top:calc(8px + env(safe-area-inset-top));color:#fff;background:#000a;padding:4px 8px;font:13px/1.5 monospace;z-index:9;pointer-events:none;white-space:pre' })) }; // (?hz: how long a frame takes, and where)
@@ -484,7 +519,7 @@ async function main() {
     look(K('ArrowRight', 'ArrowLeft') * dt * 900, K('ArrowDown', 'ArrowUp') * dt * 600);
     raftBoat.visible = raft || !!(cine && cine.boat);
     if (lockS && !raft) { lockS = null; for (const l of world.locks) { l.done = false; l.idle(); } } // (left in mid-lock: the lock goes back to rest)
-    if (cine) stepCine(dt);
+    stepWay(dt); if (cine) { stepCine(dt); title?.frame(dt); /* (drawn when the eye has moved: else the line lagged a frame behind the turning wheel) */ }
     else if (raft && !fly) { // drift downstream on the river, free to look around
       // at the dam and the pump station the boat leaves the river for the ship lock beside it: in, gate shut, water down (or up), gate open, out
       let L = null, d = 9; for (const l of world.locks) { const dd = wrap(th - l.t); if (abs(dd) < abs(d)) { d = dd; L = l; } }
@@ -553,7 +588,7 @@ async function main() {
       const ad = window.__ad || (window.__ad = Object.assign(scaler(dynK), { sum: 0, n: 0, t: tm + (LOW ? 1.5 : 0) })); if (tm > ad.t) { ad.sum += min(dt, 0.1); ad.n++; }
       if (tm - ad.t > (entered ? 2.5 : 1.5)) { const ms = ad.sum / max(1, ad.n) * 1000; ad.sum = ad.n = 0; ad.t = tm;
         if ((!cine || ms > 24) && ad.feed(ms, tm)) { if (dynK != ad.k) { dynK = ad.k; refit = true; try { localStorage.setItem(KEEP, dynK); } catch (e) {} } if (lite.ao != ad.ao || lite.mist != ad.mist) { lite.ao = ad.ao; lite.mist = ad.mist; lite.set.forEach(f => f()); } } } }
-    if (Q.has('dbg')) { window.__cam = cam; window.__pose = (a, b, c, d, up = 0) => { fly = false; th = a; z = b; yaw = c; pitch = d; hf = ground(th, z) + up; }; window.__fly = (a, b, h, c, d) => { fly = true; P(a, b, h, cam.position); fq.setFromAxisAngle(AZ, a).multiply(qa.setFromAxisAngle(AY, c)).multiply(qa.setFromAxisAngle(AX, d)); }; window.__life = life; window.__land = { terrain, waterLevel, riverZ, riverW, raftZ, R }; window.__scene = scene; window.__sun = sun; window.__sh = sh; window.__dynK = dynK; }
+    if (Q.has('dbg')) { window.__cam = cam; window.__door = door; window.__pose = (a, b, c, d, up = 0) => { fly = false; th = a; z = b; yaw = c; pitch = d; hf = ground(th, z) + up; }; window.__fly = (a, b, h, c, d) => { fly = true; P(a, b, h, cam.position); fq.setFromAxisAngle(AZ, a).multiply(qa.setFromAxisAngle(AY, c)).multiply(qa.setFromAxisAngle(AX, d)); }; window.__life = life; window.__land = { terrain, waterLevel, riverZ, riverW, raftZ, R }; window.__scene = scene; window.__sun = sun; window.__sh = sh; window.__dynK = dynK; }
     if (++frames == 3) document.title = 'ready';
     if (Q.has('hide') && frames < 30) { const hs = Q.get('hide').split(','); scene.traverse(o => { if (o.isMesh && o.material && o.material.name) { const k = o.material.name; if (hs.some(h => k.startsWith(h))) o.material.visible = false; } }); } // (profiling: hide materials by key)
     if (Q.has('stats') && frames == 12) { const agg = {}; scene.traverse(o => { if (!o.isMesh || !o.visible) return; const g = o.geometry, n = (g.index ? g.index.count : g.attributes.position.count) / 3 * (o.isInstancedMesh ? o.count : 1), k = (o.material.name || o.material.type) + (o.isInstancedMesh ? '*' : ''); agg[k] = (agg[k] || 0) + n; }); window.__top = Object.entries(agg).sort((x, y) => y[1] - x[1]).slice(0, 12).map(([k, n]) => k + '=' + (n / 1e6).toFixed(2) + 'M').join(' '); console.log('TOP ' + Object.entries(agg).sort((x, y) => y[1] - x[1]).slice(0, 9).map(([k, n]) => k + '=' + (n / 1e6).toFixed(2) + 'M').join(' ')); }

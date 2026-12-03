@@ -330,7 +330,7 @@ export function buildTerrain(scene, tex) {
   // Voronoi pattern ~9 m across, smaller in the stone forest), each levelled to a whole step of 2.6 m, so every hill is a stack of
   // flat shelves; neighbouring shelves meet in a rock riser whose width grows with the height difference, so small steps are
   // short ledges and big ones are steep ramps rather than sheer walls
-  const TIER = (() => { const O = Float32Array.from(HF), L = TAU * R, cells = {};
+  const TIER = (() => { const O = Float32Array.from(HF), L = TAU * R, cellsByC = new Map(), cs = new Array(25), ds_ = new Float64Array(25);
     { // slope limit for the shelves: no ground may stand more than tan(36°) per metre above any neighbour, so the stepped hills keep
       // a climbable overall grade (one or two shelves per cell) instead of stacking into a wall; peaks are lowered, never raised
       // the allowed grade varies from place to place (28°-50°), otherwise every peak is planed into the same perfect cone
@@ -342,19 +342,21 @@ export function buildTerrain(scene, tex) {
       for (let j = 0; j <= NZ; j++) O[NT * N1 + j] = O[j]; }
     const sampleO = (t, z) => { let u = ((t / TAU) % 1 + 1) % 1 * NT, v = clamp((z + HW) / W * NZ, 0, NZ - 1e-4); const i = floor(u), j = floor(v); u -= i; v -= j; const a0 = i * N1 + j, a1 = ((i + 1) % (NT + 1)) * N1 + j; return lerp(lerp(O[a0], O[a0 + 1], v), lerp(O[a1], O[a1 + 1], v), u); };
     const hash = (x, y, k) => Math.abs(sin(x * 127.1 + y * 311.7 + k * 74.7) * 43758.5453) % 1, st = 3.2;
-    const cell = (C, N, cx, cz) => { cx = ((cx % N) + N) % N; const key = C + ':' + cx + ':' + cz; let c = cells[key]; if (c) return c;
+    const cell = (cm, C, N, cx, cz) => { cx = ((cx % N) + N) % N; const key = cx * 512 + (cz + 256); let c = cm.get(key); if (c) return c;
       const sx = (cx + 0.5 + 0.75 * (hash(cx, cz, C) - 0.5)) * (L / N), zc = (cz + 0.5 + 0.75 * (hash(cz, cx, C + 3) - 0.5)) * C - HW, tc = sx / R, oc = sampleO(tc, clamp(zc, -HW + 1, HW - 1));
       // in the stone forest some cells are lifted into flat-topped mesas, stepped like the rest so they can be climbed
       const rz_ = riverZ(tc), mz = biome(tc, 'maple') * sm(riverW(tc) + 10, riverW(tc) + 22, abs(zc - rz_)) * sm(10, 18, abs(zc - pathZ(tc))) * sm(HW - 6, HW - 16, abs(zc));
       const mesa = mz > 0.3 && hash(cx, cz, 21) < 0.42 ? (2 + floor(hash(cx, cz, 22) * 5)) * st : 0;
-      c = cells[key] = { sx, z: zc, h: Math.round(oc / st) * st + mesa + 0.25 * (hash(cx, cz, 9) - 0.5), id: cx * 7919 + cz }; return c; };
+      const id = cx * 7919 + cz;
+      c = { sx, z: zc, h: Math.round(oc / st) * st + mesa + 0.25 * (hash(cx, cz, 9) - 0.5), kk: hash(id, 3, 5) < 0.3 ? 7 : 3.4 }; cm.set(key, c); return c; };
     return (t, z) => { const C = lerp(8, 6.5, biome(t, 'maple')), N = Math.round(L / C), Cs = L / N, s = ((t / TAU) % 1 + 1) % 1 * L, cx = floor(s / Cs), cz = floor((z + HW) / C);
+      let cm = cellsByC.get(C); if (!cm) { cm = new Map(); cellsByC.set(C, cm); }
       // every nearby shelf contributes with a weight that falls off with how much farther it is than the nearest one; the weights are
       // continuous everywhere (unlike picking the two nearest, which jumps where the second-nearest changes), so there are no seams.
       // Shelves flagged as ramps have a soft fall-off and slope gently into their neighbours; the rest meet them in short cliffs
-      const cs = [], ds_ = []; let d1 = 1e9;
-      for (let a = -2; a <= 2; a++) for (let b = -2; b <= 2; b++) { const c = cell(C, N, cx + a, cz + b); let ds = s - c.sx; if (ds > L / 2) ds -= L; if (ds < -L / 2) ds += L; const d = hypot(ds, z - c.z); cs.push(c); ds_.push(d); if (d < d1) d1 = d; }
-      let sw = 0, sh = 0; for (let k = 0; k < cs.length; k++) { const c = cs[k], kk = hash(c.id, 3, 5) < 0.3 ? 7 : 3.4, w = Math.exp(-(ds_[k] - d1) / kk); sw += w; sh += w * c.h; }
+      let d1 = 1e9, idx_ = 0;
+      for (let a = -2; a <= 2; a++) for (let b = -2; b <= 2; b++) { const c = cell(cm, C, N, cx + a, cz + b); let ds = s - c.sx; if (ds > L / 2) ds -= L; if (ds < -L / 2) ds += L; const d = hypot(ds, z - c.z); cs[idx_] = c; ds_[idx_++] = d; if (d < d1) d1 = d; }
+      let sw = 0, sh = 0; for (let k = 0; k < 25; k++) { const c = cs[k], w = Math.exp(-(ds_[k] - d1) / c.kk); sw += w; sh += w * c.h; }
       return sh / sw; }; })();
   for (let i = 0; i <= NT; i++) for (let j = 0; j <= NZ; j++) {
     const t = (i % NT) / NT * TAU, z = -HW + j / NZ * W, a = i * N1 + j, h = HF[a], [s, sd] = siteDist(t, z);

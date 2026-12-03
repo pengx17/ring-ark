@@ -59,30 +59,32 @@ export function mist({ cam, sDep, lit, rev, lz, steps = 18, scale = 0.4, clouds 
   const map = mistMap(), uOn = uniform(1), uPI = uniform(cam.projectionMatrixInverse), uCW = uniform(cam.matrixWorld), uK = uniform(1), sg = rev ? 1 : -1, DMAX = 240;
   const half = { type: T.HalfFloatType, minFilter: T.LinearFilter, magFilter: T.LinearFilter, depthBuffer: false, resolutionScale: scale };
   const sunVis = p => lit(unroll(p)); // (main.js: in the near shadow map, or the far one)
+  const onceRtt = r => { const s = r.setup, p = Object.getPrototypeOf(Object.getPrototypeOf(r)).setup; r.setup = function (b) { return this._quadMesh.material.fragmentNode === this.node ? p.call(this, b) : s.call(this, b); }; return r; };
   // the depth it is marched to: of the few pixels a texel covers, the nearest in one square of a checkerboard and the farthest in the next, so beside every
   // edge both of its sides were marched, and the full-size pixel finds its own (a thin strut before a cloud came out beaded)
-  const low = rtt(Fn(() => { const q = vec2(0.25).div(vec2(textureSize(sDep, 0)).mul(scale)), a = sDep.sample(screenUV.add(q)).r, b = sDep.sample(screenUV.sub(q)).r, c = sDep.sample(screenUV.add(q.mul(vec2(1, -1)))).r, e = sDep.sample(screenUV.add(q.mul(vec2(-1, 1)))).r;
-    return vec4(select(fract(screenCoordinate.x.floor().add(screenCoordinate.y.floor()).mul(0.5)).greaterThan(0.25), max(max(a, b), max(c, e)), min(min(a, b), min(c, e))), 0, 0, 1); })(), null, null, { type: T.FloatType, format: T.RedFormat, minFilter: T.NearestFilter, magFilter: T.NearestFilter, depthBuffer: false, resolutionScale: scale });
-  const raw = rtt(Fn(() => {
+  const low = onceRtt(rtt(Fn(() => { const q = vec2(0.25).div(vec2(textureSize(sDep, 0)).mul(scale)), a = sDep.sample(screenUV.add(q)).r, b = sDep.sample(screenUV.sub(q)).r, c = sDep.sample(screenUV.add(q.mul(vec2(1, -1)))).r, e = sDep.sample(screenUV.add(q.mul(vec2(-1, 1)))).r;
+    return vec4(select(fract(screenCoordinate.x.floor().add(screenCoordinate.y.floor()).mul(0.5)).greaterThan(0.25), max(max(a, b), max(c, e)), min(min(a, b), min(c, e))), 0, 0, 1); })(), null, null, { type: T.FloatType, format: T.RedFormat, minFilter: T.NearestFilter, magFilter: T.NearestFilter, depthBuffer: false, resolutionScale: scale }));
+  const raw = onceRtt(rtt(Fn(() => {
     const d = low.sample(screenUV).r, ro = uCW.mul(vec4(0, 0, 0, 1)).xyz.toVar(), wp = uCW.mul(vec4(getViewPosition(screenUV, max(d, 1e-6), uPI), 1)).xyz, dv = wp.sub(ro).toVar(), L = min(length(dv), DMAX).toVar(), rd = normalize(dv).toVar();
     const jit = fract(fract(dot(screenCoordinate.xy, vec2(0.06711056, 0.00583715))).mul(52.9829189)).toVar(), tr = float(1).toVar(), acc = vec3(0).toVar(), mu = dot(rd, U.uSun);
     const ph = mix(float(0.079), pow(max(float(1.36).sub(mu.mul(1.2)), 0.05), -1.5).mul(0.051), 0.75).mul(6.0).toVar(); // (forward scattering: brighter looking toward the sun)
-    for (let i = 0; i < steps; i++) { const a = float(i).add(jit).div(steps), t = pow(a, 1.7).mul(L), dt = pow(max(a, 0.02), 0.7).mul(1.7).mul(L).div(steps), p = ro.add(rd.mul(t)).toVar();
-      const rr = length(p.xy), h = float(R).sub(rr), th = atan(p.x, p.y.negate()), m = texture(map, vec2(th.div(TAU), p.z.add(HW).div(2 * HW))).level(0).toVar(), e = float(0.8);
-      const dawn = smoothstep(-0.16, 0.06, e).mul(smoothstep(0.2, 0.5, e).oneMinus()), s = th.mul(R), puff = sin(s.mul(0.13).add(U.uTime.mul(0.22)).add(p.z.mul(0.07))).mul(sin(p.z.mul(0.19).sub(U.uTime.mul(0.13)).add(s.mul(0.05)))).mul(0.45).add(0.75);
-      const den = m.g.add(m.b.mul(dawn)).mul(exp(max(h.sub(m.r), 0).div(m.a).negate())).mul(puff).mul(uK).mul(smoothstep(R - 2, R + 1, rr).oneMinus()).mul(smoothstep(HW - 2, HW + 1, abs(p.z)).oneMinus()), /* (none out in space) */ T_ = exp(den.mul(dt).negate()).toVar();
-      const sunC = mix(vec3(1, 0.5, 0.24), vec3(1, 0.92, 0.78), smoothstep(0.05, 0.55, e)).mul(smoothstep(-0.03, 0.14, e)).mul(2.6), sky = mix(vec3(0.02, 0.032, 0.06), vec3(0.3, 0.38, 0.5), smoothstep(-0.12, 0.35, e));
-      acc.addAssign(tr.mul(T_.oneMinus()).mul(sunC.mul(ph).mul(sunVis(p)).add(sky))); tr.mulAssign(T_); }
+    Loop(steps, ({ i }) => { const a = float(i).add(jit).div(steps), t = pow(a, 1.7).mul(L), dt = pow(max(a, 0.02), 0.7).mul(1.7).mul(L).div(steps), p = ro.add(rd.mul(t)).toVar();
+      const rr = length(p.xy), h = float(R).sub(rr), th = atan(p.x, p.y.negate()), m = texture(map, vec2(th.div(TAU), p.z.add(HW).div(2 * HW))).level(0).toVar();
+      If(m.g.greaterThan(1e-5), () => {
+        const s = th.mul(R), puff = sin(s.mul(0.13).add(U.uTime.mul(0.22)).add(p.z.mul(0.07))).mul(sin(p.z.mul(0.19).sub(U.uTime.mul(0.13)).add(s.mul(0.05)))).mul(0.45).add(0.75);
+        const den = m.g.mul(exp(max(h.sub(m.r), 0).div(m.a).negate())).mul(puff).mul(uK).mul(smoothstep(R - 2, R + 1, rr).oneMinus()).mul(smoothstep(HW - 2, HW + 1, abs(p.z)).oneMinus()).toVar();
+        If(den.greaterThan(1e-5), () => { const T_ = exp(den.mul(dt).negate()).toVar(); acc.addAssign(tr.mul(T_.oneMinus()).mul(vec3(2.6, 2.392, 2.028).mul(ph).mul(sunVis(p)).add(vec3(0.3, 0.38, 0.5)))); tr.mulAssign(T_); });
+      }); });
     if (clouds) { // the shell the clouds lie in, crossed once on this side of the axis and once on the other
       const r1 = R - C1, r2 = R - C0, far = min(length(dv), 520), A = max(dot(rd.xy, rd.xy), 1e-5), Bq = dot(ro.xy, rd.xy), Cq = dot(ro.xy, ro.xy), d2 = Bq.mul(Bq).sub(A.mul(Cq.sub(r2 * r2))).toVar(), d1 = Bq.mul(Bq).sub(A.mul(Cq.sub(r1 * r1))).toVar();
       const zt = v => v.sub(ro.z).div(select(abs(rd.z).lessThan(1e-4), float(1e-4), rd.z)), za = zt(float(-HW)), zb = zt(float(HW)), z0 = max(min(za, zb), 0), z1 = min(max(za, zb), far); // (within the end walls)
       If(d2.greaterThan(0), () => { const o = sqrt(d2).toVar(), i = sqrt(max(d1, 0)).toVar(), hit = d1.greaterThan(0), t0 = Bq.negate().sub(o).div(A), t3 = Bq.negate().add(o).div(A), t1 = select(hit, Bq.negate().sub(i).div(A), t3), t2 = select(hit, Bq.negate().add(i).div(A), t3);
         cloudSpan(ro, rd, max(t0, z0).toVar(), min(t1, z1).toVar(), 44, jit, tr, acc); cloudSpan(ro, rd, max(t2, z0).toVar(), min(t3, z1).toVar(), 32, jit, tr, acc); }); }
-    return vec4(acc, tr); })(), null, null, { ...half, minFilter: T.NearestFilter, magFilter: T.NearestFilter });
+    return vec4(acc, tr); })(), null, null, { ...half, minFilter: T.NearestFilter, magFilter: T.NearestFilter }));
   // a small blur within one surface clears the few steps' grain
-  const soft = rtt(Fn(() => { const px = vec2(1).div(vec2(textureSize(raw, 0))), z0 = lz(low.sample(screenUV).r).toVar(), a0 = raw.sample(screenUV).a.toVar(), acc = vec4(0).toVar(), ws = float(0).toVar(); // (one surface, or a cloud that stands before both: as thick over this texel as over that)
+  const soft = onceRtt(rtt(Fn(() => { const px = vec2(1).div(vec2(textureSize(raw, 0))), z0 = lz(low.sample(screenUV).r).toVar(), a0 = raw.sample(screenUV).a.toVar(), acc = vec4(0).toVar(), ws = float(0).toVar(); // (one surface, or a cloud that stands before both: as thick over this texel as over that)
     for (let i = -1; i <= 2; i++) for (let j = -1; j <= 2; j++) { const u = screenUV.add(px.mul(vec2(i - 0.5, j - 0.5))), c = raw.sample(u).toVar(), w = smoothstep(0.05, 0.2, abs(lz(low.sample(u).r).sub(z0)).div(z0)).oneMinus().max(smoothstep(0.12, 0.4, abs(c.a.sub(a0))).oneMinus().mul(0.8)).add(1e-3); acc.addAssign(c.mul(w)); ws.addAssign(w); }
-    return acc.div(ws); })(), null, null, half);
+    return acc.div(ws); })(), null, null, half));
   const up = Fn(() => { const n = vec2(textureSize(low, 0)), st = screenUV.mul(n).sub(0.5), b = st.floor().toVar(), f = st.sub(b).toVar(), z0 = lz(sDep.sample(screenUV).r).toVar(), acc = vec4(0).toVar(), ws = float(0).toVar();
     for (const [i, j] of [[0, 0], [1, 0], [0, 1], [1, 1]]) { const u = b.add(vec2(i + 0.5, j + 0.5)).div(n), w = (i ? f.x : f.x.oneMinus()).mul(j ? f.y : f.y.oneMinus()).mul(smoothstep(0.04, 0.2, abs(lz(low.sample(u).r).sub(z0)).div(z0)).oneMinus().add(2e-3)); acc.addAssign(soft.sample(u).mul(w)); ws.addAssign(w); }
     return acc.div(ws); });

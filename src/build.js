@@ -10,6 +10,7 @@ import { buildSun } from './sun.js';
 import { facetRock } from './trees.js';
 import { ginkgoForm } from './ginkgo.js';
 import { buildVillages, waterTown } from './village.js';
+import { WAY } from './stroke.js';
 import { terrain, sites, bridges, decks, LIFT, MID, TD, STEPS, TRAILS, waterLevel, riverLift, riverZ, riverW, pathZ, LOCKZ, LOCKDZ, DAMZ, SPLASH, sag, GINKGO, raftZ, pools, poolR, falls, fallC, G0, G1, chZ, chW, gorgeD, inGorge, rim, TIERS } from './terrain.js';
 
 const DARK = [0.32, 0.25, 0.2];
@@ -416,13 +417,16 @@ export function buildWorld(scene, mats) {
   // axle and the spoked front wheel; a smaller wheel and finial astern
   B.cyl('frameNS', 2.4, 2.4, 121, 0, 0, -85.5, { seg: 16, rx: PI / 2 }); B.cyl('frameNS', 3.3, 3.3, 1.6, 0, 0, -26, { seg: 16, rx: PI / 2 }); // (the axle comes from astern and ends short of the sun, which hangs free: the way in through the front wheel stands open)
   const ZF = HW + 52, RF = R + 10, RH = 26;
-  B.add('frameNS', new T.TorusGeometry(RF, 6, 10, 220), 0, 0, ZF).add('frameNS', new T.TorusGeometry(RF - 9, 0.9, 6, 220), 0, 0, ZF).add('frameNS', new T.TorusGeometry(RH, 4.5, 10, 56), 0, 0, ZF).add('frameNS', new T.TorusGeometry(R * 0.52, 1.1, 6, 160), 0, 0, ZF);
+  B.add('wheel', new T.TorusGeometry(RF, 6, 12, 260), 0, 0, ZF).add('wheel', new T.TorusGeometry(RF - 9, 0.9, 6, 220), 0, 0, ZF).add('wheel', new T.TorusGeometry(RH, 4.5, 12, 72), 0, 0, ZF).add('wheel', new T.TorusGeometry(R * 0.52, 1.1, 6, 160), 0, 0, ZF);
   for (let i = 0; i < 8; i++) {
     const a = i / 8 * TAU;
-    B.at(frame(a, ZF, R - (RF + RH) / 2)); B.box('frameNS', i % 2 ? 3 : 6.5, RF - RH, i % 2 ? 2.4 : 4.5, 0, 0, 0);
+    B.at(frame(a, ZF, R - (RF + RH) / 2)); B.box('wheel', i % 2 ? 3 : 6.5, RF - RH, i % 2 ? 2.4 : 4.5, 0, 0, 0);
     B.at(frame(a + TAU / 16, (ZF + HW) / 2, -5)); B.box('frameNS', 3, 3, ZF - HW + 4, 0, 0, 0);
   }
   B.at(new T.Matrix4());
+  { // a narrow channel let into the wheel's face, one figure: the hub, one spoke, and the rim all but closed, its end rounded. What lies in it is worked out in the shader (tsl.js, inlay)
+    const zI = ZF + 6.1; B.add('inlay', new T.RingGeometry(WAY.hub - 6.2, WAY.hub + 6.2, 96, 1), 0, 0, zI).add('inlay', new T.RingGeometry(WAY.r - 5.6, WAY.r + 5.6, 360, 1), 0, 0, zI - 0.05);
+    B.box('inlay', 11.2, WAY.r - WAY.hub - 6, 4.4, 0, -(WAY.r + WAY.hub) / 2, zI - 2.25); }
   const ZR = -HW - 34;
   B.add('frameNS', new T.TorusGeometry(WT - 20, 2.0, 8, 160), 0, 0, ZR).add('frameNS', new T.TorusGeometry(40, 1.4, 8, 64), 0, 0, ZR);
   for (let i = 0; i < 8; i++) { const a = i / 8 * TAU + TAU / 16; B.at(frame(a, ZR, R - (WT - 20) / 2)); B.box('frameNS', 1.6, WT - 20, 1.4, 0, 0, 0); B.at(frame(a, (ZR - HW) / 2, R - (WT - 20))); B.box('frameNS', 1.2, 1.2, -ZR - HW + 2, 0, 0, 0); }
@@ -430,7 +434,7 @@ export function buildWorld(scene, mats) {
   B.add('frameNS', new T.ConeGeometry(5, 26, 12).rotateX(-PI / 2), 0, 0, ZR - 30);
 
   buildSun(scene, anim);
-  const meshes = B.finish(scene, mats, ['glass', 'winLit', 'lampGlow', 'strip', 'nav', 'fall', 'frameNS', 'strut']);
+  const meshes = B.finish(scene, mats, ['glass', 'winLit', 'lampGlow', 'strip', 'nav', 'fall', 'frameNS', 'strut', 'inlay', 'wheel']);
   { // water lilies (flat notched pads, small star flowers) and lotus (cupped leaves and many-petalled flowers held above the water)
     const rl = rng(88);
     const vein = (() => { const n = 256, c = document.createElement('canvas'); c.width = c.height = n; const x = c.getContext('2d'), g = x.createRadialGradient(128, 128, 4, 128, 128, 128);

@@ -75,7 +75,7 @@ function flowerGeo(seed) {
   return g;
 }
 
-export function buildVeg(scene, tex, colliders, blocked) {
+export function buildVeg(scene, tex, colliders, blocked, initTh = 4.02) {
   const EXROCK = [], HEAP = [], LEANS = []; // (EXROCK: stones placed after the rocks were instanced: see inRock)
   // the marsh hill by the pump station: a wooded hill whose end toward the dam was quarried away (its sheer cut faces dressed as the towers'
   // walls, its slopes clothed in a wood); see the forest below and inMH (no strewn boulders, ledges or coarse facets on it)
@@ -432,13 +432,18 @@ export function buildVeg(scene, tex, colliders, blocked) {
   const NS = LOW ? 60 : 150, /* (a phone has room for few buffers: fewer, larger sectors) */ grassMat = patch(new T.MeshLambertMaterial({ vertexColors: true, side: T.DoubleSide }), {
     key: 'grass', noRim: 1,
     ...grassHooks({ k: 0.24, gk: 4.0, shrink: [24, 40] }) });
-  const tufts = [witnessTuft(1), witnessTuft(2, true)], flowers = [flowerGeo(7), flowerGeo(8)], sectors = [], c = new T.Color();
-  for (let s = 0; s < NS; s++) {
-    const GB = LOW ? 3 : 6, gb = z => min(GB - 1, max(0, floor((z + HW) / (2 * HW) * GB)));
+  const tufts = [witnessTuft(1), witnessTuft(2, true)], flowers = [flowerGeo(7), flowerGeo(8)], c = new T.Color();
+  for (const g of [...tufts, ...flowers]) { g.computeBoundingSphere(); g.userData.keepCPU = 1; }
+  const GB = LOW ? 3 : 6, gb = z => min(GB - 1, max(0, floor((z + HW) / (2 * HW) * GB)));
+  const sectors = Array.from({ length: NS }, (_, s) => ({ t: (s + 0.5) / NS * TAU, meshes: [], built: false }));
+  let builtCount = 0, hasFlower = false;
+  const buildSector = s => {
+    const sec = sectors[s]; if (sec.built) return;
+    sec.built = true; builtCount++;
+    const rs = rng(42421 + s * 7919);
     const lists = [...Array(GB)].map(() => tufts.map(() => [])), fl = [...Array(GB)].map(() => flowers.map(() => []));
-    const sec = { t: (s + 0.5) / NS * TAU, meshes: [] };
     for (let i = 0; i < (LOW ? 8000 : 12200); i++) {
-      const t = (s + r()) / NS * TAU, z = (r() * 2 - 1) * (HW - 0.5), gm = grassMask(t, z);
+      const t = (s + rs()) / NS * TAU, z = (rs() * 2 - 1) * (HW - 0.5), gm = grassMask(t, z);
       if (gm < 0.20) continue;
       const x = R * cos(t), y = R * sin(t);
       const wob = 0.5 * noise(x * 0.24, y * 0.24, z * 0.24);
@@ -453,48 +458,63 @@ export function buildVeg(scene, tex, colliders, blocked) {
       const ePath = sm(1.55, 2.95, dPath), eTrail = sm(1.15, 2.35, dTrail), eRock = sm(0.06, 0.95, dRock), eMask = sm(0.20, 0.72, gm), eSlope = sm(0.74, 0.88, upDot);
       const edge = min(ePath, eTrail, eRock, eMask, eSlope);
       const sw = fbm(x * 0.045, y * 0.045, z * 0.045, 2);
-      if (edge < 0.03 || r() > edge * (0.88 + 0.20 * sw)) continue;
-      const h = terrain(t, z), yaw = r() * TAU, sqE = Math.sqrt(edge);
+      if (edge < 0.03 || rs() > edge * (0.88 + 0.20 * sw)) continue;
+      const h = terrain(t, z), yaw = rs() * TAU, sqE = Math.sqrt(edge);
       const eh = lerp(0.46, 1.0, sqE);
       const bF = biome(t, 'meadow'), au = autumn(t, z);
       const drift = sm(0.22, 0.34, noise(x * 0.03 + 9, y * 0.03, z * 0.03)) * (bF * 0.9 + 0.25) * (1 - sm(0.05, 0.15, au));
-      if (edge > 0.35 && r() < 0.34 * drift) {
-        const fs = eh * (0.85 + 0.35 * r());
+      if (edge > 0.35 && rs() < 0.34 * drift) {
+        const fs = eh * (0.85 + 0.35 * rs());
         fl[gb(z)][noise(x * 0.012 + 3, y * 0.012, z * 0.012) > 0 ? 0 : 1].push([grassFrame(t, z, h, yaw, fs, fs), groundCol(t, z)]);
         continue;
       }
-      if (r() < 0.2 * biome(t, 'alpine')) continue;
-      const isRich = r() < 0.25 * edge;
-      const ph = lerp(0.76, 1.24, sm(0.20, 0.80, sw)) * (0.88 + 0.24 * r());
-      const sy = eh * (isRich ? 1.26 + 0.28 * r() : ph);
-      const sxz = lerp(0.78, 1.18, sqE) * (isRich ? 0.98 + 0.22 * r() : 0.90 + 0.26 * r());
+      if (rs() < 0.2 * biome(t, 'alpine')) continue;
+      const isRich = rs() < 0.25 * edge;
+      const ph = lerp(0.76, 1.24, sm(0.20, 0.80, sw)) * (0.88 + 0.24 * rs());
+      const sy = eh * (isRich ? 1.26 + 0.28 * rs() : ph);
+      const sxz = lerp(0.78, 1.18, sqE) * (isRich ? 0.98 + 0.22 * rs() : 0.90 + 0.26 * rs());
       const mm = grassFrame(t, z, h, yaw, sxz, sy);
       const ti = isRich ? 1 : 0;
       const gc = groundCol(t, z);
       if (au > 0.12) {
-        if (r() < au * 0.50) continue;
-        const a = sm(0.12, 0.4, au), vv = 0.96 + 0.08 * r();
+        if (rs() < au * 0.50) continue;
+        const a = sm(0.12, 0.4, au), vv = 0.96 + 0.08 * rs();
         lists[gb(z)][ti].push([mm, [vv * gc[0] * lerp(1, 5.05, a), vv * gc[1] * lerp(1, 1.02, a), vv * gc[2] * lerp(1, 0.92, a)]]);
         continue;
       }
-      const yb = sm(0.66, 0.3, abs(wrap(t - 4.52))) * 0.85, vv = 0.985 + 0.03 * r();
+      const yb = sm(0.66, 0.3, abs(wrap(t - 4.52))) * 0.85, vv = 0.985 + 0.03 * rs();
       lists[gb(z)][ti].push([mm, [vv * gc[0] * (1 + 0.22 * yb), vv * gc[1] * (1 + 0.1 * yb), vv * gc[2] * (1 - 0.38 * yb)]]);
     }
-    const mk = (g, list, bi) => {
+    const mk = (g, list, bi, isFl) => {
       if (!list.length) return;
+      if (isFl) hasFlower = true;
       const x = new T.InstancedMesh(g, grassMat, list.length);
       list.forEach(([mm, cc], i) => { x.setMatrixAt(i, mm); x.setColorAt(i, c.setRGB(cc[0], cc[1], cc[2])); });
-      x.receiveShadow = true; scene.add(x); sec.meshes.push({ m: x, zc: -HW + (bi + 0.5) * 2 * HW / GB, hz: HW / GB });
+      x.receiveShadow = true; x.visible = false; scene.add(x); sec.meshes.push({ m: x, zc: -HW + (bi + 0.5) * 2 * HW / GB, hz: HW / GB });
     };
-    for (let bi = 0; bi < GB; bi++) { lists[bi].forEach((l, i) => mk(tufts[i], l, bi)); fl[bi].forEach((l, i) => mk(flowers[i], l, bi)); }
-    sectors.push(sec);
-  }
+    for (let bi = 0; bi < GB; bi++) { lists[bi].forEach((l, i) => mk(tufts[i], l, bi, false)); fl[bi].forEach((l, i) => mk(flowers[i], l, bi, true)); }
+  };
+  const warm = (t0, rad = 56) => { for (let s = 0; s < NS; s++) if (!sectors[s].built && abs(wrap(sectors[s].t - t0)) * R < rad) buildSector(s); };
+  const warmAll = () => { for (let s = 0; s < NS; s++) buildSector(s); };
+  warm(initTh, 56);
+  if (!hasFlower) buildSector(floor(1.42 / TAU * NS) % NS); // ensure flower shader variant (!hasBt) compiles during startup compileAsync
   if (LOW) { for (const k of [...kinds, ...bushes, ...rocks, ...ledges]) k.list = []; HEAP.length = EXROCK.length = 0; } // (on a phone: the plants stand; the lists they were set out from are let go)
+  const freezeQ = typeof location != 'undefined' && new URLSearchParams(location.search).has('freeze');
   return Object.assign(cam => {
     const p = cam.position, rr = hypot(p.x, p.y), out = rr > R + 8 || abs(p.z) > HW + 40, ct = Math.atan2(p.x, -p.y);
+    if (builtCount < NS) {
+      if (!out && R - rr < 98) {
+        for (let s = 0; s < NS; s++) if (!sectors[s].built && abs(wrap(sectors[s].t - ct)) * R < 58) buildSector(s);
+      }
+      if (!freezeQ && builtCount < NS) {
+        let best = -1, bd = 1e9; const tgt = out ? initTh : ct;
+        for (let s = 0; s < NS; s++) if (!sectors[s].built) { const d = abs(wrap(sectors[s].t - tgt)); if (d < bd) { bd = d; best = s; } }
+        if (best >= 0) buildSector(best);
+      }
+    }
     if (hearts) hearts.visible = R - hypot(p.x, p.y) > terrain(GINKGO.t, GINKGO.z) + 24; // (seen only from above: from beneath they would show among the boughs)
     let ch = false; for (const n of nearMeshes) { const ad = n.ha ? hypot(max(0, abs(wrap(n.t - ct)) * R - n.ha), max(0, abs(p.z - n.z) - n.hz)) : hypot(abs(wrap(n.t - ct)) * R, max(0, abs(p.z - n.z) - n.hz) * (n.hz < HW)) - 35, v = n.d > 0 ? !out && ad < n.d : out || ad >= -n.d; if (v != n.m.visible) { n.m.visible = v; ch = true; } }
-    for (const s of sectors) { const da = abs(wrap(s.t - ct)) * R; for (const q of s.meshes) q.m.visible = !out && da < 44 && hypot(max(0, da - 5.5), max(0, abs(p.z - q.zc) - q.hz)) < 41; }
+    for (const s of sectors) { if (!s.built) continue; const da = abs(wrap(s.t - ct)) * R; for (const q of s.meshes) q.m.visible = !out && da < 44 && hypot(max(0, da - 5.5), max(0, abs(p.z - q.zc) - q.hz)) < 41; }
     return ch;
-  }, { sectors, nearMeshes, kinds, bushes, rocks });
+  }, { sectors, nearMeshes, kinds, bushes, rocks, warm, warmAll });
 }

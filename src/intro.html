@@ -20,6 +20,9 @@
 #intro.ready .pic{opacity:0}
 #intro.ready #bar{opacity:0}
 #intro.ready #prog{top:0;font-size:16px;border:1px solid #caa25a88;padding:11px 26px;background:#0006;color:#f3e7cb;animation:up .9s ease-out}
+#intro .tx,#intro .sh{transition:opacity .9s}
+#intro.draw{cursor:default}
+#intro.draw .tx,#intro.draw .sh{opacity:0;pointer-events:none}
 @keyframes up{from{opacity:0}to{opacity:1}}
 #intro.err #prog{white-space:normal;width:86vw;letter-spacing:.06em;line-height:1.7}
 </style>

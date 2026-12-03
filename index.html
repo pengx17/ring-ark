@@ -22,10 +22,13 @@
 #intro.ready .pic{opacity:0}
 #intro.ready #bar{opacity:0}
 #intro.ready #prog{top:0;font-size:16px;border:1px solid #caa25a88;padding:11px 26px;background:#0006;color:#f3e7cb;animation:up .9s ease-out}
+#intro .tx,#intro .sh{transition:opacity .9s}
+#intro.draw{cursor:default}
+#intro.draw .tx,#intro.draw .sh{opacity:0;pointer-events:none}
 @keyframes up{from{opacity:0}to{opacity:1}}
 #intro.err #prog{white-space:normal;width:86vw;letter-spacing:.06em;line-height:1.7}
 </style>
-<div id="intro"><div class="pic"><img alt="" decoding="sync" fetchpriority="high" src="a/open-92fb00917d.webp"><div class="dk"></div><div class="nt"></div><div class="st"></div></div><div class="sh"></div><div class="tx"><h1>星海山水</h1><p>一只青铜与玻璃的巨轮，轮中是一圈山水</p><div class="go"><div id="bar"><u></u></div><div id="prog">下载中</div></div></div></div>
+<div id="intro"><div class="pic"><img alt="" decoding="sync" fetchpriority="high" src="a/open-cb4b37e1d8.webp"><div class="dk"></div><div class="nt"></div><div class="st"></div></div><div class="sh"></div><div class="tx"><h1>星海山水</h1><p>一只青铜与玻璃的巨轮，轮中是一圈山水</p><div class="go"><div id="bar"><u></u></div><div id="prog">下载中</div></div></div></div>
 <script>
 // the opening picture in the dark; dawn spreads over it from the planet's lit edge as the world loads. All of it moves by transform and opacity alone, so it goes
 // on smoothly while the page is busy building. __load(p, sec): on the way to p (0 to 1), to arrive in about so many seconds
