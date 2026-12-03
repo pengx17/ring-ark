@@ -24,7 +24,8 @@ import { clumpCardMat } from './trees.js';
 const Q = new URLSearchParams(location.search), qn = (k, d) => Q.has(k) ? parseFloat(Q.get(k)) : d;
 const hud = document.getElementById('hud'), intro = document.getElementById('intro'), prog = document.getElementById('prog');
 let stage = 0;
-const tick = s => new Promise(r => { if (Q.has('dbg')) console.log('TICK ' + (performance.now() / 1000).toFixed(1) + ' ' + s); prog.textContent = s; intro.style.setProperty('--p', Math.min(1, ++stage / 8)); setTimeout(r, 30); });
+const tick = s => new Promise(r => { if (Q.has('dbg')) console.log('TICK ' + (performance.now() / 1000).toFixed(1) + ' ' + s); prog.textContent = s; window.__load?.(...(LOADS[stage++] || [0.97, 4])); setTimeout(r, document.hidden ? 30 : 400); requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(r, 0)))); }); // (the light's next move is on its way to the screen before the page is busy again; a hidden tab has no frames, hence the clock too)
+const LOADS = [[0.44, 0.6], [0.52, 2], [0.58, 1.4], [0.7, 3], [0.72, 0.4], [0.75, 0.6], [0.96, 11], [0.98, 2]]; // (how far each stage brings the bar, and about how long it takes)
 
 async function main() {
   const renderer = new T.WebGPURenderer({ antialias: false, trackTimestamp: Q.has('gpu'), /* (?gpu: the GPU's own time, window.__gpu) */ reversedDepthBuffer: true, powerPreference: 'high-performance' }); await renderer.init();
@@ -465,7 +466,7 @@ async function main() {
     cam.position.copy(p0); cam.quaternion.copy(q0); cam.updateMatrixWorld(); sh.at = [1e9, 1e9]; sh.ready = false; shadowDirty = true; } // (that drew the shadow map from another spot: draw it again)
   if (LOW || Q.has('slim')) scene.traverse(q => { const g = q.geometry; if (!g) return; for (const a of [...Object.values(g.attributes), g.index]) if (a && a.usage == T.StaticDrawUsage && !a.isInterleavedBufferAttribute && a.array.length > 600 && renderer.backend.has(a) && renderer.backend.get(a).buffer) { if (a == g.attributes.position) { g.boundingSphere || g.computeBoundingSphere(); } a.array = new a.array.constructor(0); } }); // (and the copies the page itself kept of what the GPU now holds are let go)
   frames = 0; expo = 1;
-  intro.classList.add('ready'); prog.textContent = '点击 或 按回车 进入';
+  window.__load?.(1, 1.2); intro.classList.add('ready'); prog.textContent = LOW ? '点击进入' : '点击 或 按回车 进入';
   if (Q.has('shot')) { intro.style.display = 'none'; hud.style.display = 'none'; }
 
   let refit = false; // a new render scale is applied at the start of the next frame: resizing the canvas clears it, and doing that after this frame was drawn would show a black frame
@@ -558,4 +559,4 @@ async function main() {
     if (Q.has('stats')) { if (frames == 12) console.log('STATS calls=' + renderer.info.render.calls + ' tris=' + renderer.info.render.triangles + ' px=' + Math.round(innerWidth * innerHeight * renderer.getPixelRatio() ** 2)); renderer.info.reset(); }
   });
 }
-main().catch(e => { console.error(e, e.stack); prog.textContent = '出错了：' + e.message; });
+main().catch(e => { console.error(e, e.stack); intro.classList.add('err'); prog.textContent = '出错了：' + e.message; });
