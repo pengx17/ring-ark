@@ -6,6 +6,7 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 
 export const R = 260, W = 176, HW = W / 2, EYE = 1.7, PI = Math.PI, TAU = 2 * PI, WATER = -0.9, ALPHA = 58 * PI / 180;
 export const LOW = typeof location != 'undefined' && (/[?&]low=1/.test(location.search) || (!/[?&]low=0/.test(location.search) && typeof matchMedia != 'undefined' && matchMedia('(pointer: coarse)').matches)); // phones and tablets get a lighter scene
+export const BIGT = LOW && typeof innerWidth != 'undefined' && Math.min(innerWidth, innerHeight) >= 600; // a touch screen as large as a tablet's (or a phone unfolded): the light scene, but with the water's mirror and twice the pixels
 export const { sin, cos, abs, max, min, floor, exp, hypot } = Math;
 
 export function rng(seed) {

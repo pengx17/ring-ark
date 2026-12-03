@@ -1,7 +1,7 @@
 // The land and the water as node materials
 import * as T from 'three';
 import { Fn, If, Loop, Break, Discard, pass, float, vec2, vec3, vec4, mix, smoothstep, step, clamp, dot, cross, normalize, max, min, abs, pow, sqrt, sin, cos, atan, fract, floor, length, reflect, mod, log2, exp, exp2, fwidth, uniformArray, positionWorld, positionLocal, positionView, positionViewDirection, normalGeometry, normalView, normalMap, uv, varying, varyingProperty, attribute, vertexColor, diffuseColor, roughness, texture, cameraPosition, cameraViewMatrix, cameraProjectionMatrix, cameraNear, cameraFar, screenUV, screenSize, perspectiveDepthToViewZ, BRDF_GGX, EnvironmentBRDF } from 'three/tsl';
-import { liftTex, U, R, HW, WATER, TAU, PI, LOW } from './common.js';
+import { BIGT, liftTex, U, R, HW, WATER, TAU, PI, LOW } from './common.js';
 import { sunE, sunDir, insideF, dayF, lampGate } from './tsl.js';
 import { OceanFFT, CASCADE_L } from './ocean_fft.js';
 const sunDirAt = p => sunDir(p);
@@ -104,7 +104,7 @@ let oceanFFT = null;
 const getOceanFFT = () => (USE_FFT ? (oceanFFT ||= new OceanFFT()) : null);
 const vWaveH = varyingProperty('float', 'vWaveH');
 const vBaseSZ = varyingProperty('vec2', 'vBaseSZ');
-const SSR = !LOW; // screen-space reflections, and white water round what stands in the stream
+const SSR = !LOW || BIGT; // screen-space reflections, and white water round what stands in the stream
 const MAX_BOATS = 4, MAX_SPLASH = 3;
 const boatPosArr = Array.from({ length: MAX_BOATS }, () => new T.Vector4(0, 0, 1e6, 0));
 const boatDirArr = Array.from({ length: MAX_BOATS }, () => new T.Vector4(0, 0, 1, 3.6));

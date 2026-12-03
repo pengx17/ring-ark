@@ -3,7 +3,7 @@ import { modelWorldMatrix, Fn, pass, rtt, sample, sqrt, normalView, select, text
 import { ao } from 'three/addons/tsl/display/GTAONode.js';
 import { bloom } from 'three/addons/tsl/display/BloomNode.js';
 import { smaa } from 'three/addons/tsl/display/SMAANode.js';
-import { sunAtP, LEAN, LOW, R, HW, WATER, EYE, PI, TAU, ALPHA, sin, cos, abs, max, min, hypot, floor, sm, lerp, clamp, wrap, P, AX, AY, AZ, U, patch, frame } from './common.js';
+import { BIGT, sunAtP, LEAN, LOW, R, HW, WATER, EYE, PI, TAU, ALPHA, sin, cos, abs, max, min, hypot, floor, sm, lerp, clamp, wrap, P, AX, AY, AZ, U, patch, frame } from './common.js';
 import { terrainCheck, reportText } from './check.js';
 import { buildWonder } from './wonder.js';
 import { buildRopes, ROPES, WALK } from './ropes.js';
@@ -29,7 +29,7 @@ async function main() {
   if (!renderer.backend.isWebGPUBackend) throw new Error('需要支持 WebGPU 的浏览器'); // (three would fall back to WebGL2, which this scene is not made for)
   let dynK = qn('rs', 1); // render scale chosen at run time from the measured frame time
   // render at the screen's real resolution (up to 2x and 4K worth of pixels); the adaptive scale below lowers it only when frames run long
-  const basePR = () => min(devicePixelRatio, qn('dpr', 2), Math.sqrt(qn('maxpx', LOW ? 0.85e6 : 8.3e6) / (innerWidth * innerHeight))), pixRatio = () => dynK * basePR();
+  const basePR = () => min(devicePixelRatio, qn('dpr', 2), Math.sqrt(qn('maxpx', BIGT ? 1.8e6 : LOW ? 0.85e6 : 8.3e6) / (innerWidth * innerHeight))), pixRatio = () => dynK * basePR();
   renderer.setPixelRatio(basePR()); // (the canvas stays at full resolution: when the scale is lowered the scene is drawn smaller and stretched by the post chain, see fit)
   if (Q.has('stats')) renderer.info.autoReset = false;
   renderer.shadowMap.enabled = true; renderer.shadowMap.type = T.PCFShadowMap;

@@ -113,9 +113,14 @@ function clumpCardTex(kind = 0) {
     x.save(); x.translate(n / 2 + cos(a) * d, n / 2 + sin(a) * d); x.rotate(a + Math.PI / 2 + (r() - 0.5) * 1.6); x.beginPath(); x.moveTo(0, -L); x.quadraticCurveTo(W * 1.25, -L * 0.1, 0, L); x.quadraticCurveTo(-W * 1.25, -L * 0.1, 0, -L); x.fill(); x.restore(); }
   else { x.lineCap = 'round'; for (let i = 0; i < 70; i++) { const a = r() * TAU, d0 = n * 0.04 * r(), L = n * (0.24 + 0.16 * r()); x.lineWidth = (2.2 + 1.6 * r()) * n / 256; x.beginPath(); x.moveTo(n / 2 + cos(a) * d0, n / 2 + sin(a) * d0); x.lineTo(n / 2 + cos(a) * (d0 + L), n / 2 + sin(a) * (d0 + L)); x.stroke(); }
     x.beginPath(); x.arc(n / 2, n / 2, n * 0.17, 0, TAU); x.fill(); } // a dense heart, needles radiating out of it
-  { const c2 = document.createElement('canvas'); c2.width = c2.height = n; const x2 = c2.getContext('2d'); x2.filter = `blur(${(n / 256 * (kind == 4 ? 7 : kind == 0 || kind == 6 ? SOFT * 1.4 : SOFT)).toFixed(2)}px)`; x2.drawImage(c, 0, 0); x.clearRect(0, 0, n, n); x.drawImage(c2, 0, 0); } // soft-edged leaves: the coverage fades over a few pixels, so a crown is soft against the sky
-  { const d = x.getImageData(0, 0, n, n), a = d.data; for (let k = 0; k < a.length; k += 4) if (a[k + 3] < 250) { const f = a[k + 3] / 255; a[k] = a[k] * f + 246 * (1 - f); a[k + 1] = a[k + 1] * f + 246 * (1 - f); a[k + 2] = a[k + 2] * f + 246 * (1 - f); } x.putImageData(d, 0, 0); }
-  const t = CLTEX[kind] = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace; t.anisotropy = 8; return t; }
+  // soft-edged leaves: the coverage fades over a few pixels, so a crown is soft against the sky. (Blurred here, not by the canvas: Safari's canvas has no blur, and
+  // there every leaf kept a hard edge that the mip maps filled with black. One flat colour everywhere, so nothing dark can bleed in)
+  const sg = n / 256 * (kind == 4 ? 7 : kind == 0 || kind == 6 ? SOFT * 1.4 : SOFT), rad = Math.ceil(sg * 3), gk = new Float32Array(2 * rad + 1); let gs = 0; for (let q = -rad; q <= rad; q++) gs += gk[q + rad] = Math.exp(-q * q / (2 * sg * sg));
+  const src = x.getImageData(0, 0, n, n).data, A0 = new Float32Array(n * n), A1 = new Float32Array(n * n), out = new Uint8Array(n * n * 4);
+  for (let v = 0; v < n; v++) for (let u = 0; u < n; u++) { let a = 0; for (let q = -rad; q <= rad; q++) { const w = u + q; if (w >= 0 && w < n) a += gk[q + rad] * src[(v * n + w) * 4 + 3]; } A0[v * n + u] = a / gs; }
+  for (let v = 0; v < n; v++) for (let u = 0; u < n; u++) { let a = 0; for (let q = -rad; q <= rad; q++) { const w = v + q; if (w >= 0 && w < n) a += gk[q + rad] * A0[w * n + u]; } A1[v * n + u] = a / gs; }
+  for (let v = 0; v < n; v++) for (let u = 0; u < n; u++) { const o = ((n - 1 - v) * n + u) * 4; out[o] = out[o + 1] = out[o + 2] = 246; out[o + 3] = Math.round(A1[v * n + u]); }
+  const t = CLTEX[kind] = new T.DataTexture(out, n, n); t.colorSpace = T.SRGBColorSpace; t.anisotropy = 8; t.magFilter = T.LinearFilter; t.minFilter = T.LinearMipmapLinearFilter; t.generateMipmaps = true; t.needsUpdate = true; return t; }
 export function clumpCardMat(kind = 0) {
   // the normal is the clump sphere's, worked out per pixel (the offset from the clump's centre is linear across a card, so it interpolates
   // exactly): every clump shades as one smooth ball, with no seams where its cards overlap
