@@ -23,11 +23,16 @@
 #intro .tx,#intro .sh{transition:opacity .9s}
 #intro.draw{cursor:default}
 #intro.draw .tx,#intro.draw .sh{opacity:0;pointer-events:none}
+html:lang(en) #intro{font-family:"Iowan Old Style","Palatino Linotype",Palatino,Georgia,"Times New Roman",serif}
+html:lang(en) #intro h1{letter-spacing:.26em;margin-left:.26em;text-transform:uppercase;font-size:clamp(26px,5.2vmin,48px)}
+html:lang(en) #intro p{letter-spacing:.04em;font-size:clamp(13px,1.8vmin,16px);padding:0 24px}
+html:lang(en) #prog{letter-spacing:.14em;text-indent:.14em}
 @keyframes up{from{opacity:0}to{opacity:1}}
 #intro.err #prog{white-space:normal;width:86vw;letter-spacing:.06em;line-height:1.7}
 </style>
-<div id="intro"><div class="pic"><img alt="" decoding="sync" fetchpriority="high" src="%OPEN%"><div class="dk"></div><div class="nt"></div><div class="st"></div></div><div class="sh"></div><div class="tx"><h1>星海山水</h1><p>一只青铜与玻璃的巨轮，轮中是一圈山水</p><div class="go"><div id="bar"><u></u></div><div id="prog">载入中</div></div></div></div>
+<div id="intro"><div class="pic"><img alt="" decoding="sync" fetchpriority="high" src="%OPEN%"><div class="dk"></div><div class="nt"></div><div class="st"></div></div><div class="sh"></div><div class="tx"><h1 data-en="Ring Ark">星海山水</h1><p data-en="Mountains and rivers, set in bronze and glass">一只青铜与玻璃的巨轮，轮中是一圈山水</p><div class="go"><div id="bar"><u></u></div><div id="prog" data-en="Loading">载入中</div></div></div></div>
 <script>
+if (!/^zh/i.test(navigator.language || '')) { document.documentElement.lang = 'en'; document.title = 'Ring Ark'; document.querySelectorAll('[data-en]').forEach(e => { e.textContent = e.dataset.en; }); }
 // the opening picture in the dark; dawn spreads over it from the planet's lit edge as the world loads. All of it moves by transform and opacity alone, so it goes
 // on smoothly while the page is busy building. __load(p, sec): on the way to p (0 to 1), to arrive in about so many seconds
 (() => {

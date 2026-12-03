@@ -58,7 +58,7 @@ There are no 3D model files: everything is shaped in code.
 - **The Witness** (Thekla, Inc., 2016): big clear shapes, clean colours, light and shade that say what things are.
 - **Outer Wilds: Echoes of the Eye** (Mobius Digital, 2021): a world inside a ring, a river that runs round it, rafts, a gorge and a dam.
 
-Only ideas were learned from them. No code, models, textures, sounds or text of these games are used. This is a fan's homage, not connected with or endorsed by their makers; the names belong to their owners.
+This is an independent fan project. It is not affiliated with either studio or its creators, and all titles remain the property of their respective owners.
 
 ## Built on
 
@@ -76,4 +76,4 @@ The code is under the MIT licence (`LICENSE`). Parts adapted from other projects
 
 没有开始按钮。点一下，看看眼前的东西。
 
-需要支持 WebGPU 的浏览器（新版 Chrome、Edge、Safari、Firefox）。操作和构建方法见上面的表。美术和点子学自《见证者》和《星际拓荒：眼之回响》，没有使用它们的代码和素材。代码以 MIT 许可证开源。
+需要支持 WebGPU 的浏览器（新版 Chrome、Edge、Safari、Firefox）。操作和构建方法见上面的表。美术和点子学自《见证者》和《星际拓荒：眼之回响》。代码以 MIT 许可证开源。

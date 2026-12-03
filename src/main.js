@@ -16,6 +16,7 @@ import { credits } from './credits.js';
 import { stroke, wheelFigure } from './stroke.js';
 import { eyes } from './eyes.js';
 import { batchWrites } from './batch.js';
+import { ZH, tr } from './lang.js';
 import { chime } from './chime.js';
 import { hatch, hatchPaint } from './hatch.js';
 import { buildWorld } from './build.js';
@@ -35,7 +36,7 @@ const LOADS = [[0.44, 0.5], [0.57, 1.8], [0.67, 1.4], [0.79, 1.7], [0.81, 0.4], 
 async function main() {
   const renderer = new T.WebGPURenderer({ antialias: false, depth: !LOW, trackTimestamp: Q.has('gpu'), reversedDepthBuffer: true, powerPreference: 'high-performance' }); await renderer.init();
   if (qn('batch', /AppleWebKit/.test(navigator.userAgent) && !/Chrome|Chromium/.test(navigator.userAgent) ? 1 : 0) && renderer.backend.device) batchWrites(renderer.backend.device, renderer.backend.bindingUtils);
-  if (!renderer.backend.isWebGPUBackend) throw new Error('需要支持 WebGPU 的浏览器'); // (three would fall back to WebGL2, which this scene is not made for)
+  if (!renderer.backend.isWebGPUBackend) throw new Error(tr('需要支持 WebGPU 的浏览器', 'This browser does not support WebGPU.')); // (three would fall back to WebGL2, which this scene is not made for)
   const KEEP = 'ring-ark-size', kept = (() => { try { return Q.has('shot') || Q.has('rs') ? 0 : +localStorage.getItem(KEEP) || 0; } catch (e) { return 0; } })(); // (the size this machine settled on last time, to begin with: the arrival flies through the heaviest views before there is time to choose)
   let dynK = qn('rs', kept || 1); // render scale chosen at run time from the measured frame time
   // render at the screen's real resolution (up to 2x and 4K worth of pixels); the adaptive scale below lowers it only when frames run long
@@ -49,7 +50,7 @@ async function main() {
   const scene = new T.Scene(), cam = new T.PerspectiveCamera(68, 1, 0.35, 15000);
   scene.fog = new T.FogExp2(0x000000, 0.00125);
 
-  await tick('载入贴图');
+  await tick(tr('载入贴图', 'Loading textures'));
   const loader = new T.TextureLoader(), tex = {}, aniso = renderer.getMaxAnisotropy();
   await Promise.all(Object.entries(TX).map(async ([k, url]) => {
     const t = await loader.loadAsync(url); if (LOW && (t.image.width > 2048 || (/^(bark|hull)_[amr]$/.test(k) && t.image.width >= 1024))) { const c = document.createElement('canvas'); c.width = t.image.width >> 1; c.height = t.image.height >> 1; c.getContext('2d').drawImage(t.image, 0, 0, c.width, c.height); t.image = c; } t.wrapS = t.wrapT = T.RepeatWrapping; t.anisotropy = min(8, aniso);
@@ -100,7 +101,7 @@ async function main() {
   };
 
   mats.frameNS = mats.frame; // (the same, but casting no shadow: see buildWorld)
-  await tick('生成地形');
+  await tick(tr('生成地形', 'Shaping the terrain'));
   const landLod = buildTerrain(scene, tex).userData.lod;
   const gcHint = async (ms = 250) => {
     if (!LOW) return;
@@ -110,20 +111,20 @@ async function main() {
   };
   const water = buildWater(scene, tex, foam);
   await gcHint(250);
-  await tick('建造村落与船体');
+  await tick(tr('建造村落与船体', 'Building the hull and villages'));
   const world = buildWorld(scene, mats);
   buildRopes(scene);
   const door = hatch(scene, S({ roughness: 1, side: T.DoubleSide }, { tsl: hatchPaint() }));
   if (world.meshes.glass) world.meshes.glass.renderOrder = 3;
   await gcHint(250);
-  await tick('种植植被');
+  await tick(tr('种植植被', 'Planting the forests'));
   const initTh = Q.has('th') ? qn('th', 4.1) : (!Q.has('shot') && !Q.has('nocine') && !Q.has('fly') || Q.has('raft') || Q.has('idle')) ? 4.02 : 4.1;
   const updateGrass = buildVeg(scene, tex, world.colliders, world.blocked, initTh);
   await gcHint(250);
   if (Q.has('hgrid')) { const [t0, t1] = Q.get('hgrid').split(',').map(Number), rows = []; for (let z = -84; z <= 84; z += 6) { let row = (z + '').padStart(4) + ' '; for (let t = t0; t <= t1 + 1e-9; t += 6 / R) { const h = terrain(t, z) - waterLevel(t, z); row += h < 0 ? ' ~' : h > 99 ? '##' : String(Math.round(h)).padStart(2); } rows.push(row); } console.log('HGRID ' + t0 + '..' + t1 + ' step 6m\n' + rows.join('\n')); }
   if (Q.has('prof')) { const tp = qn('prof', 0); const hs = []; const pz0 = pathZ(tp); for (let z = pz0 - 4; z < pz0 + 16; z += 0.5) hs.push(terrain(tp, z).toFixed(2)); hs.unshift('pz=' + pz0.toFixed(1)); console.log('PROF ' + hs.join(' ')); }
   if (Q.has('tcheck')) { updateGrass.warmAll(); let bt = 0, bz = 0, bh = -1; for (let t = 4.3; t < 4.8; t += 0.004) for (let z = -80; z < 80; z += 2) { const h = terrain(t, z); if (h > bh) { bh = h; bt = t; bz = z; } } const hs = []; for (let q = -30; q < 30; q += 0.85) hs.push(terrain(bt + q / 260, bz).toFixed(1)); console.log('PROFILE ' + bt.toFixed(3) + ',' + bz + ' ' + hs.join(' ')); const rs = terrainCheck(world, updateGrass); console.log('TCHECK\n' + reportText(rs)); console.log('LANDMARKS ' + JSON.stringify(world.LANDMARKS)); console.log('TRAILS ' + TRAILS.map(tr => tr.pts[0].map(v => v.toFixed(2)).join(',') + '->' + tr.summit.map(v => v.toFixed(2)).join(',') + ' n=' + tr.pts.length).join(' / ')); window.__tcheck = rs; }
-  await tick('点亮星空');
+  await tick(tr('点亮星空', 'Lighting the stars'));
   const { sky, sun: sunSprite, starMat, face: faceWorlds, spin: spinWorlds } = buildSky(scene, tex);
   const life = buildLife(scene, world.smokes);
   const _rx = new T.Matrix4();
@@ -381,7 +382,7 @@ async function main() {
     }
   }
   // environment capture (rotates with the sun)
-  await tick('采集环境光');
+  await tick(tr('采集环境光', 'Capturing ambient light'));
   const phi0 = phi;
   {
     const crt = new T.CubeRenderTarget(LOW ? 128 : 256, { type: T.HalfFloatType, generateMipmaps: true, minFilter: T.LinearMipmapLinearFilter });
@@ -423,7 +424,8 @@ async function main() {
   el.addEventListener('touchmove', e => { e.preventDefault(); for (const t of e.changedTouches) { const s = touches[t.identifier]; if (!s) continue; if (s.eye) { eye.move((t.clientX - s.x) * 1.2, (t.clientY - s.y) * 1.2); s.x = t.clientX; s.y = t.clientY; continue; } if (s.stick) tMove.set(clamp((t.clientX - s.x0) / 50, -1, 1), clamp((s.y0 - t.clientY) / 50, -1, 1)); else look((t.clientX - s.x) * 2.2, (t.clientY - s.y) * 2.2); s.x = t.clientX; s.y = t.clientY; } }, { passive: false });
   const tEnd = e => { for (const t of e.changedTouches) { if (touches[t.identifier]?.eye) eye.drop(); if (touches[t.identifier] && touches[t.identifier].stick) tMove.set(0, 0); delete touches[t.identifier]; } };
   el.addEventListener('touchend', tEnd); el.addEventListener('touchcancel', tEnd);
-  if (LOW) hud.textContent = '左半屏拖动：移动 · 右半屏拖动：转视角';
+  if (!ZH) hud.textContent = 'WASD move · Mouse / Arrows look (click to lock, Esc/L to unlock) · Space jump · Shift run · F fly · B raft · 1–9 landmarks (1 village, 2 lake, 3 dam, 4 pools, 5 bamboo, 6 stone forest, 7 snow peak, 8 terraces, 9 marsh) · R replay intro · M mute · H hide';
+  if (LOW) hud.textContent = tr('左半屏拖动：移动 · 右半屏拖动：转视角', 'Drag left: move · Drag right: look');
   // where the raft lies on the water, and where the one who rides it stands and looks: one rule for the arrival flight and for the ride, so the one
   // runs into the other without a jump
   const rideP = new T.Vector3(), rideQ = new T.Quaternion(), rideT = new T.Vector3();
@@ -511,11 +513,11 @@ async function main() {
   };
   const audio = makeAudio();
   let up = null; audio.preload(LOW ? new Promise(r => { up = r; }) : 0); // (the sound comes in when it is ready; the picture does not wait for it)
-  await tick('准备画面');
+  await tick(tr('准备画面', 'Preparing the scene'));
   let entered = false;
   const cred = credits();
   const enter = smooth => { if (entered) return; entered = true; cred.hide(); lockMouse(); audio.start(!Q.has('nocine')); if (smooth) { go(1); return; } const veil = document.createElement('div'); veil.style.cssText = 'position:fixed;inset:0;background:#000;opacity:0;transition:opacity .28s;pointer-events:none;z-index:50'; document.body.appendChild(veil); veil.offsetWidth; veil.style.opacity = 1; setTimeout(() => { veil.style.transition = 'opacity .7s'; veil.style.opacity = 0; setTimeout(() => veil.remove(), 900); go(); }, Q.has('probe') ? 0 : 300); }; /* (a blink of black, in which the station is set to the turn that brings the flight in true) */
-  const go = smooth => { intro.style.display = 'none'; if (!Q.has('nocine')) { try { if (cine && cine.fixed) { cine.fixed = false; cine.t = 0; if (smooth) cine.init = true; else phi = PHB + turnAt(0); } else startCine(); } catch (err) { console.error('CINE-ERR ' + err.message); cine = null; hud.style.opacity = ''; hud.textContent = '开场镜头出错：' + err.message; } } if (Q.has('probe')) setTimeout(() => console.log('PROBE cine=' + (cine ? 'on t=' + cine.t.toFixed(2) + ' dur=' + cine.dur.toFixed(1) : 'off') + ' cam=' + cam.position.toArray().map(v => v.toFixed(0)).join(',')), 2500); };
+  const go = smooth => { intro.style.display = 'none'; if (!Q.has('nocine')) { try { if (cine && cine.fixed) { cine.fixed = false; cine.t = 0; if (smooth) cine.init = true; else phi = PHB + turnAt(0); } else startCine(); } catch (err) { console.error('CINE-ERR ' + err.message); cine = null; hud.style.opacity = ''; hud.textContent = tr('开场镜头出错：', 'Intro sequence failed: ') + err.message; } } if (Q.has('probe')) setTimeout(() => console.log('PROBE cine=' + (cine ? 'on t=' + cine.t.toFixed(2) + ' dur=' + cine.dur.toFixed(1) : 'off') + ' cam=' + cam.position.toArray().map(v => v.toFixed(0)).join(',')), 2500); };
   if (Q.has('probe')) setTimeout(enter, qn('probe', 300));
   // the way in: a click swings the eye round till the wheel stands square before it; then one stroke is to be drawn on it, out of the hub and once round the rim.
   // The closed circle turns the station like a dial to the angle from which the flight runs true, and the flight goes on from there without a cut
@@ -617,7 +619,7 @@ async function main() {
   const drop = new Set(); if (LOW || Q.has('slim')) scene.traverse(q => { const g = q.geometry; if (!g || g.userData?.keepCPU) return; for (const a of [...Object.values(g.attributes), g.index]) if (a && a.usage == T.StaticDrawUsage && !a.isInterleavedBufferAttribute && a.array.length > 600 && renderer.backend.has(a) && renderer.backend.get(a).buffer) { if (a == g.attributes.position) { g.boundingSphere || g.computeBoundingSphere(); } drop.add(a.array); a.array = new a.array.constructor(0); } }); // (and the copies the page itself kept of what the GPU now holds are let go)
   if (drop.size) { const used = new Set(); scene.traverse(q => { const g = q.geometry; if (g) for (const a of [...Object.values(g.attributes), g.index]) if (a) used.add((a.array || a.data?.array)?.buffer); }); for (const a of drop) if (!used.has(a.buffer)) letGo(a); drop.clear(); }
   frames = 0; expo = 1;
-  if (up) setTimeout(up, 1500); window.__load?.(1, 1.2); intro.classList.add('ready'); prog.textContent = LOW ? '点击进入' : '点击 或 按回车 进入';
+  if (up) setTimeout(up, 1500); window.__load?.(1, 1.2); intro.classList.add('ready'); prog.textContent = LOW ? tr('点击进入', 'Tap to enter') : tr('点击 或 按回车 进入', 'Click or press Enter');
   if (Q.has('shot')) { intro.style.display = 'none'; hud.style.display = 'none'; } else if (!entered) cred.show();
   shut();
   if (cine && cine.fixed && !Q.has('probe') && !Q.has('shot')) audio.title();
@@ -762,4 +764,4 @@ async function main() {
     }
   });
 }
-main().catch(e => { console.error(e, e.stack); intro.classList.add('err'); prog.textContent = '出错了：' + e.message; });
+main().catch(e => { console.error(e, e.stack); intro.classList.add('err'); prog.textContent = tr('出错了：', 'Something went wrong: ') + e.message; });
