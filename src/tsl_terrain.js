@@ -534,7 +534,10 @@ class WaterLighting extends T.LightingModel {
     const flDrop = smoothstep(2.5, 3.6, fl).mul(0.55);
     const dropZone = max(inGorgeSteps.mul(stepFoot), flDrop.mul(smoothstep(2.84, 2.86, th).add(ss(2.26, 2.24, th)).min(1.0))).toVar();
     const two = (f, c, w) => smoothstep(float(c + 0.07).sub(w), float(c + 0.07).add(w), f).mul(0.66).add(smoothstep(float(c - 0.04).sub(w), float(c - 0.04).add(w), f).mul(0.34)); // (a crisp white heart, and a thin veil round it)
-    const dropMask = two(lobeF.mul(0.66).add(dropZone.mul(0.46)), 0.68, aaW).mul(smoothstep(0.0, 0.08, dropZone));
+    const nearF = ss(22.0, 6.0, dd).mul(farF.oneMinus()).toVar(); // (close to, the drop's foam was one wide white sheet with spots: there it is torn into small pieces, with water between)
+    const tear = float(0).toVar();
+    If(nearF.greaterThan(0.01).and(dropZone.greaterThan(0.01)), () => { const fs_ = la.sub(tm.mul(8.2)), t1 = vn(vec3(fs_.mul(1.7).add(puffWarpX.mul(0.6)), p.z.mul(1.15), tm.mul(0.5))), t2 = vn(vec3(fs_.mul(4.1).add(5.0), p.z.mul(3.1).add(9.0), tm.mul(0.7))); tear.assign(t1.mul(0.62).add(t2.mul(0.38)).sub(0.42).mul(0.95).mul(nearF)); });
+    const dropMask = two(lobeF.mul(0.66).add(dropZone.mul(float(0.46).sub(nearF.mul(0.06)))).sub(tear), 0.68, aaW).mul(smoothstep(0.0, 0.08, dropZone));
     const dropFoam = dropMask.mul(holeCut.mul(0.86).oneMinus()).mul(mix(float(0.88), float(0.76), farF));
 
     const mouthSeam = smoothstep(2.800, 2.822, th).mul(ss(2.885, 2.835, th)).mul(exp(sq(p.z.add(4.0).add(puffWarpX.mul(1.6)).div(2.6)).negate())); // (the thin line where the two ways meet below the point)
