@@ -1,10 +1,10 @@
 <!doctype html>
-<html lang="zh"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<html lang="zh"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="apple-mobile-web-app-title" content="星海山水"><meta name="theme-color" content="#000000"><link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icon-180.png">
 <title>星海山水</title>
 <style>
 html,body{margin:0;height:100%;overflow:hidden;background:#000;font-family:"Songti SC","Noto Serif SC","STSong",-apple-system,"PingFang SC","Microsoft YaHei",serif}
 canvas{display:block}
-#hud{position:fixed;left:14px;bottom:12px;right:14px;color:#fff;opacity:.72;font:12px/1.6 -apple-system,"PingFang SC","Microsoft YaHei",sans-serif;text-shadow:0 1px 3px #000;pointer-events:none}
+#hud{position:fixed;left:calc(14px + env(safe-area-inset-left));bottom:calc(12px + env(safe-area-inset-bottom));right:calc(14px + env(safe-area-inset-right));color:#fff;opacity:.72;font:12px/1.6 -apple-system,"PingFang SC","Microsoft YaHei",sans-serif;text-shadow:0 1px 3px #000;pointer-events:none}
 </style></head><body>
 <div id="hud">WASD 移动 · 鼠标转视角（Esc 或 L 释放鼠标，点击画面重新锁定；方向键也可转）· 空格 跳 · Shift 加速 · F 飞行 · B 乘舟顺流 · 1–9 各地（1 村口 2 湖畔 3 大坝 4 峡谷彩池 5 竹林河湾 6 石林 7 雪峰 8 梯田 9 湿地） · R 重播开场 · M 静音 · H 隐藏提示</div>
 <!--INTRO-->

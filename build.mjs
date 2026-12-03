@@ -14,18 +14,40 @@ const r = await build({ plugins: [gpuThree, audioPrev, ext, lite], entryPoints: 
 const js = r.outputFiles[0].text.replaceAll('</script', '<\\/script');
 const intro = fs.readFileSync('src/intro.html', 'utf8');
 const html = fs.readFileSync('src/index.html', 'utf8').replace('<!--INTRO-->', () => intro).replace('/*JS*/', () => js);
-fs.writeFileSync('loader.html', `<!doctype html><html lang="zh"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>星海山水</title>
+fs.writeFileSync('loader.html', `<!doctype html><html lang="zh"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="apple-mobile-web-app-title" content="星海山水"><meta name="theme-color" content="#000000"><link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icon-180.png"><title>星海山水</title>
 <style>html,body{margin:0;height:100%;overflow:hidden;background:#000;font-family:"Songti SC","Noto Serif SC","STSong",-apple-system,"PingFang SC","Microsoft YaHei",serif}</style></head><body>
 ${intro.replace('载入中', '下载中')}<script>
 (async () => {
   const intro = document.getElementById('intro'), prog = document.getElementById('prog');
-  try {
-    const j = await (await fetch('version.json?t=' + Date.now(), { cache: 'no-store' })).json();
-    const res = await fetch('app-' + j.v + '.html'), total = +res.headers.get('content-length') || j.size || 0, rd = res.body.getReader(), chunks = []; let got = 0;
-    for (;;) { const { done, value } = await rd.read(); if (done) break; chunks.push(value); got += value.length; if (total) { const f = Math.min(1, got / total); intro.style.setProperty('--p', f); prog.textContent = '下载中 ' + Math.round(f * 100) + '%'; } }
-    const html = new TextDecoder().decode(await new Blob(chunks).arrayBuffer());
-    document.open(); document.write(html); document.close();
-  } catch (e) { prog.textContent = '载入失败，请刷新'; }
+  // the page comes packed, in pieces (pack.mjs): three at a time, each begun again by itself when the connection goes quiet, so what has come is kept
+  const QUIET = 10000, quiet = p => { let t; return Promise.race([p, new Promise((_, no) => { t = setTimeout(() => no(new Error('quiet')), QUIET); })]).finally(() => clearTimeout(t)); };
+  const wait = ms => new Promise(r => setTimeout(r, ms)), show = (f, s) => { intro.style.setProperty('--p', f); prog.textContent = s; };
+  let slow = 0, shown = 0;
+  const step = (got, total) => { const f = Math.min(1, got.reduce((a, b) => a + b, 0) / total); shown = Math.max(shown, f); show(shown, '下载中 ' + Math.floor(shown * 100) + '%' + (slow ? ' · 网络不稳，正在重试' : '')); };
+  const piece = async (url, k, size, got, data, total) => {
+    const ac = new AbortController();
+    try {
+      const res = await quiet(fetch(url, { signal: ac.signal })); if (!res.ok) throw Object.assign(new Error('http ' + res.status), { gone: res.status == 404 });
+      const rd = res.body.getReader(), c = []; got[k] = 0;
+      for (;;) { const { done, value } = await quiet(rd.read()); if (done) break; c.push(value); got[k] += value.length; step(got, total); }
+      if (size && got[k] != size) throw new Error('short');
+      data[k] = new Blob(c);
+    } catch (e) { ac.abort(); got[k] = 0; throw e; }
+  };
+  const run = async () => {
+    let j; for (let k = 0; ; k++) { try { const ac = new AbortController(); try { j = await quiet(fetch('version.json?t=' + Date.now(), { cache: 'no-store', signal: ac.signal }).then(r => r.json())); } catch (e) { ac.abort(); throw e; } break; } catch (e) { if (k > 6) throw e; show(0, '网络不稳，正在重试'); await wait(700 * (k + 1)); } }
+    const packed = j.parts && typeof DecompressionStream != 'undefined', list = packed ? j.parts.map((n, k) => ['p-' + j.v + '-' + k + '.bin', n]) : [['app-' + j.v + '.html', j.size]];
+    const total = list.reduce((a, b) => a + b[1], 0), got = [], data = []; // (this run's own: a piece of an older version still on its way must not land among them)
+    let next = 0;
+    const worker = async () => { while (next < list.length) { const k = next++; for (let q = 0; ; q++) { try { await piece(list[k][0], k, list[k][1], got, data, total); slow = 0; break; } catch (e) { if (e.gone || q > 8) throw e; slow = 1; step(got, total); await wait(500 * (q + 1)); } } } };
+    await Promise.all([worker(), worker(), worker()]);
+    show(1, '正在展开'); await wait(50);
+    const b = new Blob(data); return new TextDecoder().decode(await (packed ? new Response(b.stream().pipeThrough(new DecompressionStream('gzip'))) : b).arrayBuffer());
+  };
+  let html = null;
+  for (let k = 0; k < 2 && html == null; k++) try { html = await run(); } catch (e) { shown = 0; } // (a second time from the start: a new version may have come out meanwhile)
+  if (html == null) { show(0, '网络不通，点一下重试'); intro.style.cursor = 'pointer'; intro.onclick = () => location.reload(); return; }
+  document.open(); document.write(html); document.close();
 })();
 </script></body></html>`);
 fs.writeFileSync('ringship.html', html);
