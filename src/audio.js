@@ -29,6 +29,9 @@ import splash from '../audio/n/v4/splash.mp3';
 import bell from '../audio/n/v4/bell.mp3';
 import chime from '../audio/n/v4/chime.mp3';
 import owl from '../audio/n/v4/owl.mp3';
+import titleM from '../audio/n/v7/title.mp3';
+import swing from '../audio/n/v7/swing.mp3';
+import fly from '../audio/n/v7/fly.mp3';
 
 const LOOPS = { river, rapids, falls, lake, brook, boat, day, night, frogs, wind, bamboo, hum };
 const SHOTS = { oriole, cuckoo, bird1, bird2, splash, bell, chime, owl };
@@ -63,7 +66,20 @@ export function makeAudio() {
     const me = { name, s, gn, fading: false }; cur = me;
     s.onended = () => { if (cur != me) return; cur = null; delete mbuf[name]; nextMusic = ac.currentTime + (name == 'arrival' ? 4 : 25 + Math.random() * 35); };
   };
+  // before the station is entered: a quiet piece and the station's hum at the title, a slow pass as the eye swings round, the rush of the flight in
+  let tg = null, ended = false; const pre = {}, once = (k, v) => { if (!ac || !pre[k]) return; pre[k].then(b => { const s = ac.createBufferSource(), gn = ac.createGain(); s.buffer = b; gn.gain.value = v; s.connect(gn).connect(master); s.start(); }).catch(() => {}); };
   const api = {
+    get ctx() { return ac; }, get out() { return master; },
+    title() { // (a browser lets no page sound before a press: it begins with the first one, or at once where it may)
+      if (!ac || tg) return; for (const [k, u] of [['title', titleM], ['swing', swing], ['fly', fly]]) { pre[k] = decodeUrl(u); pre[k].catch(() => {}); }
+      tg = ac.createGain(); tg.gain.value = 0; tg.connect(master); const rise = () => { if (!ended) tg.gain.setTargetAtTime(1, ac.currentTime, 1.4); };
+      pre.title.then(b => { if (ended) return; const s = ac.createBufferSource(), gn = ac.createGain(); s.buffer = b; s.loop = true; gn.gain.value = 0.75; s.connect(gn).connect(tg); s.start(); tg._s = s; }).catch(() => {});
+      decodeUrl(LOOPS.hum).then(b => { if (ended) return; const P = loopLen(b.duration); for (const [pan, off] of [[-0.6, 0], [0.6, P / 2]]) { const s = ac.createBufferSource(), gn = ac.createGain(); s.buffer = b; s.loop = true; s.loopStart = HEAD; s.loopEnd = HEAD + P; gn.gain.value = 0.28; let n = s.connect(gn); if (ac.createStereoPanner) { const p = ac.createStereoPanner(); p.pan.value = pan; n = n.connect(p); } n.connect(tg); s.start(0, HEAD + off); (tg._h ||= []).push(s); } }).catch(() => {});
+      const go = () => { ac.resume().then(rise).catch(() => {}); }; go(); for (const e of ['pointerdown', 'pointerup', 'keydown', 'touchend']) addEventListener(e, go, { capture: true }); tg._off = () => { for (const e of ['pointerdown', 'pointerup', 'keydown', 'touchend']) removeEventListener(e, go, { capture: true }); };
+    },
+    duck(v) { if (tg && !ended && tg._v != v) { tg._v = v; tg.gain.setTargetAtTime(v, ac.currentTime, 0.5); } },
+    swing() { once('swing', 0.8); }, fly() { once('fly', 0.9); },
+    titleEnd() { if (!tg || ended) return; ended = true; tg._off(); const t = ac.currentTime; tg.gain.setTargetAtTime(0, t, 1.6); for (const s of [tg._s, ...(tg._h || [])]) s?.stop(t + 10); },
     // decode the ambience, one-shots and arrival cue while the page loads (the context stays suspended until the first click)
     preload() {
       try { ac = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { return Promise.resolve(); }
@@ -77,7 +93,7 @@ export function makeAudio() {
       return Promise.all([...names.map(k => decodeUrl(all[k]).catch(() => null)), music('arrival').catch(() => null)]).then(list => { names.forEach((k, i) => buf[k] = list[i]); ready = true; if (startAsked != null) api.start(startAsked && performance.now() - askedAt < 8000); });
     },
     start(playArrival) {
-      if (!ac || g) return; ac.resume();
+      if (!ac || g) return; ac.resume(); api.titleEnd();
       if (!ready) { startAsked = playArrival; askedAt = performance.now(); return; } // still decoding (main.js stops waiting after 8 s): start when done
       g = {}; for (const k in LOOPS) if (buf[k]) g[k] = loop(k, buf[k]); else { g[k] = ac.createGain(); g[k]._v = 0; }
       nextShot = ac.currentTime + 8;
