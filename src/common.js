@@ -47,6 +47,7 @@ export function fbm(x, y, z, oct = 4) {
   return s;
 }
 
+export const ORBS = []; // the round things hung and set about the land: {p, r} (eyes.js)
 export const P = (t, z, h, o = new T.Vector3()) => o.set((R - h) * sin(t), -(R - h) * cos(t), z);
 const _q = new T.Quaternion(), _q2 = new T.Quaternion(), _v = new T.Vector3(), _s = new T.Vector3();
 export const AX = new T.Vector3(1, 0, 0), AY = new T.Vector3(0, 1, 0), AZ = new T.Vector3(0, 0, 1);

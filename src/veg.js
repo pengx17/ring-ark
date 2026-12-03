@@ -263,7 +263,7 @@ export function buildVeg(scene, tex, colliders, blocked, initTh = 4.02) {
     kinds[floor(r() * nP)].list.push(frame(t, z, h - 0.5, r() * TAU, 0.3 + r() * 0.25).clone()); n++;
   }
   const nearMeshes = [];
-  const inst = (g, m, list, shadow = true, near = 0, NB = 1, NK = LOW ? 10 : 24) => {
+  const inst = (g, m, list, shadow = true, near = 0, NB = 1, NK = LOW ? (near ? 20 : 10) : 24) => { // (on a phone the plants' shapes are most of a frame: what is drawn near in full is cut short)
     if (!g || !list.length) return;
     const bk = [...Array(NK * NB)].map(() => []); // one mesh per sector of the ring (and, for dense heavy plants, per band across it), so culling and the detail switch work
     for (const mm of list) { const e = mm.elements; bk[(((floor(Math.atan2(e[12], -e[13]) / TAU * NK) % NK) + NK) % NK) * NB + min(NB - 1, floor((e[14] + HW) / (2 * HW) * NB))].push(mm); }
@@ -286,8 +286,8 @@ export function buildVeg(scene, tex, colliders, blocked, initTh = 4.02) {
       for (const k of bushes.filter(b => b.list === bushes[0].list)) k.list.push(...tops, ...ledgeS); } }
   { const rs = rng(4711), got = []; for (const s of TREESPOTS) { const e = s.m.elements, tt = Math.atan2(e[12], -e[13]), zz = e[14]; if (got.some(([t2, z2]) => hypot(wrap(tt - t2) * R, zz - z2) < (/^(young|column)$/.test(s.form) ? 5.5 : 3.6)) || !ok(tt, zz, 3.2)) continue; got.push([tt, zz]); const ks = kinds.filter(q => q.form == s.form); if (ks.length) ks[floor(rs() * ks.length)].list.push(s.m); } } // the villages' own trees (none within 3.6 m of another, so no two trunks cross in an X)
   // (pines too: their far version is the same painted clumps, fewer)
-  for (const k of bushes) inst(k.leaf, k.mat, k.list, true, 120);
-  for (const k of rocks) inst(k.leaf, k.mat, k.list, true, 230);
+  for (const k of bushes) inst(k.leaf, k.mat, k.list, true, LOW ? 80 : 120);
+  for (const k of rocks) inst(k.leaf, k.mat, k.list, true, LOW ? 150 : 230);
   { const NK = 24; for (const k of ledges) { const bk = [...Array(NK)].map(() => []); for (const it of k.list) { const e = it[0].elements; bk[(((floor(Math.atan2(e[12], -e[13]) / TAU * NK) % NK) + NK) % NK)].push(it); }
       bk.forEach(b => { if (!b.length) return; const x = new T.InstancedMesh(k.g, rocks[0].mat, b.length); b.forEach(([m, c], i) => { x.setMatrixAt(i, m); x.setColorAt(i, c); }); x.castShadow = x.receiveShadow = true; scene.add(x); }); } } // (the cliffs shape the far skyline too: never culled by distance)
   { // the karst hills of the bamboo reach as The Witness heaps its rock (w10): the whole flank of each hill a pile of big
@@ -328,7 +328,7 @@ export function buildVeg(scene, tex, colliders, blocked, initTh = 4.02) {
     if (GKC > 0) { // the heart of each mass, a plain ball of shaded leaves: it fills the crown's depths and lets the GPU skip all that lies behind it
       const g = new T.IcosahedronGeometry(GKC, 2); g.scale(1, +(qs_.get('gky') ?? 0.5), 1); g.translate(0, +(qs_.get('gkd') ?? -0.2), 0); const m = patch(new T.MeshStandardMaterial({ color: new T.Color(0.4, 0.2, 0.012), roughness: 1 }), { key: 'ginkgoHeart' }), L = ls.flat(), x = new T.InstancedMesh(g, m, L.length); L.forEach((mm, i) => x.setMatrixAt(i, mm)); x.receiveShadow = true; x.renderOrder = -2; scene.add(x); hearts = x; }
     vs.forEach(([hi, lo], i) => { inst(hi, clumpCardMat(0), ls[i], true, GKN); inst(lo, clumpCardMat(4), ls[i], true, -GKN); }); }
-  for (const k of kinds) { inst(k.trunk, styM, k.list, true, 90); inst(k.trunkLo, styM, k.list, true, -90); inst(k.cards, clumpCardMat(k.ntex || 0), k.list, true, 90); inst(k.loCards, clumpCardMat(4), k.list, true, -90); }
+  const NR = LOW ? 55 : 90; for (const k of kinds) { inst(k.trunk, styM, k.list, true, NR); inst(k.trunkLo, styM, k.list, true, -NR); inst(k.cards, clumpCardMat(k.ntex || 0), k.list, true, NR); inst(k.loCards, clumpCardMat(4), k.list, true, -NR); }
   if (LOW) { // on phones far trees have no shadow (the shadow map reaches some 85 m): beyond it each stands on a soft dark pool of its own
     // shade, a little toward the side away from the sun, so the wood sits on the ground instead of floating over smooth turf
     const L = [], sv = new T.Vector3(); for (const k of kinds) { if (k.form == 'shrub' || k.form == 'bloom') continue; for (const m of k.list) { sv.setFromMatrixScale(m); L.push([m, 2.6 * sv.x * (k.pine ? 0.8 : 1)]); } }

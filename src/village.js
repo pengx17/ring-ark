@@ -3,7 +3,7 @@
 // clutter of daily life by simple rules: jars and pots by the door, firewood along a wall, laundry or drying trays in the yard,
 // corn and chillies under the eaves, a coop or a vegetable bed in a side yard, a fruit tree in a corner.
 import * as T from 'three';
-import { R, HW, PI, TAU, LOW, sin, cos, abs, max, min, hypot, floor, lerp, wrap, rng, frame, Builder, TREESPOTS } from './common.js';
+import { ORBS, R, HW, PI, TAU, LOW, sin, cos, abs, max, min, hypot, floor, lerp, wrap, rng, frame, Builder, TREESPOTS } from './common.js';
 import { terrain, waterLevel, riverZ, riverW, pathZ, sites, bridges, TD } from './terrain.js';
 import { lpBamboo } from './trees.js';
 
@@ -121,7 +121,7 @@ function lantern(B, x, y, z) { // red paper lantern hung by a cord from y; retur
   B.add('lampGlow', lathe(LANT, 8), x, y - 0.45, z, { c: [1, 0.26, 0.16] });
   for (const q of [-1, 1]) B.cyl('paint', 0.09, 0.09, 0.05, x, y - 0.45 + q * 0.21, z, { seg: 6, c: C('paint', '#2b1d14') });
   B.box('paint', 0.03, 0.22, 0.03, x, y - 0.8, z, { c: C('paint', '#d9a83a') });
-  return new T.Vector3(x, y - 0.45, z).applyMatrix4(B.base);
+  const p = new T.Vector3(x, y - 0.45, z).applyMatrix4(B.base); ORBS.push({ p, r: 0.21 }); return p;
 }
 // horse-head walls: the gable ends rise above the roof in steps, each capped with black tile and an upturned tip
 function horseHeads(B, w, d, H, Yf, wallC) {

@@ -2,7 +2,7 @@ import * as T from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { float } from 'three/tsl';
 import { dressMats } from './tsl_props.js';
-import { crease, R, HW, W, PI, TAU, WATER, sin, cos, abs, max, min, hypot, sm, lerp, wrap, noise, rng, P, frame, patch, Builder, setColor, merge } from './common.js';
+import { ORBS, crease, R, HW, W, PI, TAU, WATER, sin, cos, abs, max, min, hypot, sm, lerp, wrap, noise, rng, P, frame, patch, Builder, setColor, merge } from './common.js';
 import { pavilion, pagoda, eastRoof } from './east.js';
 import { buildCliffHouses } from './cliffhouse.js';
 import { ROPES, SAG } from './ropes.js';
@@ -173,7 +173,7 @@ export function buildWorld(scene, mats) {
     // posts with bud finials, stone lanterns on the four end posts
     const nP = max(4, 2 * Math.round(L / 6)); for (let i = 0; i <= nP; i++) { const u = -L / 2 + 0.25 + (L - 0.5) * i / nP, end = i == 0 || i == nP, ph = end ? 1.45 : 1.12;
       for (const sx of [-1, 1]) { const x = sx * (hw - 0.17), y = top(u) - 0.1; B.box('slab', 0.3, ph + 0.1, 0.3, x, y + ph / 2, u, { tile: 5, c: [0.9, 0.9, 0.87] }).box('slab', 0.38, 0.07, 0.38, x, y + ph + 0.03, u, { tile: 5, c: [1.02, 1.02, 0.99] });
-        if (!end) B.add('slab', new T.SphereGeometry(0.13, 8, 6).scale(1, 1.25, 1), x, y + ph + 0.2, u, { c: [1, 1, 0.97] });
+        if (!end) { B.add('slab', new T.SphereGeometry(0.15, 14, 10), x, y + ph + 0.2, u, { c: [1, 1, 0.97] }); ORBS.push({ p: new T.Vector3(x, y + ph + 0.2, u).applyMatrix4(B.base), r: 0.15 }); }
         else { B.box('lampGlow', 0.24, 0.28, 0.24, x, y + ph + 0.2, u, { c: [1, 0.6, 0.35] }); for (const ax of [-1, 1]) for (const az of [-1, 1]) B.box('slab', 0.05, 0.3, 0.05, x + ax * 0.12, y + ph + 0.2, u + az * 0.12, { tile: 5 }); B.add('roof', lampRoof.top.clone().scale(0.72, 0.9, 0.72), x, y + ph + 0.36, u, { c: [0.7, 0.72, 0.76] }); B.add('slab', lampRoof.under.clone().scale(0.72, 0.9, 0.72), x, y + ph + 0.35, u, {});
           if (sx > 0) lamps.push({ p: new T.Vector3(0, y + ph + 0.9, u).applyMatrix4(B.base), t: b.t, w: 0.4 }); } } }
     decks.push({ t: b.t, hw: hw - 0.25, z0, z1, h0: e0, h1: e1, arch: rise });

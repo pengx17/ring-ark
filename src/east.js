@@ -1,5 +1,5 @@
 import * as T from 'three';
-import { PI, TAU, sin, cos, abs, max, min, hypot, floor, lerp } from './common.js';
+import { ORBS, PI, TAU, sin, cos, abs, max, min, hypot, floor, lerp } from './common.js';
 
 const RED = [0.95, 0.36, 0.26], DARKW = [0.42, 0.36, 0.32], TILE = [0.82, 0.86, 0.9];
 
@@ -230,7 +230,7 @@ export function pagoda(B, r, tiers = 5) {
     B.cyl('frame', rr, rr * 1.06, 0.14, 0, ry, 0, { seg: 10, c: k % 2 ? BRZ_HI : BRZ });
   }
   const topY = y + 1.35 + nRing * (snow ? 0.48 : 0.44);
-  B.add('frame', new T.SphereGeometry(0.24, 10, 8), 0, topY + 0.15, 0, { c: BRZ_HI });
+  B.add('frame', new T.SphereGeometry(0.24, 10, 8), 0, topY + 0.15, 0, { c: BRZ_HI }); ORBS.push({ p: new T.Vector3(0, topY + 0.15, 0).applyMatrix4(B.base), r: 0.24 });
 }
 
 // (the Jiangnan water-town shop-houses are built by waterTown() in src/village.js)
