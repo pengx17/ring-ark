@@ -11,7 +11,8 @@ import { buildRopes, ROPES, WALK } from './ropes.js';
 import { LIFT, raftLane, GINKGO, TRAILS, buildTerrain, buildWater, foamTex, waterLevel, biome, terrain, ground, pathZ, riverZ, riverW, TD, STEPS, riverLift, gorgeM, raftZ } from './terrain.js';
 import { waterOver } from './tsl_terrain.js';
 import { mist } from './mist.js';
-import { sunDir, unroll, aoShare } from './tsl.js';
+import { sunDir, unroll, aoShare, brass } from './tsl.js';
+import { scaler } from './scaler.js';
 import { buildWorld } from './build.js';
 import { buildVeg } from './veg.js';
 import { buildSky } from './sky.js';
@@ -28,7 +29,8 @@ const tick = s => new Promise(r => { if (Q.has('dbg')) console.log('TICK ' + (pe
 async function main() {
   const renderer = new T.WebGPURenderer({ antialias: false, trackTimestamp: Q.has('gpu'), /* (?gpu: the GPU's own time, window.__gpu) */ reversedDepthBuffer: true, powerPreference: 'high-performance' }); await renderer.init();
   if (!renderer.backend.isWebGPUBackend) throw new Error('需要支持 WebGPU 的浏览器'); // (three would fall back to WebGL2, which this scene is not made for)
-  let dynK = qn('rs', 1); // render scale chosen at run time from the measured frame time
+  const KEEP = 'ring-ark-scale', kept = (() => { try { return Q.has('shot') || Q.has('rs') ? 0 : +localStorage.getItem(KEEP) || 0; } catch (e) { return 0; } })(); // (the size this machine settled on last time, to begin with: the arrival flies through the heaviest views before there is time to choose)
+  let dynK = qn('rs', kept || 1); // render scale chosen at run time from the measured frame time
   // render at the screen's real resolution (up to 2x and 4K worth of pixels); the adaptive scale below lowers it only when frames run long
   // the canvas is as fine as the screen (up to 2x and 4K worth of pixels; on a touch screen 2.6 million); the scene is drawn at that or smaller and enlarged by FSR (rescale, below)
   const AREA = () => innerWidth * innerHeight, basePR = () => min(devicePixelRatio, qn('dpr', 2), Math.sqrt((LOW ? 2.6e6 : 8.3e6) / AREA())), pixRatio = () => max(0.5 * basePR(), dynK * min(basePR(), Math.sqrt(qn('maxpx', BIGT ? 1.3e6 : LOW ? 0.85e6 : 8.3e6) / AREA())));
@@ -75,8 +77,8 @@ async function main() {
     cloth: S({ roughness: 0.95, vertexColors: true, side: T.DoubleSide }, { macro: 'plain' }),
     hull: real('hull', { metalnessMap: tex.hull_m, metalness: 0.65, aoMapIntensity: 0.75, side: T.DoubleSide, color: new T.Color(1.1, 0.78, 0.45) }),
     metalDark: S({ vertexColors: true, roughness: 0.95, color: new T.Color(0.2, 0.17, 0.14) }),
-    strut: Q.has('hull') ? real('iron', { metalness: 0.26, roughness: 0.68, normalScale: new T.Vector2(0.4, 0.4), color: new T.Color(0.7, 0.6, 0.48) }) : real('iron', { metalness: 0.1, roughness: 0.9, normalScale: new T.Vector2(0.3, 0.3), color: new T.Color(0.62, 0.58, 0.52) }), // (matte: the sun glinting off it at a grazing angle bloomed into a white glare)
-    frame: Q.has('hull') ? real('iron', { metalness: 0.32, roughness: 0.6, normalScale: new T.Vector2(0.35, 0.35), color: new T.Color(0.74, 0.59, 0.4) }) : S({ vertexColors: true, roughness: 0.95, color: new T.Color(0.16, 0.15, 0.14) }), // (the glazing bars in the painted light and the air: a soft bronze, no glinting sun on polished metal, and far bars melt into the haze)
+    strut: S({ roughness: 1 }, { tsl: brass() }), // (the great rings, the spokes and the hub: aged brass)
+    frame: S({ roughness: 1 }, { tsl: brass(0.36) }), // (the glazing bars: the same, a little duller, so the fine ones do not glitter)
     winLit: S({ color: 0x2a3a48, metalness: 0.3, emissive: new T.Color(1, 0.62, 0.28), emissiveIntensity: 2.8, roughness: 0.1, vertexColors: true }, { night: true }),
     winDark: S({ color: 0x2b2622, roughness: 0.7, metalness: 0, vertexColors: true }),
     lampGlow: S({ color: 0xcbb890, emissive: new T.Color(1, 0.7, 0.35), emissiveIntensity: 3.2, vertexColors: true }, { night: true }),
@@ -468,7 +470,9 @@ async function main() {
   if (Q.has('shot')) { intro.style.display = 'none'; hud.style.display = 'none'; }
 
   let refit = false; // a new render scale is applied at the start of the next frame: resizing the canvas clears it, and doing that after this frame was drawn would show a black frame
+  const HZ = Q.has('hz') && { n: 0, js: 0, dr: 0, t: performance.now(), q: 0, w: 0, el: document.body.appendChild(Object.assign(document.createElement('div'), { style: 'position:fixed;left:8px;top:calc(8px + env(safe-area-inset-top));color:#fff;background:#000a;padding:4px 8px;font:13px/1.5 monospace;z-index:9;pointer-events:none;white-space:pre' })) }; // (?hz: how long a frame takes, and where)
   renderer.setAnimationLoop(now => {
+    const hz0 = HZ && performance.now();
     if (refit) { refit = false; const ip = pixRatio(); rescale(min(1, ip / renderer.getPixelRatio())); starMat.uniforms.uPx.value = ip; life.resize(ip, innerHeight); } // (only the passes change size, not the canvas: resizing that too stalled for a moment)
     const dt = Q.has('freeze') ? 0 : clamp((now - last) / 1e3, 0, 0.05); /* (?freeze: time stands still, for exact picture comparisons) */ last = now; tm += dt;
     phi += (Q.get('freeze') == 'sway' ? clamp((now - last0) / 1e3, 0, 0.05) : dt) * TAU / DAY * timeScale; setSun(); last0 = now; /* (?freeze=sway: only the sun goes on, to see its shadows move) */
@@ -550,19 +554,15 @@ async function main() {
       audio.update(inside, camDay, wn, sm(60, 8, fd), sm(2.74, 2.82, ctn) * (1 - sm(3.44, 3.5, ctn)) * wn, max(sm(3.5, 3.56, ctn) * (1 - sm(3.98, 4.06, ctn)) * sm(45, 6, abs(p.z - riverZ(ct))), 0.7 * sm(28, 5, sd)), sm(22, 3, bd),
         { boat: raft ? 1 : 0, alt: R - rr - ground(ct, p.z), alpine: biome(ct, 'alpine'), bamboo: biome(ct, 'bamboo'), marsh: biome(ct, 'marsh'), under }); }
     wOver.update(renderer, tm, dt);
-    const c0_ = performance.now(); pipe.render(); if (window.__pf) (window.__pf.cpu ||= []).push(performance.now() - c0_); if (Q.has('gpu')) { const q0 = performance.now(); renderer.resolveTimestampsAsync('render').then(() => (window.__gpu ||= []).push([performance.now(), renderer.info.render.timestamp])); renderer.resolveTimestampsAsync('compute').then(() => (window.__gpuC ||= []).push([performance.now(), renderer.info.compute.timestamp])); renderer.backend.device.queue.onSubmittedWorkDone().then(() => (window.__done ||= []).push(performance.now() - q0)); }
+    const c0_ = performance.now(); pipe.render();
+    if (HZ) { const e_ = performance.now(); HZ.n++; HZ.js += e_ - hz0; HZ.dr += e_ - c0_; if (!HZ.busy) { HZ.busy = 1; renderer.backend.device.queue.onSubmittedWorkDone().then(() => { HZ.busy = 0; HZ.q++; HZ.w += performance.now() - e_; }); }
+      if (e_ - HZ.t > 1500) { const k = HZ.n; HZ.el.textContent = `${(k / (e_ - HZ.t) * 1000).toFixed(0)} fps  ${((e_ - HZ.t) / k).toFixed(1)} ms\njs ${(HZ.js / k).toFixed(1)} (draw ${(HZ.dr / k).toFixed(1)})  gpu wait ${(HZ.w / max(1, HZ.q)).toFixed(1)}\nscale ${dynK} x ${renderer.getPixelRatio().toFixed(2)}  ${innerWidth}x${innerHeight}@${devicePixelRatio}  ao ${lite.ao} mist ${lite.mist}\ncalls ${renderer.info.render.drawCalls}  low ${LOW ? 1 : 0}${BIGT ? ' big' : ''}`; if (Q.has('shot')) document.title = 'ready ' + HZ.el.textContent.replace(/\n/g, ' | '); HZ.n = HZ.js = HZ.dr = HZ.q = HZ.w = 0; HZ.t = e_; } }
+    if (window.__pf) (window.__pf.cpu ||= []).push(performance.now() - c0_); if (Q.has('gpu')) { const q0 = performance.now(); renderer.resolveTimestampsAsync('render').then(() => (window.__gpu ||= []).push([performance.now(), renderer.info.render.timestamp])); renderer.resolveTimestampsAsync('compute').then(() => (window.__gpuC ||= []).push([performance.now(), renderer.info.compute.timestamp])); renderer.backend.device.queue.onSubmittedWorkDone().then(() => (window.__done ||= []).push(performance.now() - q0)); }
     if (Q.has('auto')) { window.__fc = (window.__fc || 0) + 1; window.__scale = () => ({ dynK, ao: lite.ao, mist: lite.mist, pr: renderer.getPixelRatio() }); } // (to watch the choice being made)
-    if (!Q.has('shot') && !Q.has('dpr') && entered && !cine && !document.hidden) { // adaptive resolution: drop the render scale while frames run long, try to win it back later
-      const ad = window.__ad || (window.__ad = { sum: 0, n: 0, t: tm, hold: 0, up: -1e9, failAt: -1e9 }); ad.sum += min(dt, 0.1); ad.n++;
-      if (tm - ad.t > 2.5) { const ms = ad.sum / ad.n * 1000; ad.sum = ad.n = 0; ad.t = tm;
-        // the picture keeps its full size while a frame takes under 1/55 s; else it is drawn smaller a step at a time, down to 0.58, and then the contact shade and the mist go.
-        // Every so often a step back up is tried; one that fails is not tried again for a while
-        const ST = [1, 0.85, 0.75, 0.67, 0.58], q = ST.reduce((m, v, k) => Math.abs(v - dynK) < Math.abs(ST[m] - dynK) ? k : m, 0);
-        // (a step down that wins nothing is taken back, and none is tried for two minutes: then it is not the pixels that are slow, or the browser itself holds the frames back)
-        if (ad.skip > 0) ad.skip--;
-        else if (ad.prev && ms > ad.prev.ms * 0.94) { dynK = ad.prev.k; refit = true; ad.prev = null; ad.stuck = tm + 120; ad.hold = tm; }
-        else if (ms > 18.5 && tm > (ad.stuck || 0)) { if (tm - ad.up < 6) ad.failAt = tm; ad.prev = null; if (q < ST.length - 1) { ad.prev = { k: dynK, ms }; ad.skip = 1; dynK = ST[min(ST.length - 1, q + (ms > 30 ? 2 : 1))]; refit = true; ad.hold = tm; } else if (ms > 22 && lite.ao) { lite.ao = 0; ad.hold = tm; lite.set.forEach(f => f()); } else if (ms > 22 && lite.mist) { lite.mist = 0; ad.hold = tm; lite.set.forEach(f => f()); } }
-        else if (ad.prev = null, ms < 17.2 && tm - ad.hold > 15 && tm - ad.failAt > 90) { if (!lite.mist || !lite.ao) { if (!lite.mist) lite.mist = 1; else lite.ao = 1; lite.set.forEach(f => f()); ad.up = ad.hold = tm; } else if (q > 0) { dynK = ST[q - 1]; refit = true; ad.up = ad.hold = tm; } } } }
+    if (!Q.has('shot') && !Q.has('dpr') && !document.hidden && (entered && !cine || LOW)) { // the picture's size, chosen from how long frames take (scaler.js). On a touch screen from the title on, and in the arrival too when that runs badly
+      const ad = window.__ad || (window.__ad = Object.assign(scaler(dynK), { sum: 0, n: 0, t: tm + (LOW ? 1.5 : 0) })); if (tm > ad.t) { ad.sum += min(dt, 0.1); ad.n++; }
+      if (tm - ad.t > (entered ? 2.5 : 1.5)) { const ms = ad.sum / max(1, ad.n) * 1000; ad.sum = ad.n = 0; ad.t = tm;
+        if ((!cine || ms > 24) && ad.feed(ms, tm)) { if (dynK != ad.k) { dynK = ad.k; refit = true; try { localStorage.setItem(KEEP, dynK); } catch (e) {} } if (lite.ao != ad.ao || lite.mist != ad.mist) { lite.ao = ad.ao; lite.mist = ad.mist; lite.set.forEach(f => f()); } } } }
     if (Q.has('dbg')) { window.__cam = cam; window.__pose = (a, b, c, d, up = 0) => { fly = false; th = a; z = b; yaw = c; pitch = d; hf = ground(th, z) + up; }; window.__fly = (a, b, h, c, d) => { fly = true; P(a, b, h, cam.position); fq.setFromAxisAngle(AZ, a).multiply(qa.setFromAxisAngle(AY, c)).multiply(qa.setFromAxisAngle(AX, d)); }; window.__life = life; window.__land = { terrain, waterLevel, riverZ, riverW, raftZ, R }; window.__scene = scene; window.__sun = sun; window.__sh = sh; window.__dynK = dynK; }
     if (++frames == 3) document.title = 'ready';
     if (Q.has('hide') && frames < 30) { const hs = Q.get('hide').split(','); scene.traverse(o => { if (o.isMesh && o.material && o.material.name) { const k = o.material.name; if (hs.some(h => k.startsWith(h))) o.material.visible = false; } }); } // (profiling: hide materials by key)

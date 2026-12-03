@@ -111,6 +111,15 @@ export const edgeFade = Fn(() => smoothstep(0.12, 0.42, abs(dot(normalize(positi
 // night: lit windows and lamps glow only on the night side
 const nightK = Fn(() => max(0.004, float(1).sub(smoothstep(0.02, 0.22, sunE(vWp)))))();
 
+// ---- painted brass: the painted light has no reflections, so metal in it went black. Here the sheen is painted too, by where the mirrored ray points:
+// umber below, warm brass above, a pale gold streak round the star and a thin bright line at the horizon, as a painter sets down a polished rail -----
+const brassRay = Fn(() => { const p = vWp, N = normalize(vec4(normalView, 0).mul(cameraViewMatrix).xyz), V = normalize(p.sub(cameraPosition)), r = V.sub(N.mul(dot(N, V).mul(2))), inn = insideF(p);
+  const up = vec3(normalize(p.xy).negate(), 0), L = normalize(mix(U.uSunS, sunDir(p), inn)); return vec3(dot(r, up), dot(r, L), dot(N, V).abs()); });
+export const brass = (hi = 1) => ({
+  color: () => { const q = brassRay().toVar(); return vec4(mix(mix(vec3(0.085, 0.042, 0.016), vec3(0.33, 0.182, 0.060), smoothstep(-0.75, 0.4, q.x)), vec3(0.50, 0.315, 0.115), smoothstep(0.3, 1, q.x).mul(0.6)), 1); },
+  emissive: () => { const q = brassRay().toVar(), g = smoothstep(0.45, 0.985, q.y), h = exp(q.x.sub(0.06).div(0.13).pow(2).negate()); return vec3(1.0, 0.76, 0.38).mul(g.mul(g).mul(0.42).add(h.mul(0.06)).add(0.012)).add(vec3(0.5, 0.36, 0.2).mul(float(1).sub(q.z).pow(4)).mul(0.14)).mul(hi); },
+});
+
 // ---- the air ------------------------------------------------------------------------------------------
 // inside the drum there is none (uFogK 0, at the user's word: the far side seen clear); under water (uFogK 1) the murk, the cool distance
 // and the pale watercolour veil all come back; outside the drum only a trace of haze. A mist band hugs the valley floor (uAlp).
