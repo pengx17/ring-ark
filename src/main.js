@@ -98,7 +98,7 @@ async function main() {
   if (Q.has('prof')) { const tp = qn('prof', 0); const hs = []; const pz0 = pathZ(tp); for (let z = pz0 - 4; z < pz0 + 16; z += 0.5) hs.push(terrain(tp, z).toFixed(2)); hs.unshift('pz=' + pz0.toFixed(1)); console.log('PROF ' + hs.join(' ')); }
   if (Q.has('tcheck')) { let bt = 0, bz = 0, bh = -1; for (let t = 4.3; t < 4.8; t += 0.004) for (let z = -80; z < 80; z += 2) { const h = terrain(t, z); if (h > bh) { bh = h; bt = t; bz = z; } } const hs = []; for (let q = -30; q < 30; q += 0.85) hs.push(terrain(bt + q / 260, bz).toFixed(1)); console.log('PROFILE ' + bt.toFixed(3) + ',' + bz + ' ' + hs.join(' ')); const rs = terrainCheck(world, updateGrass); console.log('TCHECK\n' + reportText(rs)); console.log('LANDMARKS ' + JSON.stringify(world.LANDMARKS)); console.log('TRAILS ' + TRAILS.map(tr => tr.pts[0].map(v => v.toFixed(2)).join(',') + '->' + tr.summit.map(v => v.toFixed(2)).join(',') + ' n=' + tr.pts.length).join(' / ')); window.__tcheck = rs; }
   await tick('点亮星空');
-  const { sky, sun: sunSprite, starMat, face: faceWorlds } = buildSky(scene, tex);
+  const { sky, sun: sunSprite, starMat, face: faceWorlds, spin: spinWorlds } = buildSky(scene, tex);
   const life = buildLife(scene, world.smokes);
   const _rx = new T.Matrix4();
   const raftBoat = new T.Mesh(life.raftGeo, life.boatMat); raftBoat.visible = false; /* (casts none: the map is drawn over many frames, a moving boat's shadow would lag behind it and jump) */ scene.add(raftBoat);
@@ -448,7 +448,7 @@ async function main() {
     if (refit) { refit = false; const ip = pixRatio(); for (const p of [scenePass, wOver.pass]) p.setResolutionScale(min(1, ip / renderer.getPixelRatio())); starMat.uniforms.uPx.value = ip; life.resize(ip, innerHeight); } // (only the passes change size, not the canvas: resizing that too stalled for a moment)
     const dt = Q.has('freeze') ? 0 : clamp((now - last) / 1e3, 0, 0.05); /* (?freeze: time stands still, for exact picture comparisons) */ last = now; tm += dt;
     phi += (Q.get('freeze') == 'sway' ? clamp((now - last0) / 1e3, 0, 0.05) : dt) * TAU / DAY * timeScale; setSun(); last0 = now; /* (?freeze=sway: only the sun goes on, to see its shadows move) */
-    U.uTime.value = tm;
+    U.uTime.value = tm; spinWorlds(tm);
     { const w = WALK.value; let k = -1; if (!raft && !fly && !cine) for (let i = 0; i < ROPES.length; i++) { const b = ROPES[i]; if (abs(wrap(th - b.t)) * R < 0.9 && z > b.za && z < b.zb && abs(hf - ground(th, z)) < 0.6) k = i; } if (k >= 0) { const b = ROPES[k]; if (w.x != k) { w.x = k; w.z = 0; } w.y = (z - b.za) / (b.zb - b.za); w.z += (1 - w.z) * min(1, dt * 6); } else w.z *= 1 - min(1, dt * 3); } // (the rope bridge underfoot gives)
     const f = K('KeyW', 'KeyS') + tMove.y, s = K('KeyD', 'KeyA') + tMove.x, run = keys.ShiftLeft || keys.ShiftRight;
     look(K('ArrowRight', 'ArrowLeft') * dt * 900, K('ArrowDown', 'ArrowUp') * dt * 600);

@@ -74,7 +74,9 @@ export function buildSky(scene, tex) {
   // any more is seen well off the equator it lies over
   const face = a => { worlds.rotation.z = a; const ax = new T.Vector3(0, 0, 1), c = pdir.clone().negate().applyAxisAngle(ax, a), n = sunDir.clone().addScaledVector(c, -sunDir.dot(c)).normalize().addScaledVector(c, 0.08); ring.quaternion.setFromUnitVectors(ax, n.applyAxisAngle(ax, -a));
     // (the rings lie over the planet's equator, so its bands run along with them; turned about its pole till the great storm is toward the ship)
-    const Y = new T.Vector3(0, 1, 0), v = pdir.clone().negate(); planet.quaternion.setFromUnitVectors(Y, n.clone().normalize().negate()); v.applyQuaternion(planet.quaternion.clone().invert()); planet.quaternion.multiply(new T.Quaternion().setFromAxisAngle(Y, Math.atan2(v.x, v.z) - Math.atan2(-cos(1.955), sin(1.955)) + 0.5)); };
-  return { sky, sun, starMat, sunDir, face };
+    const Y = new T.Vector3(0, 1, 0), v = pdir.clone().negate(); planet.quaternion.setFromUnitVectors(Y, n.clone().normalize().negate()); v.applyQuaternion(planet.quaternion.clone().invert()); planet.quaternion.multiply(new T.Quaternion().setFromAxisAngle(Y, Math.atan2(v.x, v.z) - Math.atan2(-cos(1.955), sin(1.955)) + 0.5)); home.copy(planet.quaternion); };
+  // the giant turns on its pole, once in five minutes: slow, but its clouds are seen to go by
+  const home = planet.quaternion.clone(), qs = new T.Quaternion(), Yp = new T.Vector3(0, 1, 0), spin = t => { planet.quaternion.copy(home).multiply(qs.setFromAxisAngle(Yp, t * TAU / 300)); };
+  return { sky, sun, starMat, sunDir, face, spin };
 }
 const GN = new T.Vector3(0.45, 0.8, 0.4).normalize();
