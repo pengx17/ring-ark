@@ -4,7 +4,7 @@
 // - o.sway, o.translucent: leaves and grass that move in the wind, leaves that glow against the sun
 // - o.tsl: each material's own hooks ({ color, opacity, position, normal, emissive, setup })
 import * as T from 'three';
-import { fwidth, uniform, Fn, If, float, vec3, vec4, mix, smoothstep, clamp, dot, normalize, max, min, abs, pow, sin, cos, atan, fract, floor, length, positionWorld, positionLocal, positionGeometry, positionView, normalView, cameraViewMatrix, diffuseColor, attribute, BRDF_Lambert, texture, materialReference, materialEmissive, normalMap, vertexColor, reference, exp, step, cameraPosition, distance, modelWorldMatrix, referenceAttribute, varyingProperty, property } from 'three/tsl';
+import { fwidth, uniform, Fn, If, float, vec3, vec4, mix, smoothstep, clamp, dot, normalize, max, min, abs, pow, sin, cos, atan, fract, floor, length, positionWorld, positionLocal, positionGeometry, positionView, normalView, cameraViewMatrix, diffuseColor, attribute, BRDF_Lambert, texture, materialReference, materialEmissive, normalMap, vertexColor, reference, exp, step, cameraPosition, distance, modelWorldMatrix, referenceAttribute, varyingProperty, property, select } from 'three/tsl';
 import { U, R, TAU, LEAN } from './common.js';
 import { WAY } from './stroke.js';
 
@@ -75,12 +75,12 @@ export const instM = b => b.object?.isInstancedMesh ? IM : null;
 export const instOrigin = Fn((_, b) => { const I = instM(b); return modelWorldMatrix.mul(I ? I.mul(vec4(0, 0, 0, 1)) : vec4(0, 0, 0, 1)).xyz; });
 // the sway in the plant's own frame (local displacement, so it scales with the instance; one phase and one gust
 // a plant); returns [swayed position in the mesh's space, the gust as a varying, set while the position is worked out]. shrink: [near, far] a plant shrinks to nothing between these distances
-export function localSway(k, gk, shrink) {
-  const vG = varyingProperty('float', 'vGust'), gust = w => { const th = atan(w.x, w.y.negate()), s = th.mul(R), t = U.uTime;
+export function localSway(k, gk, shrink, needGust = false) {
+  const vG = needGust ? varyingProperty('float', 'vGust') : null, gust = w => { const th = atan(w.x, w.y.negate()), s = th.mul(R), t = U.uTime;
     const gn = sin(s.mul(0.045).add(w.z.mul(0.02)).sub(t.mul(1.25))).mul(0.5).add(0.5), gm = sin(s.mul(0.011).sub(w.z.mul(0.013)).sub(t.mul(0.21))).mul(0.5).add(0.5);
     return pow(gn, 3).mul(gm.mul(0.65).add(0.35)); };
   const pos = Fn((_, b) => { const I = instM(b), ip = I ? I.mul(vec4(0, 0, 0, 1)).xyz : vec3(0), t = U.uTime, ph = dot(ip, vec3(0.31, 0.17, 0.23)), p = vec3(positionGeometry).toVar(), sw = p.y.mul(p.y).mul(k).toVar(), calm = 0.4, w = instOrigin().toVar();
-    vG.assign(gust(w)); const g = vG.mul(sw).mul(gk).toVar();
+    const gv = gust(w).toVar(); if (vG) vG.assign(gv); const g = gv.mul(sw).mul(gk).toVar();
     p.x.addAssign(sin(t.mul(1.3).add(ph)).add(sin(t.mul(3.1).add(ph.mul(2.3))).mul(0.4)).mul(sw).mul(calm)); p.z.addAssign(cos(t.mul(1.1).add(ph.mul(1.7))).mul(sw).mul(0.7).mul(calm));
     const th = atan(w.x, w.y.negate()), tn = vec3(cos(th), sin(th), 0), wl = I ? normalize(vec3(dot(I.mul(vec4(1, 0, 0, 0)).xyz, tn), dot(I.mul(vec4(0, 1, 0, 0)).xyz, tn), dot(I.mul(vec4(0, 0, 1, 0)).xyz, tn))) : vec3(1, 0, 0);
     p.x.addAssign(wl.x.mul(g)); p.z.addAssign(wl.z.mul(g)); p.y.subAssign(g.mul(0.25));
@@ -205,5 +205,13 @@ export function toNode(m, o = {}) {
   if (o.tsl?.normal) n.normalNode = o.tsl.normal(n);
   if (o.tsl?.emissive) n.emissiveNode = o.tsl.emissive(n);
   if (o.tsl?.setup) o.tsl.setup(n);
+  if (o.lod) {
+    const [d0, d1] = o.lod, pBase = n.positionNode || positionLocal;
+    if (!n.castShadowPositionNode) n.castShadowPositionNode = positionLocal;
+    n.positionNode = Fn(() => {
+      const d = distance(instOrigin(), U.uEye);
+      return select(d.greaterThanEqual(d0).and(d.lessThan(d1)), pBase, vec3(0, 1e6, 0));
+    })();
+  }
   return n;
 }

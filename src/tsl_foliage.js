@@ -2,7 +2,7 @@
 // the grass' sway in its own frame, birch marks. Nodes are made inside functions (common.js and tsl.js
 // import each other: U is not there yet at load)
 import { Fn, float, vec2, vec3, vec4, mix, smoothstep, clamp, max, pow, atan, dot, length, distance, normalize, log2, sqrt, select, uv, attribute, varying, positionGeometry, normalViewGeometry, cameraPosition, modelWorldMatrix, modelViewMatrix, diffuseColor, vertexColor, materialOpacity, materialReference } from 'three/tsl';
-import { U, R } from './common.js';
+import { U, R, LOW } from './common.js';
 import { sunDir, vWp, vn, edgeFade, IM, instM, instOrigin, localSway } from './tsl.js';
 
 // ---- leaf cards -------------------------------------------------------------------------------------------------------------------
@@ -48,7 +48,7 @@ export const birchHooks = () => ({ directK: () => mix(vec3(0.58, 0.58, 0.6), vec
 // grass: the blades darker at the foot, brighter where a gust passes, and in the same swaths of light and dark as the ground they grow from (terrainRGB in tsl_terrain.js);
 // only the very tips soften: a solid turf with a soft top, not transparent wisps. Matte from every side: the vertex normal on both faces
 export function grassHooks({ k, gk, shrink }) {
-  const [pos, gust] = localSway(k, gk, shrink);
+  const [pos, gust] = localSway(k, gk, shrink, true);
   const swath = varying(Fn(() => {
     const w = instOrigin(), b1 = vn(w.mul(0.22)), b2 = vn(w.mul(0.9).add(5)), g0 = vec3(0.084, 0.104, 0.01);
     let g = mix(vec3(0.068, 0.09, 0.008), g0, smoothstep(0.4, 0.6, b1.mul(0.85).add(b2.mul(0.15))));
@@ -70,7 +70,7 @@ export function blobNodes(n) {
   const w0 = Fn(() => modelWorldMatrix.mul(IM.mul(vec4(positionGeometry, 1))).xyz), nn = Fn(() => normalize(modelWorldMatrix.mul(IM.mul(vec4(0, 1, 0, 0))).xyz));
   const wp = Fn(() => { const w = w0().toVar(), m = nn(), L_ = sunDir(w).toVar(), s = L_.sub(m.mul(dot(L_, m))); w.subAssign(s.mul(1.2).mul(length(IM.mul(vec4(1, 0, 0, 0))))); return w; });
   n.positionNode = wp(); // (the mesh stands at the origin: its space is the world's)
-  const vR = varying(length(positionGeometry.xz)), vF = varying(smoothstep(70, 100, distance(wp(), cameraPosition))), vD = float(1);
+  const vR = varying(length(positionGeometry.xz)), vF = varying(smoothstep(LOW ? 50 : 70, LOW ? 75 : 100, distance(wp(), cameraPosition))), vD = float(1);
   n.colorNode = vec4(0.04, 0.06, 0.03, 1); n.alphaTest = 0.004; // (its empty part is discarded: it must not write into the AO mask round the near trees)
   n.opacityNode = pow(float(1).sub(clamp(vR, 0, 1)), 1.4).mul(0.55).mul(vF).mul(vD);
   return n;

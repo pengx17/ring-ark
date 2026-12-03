@@ -66,7 +66,7 @@ export const liftTex = (() => { const t = new T.DataTexture(new Uint16Array(2048
 // the shared uniforms (TSL uniform nodes; .value reads and writes)
 export const U = {
   uSun: uniform(new T.Vector3(1, 0, 0)), uLamps: uniform(0), /* (1 while any lamp burns: see lampGate) */ uSunS: uniform(new T.Vector3(1, 0, 0)), /* (uSunS: the same sun without the steps, for the worlds outside) */ uFogK: uniform(0),
-  uBounce: uniform(typeof location != 'undefined' ? +(new URLSearchParams(location.search).get('bk') ?? 0.34) : 0.34), uTime: uniform(0), uAlp: uniform(0), uCamDay: uniform(1), uFogDay: uniform(new T.Color(0.52, 0.6, 0.6)), uFogNight: uniform(new T.Color(0.012, 0.02, 0.035)),
+  uBounce: uniform(typeof location != 'undefined' ? +(new URLSearchParams(location.search).get('bk') ?? 0.34) : 0.34), uTime: uniform(0), uAlp: uniform(0), uCamDay: uniform(1), uFogDay: uniform(new T.Color(0.52, 0.6, 0.6)), uFogNight: uniform(new T.Color(0.012, 0.02, 0.035)), uEye: uniform(new T.Vector3()),
 };
 
 // a material with its options, as a node material (tsl.js): key, sky, noRim, night, macro, real, noMist, sway: [k, gust], translucent, directK / indirectK, tsl: { color, opacity, position, normal, emissive, setup }
@@ -81,13 +81,21 @@ export function setColor(g, c) {
 export const crease = (g, deg = 48) => toCreasedNormals(g, deg / 57.3);
 // (an array done with gives its room back at once: left to the browser's own collecting, a phone's page grew to 1.9 GB while loading)
 export const letGo = a => { try { if (a?.buffer?.byteLength) a.buffer.transfer?.(0); } catch (e) {} };
-export function merge(list, spent = false) {
+export function merge(list, spent = false, keepUV = true, keepIdx = false) {
+  const hasIdx = keepIdx && list.some(g => g.index);
   const out = list.map(g => {
-    if (g.index) g = g.toNonIndexed();
-    for (const k of Object.keys(g.attributes)) if (!['position', 'normal', 'uv', 'color'].includes(k)) g.deleteAttribute(k);
+    if (hasIdx) {
+      if (!g.index) { const n = g.attributes.position.count, ix = n < 65535 ? new Uint16Array(n) : new Uint32Array(n); for (let i = 0; i < n; i++) ix[i] = i; g.setIndex(new T.BufferAttribute(ix, 1)); }
+    } else if (g.index) g = g.toNonIndexed();
+    for (const k of Object.keys(g.attributes)) if (k != 'position' && k != 'normal' && k != 'color' && (!keepUV || k != 'uv')) g.deleteAttribute(k);
     return g;
   });
-  const all = mergeGeometries(out, false); if (spent) for (const g of [...out, ...list]) { for (const k in g.attributes) letGo(g.attributes[k].array); letGo(g.index?.array); } return all;
+  const all = mergeGeometries(out, false);
+  if (all?.index && all.attributes.position.count < 65535 && !(all.index.array instanceof Uint16Array)) {
+    const old = all.index.array; all.setIndex(new T.BufferAttribute(new Uint16Array(old), 1)); letGo(old);
+  }
+  if (spent) for (const g of [...out, ...list]) { if (g === all) continue; for (const k in g.attributes) letGo(g.attributes[k].array); letGo(g.index?.array); }
+  return all;
 }
 
 // trees that the villages plant (a corner fruit tree, the old tree, shrubs at a wall's foot), handed to the woods (veg.js) to be drawn
@@ -96,7 +104,7 @@ export const TREESPOTS = [];
 const WHITE = [1, 1, 1];
 let PIECE = 0;
 export class Builder {
-  constructor() { this.parts = {}; this.stack = [new T.Matrix4()]; this.r = rng(99); }
+  constructor() { this.parts = {}; this.chunks = {}; this.stack = [new T.Matrix4()]; this.r = rng(99); }
   get base() { return this.stack[this.stack.length - 1]; }
   at(m) { this.stack = [m.clone()]; return this; }
   push(x, y, z, ry = 0, rx = 0, rz = 0) {
@@ -110,7 +118,12 @@ export class Builder {
       const off = 0.0005 + 0.006 * ((++PIECE * 0.7548776662) % 1); g.computeBoundingBox(); const b = g.boundingBox, c = b.getCenter(new T.Vector3()), z = b.getSize(new T.Vector3()), k = v => v > 1e-5 ? 1 + 2 * min(off, 0.12 * v) / v : 1; g.translate(-c.x, -c.y, -c.z); g.scale(k(z.x), k(z.y), k(z.z)); g.translate(c.x, c.y, c.z); }
     g.applyMatrix4(m.premultiply(this.base));
     if (!g.attributes.color) setColor(g, o.c || WHITE);
-    (this.parts[mat] ??= []).push(g);
+    const L = (this.parts[mat] ??= []); L.push(g);
+    if (LOW && L.length >= 256) {
+      const keepUV = /^(cloth|fall|bamcard|hull)$/.test(mat);
+      (this.chunks[mat] ??= []).push(merge(L, true, keepUV, true));
+      this.parts[mat] = [];
+    }
     return this;
   }
   box(mat, w, h, d, x, y, z, o = {}) {
@@ -119,7 +132,7 @@ export class Builder {
     const mn = min(w, h, d), BEV = !o.sharp && (o.bevel || /^(slab|stone|ashlar)$/.test(mat)) && mn > 0.12 && max(w, h, d) > 0.45; // (only the stonework: plinths, steps, kerbs, posts; walls built of pieces and timbers keep their sharp joins)
     if (BEV) { const g = new RoundedBoxGeometry(w, h, d, 1, min(0.045, mn * 0.18)); g.deleteAttribute('uv'); g.setAttribute('uv', new T.BufferAttribute(new Float32Array(g.attributes.position.count * 2), 2)); return this.add(mat, g, x, y, z, o); }
     if (mat == 'lime' && h > 1.2 && !o.grime) { // a lime-washed wall: damp and splashed a little darker along its foot, a touch shaded under the eaves, never a dead-flat white
-      const g = new T.BoxGeometry(w, h, d, 1, 12, 1), p = g.attributes.position, a = new Float32Array(p.count * 3), cc = o.c || WHITE;
+      const g = new T.BoxGeometry(w, h, d, 1, LOW ? 4 : 12, 1), p = g.attributes.position, a = new Float32Array(p.count * 3), cc = o.c || WHITE;
       for (let i = 0; i < p.count; i++) { const yn = p.getY(i) / h + 0.5, wm = 1 - sm(0, 0.5, yn), k = (1 - 0.17 * wm * wm) * (1 - 0.07 * sm(0.75, 1, yn)); a[i * 3] = cc[0] * k; a[i * 3 + 1] = cc[1] * k * (1 - 0.02 * wm); a[i * 3 + 2] = cc[2] * k * (1 - 0.06 * wm); } // (a long soft ramp, no line where it stops)
       g.setAttribute('color', new T.BufferAttribute(a, 3)); return this.add(mat, g, x, y, z, o); }
     const g = new T.BoxGeometry(w, h, d), uv = g.attributes.uv, tl = o.tile || 2, ou = this.r(), ov = this.r();
@@ -163,8 +176,23 @@ export class Builder {
   }
   finish(scene, mats, noShadow = []) {
     const out = {};
-    for (const k in this.parts) {
-      const mesh = new T.Mesh(merge(this.parts[k], LOW), mats[k]); this.parts[k] = null; mesh.name = k; // (the pieces are let go: kept, they took as much room again as all that is drawn)
+    const keys = new Set([...Object.keys(this.parts), ...Object.keys(this.chunks)]);
+    for (const k of keys) {
+      const list = [...(this.chunks[k] || []), ...(this.parts[k] || [])];
+      this.parts[k] = null; this.chunks[k] = null;
+      if (!list.length) continue;
+      const keepUV = !LOW || /^(cloth|fall|bamcard|hull)$/.test(k);
+      const g = merge(list, LOW, keepUV, LOW);
+      if (LOW && g) {
+        const na = g.attributes.normal;
+        if (na && na.array instanceof Float32Array) { const S = na.array, o = new Int8Array(S.length); for (let i = 0; i < S.length; i++) o[i] = Math.round(clamp(S[i], -1, 1) * 127); g.setAttribute('normal', new T.BufferAttribute(o, na.itemSize, true)); letGo(S); }
+        const ca = g.attributes.color;
+        if (ca && ca.array instanceof Float32Array) {
+          const S = ca.array; let lo = 0, hi = 0; for (let i = 0; i < S.length; i++) { const v = S[i]; if (v < lo) lo = v; else if (v > hi) hi = v; }
+          if (lo >= 0 && hi <= 1) { const o = new Uint8Array(S.length); for (let i = 0; i < S.length; i++) o[i] = Math.round(S[i] * 255); g.setAttribute('color', new T.BufferAttribute(o, ca.itemSize, true)); letGo(S); }
+        }
+      }
+      const mesh = new T.Mesh(g, mats[k]); mesh.name = k;
       mesh.castShadow = !noShadow.includes(k); mesh.receiveShadow = true;
       scene.add(mesh); out[k] = mesh;
     }

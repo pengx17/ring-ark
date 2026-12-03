@@ -1,5 +1,5 @@
 import * as T from 'three';
-import { LOW, liftTex, R, HW, W, PI, TAU, WATER, sin, cos, abs, max, min, hypot, floor, sm, lerp, clamp, wrap, memo, noise, fbm, P, patch } from './common.js';
+import { LOW, liftTex, R, HW, W, PI, TAU, WATER, sin, cos, abs, max, min, hypot, floor, sm, lerp, clamp, wrap, memo, noise, fbm, P, patch, letGo } from './common.js';
 import { terrainTSL, waterTSL } from './tsl_terrain.js';
 
 const NT = 1920, NZ = 208, UN = 542;
@@ -279,10 +279,11 @@ function carveTrails() {
   for (let a = 0; a < TRD.length; a++) if (TRD[a] < 4.5) { const t = floor(a / N1) / NT * TAU, z = -HW + (a % N1) / NZ * W; let r_ = 1.3; for (const tr of TRAILS) { if (hypot(wrap(t - tr.summit[0]) * R, z - tr.summit[1]) < 10) r_ = 7; for (const q of tr.rests) if (hypot(wrap(t - q[0]) * R, z - q[1]) < 5.5) r_ = max(r_, 3.2); }
     HF[a] = max(lerp(TH[a], HF[a], sm(0, 2.4, TRD[a] - r_)), HF[a] - 1.2); } // never a slot deeper than a step: where the grade would cut deeper the path keeps to the ground and climbs by stone steps
 }
-export function siteDist(t, z) { // returns [site, dist]
+const _SD = [null, 0];
+export function siteDist(t, z) {
   let best = null, bd = 1e9;
   for (const s of sites) { const d = hypot(wrap(t - s.t) * R, z - s.z); if (d - s.r < bd) { bd = d - s.r; best = s; } }
-  return [best, bd + best.r];
+  _SD[0] = best; _SD[1] = bd + best.r; return _SD;
 }
 function terrainH(t, z) {
   let h = rawH(t, z);
@@ -397,8 +398,8 @@ export function buildTerrain(scene, tex) {
       cm[ci * NCJ + cj] = 1; }
     const isF = (ci, cj) => cj >= 0 && cj < NCJ && cm[(((ci % NCI) + NCI) % NCI) * NCJ + cj] == 1;
     FACETN = new Int32Array((NT + 1) * N1).fill(-1);
-    for (let i = 0; i <= NT; i++) for (let j = 0; j <= NZ; j++) { const ci = floor(min(i, NT - 1) / S), cj = floor(min(j, NZ - 1) / S), cis = i % S == 0 ? [ci, ci - 1] : [ci], cjs = j % S == 0 && j > 0 ? [cj, cj - 1] : [cj];
-      let all = true; for (const a_ of cis) for (const b_ of cjs) if (!isF(a_, b_)) all = false; if (!all) continue;
+    for (let i = 0; i <= NT; i++) for (let j = 0; j <= NZ; j++) { const ci = floor(min(i, NT - 1) / S), cj = floor(min(j, NZ - 1) / S), iE = i % S == 0, jE = j % S == 0 && j > 0;
+      if (!isF(ci, cj) || (iE && !isF(ci - 1, cj)) || (jE && !isF(ci, cj - 1)) || (iE && jE && !isF(ci - 1, cj - 1))) continue;
       const i0 = ci * S, j0 = cj * S, u = (i - i0) / S, v = (j - j0) / S, h00 = at(i0, j0), h10 = at(i0 + S, j0), h01 = at(i0, j0 + S), h11 = at(i0 + S, j0 + S), A = u + v <= 1;
       HF[i * N1 + j] = A ? h00 + (h10 - h00) * u + (h01 - h00) * v : h11 + (h01 - h11) * (1 - u) + (h10 - h11) * (1 - v); FACETN[i * N1 + j] = (ci * NCJ + cj) * 2 + (A ? 0 : 1); } FACETN.S = S; FACETN.NCJ = NCJ; }
   { // baked sky visibility: from each vertex look out along 8 directions for the highest horizon (the floor of the drum rises away
@@ -408,10 +409,11 @@ export function buildTerrain(scene, tex) {
       for (const [di, dj] of dirs) { let mx = 0; for (const st of steps) { const jj = j + dj * st; if (jj < 0 || jj > NZ) break; const ii = (((i + di * st) % NT) + NT) % NT, d = hypot(di * st * dI, dj * st * dJ), e = (HF[ii * N1 + jj] - h + d * d / (2 * R)) / d; if (e > mx) mx = e; }
         occ += mx / Math.sqrt(1 + mx * mx); }
       SKY[a] = 1 - occ / dirs.length * 1.15; } }
-  const pos = [], uv = [], col = [], idx = [], v = new T.Vector3(), dt = TAU / NT * R, dz = W / NZ;
+  const NV = (NT + 1) * N1, pos = new Float32Array(NV * 3), uv = new Float32Array(NV * 2), col = new Float32Array(NV * 3), idx = new Uint32Array(NT * NZ * 6);
+  let ip = 0; const v = new T.Vector3(), dt = TAU / NT * R, dz = W / NZ;
   for (let i = 0; i <= NT; i++) for (let j = 0; j <= NZ; j++) {
     const t = (i % NT) / NT * TAU, tt = i / NT * TAU, z = -HW + j / NZ * W, a = i * N1 + j, h = HF[a];
-    P(tt, z, h, v); pos.push(v.x, v.y, v.z); uv.push(i / NT * UN, z / 3.016);
+    P(tt, z, h, v); pos[a * 3] = v.x; pos[a * 3 + 1] = v.y; pos[a * 3 + 2] = v.z; uv[a * 2] = i / NT * UN; uv[a * 2 + 1] = z / 3.016;
     const hx = HF[((i + 1) % NT) * N1 + j] - HF[((i + NT - 1) % NT) * N1 + j], hz = HF[i * N1 + min(NZ, j + 1)] - HF[i * N1 + max(0, j - 1)];
     const slope = hypot(hx / (2 * dt), hz / (2 * dz));
     const x = R * cos(t), y = R * sin(t), n1 = noise(x * 0.3, y * 0.3, z * 0.3), n2 = fbm(x * 0.04 + 3, y * 0.04, z * 0.04, 3);
@@ -433,24 +435,26 @@ export function buildTerrain(scene, tex) {
     const b = 0.86 + 0.5 * n2 + 0.06 * n1, wet = 1 - 0.45 * (1 - sm(wl - 0.2, wl + 0.5, h));
     { const hh = h - lift(t, z), bA = biome(t, 'alpine'), bF = biome(t, 'meadow'), bB = biome(t, 'bamboo'), bMp = biome(t, 'maple'), bMs = biome(t, 'marsh');
       const sn = bA * sm(30, 40, hh + 9 * n2 + 3 * n1) * (1 - sm(1.2, 1.9, slope));
-      if (sn > 0.5) col.push(1.9, 1.95, 2.05);
-      else { const tv = jz(t) * (1 - sm(0.2, 2.2, h - wl)); // pale travertine rims around the colour pools
-        col.push(b * wet * (0.9 + 0.2 * bF - 0.1 * bB + 0.06 * bMp - 0.08 * bMs - 0.1 * bA) * (1 + 0.75 * tv), b * wet * (0.98 + 0.12 * bF - 0.04 * bB - 0.02 * bMp - 0.12 * bMs - 0.08 * bA) * (1 + 0.6 * tv), b * wet * (0.88 - 0.2 * bF - 0.08 * bB - 0.08 * bMp - 0.25 * bMs + 0.06 * bA) * (1 + 0.3 * tv)); } }
-    if (i < NT && j < NZ) { const c = a + N1; idx.push(a, a + 1, c, a + 1, c + 1, c); }
+      if (sn > 0.5) { col[a * 3] = 1.9; col[a * 3 + 1] = 1.95; col[a * 3 + 2] = 2.05; }
+      else { const tv = jz(t) * (1 - sm(0.2, 2.2, h - wl));
+        col[a * 3] = b * wet * (0.9 + 0.2 * bF - 0.1 * bB + 0.06 * bMp - 0.08 * bMs - 0.1 * bA) * (1 + 0.75 * tv);
+        col[a * 3 + 1] = b * wet * (0.98 + 0.12 * bF - 0.04 * bB - 0.02 * bMp - 0.12 * bMs - 0.08 * bA) * (1 + 0.6 * tv);
+        col[a * 3 + 2] = b * wet * (0.88 - 0.2 * bF - 0.08 * bB - 0.08 * bMp - 0.25 * bMs + 0.06 * bA) * (1 + 0.3 * tv); } }
+    if (i < NT && j < NZ) { const c = a + N1; idx[ip++] = a; idx[ip++] = a + 1; idx[ip++] = c; idx[ip++] = a + 1; idx[ip++] = c + 1; idx[ip++] = c; }
   }
   const g = new T.BufferGeometry();
-  g.setAttribute('position', new T.Float32BufferAttribute(pos, 3));
-  g.setAttribute('uv', new T.Float32BufferAttribute(uv, 2));
-  COL = new Float32Array(col); for (let i = 0; i <= NT; i++) { const tn = turfTone((i % NT) / NT * TAU); for (let j = 0; j <= NZ; j++) { const a = (i * N1 + j) * 3; COL[a] *= tn[0]; COL[a + 1] *= tn[1]; COL[a + 2] *= tn[2]; } }
-  g.setAttribute('color', new T.BufferAttribute(COL, 3));
+  g.setAttribute('position', new T.BufferAttribute(pos, 3));
+  g.setAttribute('uv', new T.BufferAttribute(uv, 2));
+  COL = col; for (let i = 0; i <= NT; i++) { const tn = turfTone((i % NT) / NT * TAU); for (let j = 0; j <= NZ; j++) { const a = (i * N1 + j) * 3; COL[a] *= tn[0]; COL[a + 1] *= tn[1]; COL[a + 2] *= tn[2]; } }
+  g.setAttribute('color', new T.BufferAttribute(COL.slice(), 3)); // (a copy: the one the land is drawn with is let go once it is sent; the grass, laid later, still asks for these)
   g.setAttribute('splat', new T.BufferAttribute(SP, 3)); g.setAttribute('aut', new T.BufferAttribute(AUT, 1)); g.setAttribute('skyv', new T.BufferAttribute(SKY, 1));
-  g.setIndex(idx); g.computeVertexNormals();
+  g.setIndex(new T.BufferAttribute(idx, 1)); g.computeVertexNormals();
   const nr = g.attributes.normal;
   if (FACETN) { const ps = g.attributes.position, S = FACETN.S, NCJ = FACETN.NCJ, pA = new T.Vector3(), pB = new T.Vector3(), pC = new T.Vector3(), n = new T.Vector3(), cache = new Map(), vi = (i, j) => min(i, NT) * N1 + j;
     for (let a = 0; a < FACETN.length; a++) { const f = FACETN[a]; if (f < 0) continue; let q = cache.get(f);
       if (!q) { const c = f >> 1, ci = floor(c / NCJ), cj = c % NCJ, i0 = ci * S, j0 = cj * S, k = f & 1 ? [vi(i0 + S, j0 + S), vi(i0, j0 + S), vi(i0 + S, j0)] : [vi(i0, j0), vi(i0 + S, j0), vi(i0, j0 + S)];
         pA.fromBufferAttribute(ps, k[0]); pB.fromBufferAttribute(ps, k[1]); pC.fromBufferAttribute(ps, k[2]); q = n.crossVectors(pB.sub(pA), pC.sub(pA)).normalize().clone(); cache.set(f, q); }
-      const sg = q.x * nr.getX(a) + q.y * nr.getY(a) + q.z * nr.getZ(a) < 0 ? -1 : 1; nr.setXYZ(a, q.x * sg, q.y * sg, q.z * sg); } } // each facet one flat plane of light
+      const sg = q.x * nr.getX(a) + q.y * nr.getY(a) + q.z * nr.getZ(a) < 0 ? -1 : 1; nr.setXYZ(a, q.x * sg, q.y * sg, q.z * sg); } FACETN = null; }
   for (let j = 0; j <= NZ; j++) {
     const a = j, b = NT * N1 + j, x = nr.getX(a) + nr.getX(b), y = nr.getY(a) + nr.getY(b), z = nr.getZ(a) + nr.getZ(b), l = hypot(x, y, z);
     nr.setXYZ(a, x / l, y / l, z / l); nr.setXYZ(b, x / l, y / l, z / l);
@@ -458,27 +462,41 @@ export function buildTerrain(scene, tex) {
   { // hills and cliffs are cut into big flat planes about 5 m across (the faceted rock of The Witness): steep ground takes the
     // normal of the coarse triangle it lies in, so it shades plane by plane and grass and rock part along the planes; only normals
     // change, the surface itself stays as it is (moving it onto the coarse lattice once left rows of saw-teeth where it met smooth ground)
-    const S = 6, Pp = (i, j) => { const q = (min(NT, i) * N1 + min(NZ, j)) * 3; return [pos[q], pos[q + 1], pos[q + 2]]; }, fn = [0, 0, 0];
-    const triN = (A, B, C) => { const ux = B[0] - A[0], uy = B[1] - A[1], uz = B[2] - A[2], vx = C[0] - A[0], vy = C[1] - A[1], vz = C[2] - A[2]; let x = uy * vz - uz * vy, y = uz * vx - ux * vz, z = ux * vy - uy * vx; const l = hypot(x, y, z); if (l < 1e-6) { fn[0] = NaN; return; } x /= l; y /= l; z /= l; if (x * -A[0] + y * -A[1] < 0) { x = -x; y = -y; z = -z; } fn[0] = x; fn[1] = y; fn[2] = z; };
+    const S = 6, fn = [0, 0, 0];
+    const triN = (iA, jA, iB, jB, iC, jC) => {
+      const qA = (min(NT, iA) * N1 + min(NZ, jA)) * 3, qB = (min(NT, iB) * N1 + min(NZ, jB)) * 3, qC = (min(NT, iC) * N1 + min(NZ, jC)) * 3;
+      const ax = pos[qA], ay = pos[qA + 1], az = pos[qA + 2];
+      const ux = pos[qB] - ax, uy = pos[qB + 1] - ay, uz = pos[qB + 2] - az;
+      const vx = pos[qC] - ax, vy = pos[qC + 1] - ay, vz = pos[qC + 2] - az;
+      let x = uy * vz - uz * vy, y = uz * vx - ux * vz, z = ux * vy - uy * vx;
+      const l = hypot(x, y, z); if (l < 1e-6) { fn[0] = NaN; return; }
+      x /= l; y /= l; z /= l; if (x * -ax + y * -ay < 0) { x = -x; y = -y; z = -z; }
+      fn[0] = x; fn[1] = y; fn[2] = z;
+    };
     for (let i = 0; i <= NT; i++) for (let j = 0; j <= NZ; j++) { const a = i * N1 + j, px = pos[a * 3], py = pos[a * 3 + 1], rl = hypot(px, py), up = (nr.getX(a) * -px + nr.getY(a) * -py) / rl; if (up > 0.95) continue;
       const t = (i % NT) / NT * TAU, z = -HW + j / NZ * W, h = HF[a], [s_, sd_] = siteDist(t, z);
       const w = sm(0.95, 0.82, up) * sm(1.2, 3, h - waterLevel(t, z)) * sm(2, 4, abs(z - pathZ(t))) * sm(s_.r * 1.05, s_.r * 1.4, sd_) * (TRD ? sm(1.5, 4, TRD[a]) : 1); if (w <= 0) continue;
       const ci = floor(i / S), cj = floor(j / S), u = (i - ci * S) / S, v = (j - cj * S) / S, i0 = ci * S, i1 = ci * S + S, j0 = cj * S, j1 = cj * S + S;
-      if ((ci * 7 + cj * 13) % 2) { if (u + v < 1) triN(Pp(i0, j0), Pp(i1, j0), Pp(i0, j1)); else triN(Pp(i1, j1), Pp(i0, j1), Pp(i1, j0)); }
-      else { if (u > v) triN(Pp(i0, j0), Pp(i1, j0), Pp(i1, j1)); else triN(Pp(i0, j0), Pp(i1, j1), Pp(i0, j1)); }
+      if ((ci * 7 + cj * 13) % 2) { if (u + v < 1) triN(i0, j0, i1, j0, i0, j1); else triN(i1, j1, i0, j1, i1, j0); }
+      else { if (u > v) triN(i0, j0, i1, j0, i1, j1); else triN(i0, j0, i1, j1, i0, j1); }
       if (fn[0] !== fn[0]) continue; const x = lerp(nr.getX(a), fn[0], w), y = lerp(nr.getY(a), fn[1], w), zz = lerp(nr.getZ(a), fn[2], w), l = hypot(x, y, zz); if (l > 1e-4) nr.setXYZ(a, x / l, y / l, zz / l); } } /* (a degenerate cell at the edge of the land keeps its smooth normal) */
   const mat = patch(new T.MeshStandardMaterial({ roughness: 0.92, vertexColors: true, shadowSide: T.DoubleSide }), { key: 'terrain', noRim: 1, sky: true, tsl: terrainTSL }); // (the ground's paint: tsl_terrain.js; no photo maps, no bump maps, only its true facets)
   // split into sectors that share the vertex buffers, so only the part of the ring in view is drawn
-  const NC = 32, per = NT / NC, group = new T.Group(), c = new T.Vector3();
+  const NC = LOW ? 16 : 32, per = NT / NC, group = new T.Group(), c = new T.Vector3();
+  // Keep COL alive on CPU for groundCol() in lazy buildSector() after GPU upload strips static buffers
+  group.userData.colKeep = COL;
   for (let k = 0; k < NC; k++) {
     const cg = new T.BufferGeometry(); for (const n in g.attributes) cg.setAttribute(n, g.attributes[n]);
-    cg.setIndex(new T.BufferAttribute(new Uint32Array(idx.slice(k * per * NZ * 6, (k + 1) * per * NZ * 6)), 1));
+    cg.setIndex(new T.BufferAttribute(idx.slice(k * per * NZ * 6, (k + 1) * per * NZ * 6), 1));
     P((k + 0.5) / NC * TAU, 0, 18, c); cg.boundingSphere = new T.Sphere(c.clone(), 125);
     const mesh = new T.Mesh(cg, mat); mesh.receiveShadow = true; mesh.castShadow = true; group.add(mesh);
-    if (LOW) { // (a phone draws the far land with a quarter of the triangles, over the same points)
-      const fg = new T.BufferGeometry(), fi = []; for (const n in g.attributes) fg.setAttribute(n, g.attributes[n]); fg.boundingSphere = cg.boundingSphere; for (let i = k * per; i < (k + 1) * per; i += 2) for (let j = 0; j < NZ; j += 2) { const a = i * N1 + j, b = a + 2 * N1; fi.push(a, a + 2, b, a + 2, b + 2, b); }
-      fg.setIndex(new T.BufferAttribute(new Uint32Array(fi), 1)); const far = new T.Mesh(fg, mat); far.receiveShadow = true; far.visible = false; group.add(far); (group.userData.lod ||= []).push({ near: mesh, far, c: cg.boundingSphere.center }); }
+    if (LOW) {
+      const fg = new T.BufferGeometry(), fi = new Uint32Array((per >> 1) * (NZ >> 1) * 6); let fp = 0;
+      for (const n in g.attributes) fg.setAttribute(n, g.attributes[n]); fg.boundingSphere = cg.boundingSphere;
+      for (let i = k * per; i < (k + 1) * per; i += 2) for (let j = 0; j < NZ; j += 2) { const a = i * N1 + j, b = a + 2 * N1; fi[fp++] = a; fi[fp++] = a + 2; fi[fp++] = b; fi[fp++] = a + 2; fi[fp++] = b + 2; fi[fp++] = b; }
+      fg.setIndex(new T.BufferAttribute(fi, 1)); const far = new T.Mesh(fg, mat); far.receiveShadow = true; far.visible = false; group.add(far); (group.userData.lod ||= []).push({ near: mesh, far, c: cg.boundingSphere.center }); }
   }
+  if (LOW) letGo(idx);
   { // end faces of the soil bed: from the land surface down to the drum floor, so the ground never shows as a shell through the glazed end walls
     const pos = [], idx = [], col = [], v = new T.Vector3(), n = NT / 4;
     for (const sz of [-1, 1]) { const b0 = pos.length / 3;

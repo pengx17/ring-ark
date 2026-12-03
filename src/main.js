@@ -33,7 +33,7 @@ const tick = s => new Promise(r => { if (Q.has('dbg')) console.log('TICK ' + (pe
 const LOADS = [[0.44, 0.5], [0.57, 1.8], [0.67, 1.4], [0.79, 1.7], [0.81, 0.4], [0.83, 0.4], [0.97, 4.5], [0.98, 2]]; // (how far each stage brings the bar, and about how long it takes)
 
 async function main() {
-  const renderer = new T.WebGPURenderer({ antialias: false, trackTimestamp: Q.has('gpu'), /* (?gpu: the GPU's own time, window.__gpu) */ reversedDepthBuffer: true, powerPreference: 'high-performance' }); await renderer.init();
+  const renderer = new T.WebGPURenderer({ antialias: false, depth: !LOW, trackTimestamp: Q.has('gpu'), reversedDepthBuffer: true, powerPreference: 'high-performance' }); await renderer.init();
   if (qn('batch', /AppleWebKit/.test(navigator.userAgent) && !/Chrome|Chromium/.test(navigator.userAgent) ? 1 : 0) && renderer.backend.device) batchWrites(renderer.backend.device, renderer.backend.bindingUtils);
   if (!renderer.backend.isWebGPUBackend) throw new Error('需要支持 WebGPU 的浏览器'); // (three would fall back to WebGL2, which this scene is not made for)
   const KEEP = 'ring-ark-size', kept = (() => { try { return Q.has('shot') || Q.has('rs') ? 0 : +localStorage.getItem(KEEP) || 0; } catch (e) { return 0; } })(); // (the size this machine settled on last time, to begin with: the arrival flies through the heaviest views before there is time to choose)
@@ -52,7 +52,7 @@ async function main() {
   await tick('载入贴图');
   const loader = new T.TextureLoader(), tex = {}, aniso = renderer.getMaxAnisotropy();
   await Promise.all(Object.entries(TX).map(async ([k, url]) => {
-    const t = await loader.loadAsync(url); if (LOW && t.image.width > 2048) { const c = document.createElement('canvas'); c.width = t.image.width >> 1; c.height = t.image.height >> 1; c.getContext('2d').drawImage(t.image, 0, 0, c.width, c.height); t.image = c; } t.wrapS = t.wrapT = T.RepeatWrapping; t.anisotropy = min(8, aniso);
+    const t = await loader.loadAsync(url); if (LOW && (t.image.width > 2048 || (/^(bark|hull)_[amr]$/.test(k) && t.image.width >= 1024))) { const c = document.createElement('canvas'); c.width = t.image.width >> 1; c.height = t.image.height >> 1; c.getContext('2d').drawImage(t.image, 0, 0, c.width, c.height); t.image = c; } t.wrapS = t.wrapT = T.RepeatWrapping; t.anisotropy = min(8, aniso);
     if (k.endsWith('_c')) t.colorSpace = T.SRGBColorSpace; tex[k] = t;
   }));
 
@@ -102,15 +102,24 @@ async function main() {
   mats.frameNS = mats.frame; // (the same, but casting no shadow: see buildWorld)
   await tick('生成地形');
   const landLod = buildTerrain(scene, tex).userData.lod;
+  const gcHint = async (ms = 250) => {
+    if (!LOW) return;
+    // Pressure JSC GC + pause for WebKit libpas scavenger to decommit freed build buffers before next stage
+    try { const b = new ArrayBuffer(600e6); let x = []; for (let i = 0; i < 2000; i++) x.push({}); x = null; b.transfer?.(0); } catch (e) {}
+    await new Promise(r => setTimeout(r, ms));
+  };
   const water = buildWater(scene, tex, foam);
+  await gcHint(250);
   await tick('建造村落与船体');
   const world = buildWorld(scene, mats);
   buildRopes(scene);
   const door = hatch(scene, S({ roughness: 1, side: T.DoubleSide }, { tsl: hatchPaint() }));
   if (world.meshes.glass) world.meshes.glass.renderOrder = 3;
+  await gcHint(250);
   await tick('种植植被');
   const initTh = Q.has('th') ? qn('th', 4.1) : (!Q.has('shot') && !Q.has('nocine') && !Q.has('fly') || Q.has('raft') || Q.has('idle')) ? 4.02 : 4.1;
   const updateGrass = buildVeg(scene, tex, world.colliders, world.blocked, initTh);
+  await gcHint(250);
   if (Q.has('hgrid')) { const [t0, t1] = Q.get('hgrid').split(',').map(Number), rows = []; for (let z = -84; z <= 84; z += 6) { let row = (z + '').padStart(4) + ' '; for (let t = t0; t <= t1 + 1e-9; t += 6 / R) { const h = terrain(t, z) - waterLevel(t, z); row += h < 0 ? ' ~' : h > 99 ? '##' : String(Math.round(h)).padStart(2); } rows.push(row); } console.log('HGRID ' + t0 + '..' + t1 + ' step 6m\n' + rows.join('\n')); }
   if (Q.has('prof')) { const tp = qn('prof', 0); const hs = []; const pz0 = pathZ(tp); for (let z = pz0 - 4; z < pz0 + 16; z += 0.5) hs.push(terrain(tp, z).toFixed(2)); hs.unshift('pz=' + pz0.toFixed(1)); console.log('PROF ' + hs.join(' ')); }
   if (Q.has('tcheck')) { updateGrass.warmAll(); let bt = 0, bz = 0, bh = -1; for (let t = 4.3; t < 4.8; t += 0.004) for (let z = -80; z < 80; z += 2) { const h = terrain(t, z); if (h > bh) { bh = h; bt = t; bz = z; } } const hs = []; for (let q = -30; q < 30; q += 0.85) hs.push(terrain(bt + q / 260, bz).toFixed(1)); console.log('PROFILE ' + bt.toFixed(3) + ',' + bz + ' ' + hs.join(' ')); const rs = terrainCheck(world, updateGrass); console.log('TCHECK\n' + reportText(rs)); console.log('LANDMARKS ' + JSON.stringify(world.LANDMARKS)); console.log('TRAILS ' + TRAILS.map(tr => tr.pts[0].map(v => v.toFixed(2)).join(',') + '->' + tr.summit.map(v => v.toFixed(2)).join(',') + ' n=' + tr.pts.length).join(' / ')); window.__tcheck = rs; }
@@ -207,7 +216,7 @@ async function main() {
   T.Material.prototype.aoK = 1; Object.defineProperty(T.Material.prototype, 'aoW', { get() { return this.transparent && !this.depthWrite ? 0 : 1; }, configurable: true });
   // (aoK is blended by aoW: a veil that writes no depth, such as smoke, glass, a glow, leaves what stands behind it as it was)
   // a phone's GPU has little room for shapes: the small things of the villages, and the lotus, only when near, and none from outside
-  let small = null; if (LOW) { small = []; scene.traverse(m => { if (!m.isMesh) return; const d = { slab: 170, beam: 150, paint: 130, cloth: 130, wood: 150, lampGlow: 200, lotus: 170, lilypad: 220, styF: 1e9, ginkgo: 1e9, fish: 60, ropeBridge: 1e9, clcard7: 1e9 }[m.name || m.material.name]; if (!d || d == 1e9 && m.material.name == 'ginkgo') return; if (m.isInstancedMesh) m.computeBoundingSphere(); else m.geometry.boundingSphere || m.geometry.computeBoundingSphere(); const s = m.isInstancedMesh ? m.boundingSphere : m.geometry.boundingSphere; m.updateMatrixWorld(); small.push({ m, c: s.center.clone().applyMatrix4(m.matrixWorld), r: s.radius, d }); }); }
+  let small = null; if (LOW) { small = []; scene.traverse(m => { if (!m.isMesh || m.userData.nearMesh) return; const d = { slab: 170, beam: 150, paint: 130, cloth: 130, wood: 150, lampGlow: 200, lotus: 170, lilypad: 220, styF: 1e9, ginkgo: 1e9, fish: 60, ropeBridge: 1e9, clcard7: 1e9 }[m.name || m.material.name]; if (!d || d == 1e9 && m.material.name == 'ginkgo') return; if (m.isInstancedMesh) m.computeBoundingSphere(); else m.geometry.boundingSphere || m.geometry.computeBoundingSphere(); const s = m.isInstancedMesh ? m.boundingSphere : m.geometry.boundingSphere; m.updateWorldMatrix(true, false); const c = s.center.clone().applyMatrix4(m.matrixWorld); if (s.radius < 60 && hypot(c.x, c.y) < 150) return; /* (a thing that is put in its place later, such as the mill's wheel) */ small.push({ m, c, r: s.radius, d }); }); }
   const AO = qn('ao', LOW ? 0 : 1); if (AO) { const w = materialReference('aoW', 'float'); // (the material's own blending, so only veils blend: blending on every material's pixels turned off the GPU's hidden-surface removal and cost 16 ms a frame)
     scenePass.setMRT(mrt({ output, aoK: vec4(vec3(materialReference('aoK', 'float').mul(aoShare.mul(0.5).add(0.5)), normalView.xy.mul(0.5).add(0.5)).mul(w), w) }).setBlendMode('aoK', new T.BlendMode(T.MaterialBlending))); } if (AO) { const t = scenePass.getTexture('aoK'); t.type = T.UnsignedByteType; t.format = T.RGBAFormat; t.colorSpace = T.NoColorSpace; } // (aoK: in r, 0 where the contact shade does not belong: leaf cards, grass, water, glass; see toNode; in gb the view normal)
   const lite = { ao: 1, mist: 1, set: [] }, aoU = uniform(1); // (on a machine that cannot keep up even with the picture drawn small, the contact shade and then the mist are left out)
@@ -296,16 +305,86 @@ async function main() {
     sh.at = a; sh.c = a; sh.busy = true; sh.full = leap || !sh.ready; sh.tile = 0; shadowDirty = false; sun.shadow.needsUpdate = true; };
   setSun();
 
-  if (LOW || Q.has('slim')) { // on a phone there is little room: what the vertices carry is packed (normals in bytes, colours in halves)
-    const seen = new Set(), done = new Map(), spent = new Set(); /* (pieces that share one attribute go on sharing it: a copy each, the land's 32 took more room than was saved) */ scene.traverse(q => { const g = q.geometry; if (!g || seen.has(g) || g.userData?.keepCPU) return; seen.add(g); for (const n of ['normal', 'color', 'uv', 'splat']) { const a = g.attributes[n]; if (done.has(a)) { g.setAttribute(n, done.get(a)); continue; } if (!a || a.isInterleavedBufferAttribute || !(a.array instanceof Float32Array)) continue; const S = a.array, N = S.length; let lo = 0, hi = 0; for (let i = 0; i < N; i++) { const v = S[i]; if (v < lo) lo = v; else if (v > hi) hi = v; }
-      if (n == 'normal') { const o = new Int8Array(N); for (let i = 0; i < N; i++) o[i] = Math.round(clamp(S[i], -1, 1) * 127); g.setAttribute(n, new T.BufferAttribute(o, a.itemSize, true)); done.set(a, g.attributes[n]); spent.add(S); }
-      else if (lo >= 0 && hi <= 1) { const o = new Uint16Array(N); for (let i = 0; i < N; i++) o[i] = Math.round(S[i] * 65535); g.setAttribute(n, new T.BufferAttribute(o, a.itemSize, true)); done.set(a, g.attributes[n]); spent.add(S); } } });
-    if (LOW) { const used = new Set(); scene.traverse(q => { const g = q.geometry; if (g) for (const a of [...Object.values(g.attributes), g.index]) if (a) used.add((a.array || a.data?.array)?.buffer); }); for (const a of spent) if (!used.has(a.buffer)) letGo(a); } }
+  if (LOW || Q.has('slim')) {
+    const keepBufs = new Set();
+    scene.traverse(q => { if (q.userData?.colKeep?.buffer) keepBufs.add(q.userData.colKeep.buffer); });
+    const seen = new Set(), done = new Map(), spent = new Set();
+    // Group meshes by shared material so hi>1 plain vertex colors rescale m.color exactly once
+    const matGrp = new Map();
+    scene.traverse(q => {
+      if (!q.isMesh || !q.geometry || !q.material || Array.isArray(q.material)) return;
+      const m = q.material, g = q.geometry;
+      let mg = matGrp.get(m); if (!mg) { mg = { ok: !!(m.color && !m.map && !m.userData?.patch?.night && !m.userData?.patch?.tsl), hi: 0, gs: new Set() }; matGrp.set(m, mg); }
+      if (!mg.ok) return;
+      const ca = g.attributes.color;
+      if (!ca || ca.isInterleavedBufferAttribute || g.userData?.keepCPU || keepBufs.has(ca.array?.buffer)) { mg.ok = false; return; }
+      if (!mg.gs.has(g)) {
+        mg.gs.add(g);
+        const S = ca.array, norm = ca.normalized;
+        if (S instanceof Float32Array) {
+          for (let i = 0; i < S.length; i++) { const v = S[i]; if (v < 0) { mg.ok = false; break; } if (v > mg.hi) mg.hi = v; }
+        } else if (S instanceof Uint8Array && norm) {
+          if (mg.hi < 1) mg.hi = 1;
+        } else { mg.ok = false; }
+      }
+    });
+    for (const [m, mg] of matGrp) {
+      if (!mg.ok || mg.hi <= 1 || mg.hi > 4) continue;
+      const inv = 255 / mg.hi;
+      for (const g of mg.gs) {
+        const ca = g.attributes.color, S = ca.array;
+        if (S instanceof Float32Array) {
+          const o = new Uint8Array(S.length); for (let i = 0; i < S.length; i++) o[i] = Math.round(S[i] * inv);
+          g.setAttribute('color', new T.BufferAttribute(o, ca.itemSize, true)); spent.add(S);
+        } else if (S instanceof Uint8Array && ca.normalized) {
+          const k = 1 / mg.hi; for (let i = 0; i < S.length; i++) S[i] = Math.round(S[i] * k);
+        }
+      }
+      m.color.multiplyScalar(mg.hi);
+    }
+    scene.traverse(q => {
+      const g = q.geometry; if (!g || seen.has(g) || g.userData?.keepCPU) return; seen.add(g);
+      for (const n of ['normal', 'color', 'uv', 'splat']) {
+        const a = g.attributes[n]; if (done.has(a)) { g.setAttribute(n, done.get(a)); continue; }
+        if (!a || a.isInterleavedBufferAttribute || !(a.array instanceof Float32Array)) continue;
+        const S = a.array, N = S.length; let lo = 0, hi = 0; for (let i = 0; i < N; i++) { const v = S[i]; if (v < lo) lo = v; else if (v > hi) hi = v; }
+        if (n == 'normal') { const o = new Int8Array(N); for (let i = 0; i < N; i++) o[i] = Math.round(clamp(S[i], -1, 1) * 127); g.setAttribute(n, new T.BufferAttribute(o, a.itemSize, true)); done.set(a, g.attributes[n]); spent.add(S); }
+        else if (lo >= 0 && hi <= 1) {
+          const isByte = n == 'color' || n == 'splat';
+          const o = isByte ? new Uint8Array(N) : new Uint16Array(N), sc = isByte ? 255 : 65535;
+          for (let i = 0; i < N; i++) o[i] = Math.round(S[i] * sc);
+          g.setAttribute(n, new T.BufferAttribute(o, a.itemSize, true)); done.set(a, g.attributes[n]); spent.add(S);
+        }
+      }
+    });
+    if (LOW) {
+      const used = new Set();
+      scene.traverse(q => { const g = q.geometry; if (g) for (const a of [...Object.values(g.attributes), g.index]) if (a) used.add((a.array || a.data?.array)?.buffer); });
+      for (const a of spent) if (!used.has(a.buffer) && !keepBufs.has(a.buffer)) letGo(a);
+      const up = new Set(), drop0 = new Set();
+      scene.traverse(q => {
+        const g = q.geometry; if (!g || g.userData?.keepCPU) return;
+        for (const a of [...Object.values(g.attributes), g.index]) {
+          if (!a || a.usage != T.StaticDrawUsage || a.isInterleavedBufferAttribute || !a.array || a.array.length <= 600) continue;
+          if (!up.has(a)) {
+            if (a == g.attributes.position) g.boundingSphere || g.computeBoundingSphere();
+            renderer._attributes.update(a, a === g.index ? 2 : 1);
+            up.add(a);
+            if (!keepBufs.has(a.array.buffer)) { drop0.add(a.array); a.array = new a.array.constructor(0); }
+          }
+        }
+      });
+      const stillUsed = new Set();
+      scene.traverse(q => { const g = q.geometry; if (g) for (const a of [...Object.values(g.attributes), g.index]) if (a) stillUsed.add((a.array || a.data?.array)?.buffer); });
+      for (const a of drop0) if (!stillUsed.has(a.buffer) && !keepBufs.has(a.buffer)) letGo(a);
+      await gcHint(80);
+    }
+  }
   // environment capture (rotates with the sun)
   await tick('采集环境光');
   const phi0 = phi;
   {
-    const crt = new T.CubeRenderTarget(256, { type: T.HalfFloatType, generateMipmaps: true, minFilter: T.LinearMipmapLinearFilter });
+    const crt = new T.CubeRenderTarget(LOW ? 128 : 256, { type: T.HalfFloatType, generateMipmaps: true, minFilter: T.LinearMipmapLinearFilter });
     const cc = new T.CubeCamera(1, 16000, crt); P(phi - PI / 2, 4, 90, cc.position);
     sunSprite.visible = false; U.uCamDay.value = 1; scene.updateMatrixWorld(true);
     const hid = []; if (!Q.has('fullenv')) scene.traverse(q => { const m = q.material; if ((q.isMesh || q.isPoints || q.isSprite || q.isLine) && q.visible && (q.isInstancedMesh || !(q == world.meshes.tower || q == world.meshes.glass || m?.name == 'terrain' || m?.name == 'planet' || m?.map == tex.skyway_c || (!m?.fog && (m?.isMeshBasicNodeMaterial || (m?.isPointsNodeMaterial && m.blending == T.AdditiveBlending)))))) { q.visible = false; hid.push(q); } });
@@ -505,9 +584,32 @@ async function main() {
     wOver.update(renderer, 0, 0.016);
     await scenePass.compileAsync(renderer);
     if (Q.has('dbg')) console.log('TICK ' + (performance.now() / 1000).toFixed(1) + ' passes compiled');
-    sh.full = sh.busy = sh.bake = true; sun.shadow.needsUpdate = true; pipe.render(); // (once for real: the shadow map's shaders, and the post chain's)
-    for (const [o, v, f] of all) { o.visible = v; o.frustumCulled = f; }
-    cam.position.copy(p0); cam.quaternion.copy(q0); cam.updateMatrixWorld(); sh.at = [1e9, 1e9]; sh.ready = false; shadowDirty = true; } // (that drew the shadow map from another spot: draw it again)
+    if (LOW) {
+      for (const [o, v, f] of all) { o.visible = v; o.frustumCulled = f; }
+      cam.position.copy(p0); cam.quaternion.copy(q0); cam.updateMatrixWorld();
+      U.uEye.value.copy(cam.position);
+      const p = cam.position, rr = hypot(p.x, p.y);
+      if (landLod) for (const q of landLod) { const n = q.c.distanceTo(p) < 130; q.near.visible = n; q.far.visible = !n; }
+      if (small) { const o = rr > R + 8 || abs(p.z) > HW + 40; for (const q of small) q.m.visible = !o && q.c.distanceTo(p) - q.r < q.d; }
+      updateGrass(cam); setSun();
+      sh.full = sh.busy = sh.bake = true; sun.shadow.needsUpdate = true;
+      // Separate shadowPass and scenePass on Apple TBDR to prevent permanent ~200 MB parameter-buffer doubling
+      scene.updateMatrixWorld();
+      if (shadowN.shadowMap) {
+        sh.full = false; sh.tile = 0; sh.busy = true;
+        for (let t = 0; t < TN * TN; t++) {
+          shadowN.updateShadow({ renderer, scene, camera: cam });
+          if ((t & 3) == 3 || t == TN * TN - 1) await renderer.backend.device.queue.onSubmittedWorkDone();
+        }
+        sun.shadow.needsUpdate = false;
+      }
+      pipe.render();
+      await renderer.backend.device.queue.onSubmittedWorkDone();
+    } else {
+      sh.full = sh.busy = sh.bake = true; sun.shadow.needsUpdate = true; pipe.render();
+      for (const [o, v, f] of all) { o.visible = v; o.frustumCulled = f; }
+      cam.position.copy(p0); cam.quaternion.copy(q0); cam.updateMatrixWorld(); sh.at = [1e9, 1e9]; sh.ready = false; shadowDirty = true;
+    } }
   const drop = new Set(); if (LOW || Q.has('slim')) scene.traverse(q => { const g = q.geometry; if (!g || g.userData?.keepCPU) return; for (const a of [...Object.values(g.attributes), g.index]) if (a && a.usage == T.StaticDrawUsage && !a.isInterleavedBufferAttribute && a.array.length > 600 && renderer.backend.has(a) && renderer.backend.get(a).buffer) { if (a == g.attributes.position) { g.boundingSphere || g.computeBoundingSphere(); } drop.add(a.array); a.array = new a.array.constructor(0); } }); // (and the copies the page itself kept of what the GPU now holds are let go)
   if (drop.size) { const used = new Set(); scene.traverse(q => { const g = q.geometry; if (g) for (const a of [...Object.values(g.attributes), g.index]) if (a) used.add((a.array || a.data?.array)?.buffer); }); for (const a of drop) if (!used.has(a.buffer)) letGo(a); drop.clear(); }
   frames = 0; expo = 1;
@@ -519,9 +621,12 @@ async function main() {
 
   let refit = false; // a new render scale is applied at the start of the next frame: resizing the canvas clears it, and doing that after this frame was drawn would show a black frame
   const HZ = Q.has('hz') && { n: 0, js: 0, dr: 0, t: performance.now(), q: 0, w: 0, el: document.body.appendChild(Object.assign(document.createElement('div'), { style: 'position:fixed;left:8px;top:calc(8px + env(safe-area-inset-top));color:#fff;background:#000a;padding:4px 8px;font:13px/1.5 monospace;z-index:9;pointer-events:none;white-space:pre' })) }; // (?hz: how long a frame takes, and where)
-  const STEP = Q.has('step') && 1 / qn('step', 60); // (?step=60: for filming: a frame only when window.__go asks for it, each a sixtieth of a second; window.__shot then places the camera)
+  const STEP = Q.has('step') && 1 / qn('step', 60), SHSEP = LOW && qn('shsep', 1);
+  let inShadow = false, gpuInFlight = false, gpuGen = 0;
   renderer.setAnimationLoop(now => {
-    if (STEP) { if (!window.__go) return; window.__go--; } const hz0 = HZ && performance.now();
+    if (inShadow) return;
+    if (STEP) { if (!window.__go) return; window.__go--; }
+    const hz0 = HZ && performance.now();
     if (refitAll) { refitAll = refit = false; fit(); } if (refit) { refit = false; const ip = pixRatio(); rescale(min(1, ip / renderer.getPixelRatio())); starMat.uniforms.uPx.value = ip; life.resize(ip, innerHeight); } // (only the passes change size, not the canvas: resizing that too stalled for a moment)
     const dt = STEP ? STEP : Q.has('freeze') ? 0 : clamp((now - last) / 1e3, 0, 0.05); /* (?freeze: time stands still, for exact picture comparisons) */ last = now; tm += dt;
     phi += (Q.get('freeze') == 'sway' ? clamp((now - last0) / 1e3, 0, 0.05) : dt) * TAU / DAY * timeScale; setSun(); last0 = now; /* (?freeze=sway: only the sun goes on, to see its shadows move) */
@@ -594,22 +699,62 @@ async function main() {
       let sd = 1e9; for (const [st] of STEPS) sd = min(sd, hypot(wrap(ct - st) * R, p.z - riverZ(st)));
       audio.update(inside, camDay, wn, sm(60, 8, fd), sm(2.74, 2.82, ctn) * (1 - sm(3.44, 3.5, ctn)) * wn, max(sm(3.5, 3.56, ctn) * (1 - sm(3.98, 4.06, ctn)) * sm(45, 6, abs(p.z - riverZ(ct))), 0.7 * sm(28, 5, sd)), sm(22, 3, bd),
         { boat: raft ? 1 : 0, alt: R - rr - ground(ct, p.z), alpine: biome(ct, 'alpine'), bamboo: biome(ct, 'bamboo'), marsh: biome(ct, 'marsh'), under }); }
-    wOver.update(renderer, tm, dt);
-    const c0_ = performance.now(); pipe.render(); lookOut();
-    if (HZ) { const e_ = performance.now(); HZ.n++; HZ.js += e_ - hz0; HZ.dr += e_ - c0_; if (!HZ.busy) { HZ.busy = 1; renderer.backend.device.queue.onSubmittedWorkDone().then(() => { HZ.busy = 0; HZ.q++; HZ.w += performance.now() - e_; }); }
-      if (e_ - HZ.t > 1500) { const k = HZ.n; HZ.el.textContent = `${(k / (e_ - HZ.t) * 1000).toFixed(0)} fps  ${((e_ - HZ.t) / k).toFixed(1)} ms\njs ${(HZ.js / k).toFixed(1)} (draw ${(HZ.dr / k).toFixed(1)})  gpu wait ${(HZ.w / max(1, HZ.q)).toFixed(1)}\nscale ${dynK} x ${renderer.getPixelRatio().toFixed(2)}  ${innerWidth}x${innerHeight}@${devicePixelRatio}  ao ${lite.ao} mist ${lite.mist}\ncalls ${renderer.info.render.drawCalls}  low ${LOW ? 1 : 0}${BIGT ? ' big' : ''}`; if (Q.has('shot')) document.title = 'ready ' + HZ.el.textContent.replace(/\n/g, ' | '); HZ.n = HZ.js = HZ.dr = HZ.q = HZ.w = 0; HZ.t = e_; } }
-    if (window.__pf) (window.__pf.cpu ||= []).push(performance.now() - c0_); if (Q.has('gpu')) { const q0 = performance.now(); renderer.resolveTimestampsAsync('render').then(() => (window.__gpu ||= []).push([performance.now(), renderer.info.render.timestamp])); renderer.resolveTimestampsAsync('compute').then(() => (window.__gpuC ||= []).push([performance.now(), renderer.info.compute.timestamp])); renderer.backend.device.queue.onSubmittedWorkDone().then(() => (window.__done ||= []).push(performance.now() - q0)); }
-    if (Q.has('auto')) { window.__fc = (window.__fc || 0) + 1; window.__scale = () => ({ dynK, ao: lite.ao, mist: lite.mist, pr: renderer.getPixelRatio() }); } // (to watch the choice being made)
-    if (!Q.has('shot') && !Q.has('dpr') && !document.hidden && (entered && !cine || LOW)) { // the picture's size, chosen from how long frames take (scaler.js). On a touch screen from the title on, and in the arrival too when that runs badly
-      const ad = window.__ad || (window.__ad = Object.assign(scaler(dynK, LOW), { sum: 0, n: 0, t: tm + (LOW ? 1.5 : 0) })); if (tm > ad.t) { ad.sum += min(dt, 0.1); ad.n++; }
-      if (tm - ad.t > (entered ? 2.5 : 1.5)) { const ms = ad.sum / max(1, ad.n) * 1000; ad.sum = ad.n = 0; ad.t = tm;
-        if ((!cine || ms > 24) && ad.feed(ms, tm)) { if (dynK != ad.k) { dynK = ad.k; refit = true; try { localStorage.setItem(KEEP, dynK); } catch (e) {} } if (lite.ao != ad.ao || lite.mist != ad.mist) { lite.ao = ad.ao; lite.mist = ad.mist; lite.set.forEach(f => f()); } } } }
-    if (Q.has('dbg')) { window.__cam = cam; window.__door = door; window.__pose = (a, b, c, d, up = 0) => { fly = false; th = a; z = b; yaw = c; pitch = d; hf = ground(th, z) + up; }; window.__fly = (a, b, h, c, d) => { fly = true; P(a, b, h, cam.position); fq.setFromAxisAngle(AZ, a).multiply(qa.setFromAxisAngle(AY, c)).multiply(qa.setFromAxisAngle(AX, d)); }; window.__life = life; window.__land = { terrain, waterLevel, riverZ, riverW, raftZ, R, ORBS }; window.__scene = scene; window.__sun = sun; window.__sh = sh; window.__dynK = dynK; }
-    if (++frames == 3) document.title = 'ready';
-    if (Q.has('hide') && frames < 30) { const hs = Q.get('hide').split(','); scene.traverse(o => { if (o.isMesh && o.material && o.material.name) { const k = o.material.name; if (hs.some(h => k.startsWith(h))) o.material.visible = false; } }); } // (profiling: hide materials by key)
-    if (Q.has('stats') && frames == 12) { const agg = {}; scene.traverse(o => { if (!o.isMesh || !o.visible) return; const g = o.geometry, n = (g.index ? g.index.count : g.attributes.position.count) / 3 * (o.isInstancedMesh ? o.count : 1), k = (o.material.name || o.material.type) + (o.isInstancedMesh ? '*' : ''); agg[k] = (agg[k] || 0) + n; }); window.__top = Object.entries(agg).sort((x, y) => y[1] - x[1]).slice(0, 12).map(([k, n]) => k + '=' + (n / 1e6).toFixed(2) + 'M').join(' '); console.log('TOP ' + Object.entries(agg).sort((x, y) => y[1] - x[1]).slice(0, 9).map(([k, n]) => k + '=' + (n / 1e6).toFixed(2) + 'M').join(' ')); }
-    if (Q.has('stats')) { const pf = window.__pf || (window.__pf = { t: [], calls: 0, tris: 0 }); pf.t.push(performance.now()); if (pf.t.length > 240) pf.t.shift(); pf.calls = renderer.info.render.drawCalls; pf.tris = renderer.info.render.triangles; }
-    if (Q.has('stats')) { if (frames == 12) console.log('STATS calls=' + renderer.info.render.calls + ' tris=' + renderer.info.render.triangles + ' px=' + Math.round(innerWidth * innerHeight * renderer.getPixelRatio() ** 2)); renderer.info.reset(); }
+    U.uEye.value.copy(cam.position);
+    const afterRender = c0_ => {
+      if (HZ) { const e_ = performance.now(); HZ.n++; HZ.js += e_ - hz0; HZ.dr += e_ - c0_; if (!HZ.busy) { HZ.busy = 1; renderer.backend.device.queue.onSubmittedWorkDone().then(() => { HZ.busy = 0; HZ.q++; HZ.w += performance.now() - e_; }); }
+        if (e_ - HZ.t > 1500) { const k = HZ.n; HZ.el.textContent = `${(k / (e_ - HZ.t) * 1000).toFixed(0)} fps  ${((e_ - HZ.t) / k).toFixed(1)} ms\njs ${(HZ.js / k).toFixed(1)} (draw ${(HZ.dr / k).toFixed(1)})  gpu wait ${(HZ.w / max(1, HZ.q)).toFixed(1)}\nscale ${dynK} x ${renderer.getPixelRatio().toFixed(2)}  ${innerWidth}x${innerHeight}@${devicePixelRatio}  ao ${lite.ao} mist ${lite.mist}\ncalls ${renderer.info.render.drawCalls}  low ${LOW ? 1 : 0}${BIGT ? ' big' : ''}`; if (Q.has('shot')) document.title = 'ready ' + HZ.el.textContent.replace(/\n/g, ' | '); HZ.n = HZ.js = HZ.dr = HZ.q = HZ.w = 0; HZ.t = e_; } }
+      if (window.__pf) (window.__pf.cpu ||= []).push(performance.now() - c0_); if (Q.has('gpu')) { const q0 = performance.now(); renderer.resolveTimestampsAsync('render').then(() => (window.__gpu ||= []).push([performance.now(), renderer.info.render.timestamp])); renderer.resolveTimestampsAsync('compute').then(() => (window.__gpuC ||= []).push([performance.now(), renderer.info.compute.timestamp])); renderer.backend.device.queue.onSubmittedWorkDone().then(() => (window.__done ||= []).push(performance.now() - q0)); }
+      if (Q.has('auto')) { window.__fc = (window.__fc || 0) + 1; window.__scale = () => ({ dynK, ao: lite.ao, mist: lite.mist, pr: renderer.getPixelRatio() }); } // (to watch the choice being made)
+      if (!Q.has('shot') && !Q.has('dpr') && !document.hidden && (entered && !cine || LOW)) { // the picture's size, chosen from how long frames take (scaler.js). On a touch screen from the title on, and in the arrival too when that runs badly
+        const ad = window.__ad || (window.__ad = Object.assign(scaler(dynK, LOW), { sum: 0, n: 0, t: tm + (LOW ? 1.5 : 0) })); if (tm > ad.t) { ad.sum += min(dt, 0.1); ad.n++; }
+        if (tm - ad.t > (entered ? 2.5 : 1.5)) { const ms = ad.sum / max(1, ad.n) * 1000; ad.sum = ad.n = 0; ad.t = tm;
+          if ((!cine || ms > 24) && ad.feed(ms, tm)) { if (dynK != ad.k) { dynK = ad.k; refit = true; try { localStorage.setItem(KEEP, dynK); } catch (e) {} } if (lite.ao != ad.ao || lite.mist != ad.mist) { lite.ao = ad.ao; lite.mist = ad.mist; lite.set.forEach(f => f()); } } } }
+      if (Q.has('dbg')) { window.__cam = cam; window.__door = door; window.__pose = (a, b, c, d, up = 0) => { fly = false; th = a; z = b; yaw = c; pitch = d; hf = ground(th, z) + up; }; window.__fly = (a, b, h, c, d) => { fly = true; P(a, b, h, cam.position); fq.setFromAxisAngle(AZ, a).multiply(qa.setFromAxisAngle(AY, c)).multiply(qa.setFromAxisAngle(AX, d)); }; window.__life = life; window.__land = { terrain, waterLevel, riverZ, riverW, raftZ, R, ORBS }; window.__scene = scene; window.__sun = sun; window.__sh = sh; window.__dynK = dynK; }
+      if (++frames == 3) document.title = 'ready';
+      if (Q.has('hide') && frames < 30) { const hs = Q.get('hide').split(','); scene.traverse(o => { if (o.isMesh && o.material && o.material.name) { const k = o.material.name; if (hs.some(h => k.startsWith(h))) o.material.visible = false; } }); } // (profiling: hide materials by key)
+      if (Q.has('stats') && frames == 12) { const agg = {}; scene.traverse(o => { if (!o.isMesh || !o.visible) return; const g = o.geometry, n = (g.index ? g.index.count : g.attributes.position.count) / 3 * (o.isInstancedMesh ? o.count : 1), k = (o.material.name || o.material.type) + (o.isInstancedMesh ? '*' : ''); agg[k] = (agg[k] || 0) + n; }); window.__top = Object.entries(agg).sort((x, y) => y[1] - x[1]).slice(0, 12).map(([k, n]) => k + '=' + (n / 1e6).toFixed(2) + 'M').join(' '); console.log('TOP ' + Object.entries(agg).sort((x, y) => y[1] - x[1]).slice(0, 9).map(([k, n]) => k + '=' + (n / 1e6).toFixed(2) + 'M').join(' ')); }
+      if (Q.has('stats')) { const pf = window.__pf || (window.__pf = { t: [], calls: 0, tris: 0 }); pf.t.push(performance.now()); if (pf.t.length > 240) pf.t.shift(); pf.calls = renderer.info.render.drawCalls; pf.tris = renderer.info.render.triangles; }
+      if (Q.has('stats')) { if (frames == 12) console.log('STATS calls=' + renderer.info.render.calls + ' tris=' + renderer.info.render.triangles + ' px=' + Math.round(innerWidth * innerHeight * renderer.getPixelRatio() ** 2)); renderer.info.reset(); }
+    };
+    if (SHSEP && !STEP && sun.shadow.needsUpdate && shadowN.shadowMap) {
+      // Gate re-entry via inShadow; resize (refitAll) and dynK (refit) only run at the top of the next tick
+      inShadow = true; sun.shadow.needsUpdate = false; ++gpuGen;
+      const q = renderer.backend.device.queue;
+      (async () => {
+        try {
+          if (gpuInFlight) await q.onSubmittedWorkDone();
+          scene.updateMatrixWorld();
+          if (sh.full || !sh.ready) {
+            sh.full = false; sh.tile = 0; sh.busy = true;
+            for (let t = 0; t < TN * TN; t++) {
+              shadowN.updateShadow({ renderer, scene, camera: cam });
+              if ((t & 3) == 3 || t == TN * TN - 1) await q.onSubmittedWorkDone();
+            }
+          } else {
+            shadowN.updateShadow({ renderer, scene, camera: cam });
+            await q.onSubmittedWorkDone();
+          }
+          wOver.update(renderer, tm, dt);
+          const c0_ = performance.now(); pipe.render(); lookOut();
+          afterRender(c0_);
+          gpuInFlight = true;
+          await q.onSubmittedWorkDone();
+        } catch (e) {
+          console.error(e);
+        } finally {
+          gpuInFlight = false; inShadow = false;
+        }
+      })();
+    } else {
+      wOver.update(renderer, tm, dt);
+      const c0_ = performance.now(); pipe.render(); lookOut();
+      afterRender(c0_);
+      if (SHSEP && !STEP) {
+        gpuInFlight = true;
+        const g_ = ++gpuGen;
+        renderer.backend.device.queue.onSubmittedWorkDone().then(() => { if (gpuGen === g_) gpuInFlight = false; });
+      }
+    }
   });
 }
 main().catch(e => { console.error(e, e.stack); intro.classList.add('err'); prog.textContent = '出错了：' + e.message; });
