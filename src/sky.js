@@ -30,12 +30,14 @@ export function buildSky(scene, tex) {
   const sun = new T.Sprite(new T.SpriteMaterial({ map: new T.CanvasTexture(sc), color: new T.Color(16, 15, 13), blending: T.AdditiveBlending, depthWrite: false, fog: false, transparent: true }));
   sun.position.copy(sunDir).multiplyScalar(D); sun.scale.setScalar(360); sky.add(sun); // (a far star: the sun of this land hangs in its middle)
   // planet + rings
-  const WORLD = { key: 'planet', tsl: { setup: n => realLight(n, 0.04) } }; // (the worlds outside: plainly lit, their night sides all but black)
+  // a faint warm glow from the ship's side on the worlds' dark halves, so their bands still show (it was a lamp of its own once, worked out for every material in the scene)
+  const ember = (n, c) => { n.emissiveNode = c.mul(vec3(1, 0.644, 0.323)).mul(0.0955).mul(dot(normalWorld, normalize(positionWorld.negate())).max(0)); return n; };
+  const WORLD = { key: 'planet', tsl: { setup: n => { realLight(n, 0.04); return ember(n, texture(n.map).rgb); } } }; // (the worlds outside: plainly lit, their night sides all but black)
   // (the gas giant: its cloud tops darken and redden toward the limb, where one looks through more of its air, and glow amber along the line of dusk)
   const GIANT = { key: 'planet', tsl: { setup: n => { realLight(n, 0.04); const mu = dot(normalWorld, normalize(cameraPosition.sub(positionWorld))).clamp(0, 1), l = dot(normalWorld, U.uSunS); n.colorNode = vec4(texture(n.map).rgb.mul(mix(vec3(0.46, 0.4, 0.38), vec3(1), pow(mu, 0.5))).mul(mix(vec3(1.05, 0.6, 0.38), vec3(1), smoothstep(0, 0.32, l))), 1);
     // the rings' shadow across the clouds: toward the sun from here, does the light cross the rings, and how thick are they there
     const c = modelWorldMatrix.mul(vec4(0, 0, 0, 1)).xyz, pole = normalize(modelWorldMatrix.mul(vec4(0, 1, 0, 0)).xyz), q = positionWorld.sub(c), dn = dot(U.uSunS, pole), t = dot(q, pole).negate().div(select(abs_(dn).lessThan(1e-3), float(1e-3), dn)), rr = length(q.add(U.uSunS.mul(t))).sub(PR * RI).div(PR * (RO - RI));
-    const a = texture(rt, vec2(rr.clamp(0, 1), 0.5)).a.mul(t.greaterThan(0).select(float(1), float(0))).mul(smoothstep(0, 0.02, rr)).mul(smoothstep(0.98, 1, rr).oneMinus()); n.colorNode = vec4(pow(n.colorNode.rgb, vec3(1.25)).mul(0.86).mul(a.mul(0.75).oneMinus()), 1); return n; } } };
+    const a = texture(rt, vec2(rr.clamp(0, 1), 0.5)).a.mul(t.greaterThan(0).select(float(1), float(0))).mul(smoothstep(0, 0.02, rr)).mul(smoothstep(0.98, 1, rr).oneMinus()); n.colorNode = vec4(pow(n.colorNode.rgb, vec3(1.25)).mul(0.86).mul(a.mul(0.75).oneMinus()), 1); return ember(n, n.colorNode.rgb); } } };
   // the planet's own shadow across its rings
   const RINGM = { key: 'planet', tsl: { setup: n => { realLight(n, 0.04); const c = modelWorldMatrix.mul(vec4(0, 0, 0, 1)).xyz, q = positionWorld.sub(c), d = dot(q, U.uSunS), off = length(q.sub(U.uSunS.mul(d))), sh = smoothstep(PR * 0.97, PR * 1.03, off).oneMinus().mul(smoothstep(0, PR * 0.2, d.negate())); const tx = texture(n.map); n.colorNode = vec4(tx.rgb.mul(sh.mul(0.94).oneMinus()), tx.a); return n; } } };
   const worlds = new T.Group(); sky.add(worlds); // (turned, by face, so the planet stands behind the ship as the flight comes in)

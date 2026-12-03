@@ -126,23 +126,26 @@ export const brass = (hi = 1) => ({
 // (smoothstep with its edges reversed is undefined in WGSL: every falling ramp is written 1 - smoothstep)
 function paintFog(builder, out, o) {
   const f = builder.scene && builder.scene.fog; if (!f || !(f.isFogExp2 || f.isFog)) return out;
-  const dens = reference('density', 'float', f), p = vWp, z = positionView.z.negate(), e = sunE(p), inn = insideF(p), K = U.uFogK, PT = !(o.real || o.key == 'planet'); // (true materials: without the paint's air)
-  const hg = float(R).sub(length(p.xy)), mr = U.uAlp.mul(6).add(10);
-  const mb = U.uAlp.mul(0.5).add(0.34).mul(float(1).sub(smoothstep(2, mr, abs(hg.sub(30).sub(vn(p.mul(0.02).add(U.uTime.mul(0.01))).mul(6)))))).mul(vn(p.mul(0.035).add(vec3(U.uTime.mul(0.02), 0, 0)))).mul(step(abs(hg.sub(30)), 23)); // (the noise only inside the band's reach)
-  const mist = float(1).sub(exp(z.mul(-0.007))).mul(smoothstep(-1.5, 9, hg).oneMinus().mul(0.42).add(mb)).mul(inn);
-  const nm = o.noMist === 0 ? 0 : o.noMist ? 0.25 : 1;
-  let ff = float(1).sub(exp(dens.mul(dens).mul(z).mul(z).negate())).oneMinus().mul(float(1).sub(mist.mul(nm))).oneMinus();
-  ff = min(ff, PT ? 0.22 : 0.62).mul(mix(float(1), K, inn));
-  const fd = mix(smoothstep(-0.3, 0.45, e), U.uCamDay, 0.35), sg = pow(max(dot(normalize(p.sub(cameraPosition)), U.uSun), 0), 3);
-  let fgc = mix(vec3(U.uFogDay), PT ? vec3(0.3, 0.46, 0.66) : vec3(0.5, 0.62, 0.78), smoothstep(120, 520, z).mul(PT ? 0.9 : 0.6)); if (PT) fgc = mix(fgc, vec3(0.42, 0.56, 0.7), smoothstep(60, 260, z));
-  const c = out.rgb.toVar(), lm = v => dot(v, vec3(0.3, 0.6, 0.1));
-  { const ap = inn.mul(float(1).sub(exp(z.mul(-0.0013)))).mul(K), air = mix(vec3(0.02, 0.035, 0.07), mix(vec3(0.6, 0.74, 0.92), vec3(U.uFogDay), 0.35), fd), l = lm(c);
-    c.assign(mix(mix(c, vec3(l), ap.mul(0.2)), PT ? air.mul(vec3(0.62, 0.8, 1)) : air, ap.mul(PT ? 0.28 : 0.45))); } // distance cools and fades a little
-  if (PT) { const lay = inn.mul(smoothstep(90, 480, z)).mul(0.4).mul(K), l = lm(c), cc = mix(vec3(l), c, 1.25);
-    c.assign(mix(c, cc.mul(mix(vec3(0.6, 0.66, 0.8), vec3(0.86, 0.95, 1.1), fd)).add(mix(vec3(0, 0.01, 0.03), vec3(0.04, 0.08, 0.14), fd)), lay)); } // far land a little bluer and lighter but more saturated, so regions keep their colour
-  if (PT) { const aw = inn.mul(smoothstep(120, 480, z)).mul(K), hz = mix(vec3(U.uFogNight).mul(1.5), mix(vec3(0.76, 0.78, 0.9), vec3(U.uFogDay).mul(1.15), 0.2), fd), l2 = lm(c);
-    c.assign(mix(c, mix(mix(c, vec3(l2), 0.35), hz, 0.55), aw)); } // watercolour distance: everything melts toward a pale, faintly violet air
-  c.assign(mix(c, mix(vec3(U.uFogNight), fgc.mul(0.8).add(vec3(0.5, 0.3, 0.12).mul(sg).mul(smoothstep(0.25, 0.7, e).oneMinus())), fd), ff));
+  const p = vWp, inn = insideF(p), K = U.uFogK, c = out.rgb.toVar();
+  If(K.greaterThan(0.001).or(inn.lessThan(0.5)), () => {
+    const dens = reference('density', 'float', f), z = positionView.z.negate(), e = sunE(p), PT = !(o.real || o.key == 'planet'); // (true materials: without the paint's air)
+    const hg = float(R).sub(length(p.xy)), mr = U.uAlp.mul(6).add(10);
+    const mb = U.uAlp.mul(0.5).add(0.34).mul(float(1).sub(smoothstep(2, mr, abs(hg.sub(30).sub(vn(p.mul(0.02).add(U.uTime.mul(0.01))).mul(6)))))).mul(vn(p.mul(0.035).add(vec3(U.uTime.mul(0.02), 0, 0)))).mul(step(abs(hg.sub(30)), 23)); // (the noise only inside the band's reach)
+    const mist = float(1).sub(exp(z.mul(-0.007))).mul(smoothstep(-1.5, 9, hg).oneMinus().mul(0.42).add(mb)).mul(inn);
+    const nm = o.noMist === 0 ? 0 : o.noMist ? 0.25 : 1;
+    let ff = float(1).sub(exp(dens.mul(dens).mul(z).mul(z).negate())).oneMinus().mul(float(1).sub(mist.mul(nm))).oneMinus();
+    ff = min(ff, PT ? 0.22 : 0.62).mul(mix(float(1), K, inn));
+    const fd = mix(smoothstep(-0.3, 0.45, e), U.uCamDay, 0.35), sg = pow(max(dot(normalize(p.sub(cameraPosition)), U.uSun), 0), 3);
+    let fgc = mix(vec3(U.uFogDay), PT ? vec3(0.3, 0.46, 0.66) : vec3(0.5, 0.62, 0.78), smoothstep(120, 520, z).mul(PT ? 0.9 : 0.6)); if (PT) fgc = mix(fgc, vec3(0.42, 0.56, 0.7), smoothstep(60, 260, z));
+    const lm = v => dot(v, vec3(0.3, 0.6, 0.1));
+    { const ap = inn.mul(float(1).sub(exp(z.mul(-0.0013)))).mul(K), air = mix(vec3(0.02, 0.035, 0.07), mix(vec3(0.6, 0.74, 0.92), vec3(U.uFogDay), 0.35), fd), l = lm(c);
+      c.assign(mix(mix(c, vec3(l), ap.mul(0.2)), PT ? air.mul(vec3(0.62, 0.8, 1)) : air, ap.mul(PT ? 0.28 : 0.45))); } // distance cools and fades a little
+    if (PT) { const lay = inn.mul(smoothstep(90, 480, z)).mul(0.4).mul(K), l = lm(c), cc = mix(vec3(l), c, 1.25);
+      c.assign(mix(c, cc.mul(mix(vec3(0.6, 0.66, 0.8), vec3(0.86, 0.95, 1.1), fd)).add(mix(vec3(0, 0.01, 0.03), vec3(0.04, 0.08, 0.14), fd)), lay)); } // far land a little bluer and lighter but more saturated, so regions keep their colour
+    if (PT) { const aw = inn.mul(smoothstep(120, 480, z)).mul(K), hz = mix(vec3(U.uFogNight).mul(1.5), mix(vec3(0.76, 0.78, 0.9), vec3(U.uFogDay).mul(1.15), 0.2), fd), l2 = lm(c);
+      c.assign(mix(c, mix(mix(c, vec3(l2), 0.35), hz, 0.55), aw)); } // watercolour distance: everything melts toward a pale, faintly violet air
+    c.assign(mix(c, mix(vec3(U.uFogNight), fgc.mul(0.8).add(vec3(0.5, 0.3, 0.12).mul(sg).mul(smoothstep(0.25, 0.7, e).oneMinus())), fd), ff));
+  });
   return vec4(c, out.a);
 }
 

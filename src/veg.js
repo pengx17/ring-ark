@@ -102,9 +102,24 @@ export function buildVeg(scene, tex, colliders, blocked) {
   const seat = (t, z, sc) => { let g = terrain(t, z); for (let k = 0; k < 6; k++) { const a = k / 6 * TAU; g = min(g, terrain(t + cos(a) * sc * 0.8 / R, z + sin(a) * sc * 0.8)); } return g - 0.1 * sc; };
   const TILT = new T.Matrix4(), EUL = new T.Euler(), STR = new T.Matrix4();
   const placed = [], TYPEG = new Map();
+  const PC = 8, PN = floor(TAU * R / PC), PS = TAU * R / PN, PZ = Math.ceil(2 * HW / PC) + 2, PGRID = Array.from({ length: PN * PZ }, () => []);
+  const pCell = (t, z) => [floor((((t % TAU) + TAU) % TAU) * R / PS) % PN, max(0, min(PZ - 1, floor((z + HW) / PC) + 1))];
+  const addPlaced = (t, z) => { const p = [t, z]; placed.push(p); const [ix, iz] = pCell(t, z); PGRID[ix * PZ + iz].push(p); };
   // the way from a new tree to its nearest neighbour already planted, turned about: a tree leans away from the one beside it, so two trunks never meet in a Λ or cross in an X
-  const awayA = (t, z) => { let bd = 7, ba = null; for (const p of placed) { const du = wrap(t - p[0]) * R, dz = z - p[1], d = hypot(du, dz); if (d > 0.01 && d < bd) { bd = d; ba = Math.atan2(dz, du); } } return ba == null ? null : ba + (r() - 0.5) * 0.8; };
-  const ok = (t, z, minD) => { for (const p of placed) if (abs(wrap(t - p[0])) * R < minD && abs(z - p[1]) < minD && hypot(wrap(t - p[0]) * R, z - p[1]) < minD) return false; return true; };
+  const awayA = (t, z) => {
+    const [ix, iz] = pCell(t, z); let bd = 7, ba = null;
+    for (let di = -1; di <= 1; di++) { const gx = ((ix + di + PN) % PN) * PZ;
+      for (let dj = -1; dj <= 1; dj++) { const jz = iz + dj; if (jz < 0 || jz >= PZ) continue;
+        for (const p of PGRID[gx + jz]) { const du = wrap(t - p[0]) * R, dz = z - p[1], d = hypot(du, dz); if (d > 0.01 && d < bd) { bd = d; ba = Math.atan2(dz, du); } } } }
+    return ba == null ? null : ba + (r() - 0.5) * 0.8;
+  };
+  const ok = (t, z, minD) => {
+    const [ix, iz] = pCell(t, z), cr = Math.ceil(minD / PC);
+    for (let di = -cr; di <= cr; di++) { const gx = ((ix + di + PN) % PN) * PZ;
+      for (let dj = -cr; dj <= cr; dj++) { const jz = iz + dj; if (jz < 0 || jz >= PZ) continue;
+        for (const p of PGRID[gx + jz]) if (abs(wrap(t - p[0])) * R < minD && abs(z - p[1]) < minD && hypot(wrap(t - p[0]) * R, z - p[1]) < minD) return false; } }
+    return true;
+  };
   let tries = 0;
   while (placed.length < (LOW ? 3000 : 9000) && tries++ < 600000) {
     const t = r() * TAU, z = (r() * 2 - 1) * (HW - 1.5);
@@ -142,7 +157,7 @@ export function buildVeg(scene, tex, colliders, blocked) {
       if (!pine && aut < 0.4) { let top = true; for (let q = 0; q < 6; q++) { const a = q / 6 * TAU; if (terrain(t + cos(a) * 6 / R, z + sin(a) * 6) > h + 0.8) { top = false; break; } } if (top) continue; } }
     if (bA > 0.4 && hw > 17) continue; // tree line: the snowy tops stay bare // soil does not hold a big tree on a cliff, and trees do not stand in water
     if (pine && r() < 0.35) continue;
-    placed.push([t, z]);
+    addPlaced(t, z);
     const spN = Math.min(0.999, Math.max(0, 0.5 + 0.9 * fbm(x * 0.025 + 500, y * 0.025, z * 0.025, 2) + 0.12 * (r() - 0.5)));
     let k; { // the species and form follow the ground; neighbours alike (slow noise picks among the variants)
       const by = f => kinds.filter(q => q.form == f), pickF = f => { const a = by(f); return a.length ? a[floor(spN * a.length) % a.length] : null; };
@@ -165,7 +180,7 @@ export function buildVeg(scene, tex, colliders, blocked) {
     colliders.push({ t, z, r: k.rad * scS + 0.1 });
   }
   { // a lone old tree on a rise in the meadow, seen from far off
-    let b = null; for (let t = 1.2; t < 1.66; t += 0.005) for (let z = pathZ(t) + 16; z < HW - 24; z += 2.5) { const h = terrain(t, z); if (slopeDeg(t, z) > 14 || blocked(t, z, 12) || placed.some(p => hypot(wrap(t - p[0]) * R, z - p[1]) < 9)) continue; if (!b || h > b.h) b = { t, z, h }; }
+    let b = null; for (let t = 1.2; t < 1.66; t += 0.005) for (let z = pathZ(t) + 16; z < HW - 24; z += 2.5) { const h = terrain(t, z); if (slopeDeg(t, z) > 14 || blocked(t, z, 12) || !ok(t, z, 9)) continue; if (!b || h > b.h) b = { t, z, h }; }
     if (b) { const k = kinds.find(q => q.form == 'old'), S = 2.1; k.list.push(frame(b.t, b.z, b.h - 0.2, 0.7, S).clone()); colliders.push({ t: b.t, z: b.z, r: k.rad * S + 0.2 }); stamp(b.t, b.z, 9, 0.5, 0.35); } }
   const atTemple = (t, z) => abs(wrap(t - 3.74)) < 0.075 && z > -22 && z < 6; // (the bare rock the hanging temple stands against)
   const walls = t => { const b = wrap(t - TD); return inGorge(t) || (b > -0.36 && b < 0.12) || gorgeM(t) > 0.5 || (b > 0.008 && b < 0.07); }; // (the gorge, and the river's last reach before the pump station: deep between rock)

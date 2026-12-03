@@ -54,9 +54,13 @@ async function main() {
   // The Witness uses no surface textures: walls, timber, roofs and paving are plain colour, the life in them from the light (and a slow
   // drift of warm and cool over a wall, so it is never dead flat: macro 'plain'). Each surface takes its photo texture's average colour,
   // so it keeps its tone; only the ship's outer metal keeps its maps
-  const avgOf = t => { const c = document.createElement('canvas'); c.width = c.height = 16; const x = c.getContext('2d'); x.drawImage(t.image, 0, 0, 16, 16); const d = x.getImageData(0, 0, 16, 16).data; let r = 0, g = 0, b = 0; for (let i = 0; i < d.length; i += 4) { r += d[i]; g += d[i + 1]; b += d[i + 2]; }
-    return new T.Color().setRGB(r / 256 / 255, g / 256 / 255, b / 256 / 255, T.SRGBColorSpace); };
-  const plain = (n, o = {}, p) => S({ roughness: 1, vertexColors: true, ...o, color: (o.color ? new T.Color(o.color) : new T.Color()).multiply(avgOf(tex[n + '_c'])) }, { macro: 'plain', ...p });
+  const PLAIN_AVG = {
+    beam: [0.3993, 0.2688, 0.1901], pave: [0.4945, 0.4644, 0.3646], plank: [0.3138, 0.2727, 0.2235],
+    roof: [0.2192, 0.2098, 0.2030], shingle: [0.4000, 0.3491, 0.2684], siding: [0.2930, 0.2397, 0.1913],
+    stone: [0.5003, 0.4689, 0.3415], lime: [0.7473, 0.7509, 0.7318], slab: [0.4858, 0.4978, 0.4950],
+    bark: [0.5418, 0.4779, 0.3171],
+  };
+  const plain = (n, o = {}, p) => S({ roughness: 1, vertexColors: true, ...o, color: (o.color ? new T.Color(o.color) : new T.Color()).multiply(new T.Color().setRGB(...PLAIN_AVG[n], T.SRGBColorSpace)) }, { macro: 'plain', ...p });
   const real = (n, o) => { const m = { map: tex[n + '_c'], normalMap: tex[n + '_n'], roughnessMap: tex[n + '_r'], roughness: 1, vertexColors: true, ...o }; if (tex[n + '_a']) m.aoMap = tex[n + '_a']; return S(m, { macro: true, real: true }); };
   const mats = { // (key, real and macro 'plain' are drawn by the hooks of dressMats, tsl_props.js, which buildWorld runs)
     bamcard: clumpCardMat(7), // (the village clumps' soft canopy: merged world-space, so the unswayed kind)
@@ -126,10 +130,6 @@ async function main() {
   Object.assign(sun.shadow.camera, { left: -SH, right: SH, top: SH, bottom: -SH, near: 50, far: 1500 });
   sun.shadow.bias = -0.0002; sun.shadow.normalBias = SH < 100 ? 0.075 : 0.1; sun.shadow.radius = 1.6; sun.shadow.blurSamples = 12; // soft-edged shadows, so a crown's shadow is a soft pool, not a scatter of specks
   scene.add(sun, sun.target);
-  const hubLight = new T.PointLight(0xffd29a, 0.3, 0, 0); scene.add(hubLight);
-  const boatLight = new T.PointLight(0xffc78a, 0, 45, 1.1); scene.add(boatLight); boatLight.layers.enable(1);
-  const pool = [0, 1, 2, 3].map(() => { const l = new T.PointLight(0xffc78a, 0, 22, 1.6); scene.add(l); return l; });
-  for (const l of [boatLight, ...pool]) l.userData.lamp = 1; // (see lampGate)
 
   // colliders -> bins
   const NB = 128, bins = [...Array(NB)].map(() => []);
@@ -147,7 +147,7 @@ async function main() {
   const sh = { busy: false, full: true, tile: 0, ready: false, c: [0, 0], at: [1e9, 1e9] }, TN = 4, shadowN = shadowTSL(sun, sun.shadow); sun.shadow.shadowNode = shadowN;
   const FW = qn('fm', LOW ? 0 : 8192), FH = FW / 8, VH = 132, LEN = TAU * R, HB = -10, HT = 118, /* (what floats higher, by the star itself, would lay a quarter of the ring in its shade: it casts none) */ fr = { ready: false }, sgn = renderer.reversedDepthBuffer ? 1 : -1;
   const front2 = new T.DepthTexture(max(1, FW), max(1, FH)); front2.minFilter = front2.magFilter = T.LinearFilter; front2.wrapS = T.RepeatWrapping; front2.compareFunction = front.compareFunction;
-  const rt2 = FW ? new T.RenderTarget(FW, FH, { format: T.RedFormat, depthTexture: new T.DepthTexture(FW, FH) }) : null; if (rt2) rt2.depthTexture.compareFunction = front.compareFunction;
+  const rt2 = FW ? new T.RenderTarget(FW, FH, { format: T.RGBAFormat, depthTexture: new T.DepthTexture(FW, FH) }) : null; if (rt2) rt2.depthTexture.compareFunction = front.compareFunction;
   const uNear = uniform(new T.Vector3(0, 0, SH)), uFarOn = uniform(0), uDraw = uniform(new T.Vector4()), uDrawH = uniform(new T.Vector2(1, 1)); // (the near map's middle and half its breadth; what is being drawn: its middle and half its breadths)
   { // every caster drawn straight into the unrolled map; what lies on the far side of the ring is put out of reach (a triangle must not be stretched across the seam)
     const m = new T.NodeMaterial(); m.colorNode = vec4(0, 0, 0, 1); m.isShadowPassMaterial = true; m.name = 'ShadowMaterial'; m.blending = T.NoBlending; m.fog = false; shadowN.getShadowMaterial = () => m;
@@ -283,7 +283,7 @@ async function main() {
     const crt = new T.CubeRenderTarget(256, { type: T.HalfFloatType, generateMipmaps: true, minFilter: T.LinearMipmapLinearFilter });
     const cc = new T.CubeCamera(1, 16000, crt); P(phi - PI / 2, 4, 90, cc.position);
     sunSprite.visible = false; U.uCamDay.value = 1; scene.updateMatrixWorld(true);
-    const hid = []; if (LOW || Q.has('lowenv')) scene.traverse(q => { if (q.isInstancedMesh && q.visible) { q.visible = false; hid.push(q); } }); // (on a phone the sky's light is taken without the plants: six more views of each of them were six more sets of the GPU's buffers, and it ran out of room)
+    const hid = []; if (!Q.has('fullenv')) scene.traverse(q => { if (q.isInstancedMesh && q.visible) { q.visible = false; hid.push(q); } }); // skip instanced foliage/rocks during 256px env capture to avoid compiling ~40 extra non-MRT pipelines
     cc.update(renderer, scene); sunSprite.visible = true; for (const q of hid) q.visible = true;
     scene.environment = crt.texture; scene.environmentIntensity = 0.55;
   }
@@ -452,7 +452,6 @@ async function main() {
   }
   const SENS = 0.0016 * qn('sens', 1);
   const K = (a, b) => (keys[a] ? 1 : 0) - (keys[b] ? 1 : 0);
-  const lampD = world.lamps.map(() => 0);
   if (Q.has('walk')) keys[Q.get('walk')] = 1;
   { // every shader is compiled now, behind the loading screen, for the targets it is really drawn to: the scene's own pass, the water's, the shadow
     // map. (Compiled for the canvas instead they were all made again in flight, as each thing came into sight; on Windows each took a long moment)
@@ -518,7 +517,7 @@ async function main() {
     }
     const p = cam.position, rr = hypot(p.x, p.y), inside = rr < R + 3 && abs(p.z) < HW + 1, ct = Math.atan2(p.x, -p.y);
     const e = sunAt(ct), camDay = inside ? sm(-0.08, 0.3, e) : 0.5; gE.value += ((inside ? e : 0.5) - gE.value) * min(1, dt * 2);
-    U.uCamDay.value = camDay; hubLight.intensity = inside ? lerp(0.3, 0.12, camDay) : 0.3; air.visible = inside; air.material.uniforms.uE.value = e; air.material.uniforms.uUp.value.set(-sin(ct), cos(ct), 0);
+    U.uCamDay.value = camDay; air.visible = inside; air.material.uniforms.uE.value = e; air.material.uniforms.uUp.value.set(-sin(ct), cos(ct), 0);
     const under = inside && R - rr < waterLevel(ct, p.z) - 0.02 && abs(p.z - riverZ(ct)) < riverW(ct) + 3.5;
     scene.fog.density = under ? 0.085 : inside ? 0.0017 : 0.00002; U.uFogK.value = under ? 1 : 0; // (no haze in the drum: the far side seen clear)
     if (under != wasUnder) { wasUnder = under; U.uFogNight.value.copy(under ? fogUWn : fogN0); }
@@ -533,18 +532,6 @@ async function main() {
     expo += ((inside ? lerp(1.4, 1.2, camDay) : 1.0) - expo) * min(1, dt * 1.5);
     renderer.toneMappingExposure = expo * EXK;
     starMat.uniforms.uB.value = inside ? lerp(1.3, 0.9, camDay) : 1.2;
-    // nearest lamps get real lights
-    for (let i = 0; i < world.lamps.length; i++) lampD[i] = world.lamps[i].p.distanceToSquared(p);
-    const used = [];
-    for (const l of pool) {
-      let bi = -1, bd = 60 * 60;
-      for (let i = 0; i < lampD.length; i++) if (lampD[i] < bd && !used.includes(i)) { bd = lampD[i]; bi = i; }
-      if (bi < 0) { l.intensity = 0; continue; }
-      used.push(bi); const L = world.lamps[bi], night = 1 - sm(0.02, 0.22, sunAt(L.t));
-      l.position.copy(L.p); l.intensity = (L.big ? 200 : 22) * (L.w || 1) * night * (1 - sm(35, 60, Math.sqrt(bd))); l.distance = L.big ? 60 : 22;
-    }
-    { const on = raftBoat.visible; boatLight.intensity = on ? 40 * (1 - sm(-0.04, 0.1, sunAt(th))) : 0; /* (lit as the light goes, and soft: at dusk it no longer bleaches the bank) */ if (on) boatLight.position.set(0, 1.45, 2.95).applyMatrix4(raftBoat.matrix); /* (at its lantern) */ }
-    U.uLamps.value = boatLight.intensity > 0.01 || pool.some(l => l.intensity > 0.01) ? 1 : 0; // (by day, all dark, the shaders skip them)
     for (const a of world.anim) a(tm);
     life.update(tm, phi, raftBoat.visible ? { t: th + 1.5 / R, z } : null, cam.position);
     if (updateGrass(cam)) shadowDirty = true; // (a detail switch changes what casts: redrawn with the next rate-limited redraw, not at once)
