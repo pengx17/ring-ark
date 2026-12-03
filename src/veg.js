@@ -1,6 +1,7 @@
 import * as T from 'three';
 import { LOW, R, HW, PI, TAU, sin, cos, abs, max, min, hypot, floor, sm, lerp, wrap, noise, fbm, rng, P, frame, patch, TREESPOTS } from './common.js';
 import { birchHooks, grassHooks, blobNodes } from './tsl_foliage.js';
+import { cliffHooks } from './tsl_props.js';
 import { buildCliffs } from './cliffs.js';
 import { lpBamboo, branchTree, clumpCardMat, facetRock, cliffBlock, scaleCards, barkPaint } from './trees.js';
 import { woodSkin } from './wood.js';
@@ -170,7 +171,8 @@ export function buildVeg(scene, tex, colliders, blocked) {
   const walls = t => { const b = wrap(t - TD); return inGorge(t) || (b > -0.36 && b < 0.12) || gorgeM(t) > 0.5 || (b > 0.008 && b < 0.07); }; // (the gorge, and the river's last reach before the pump station: deep between rock)
   { // the gorge's tableland: pines in groves on its grass, a few birches, standing back from the edges
     const rg = rng(4242), got = [], bk = kinds.filter(q => q.form == 'round' || q.form == 'multi'), pk = kinds.filter(q => q.form == 'pine'), yk = kinds.filter(q => q.form == 'young'), ck = kinds.filter(q => q.form == 'cloud'); for (let i = 0; i < 6000 && got.length < 300; i++) { const t = 2.24 + 0.68 * rg(), z = -72 + 122 * rg(), h = terrain(t, z), hw = h - waterLevel(t, z), lowB = hw < 20; if (hw < 2.2 || hw > 2.2 && rim(t, z) < 1 || slopeDeg(t, z) > 24 || blocked(t, z, 3) || abs(z - pathZ(t)) < 6 || got.some(p => hypot(wrap(t - p[0]) * R, z - p[1]) < 4)) continue; const gv = fbm(R * cos(t) * 0.03 + 5, R * sin(t) * 0.03, z * 0.03, 2); if (gv < (lowB ? -0.05 : 0.06) && rg() > 0.06) continue; got.push([t, z]); const ls = lowB ? (rg() < 0.75 ? bk : yk) : gv > 0.22 ? yk : rg() < 0.12 ? ck : pk, k = ls[floor(rg() * ls.length)], sc = 0.62 + 0.4 * rg(); k.list.push(frame(t, z, h - 0.1, rg() * TAU, sc).clone()); colliders.push({ t, z, r: k.rad * sc + 0.1 }); } }
-  const cliffLedges = buildCliffs(scene, styF);
+  const cliffMat = patch(new T.MeshStandardMaterial({ roughness: 0.95, vertexColors: true }), cliffHooks());
+  const cliffLedges = buildCliffs(scene, cliffMat);
   const ledges = [1, 2, 3, 4].map(sd => ({ g: cliffBlock(sd), list: [] }));
   { // the gorge's walls: on steep ground, courses of tall blocks set level into the face, each standing a little proud of the slope
     // below it and sunk into the slope above (never a slab overhanging the air), side by side along the contours, so a cliff reads as

@@ -488,7 +488,7 @@ export function foamTex() {
 }
 
 export function buildWater(scene, tex, foam) {
-  const n = NT / 2, m = 40, pos = [], uv = [], col = [], dep = [], flow = [], idx = [], v = new T.Vector3();
+  const n = NT / 2, m = 56, pos = [], uv = [], col = [], dep = [], flow = [], idx = [], v = new T.Vector3();
   const push = (t, z, u, w, fl, lvO) => {
     const lv = lvO ?? WATER + min(lift(t, z), riverLvl(norm(t), z)); // (never the bank's rise: by the pump station the mesh's outer edge reached the tableland's lift and stood up into the hill)
     P(t, z, lv, v); pos.push(v.x, v.y, v.z); uv.push(u, w);
@@ -513,7 +513,7 @@ export function buildWater(scene, tex, foam) {
       if (i < nz && j < mm) { const a = base + i * (mm + 1) + j, c = a + mm + 1; idx.push(a, c, a + 1, a + 1, c, c + 1); }
     }
   }
-  { const t0 = G0 - 0.0215, nt = Math.ceil((G1 + 0.0135 - t0) * R / 1.5), za = -68, nz = 120, base = pos.length / 3, st = (G1 + 0.0135 - t0) / nt, D = new Float32Array((nt + 1) * (nz + 1)); // the slots' water
+  { const t0 = G0 - 0.0215, nt = Math.ceil((G1 + 0.0135 - t0) * R / 0.9), za = -68, nz = 120, base = pos.length / 3, st = (G1 + 0.0135 - t0) / nt, D = new Float32Array((nt + 1) * (nz + 1)); // the slots' water
     for (let i = 0; i <= nt; i++) for (let j = 0; j <= nz; j++) { const t = t0 + i * st, z = za + j; D[i * (nz + 1) + j] = gorgeD(t, z); const fl = min(2.2, abs(riverLift(t + 0.006) - riverLift(t - 0.006)) * 3), on = sm(G0 - 0.02, G0 + 0.03, t) * (1 - sm(G1 - 0.05, G1 + 0.01, t)); push(t, z, t * 43, z / 6, (0.8 + 0.8 * on + fl) * (1 - 0.3 * clamp((D[i * (nz + 1) + j] + 4) / 5, 0, 1))); }
     for (let i = 0; i < nt; i++) for (let j = 0; j < nz; j++) { const a = i * (nz + 1) + j, c = a + nz + 1; if (min(D[a], D[a + 1], D[c], D[c + 1]) < 6.5 || max(dep[base + a], dep[base + a + 1], dep[base + c], dep[base + c + 1]) > -0.4) idx.push(base + a, base + a + 1, base + c, base + a + 1, base + c + 1, base + c); } }
   for (const p of pools()) { const base = pos.length / 3, nr = 5, na = 40; // the bowls' water

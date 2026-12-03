@@ -76,7 +76,7 @@ export function pavilion(B, r, w, d, tiers, lamps) {
   }
 }
 
-function octFlyingRoof(B, y, rIn, rOut, rise, hornOut, hornLift, isTop, snow) {
+export function octFlyingRoof(B, y, rIn, rOut, rise, hornOut, hornLift, isTop, snow) {
   const NA = 6, NR = 7, DARK_TILE = [0.42, 0.46, 0.52], RIDGE_C = [0.30, 0.33, 0.38], SNOW_C = [0.76, 0.80, 0.86];
   const pt = (s, u, v, yOff = 0) => {
     const a0 = s / 8 * TAU + PI / 8, a1 = (s + 1) / 8 * TAU + PI / 8;

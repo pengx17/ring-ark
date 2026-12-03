@@ -10,7 +10,7 @@ import { buildRopes, ROPES, WALK } from './ropes.js';
 import { LIFT, raftLane, GINKGO, TRAILS, buildTerrain, buildWater, foamTex, waterLevel, biome, terrain, ground, pathZ, riverZ, riverW, TD, STEPS, riverLift, gorgeM, raftZ } from './terrain.js';
 import { waterOver } from './tsl_terrain.js';
 import { mist } from './mist.js';
-import { unroll, aoShare } from './tsl.js';
+import { sunDir, unroll, aoShare } from './tsl.js';
 import { buildWorld } from './build.js';
 import { buildVeg } from './veg.js';
 import { buildSky } from './sky.js';
@@ -73,8 +73,8 @@ async function main() {
     cloth: S({ roughness: 0.95, vertexColors: true, side: T.DoubleSide }, { macro: 'plain' }),
     hull: real('hull', { metalnessMap: tex.hull_m, metalness: 0.65, aoMapIntensity: 0.75, side: T.DoubleSide, color: new T.Color(1.1, 0.78, 0.45) }),
     metalDark: S({ vertexColors: true, roughness: 0.95, color: new T.Color(0.2, 0.17, 0.14) }),
-    strut: real('iron', { metalness: 0.1, roughness: 0.9, normalScale: new T.Vector2(0.3, 0.3), color: new T.Color(0.62, 0.58, 0.52) }), // (matte: the sun glinting off it at a grazing angle bloomed into a white glare)
-    frame: S({ vertexColors: true, roughness: 0.95, color: new T.Color(0.16, 0.15, 0.14) }), // (the glazing bars in the painted light and the air: a soft bronze, no glinting sun on polished metal, and far bars melt into the haze)
+    strut: Q.has('hull') ? real('iron', { metalness: 0.26, roughness: 0.68, normalScale: new T.Vector2(0.4, 0.4), color: new T.Color(0.7, 0.6, 0.48) }) : real('iron', { metalness: 0.1, roughness: 0.9, normalScale: new T.Vector2(0.3, 0.3), color: new T.Color(0.62, 0.58, 0.52) }), // (matte: the sun glinting off it at a grazing angle bloomed into a white glare)
+    frame: Q.has('hull') ? real('iron', { metalness: 0.32, roughness: 0.6, normalScale: new T.Vector2(0.35, 0.35), color: new T.Color(0.74, 0.59, 0.4) }) : S({ vertexColors: true, roughness: 0.95, color: new T.Color(0.16, 0.15, 0.14) }), // (the glazing bars in the painted light and the air: a soft bronze, no glinting sun on polished metal, and far bars melt into the haze)
     winLit: S({ color: 0x2a3a48, metalness: 0.3, emissive: new T.Color(1, 0.62, 0.28), emissiveIntensity: 2.8, roughness: 0.1, vertexColors: true }, { night: true }),
     winDark: S({ color: 0x2b2622, roughness: 0.7, metalness: 0, vertexColors: true }),
     lampGlow: S({ color: 0xcbb890, emissive: new T.Color(1, 0.7, 0.35), emissiveIntensity: 3.2, vertexColors: true }, { night: true }),
@@ -159,11 +159,11 @@ async function main() {
   const farAt = q => { const u = q.x.div(LEN); return vec2(u.sub(floorT(u)), float(0.5).sub(q.y.div(2 * VH))); };
   const litMist = q0 => { const q = q0.toVar(), n = nearAt(q).toVar(), e = tmax(tabs(n.x.sub(0.5)), tabs(n.y.sub(0.5))), f = FW ? select(uFarOn.greaterThan(0.5), texture(front2, farAt(q)).compare(depthAt(q.z, 0.6)), float(1)) : float(1); return select(e.lessThan(0.46), texture(front, n).compare(depthAt(q.z, 0.3)), f); };
   shadowN.setupShadowFilter = () => Fn(() => {
-    const q = unroll(shadowPositionWorld.add(normalWorld.mul(0.06))).toVar(), c = nearAt(q).toVar(), e = tmax(tabs(c.x.sub(0.5)), tabs(c.y.sub(0.5))).mul(2).toVar(), w = tclamp(e.sub(0.86).div(0.1), 0, 1).toVar(), lit = float(1).toVar(); // (w: 0 within the near map, 1 beyond it)
+    const gz = float(1).sub(tclamp(dot(normalWorld, sunDir(shadowPositionWorld)), 0, 1)).toVar(), /* (the more a face slants to the light, the farther off it the map is asked: steep rock was ruled with fine lines) */ q = unroll(shadowPositionWorld.add(normalWorld.mul(mix(float(0.06), float(0.3), gz)))).toVar(), c = nearAt(q).toVar(), e = tmax(tabs(c.x.sub(0.5)), tabs(c.y.sub(0.5))).mul(2).toVar(), w = tclamp(e.sub(0.86).div(0.1), 0, 1).toVar(), lit = float(1).toVar(); // (w: 0 within the near map, 1 beyond it)
     IfT(q.z.greaterThan(-2.5).and(q.z.lessThan(HT - 2)).and(tabs(shadowPositionWorld.z).lessThan(HW + 1.2)), () => { // (none on the hull's outside, nor on the wheel before it)
       const n = float(1).toVar(), f = float(1).toVar();
       IfT(w.lessThan(1), () => { n.assign(tent(front, float(SM), vec3(c, depthAt(q.z, 0.16)))); });
-      if (FW) IfT(w.greaterThan(0).and(uFarOn.greaterThan(0.5)), () => { const g = unroll(shadowPositionWorld.add(normalWorld.mul(0.2))).toVar(); f.assign(tent(front2, vec2(FW, FH), vec3(farAt(g), depthAt(g.z, 0.5)))); });
+      if (FW) IfT(w.greaterThan(0).and(uFarOn.greaterThan(0.5)), () => { const g = unroll(shadowPositionWorld.add(normalWorld.mul(mix(float(0.25), float(1.1), gz)))).toVar(); f.assign(tent(front2, vec2(FW, FH), vec3(farAt(g), depthAt(g.z, 0.5)))); });
       lit.assign(FW ? mix(n, f, w) : mix(n, float(1), w)); });
     return lit; })();
   const eyeAt = (c, t, zc, hx, hy) => { P(t, zc, 240, c.position); c.up.set(0, 0, 1); c.left = -hx; c.right = hx; c.top = hy; c.bottom = -hy; c.near = 1; c.far = 290; c.lookAt(P(t, zc, 0, new T.Vector3())); c.updateProjectionMatrix(); c.updateMatrixWorld(); }; // (only what it might see is drawn)
@@ -199,11 +199,11 @@ async function main() {
     const half = { format: T.RedFormat, minFilter: T.NearestFilter, magFilter: T.NearestFilter, depthBuffer: false, resolutionScale: 0.5 };
     const aoDep = rtt(vec4(select(sAoK.r.lessThan(0.25), float(0), sDep.r), 0, 0, 1), null, null, { ...half, type: T.FloatType });
     const aoNor = sample(u => { const xy = sAoK.sample(u).gb.mul(2).sub(1); return vec3(xy, sqrt(tmax(float(1).sub(dot(xy, xy)), 0))); }); /* (the surface's own normal, from the mask's spare channels: rebuilt from the half-size depth it striped the walls) */
-    const aoN = ao(aoDep, aoNor, cam); aoN.resolutionScale = 0.5; // (half size: a soft contact shade needs no more, and costs a quarter)
-    aoN.radius.value = 1.1; aoN.distanceExponent.value = 1.4; aoN.thickness.value = qn('aot', 0.5); aoN.scale.value = 1.15; aoN.samples.value = 16; aoN.distanceFallOff.value = 1;
+    const aoN = ao(aoDep, aoNor, cam); aoN.resolutionScale = qn('aor', 0.5); // (half size: a soft contact shade needs no more, and costs a quarter)
+    aoN.radius.value = 1.1; aoN.distanceExponent.value = 1.4; aoN.thickness.value = qn('aot', 0.5); aoN.scale.value = 1.15; aoN.samples.value = qn('aos', 9); aoN.distanceFallOff.value = 1;
     const aoT = aoN.getTextureNode(), nf = [cam.near, cam.far], lz = d => float(nf[0] * nf[1]).div(d.mul(nf[1] - nf[0]).add(nf[0])); // (reversed depth)
     const aoB = rtt(Fn(() => { const px = vec2(1).div(vec2(textureSize(aoDep, 0))), z0 = lz(aoDep.sample(screenUV).r).toVar(), acc = float(0).toVar(), ws = float(0).toVar();
-      for (let i = -2; i < 3; i++) for (let j = -2; j < 3; j++) { const u = screenUV.add(px.mul(vec2(i, j))), /* (5 x 5: the AO's noise tile, so its pattern cancels out) */ w = smoothstep(0.02, 0.06, tabs(lz(aoDep.sample(u).r).sub(z0)).div(z0)).oneMinus().add(1e-4); acc.addAssign(aoT.sample(u).r.mul(w)); ws.addAssign(w); }
+      for (let i = -qn('aob', 2); i <= qn('aob', 2); i++) for (let j = -qn('aob', 2); j <= qn('aob', 2); j++) { const u = screenUV.add(px.mul(vec2(i, j))), /* (5 x 5: the AO's noise tile, so its pattern cancels out) */ w = smoothstep(0.02, 0.06, tabs(lz(aoDep.sample(u).r).sub(z0)).div(z0)).oneMinus().add(1e-4); acc.addAssign(aoT.sample(u).r.mul(w)); ws.addAssign(w); }
       return vec4(acc.div(ws), 0, 0, 1); })(), null, null, { ...half, type: T.HalfFloatType, minFilter: T.LinearFilter, magFilter: T.LinearFilter });
     hdr = hdr.mul(mix(float(1), aoB.sample(screenUV).r, tclamp(sAoK.r.sub(0.5).mul(2), 0, 1).mul(qn('aok', 0.95)))); // (only the sky's part of the light is dimmed, never the sun's)
   }
@@ -432,6 +432,7 @@ async function main() {
     // map. (Compiled for the canvas instead they were all made again in flight, as each thing came into sight; on Windows each took a long moment)
     const all = []; scene.traverse(o => { if (o.isMesh || o.isPoints || o.isSprite || o.isLine) { let on = true; for (let p = o.parent; p; p = p.parent) if (!p.visible) on = false; if (on) { all.push([o, o.visible, o.frustumCulled]); o.visible = true; o.frustumCulled = false; } } });
     const p0 = cam.position.clone(), q0 = cam.quaternion.clone(); P(4.02, riverZ(4.02), waterLevel(4.02, riverZ(4.02)) + 3, cam.position); cam.quaternion.setFromAxisAngle(AZ, 4.02).multiply(qa.setFromAxisAngle(AY, -PI / 2)); cam.updateMatrixWorld();
+    wOver.update(renderer, 0, 0.016);
     for (const p of [scenePass, wOver.pass]) await p.compileAsync(renderer);
     if (Q.has('dbg')) console.log('TICK ' + (performance.now() / 1000).toFixed(1) + ' passes compiled');
     sh.full = sh.busy = sh.bake = true; sun.shadow.needsUpdate = true; pipe.render(); // (once for real: the shadow map's shaders, and the post chain's)
@@ -524,7 +525,8 @@ async function main() {
       let sd = 1e9; for (const [st] of STEPS) sd = min(sd, hypot(wrap(ct - st) * R, p.z - riverZ(st)));
       audio.update(inside, camDay, wn, sm(60, 8, fd), sm(2.74, 2.82, ctn) * (1 - sm(3.44, 3.5, ctn)) * wn, max(sm(3.5, 3.56, ctn) * (1 - sm(3.98, 4.06, ctn)) * sm(45, 6, abs(p.z - riverZ(ct))), 0.7 * sm(28, 5, sd)), sm(22, 3, bd),
         { boat: raft ? 1 : 0, alt: R - rr - ground(ct, p.z), alpine: biome(ct, 'alpine'), bamboo: biome(ct, 'bamboo'), marsh: biome(ct, 'marsh'), under }); }
-    const c0_ = performance.now(); pipe.render(); if (window.__pf) (window.__pf.cpu ||= []).push(performance.now() - c0_); if (Q.has('gpu')) { const q0 = performance.now(); renderer.resolveTimestampsAsync('render').then(() => (window.__gpu ||= []).push([performance.now(), renderer.info.render.timestamp])); renderer.backend.device.queue.onSubmittedWorkDone().then(() => (window.__done ||= []).push(performance.now() - q0)); }
+    wOver.update(renderer, tm, dt);
+    const c0_ = performance.now(); pipe.render(); if (window.__pf) (window.__pf.cpu ||= []).push(performance.now() - c0_); if (Q.has('gpu')) { const q0 = performance.now(); renderer.resolveTimestampsAsync('render').then(() => (window.__gpu ||= []).push([performance.now(), renderer.info.render.timestamp])); renderer.resolveTimestampsAsync('compute').then(() => (window.__gpuC ||= []).push([performance.now(), renderer.info.compute.timestamp])); renderer.backend.device.queue.onSubmittedWorkDone().then(() => (window.__done ||= []).push(performance.now() - q0)); }
     if (!Q.has('shot') && !Q.has('dpr') && entered && !cine && !document.hidden) { // adaptive resolution: drop the render scale while frames run long, try to win it back later
       const ad = window.__ad || (window.__ad = { sum: 0, n: 0, t: tm, hold: 0, failAt: -1e9 }); ad.sum += min(dt, 0.1); ad.n++;
       if (tm - ad.t > 2.5) { const ms = ad.sum / ad.n * 1000; ad.sum = ad.n = 0; ad.t = tm;

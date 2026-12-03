@@ -55,7 +55,8 @@ class PaintedLighting extends T.LightingModel {
     const nf = mix(float(0.65), float(1), dk).mul(mix(mix(vec3(0.42, 0.6, 1), vec3(0.56, 0.66, 0.88), U.uFogK.oneMinus()), vec3(1), dk));
     const hemi = mix(vec3(0.62, 0.58, 0.38).mul(0.62), vec3(0.5, 0.6, 0.92).mul(1.04), hm); // cool sky light from above, a warm bounce from the land below
     const sv = o.sky ? attribute('skyv', 'float') : float(1);
-    let ind = diffuseColor.rgb.mul(hemi).mul(nf).mul(sv.mul(0.72).add(0.28)).mul(mix(float(1), float(0.72), dk)); // (by day less sky fill in the shade, so it is a clear cool dark, not an overcast grey)
+    const bk = U.uBounce, side = float(1).sub(abs(hm.sub(0.5)).mul(2)), hemi2 = hemi.add(vec3(0.46, 0.36, 0.2).mul(bk).mul(side)).add(vec3(0.3, 0.24, 0.13).mul(bk).mul(float(1).sub(hm))); // (the sunlit land throws warm light back on the faces that look sideways and down)
+    let ind = diffuseColor.rgb.mul(hemi2).mul(nf).mul(sv.mul(0.72).add(0.28)).mul(mix(float(1), float(0.72), dk)); // (by day less sky fill in the shade, so it is a clear cool dark, not an overcast grey)
     const outside = diffuseColor.rgb.mul(vec3(0.42, 0.44, 0.48)); // (seen from space: a dim, even fill)
     ind = mix(outside, ind, inn);
     if (!o.noRim) { const nlS = dot(normalView, normalize(cameraViewMatrix.mul(vec4(sunDir(vWp), 0)).xyz)), rim = pow(float(1).sub(max(dot(normalView, positionView.normalize().negate()), 0)), 3).mul(smoothstep(-0.35, 0.25, nlS));

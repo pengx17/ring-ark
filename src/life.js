@@ -3,7 +3,7 @@ import { R, HW, PI, TAU, ALPHA, sin, cos, abs, max, sm, lerp, rng, P, wrap, fram
 import { Fn, Loop, If, float, vec2, vec3, vec4, uniform, uniformArray, texture, uv, clamp, cross, dot, fract, length, mix, mod, normalize, pow, sin as tSin, cos as tCos, max as tMax, min as tMin, smoothstep, cameraPosition, cameraViewMatrix, vertexStage, varyingProperty, positionGeometry, normalGeometry } from 'three/tsl';
 import { pointQuads, inst, disc, sstep } from './tsl_props.js';
 import { softDepthFade } from './tsl_terrain.js';
-import { waterLevel, riverZ, riverW, riverLift, terrain, biome, inGorge, chZ, chW, G0, G1, pools, SPLASH, LOCKZ, STEPS } from './terrain.js';
+import { waterLevel, riverZ, riverW, riverLift, raftZ, terrain, biome, inGorge, chZ, chW, G0, G1, pools, SPLASH, LOCKZ, STEPS } from './terrain.js';
 
 export const makeBoatGeo = () => {
   const NS = 32, Lh = 3.25, pos = [], col = [], idx = [];
@@ -561,7 +561,7 @@ export function buildLife(scene, smokes) {
     update(tm, phi, me, cp) {
       for (let i = 0; i < NB; i++) {
         const b = birds[i], t = b.t0 + tm * b.sp + 0.03 * sin(tm * 0.21 + b.ph), z = b.z0 + 9 * sin(tm * 0.13 + b.ph), h = max(b.h0 + 4 * sin(tm * 0.17 + b.ph * 2), terrain(t, z) + 9, terrain(t + 8 / R, z) + 7, terrain(t - 8 / R, z) + 7); // (over the hills, not through them)
-        const day = sm(0.05, 0.3, sin(ALPHA) * sin(phi - t)), s = 1.5 * day * (cp ? sm(12, 40, P(t, z, h, BP_).distanceTo(cp)) : 1); // (a bird that passes close to the eye shrinks away rather than sweep across the view as a black wedge)
+        const s = 1.5 * (cp ? sm(12, 40, P(t, z, h, BP_).distanceTo(cp)) : 1); // always-day ring: birds soar over every reach; shrink cleanly if passing near camera
         frame(t, z, h, 0.3 * cos(tm * 0.13 + b.ph), s, m);
         const fa = sin(tm * (7 + b.a) + b.ph) * 0.7 + 0.15;
         wl.setMatrixAt(i, mm.multiplyMatrices(m, rot.makeRotationAxis(AX, -fa))); wr.setMatrixAt(i, mm.multiplyMatrices(m, rot.makeRotationAxis(AX, fa)));
@@ -581,10 +581,13 @@ export function buildLife(scene, smokes) {
       }
       if (bPos && bDir) {
         if (me) {
-          const wl0 = waterLevel(me.t, me.z), t1 = me.t + 1.2 / R, z1 = riverZ(t1);
-          P(me.t, me.z, wl0, _rp0); P(t1, z1, waterLevel(t1, z1), _rp1); _rp1.sub(_rp0).normalize();
+          const t0 = me.t - 1.5 / R;
+          const hd = Math.atan((raftZ(t0 + 3.2 / R) - raftZ(t0 - 0.8 / R)) / 4);
+          const tc = t0 + 1.5 * cos(hd) / R, zc = me.z + 1.5 * sin(hd), wl0 = waterLevel(tc, zc);
+          const t1 = tc + 1.2 * cos(hd) / R, z1 = zc + 1.2 * sin(hd);
+          P(tc, zc, wl0, _rp0); P(t1, z1, waterLevel(t1, z1), _rp1); _rp1.sub(_rp0).normalize();
           const d2 = cp ? (_rp0.x - cp.x) ** 2 + (_rp0.y - cp.y) ** 2 + (_rp0.z - cp.z) ** 2 : -1;
-          cands.push([d2, _rp0.x, _rp0.y, _rp0.z, 1.0, _rp1.x, _rp1.y, _rp1.z, 3.25]);
+          cands.push([d2, _rp0.x, _rp0.y, _rp0.z, 0.85, _rp1.x, _rp1.y, _rp1.z, 2.55]);
         }
         cands.sort((a, b) => a[0] - b[0]);
         for (let k = 0; k < bPos.length; k++) {
