@@ -1,5 +1,5 @@
 import * as T from 'three';
-import { modelWorldMatrix, Fn, pass, rtt, sample, sqrt, normalView, select, textureSize, mrt, output, materialReference, texture, uniform, float, vec2, vec3, vec4, mix, smoothstep, dot, fract, normalize, pow, exp, screenUV, screenCoordinate, renderOutput, positionLocal, positionWorld, cameraPosition, clamp as tclamp, abs as tabs, max as tmax, shadow as shadowTSL, floor as floorT, If as IfT, shadowPositionWorld, normalWorld } from 'three/tsl';
+import { modelWorldMatrix, Fn, pass, rtt, sample, sqrt, normalView, select, textureSize, mrt, output, materialReference, texture, uniform, float, vec2, vec3, vec4, mix, smoothstep, dot, fract, normalize, pow, exp, screenUV, screenCoordinate, renderOutput, positionLocal, positionWorld, cameraPosition, clamp as tclamp, abs as tabs, max as tmax, shadow as shadowTSL, floor as floorT, If as IfT, shadowPositionWorld, normalWorld, uniformArray, int } from 'three/tsl';
 import { ao } from 'three/addons/tsl/display/GTAONode.js';
 import { bloom } from 'three/addons/tsl/display/BloomNode.js';
 import { smaa } from 'three/addons/tsl/display/SMAANode.js';
@@ -14,6 +14,7 @@ import { sunDir, unroll, aoShare, brass, inlay, oldBrass, fire } from './tsl.js'
 import { scaler } from './scaler.js';
 import { credits } from './credits.js';
 import { stroke, wheelFigure } from './stroke.js';
+import { eyes } from './eyes.js';
 import { chime } from './chime.js';
 import { hatch, hatchPaint } from './hatch.js';
 import { buildWorld } from './build.js';
@@ -112,7 +113,7 @@ async function main() {
   if (Q.has('prof')) { const tp = qn('prof', 0); const hs = []; const pz0 = pathZ(tp); for (let z = pz0 - 4; z < pz0 + 16; z += 0.5) hs.push(terrain(tp, z).toFixed(2)); hs.unshift('pz=' + pz0.toFixed(1)); console.log('PROF ' + hs.join(' ')); }
   if (Q.has('tcheck')) { updateGrass.warmAll(); let bt = 0, bz = 0, bh = -1; for (let t = 4.3; t < 4.8; t += 0.004) for (let z = -80; z < 80; z += 2) { const h = terrain(t, z); if (h > bh) { bh = h; bt = t; bz = z; } } const hs = []; for (let q = -30; q < 30; q += 0.85) hs.push(terrain(bt + q / 260, bz).toFixed(1)); console.log('PROFILE ' + bt.toFixed(3) + ',' + bz + ' ' + hs.join(' ')); const rs = terrainCheck(world, updateGrass); console.log('TCHECK\n' + reportText(rs)); console.log('LANDMARKS ' + JSON.stringify(world.LANDMARKS)); console.log('TRAILS ' + TRAILS.map(tr => tr.pts[0].map(v => v.toFixed(2)).join(',') + '->' + tr.summit.map(v => v.toFixed(2)).join(',') + ' n=' + tr.pts.length).join(' / ')); window.__tcheck = rs; }
   await tick('点亮星空');
-  const { sky, sun: sunSprite, starMat, face: faceWorlds, spin: spinWorlds } = buildSky(scene, tex);
+  const { sky, sun: sunSprite, starMat, face: faceWorlds, spin: spinWorlds, moons } = buildSky(scene, tex);
   const life = buildLife(scene, world.smokes);
   const _rx = new T.Matrix4();
   const raftBoat = new T.Mesh(life.raftGeo, life.boatMat); raftBoat.visible = false; /* (casts none: the map is drawn over many frames, a moving boat's shadow would lag behind it and jump) */ scene.add(raftBoat);
@@ -211,6 +212,12 @@ async function main() {
   let hdr = sCol.rgb.max(0).min(64); // (a stray negative or huge pixel would otherwise be smeared across the screen by the bloom)
   // the water in a pass of its own, over the finished land: its shader reads the scene's resolved colour and depth (contact foam, reflections)
   const wOver = waterOver(water, scene, cam, scenePass); hdr = hdr.mul(wOver.tex.a.oneMinus()).add(wOver.tex.rgb.max(0).min(64));
+  // how far off what is drawn stands at some points of the screen (xy: pixels of the page): read back from the scene's depth, after the frame it is asked in
+  const SN = 64, spots = Array.from({ length: SN }, () => new T.Vector4()), spotRT = new T.RenderTarget(SN, 1, { type: T.FloatType, minFilter: T.NearestFilter, magFilter: T.NearestFilter, depthBuffer: false }), spotQ = new T.QuadMesh(new T.NodeMaterial()); let ask = null;
+  { const u = uniformArray(spots, 'vec4'); spotQ.material.fragmentNode = Fn(() => vec4(sDep.sample(u.element(int(screenCoordinate.x)).xy).r, 0, 0, 1))(); }
+  const sight = xy => new Promise((ok, no) => { if (ask) return no(); for (let i = 0; i < SN; i++) spots[i].set((xy[2 * i] ?? -9) / innerWidth, (xy[2 * i + 1] ?? -9) / innerHeight, 0, 0); ask = { ok, xy, w: innerWidth, h: innerHeight, tn: Math.tan(cam.fov * PI / 360) }; });
+  const lookOut = () => { if (!ask) return; const a = ask, keep = renderer.getRenderTarget(); ask = null; renderer.setRenderTarget(spotRT); spotQ.render(renderer); renderer.setRenderTarget(keep);
+    renderer.readRenderTargetPixelsAsync(spotRT, 0, 0, SN, 1).then(d => { const o = [], n = cam.near, f = cam.far; for (let i = 0; i * 2 < a.xy.length; i++) { const x = (a.xy[2 * i] / a.w * 2 - 1) * a.tn * a.w / a.h, y = (a.xy[2 * i + 1] / a.h * 2 - 1) * a.tn; o.push(n * f / (d[i * 4] * (f - n) + n) * Math.sqrt(1 + x * x + y * y)); } a.ok(o); }, () => a.ok(null)); };
   const onceRtt = r => { const s = r.setup, p = Object.getPrototypeOf(Object.getPrototypeOf(r)).setup; r.setup = function (b) { return this._quadMesh.material.fragmentNode === this.node ? p.call(this, b) : s.call(this, b); }; return r; };
   if (qn('ao', LOW ? 0 : 1)) {
     // (the AO's own depth, at half size: where a leaf card, a blade of grass, water or glass stands, as far as the sky, so they neither take
@@ -327,9 +334,10 @@ async function main() {
   const fogD0 = U.uFogDay.value.clone(), fogN0 = U.uFogNight.value.clone(), fogUW = new T.Color(0.03, 0.2, 0.19), fogUWn = new T.Color(0.004, 0.02, 0.025), fogB = new T.Color(0.32, 0.5, 0.36), fogMp = new T.Color(0.6, 0.68, 0.7), fogA = new T.Color(0.74, 0.8, 0.88), fogF = new T.Color(0.7, 0.72, 0.56), fogMs = new T.Color(0.5, 0.56, 0.5); let wasUnder = false;
   // touch: left half of the screen is a movement stick, right half drags the view
   const tMove = new T.Vector2(), touches = {};
-  el.addEventListener('touchstart', e => { e.preventDefault(); for (const t of e.changedTouches) touches[t.identifier] = { x0: t.clientX, y0: t.clientY, x: t.clientX, y: t.clientY, stick: t.clientX < innerWidth / 2 }; }, { passive: false });
-  el.addEventListener('touchmove', e => { e.preventDefault(); for (const t of e.changedTouches) { const s = touches[t.identifier]; if (!s) continue; if (s.stick) tMove.set(clamp((t.clientX - s.x0) / 50, -1, 1), clamp((s.y0 - t.clientY) / 50, -1, 1)); else look((t.clientX - s.x) * 2.2, (t.clientY - s.y) * 2.2); s.x = t.clientX; s.y = t.clientY; } }, { passive: false });
-  const tEnd = e => { for (const t of e.changedTouches) { if (touches[t.identifier] && touches[t.identifier].stick) tMove.set(0, 0); delete touches[t.identifier]; } };
+  let eye = null; // (the figures in the land)
+  el.addEventListener('touchstart', e => { e.preventDefault(); for (const t of e.changedTouches) if (eye && !eye.on && eye.hit(t.clientX, t.clientY, 1)) { eye.begin(); touches[t.identifier] = { eye: 1, x: t.clientX, y: t.clientY }; } else touches[t.identifier] = { x0: t.clientX, y0: t.clientY, x: t.clientX, y: t.clientY, stick: t.clientX < innerWidth / 2 }; }, { passive: false });
+  el.addEventListener('touchmove', e => { e.preventDefault(); for (const t of e.changedTouches) { const s = touches[t.identifier]; if (!s) continue; if (s.eye) { eye.move((t.clientX - s.x) * 1.2, (t.clientY - s.y) * 1.2); s.x = t.clientX; s.y = t.clientY; continue; } if (s.stick) tMove.set(clamp((t.clientX - s.x0) / 50, -1, 1), clamp((s.y0 - t.clientY) / 50, -1, 1)); else look((t.clientX - s.x) * 2.2, (t.clientY - s.y) * 2.2); s.x = t.clientX; s.y = t.clientY; } }, { passive: false });
+  const tEnd = e => { for (const t of e.changedTouches) { if (touches[t.identifier]?.eye) eye.drop(); if (touches[t.identifier] && touches[t.identifier].stick) tMove.set(0, 0); delete touches[t.identifier]; } };
   el.addEventListener('touchend', tEnd); el.addEventListener('touchcancel', tEnd);
   if (LOW) hud.textContent = '左半屏拖动：移动 · 右半屏拖动：转视角';
   // where the raft lies on the water, and where the one who rides it stands and looks: one rule for the arrival flight and for the ride, so the one
@@ -352,15 +360,15 @@ async function main() {
   const startCine = fixed => {
     // from space to the lake, then low over the water: across the lake, over the dam, down the gorge, out to the path
     // approach the spoked front wheel off-axis, thread its hub, pass the armillary, drop through the gate ring to the lake
-        const thN = ((th % TAU) + TAU) % TAU, T0 = 3.04, T1 = thN - 0.02, avg = (f, t, w) => { let a = 0; for (let k = -4; k <= 4; k++) a += f(t + k * w / 4); return a / 9; };
-    const RES_ = WATER + LIFT, hgt = t => t < TD ? RES_ + 13 + 31 * Math.pow(clamp((TD - 0.04 - t) / (TD - 0.04 - T0), 0, 1), 1.5) : lerp(RES_ + 13, waterLevel(t, 0) + 7.5, sm(0, 0.44, t - TD)); // glide high over the lake for the wide view, down toward the water, up over the dam's road and down a long slant into the gorge (never a plunge: looking straight down the view spins)
+        const thN = ((th % TAU) + TAU) % TAU, T0 = 3.04, TB = 2.92, T1 = thN - 0.02, avg = (f, t, w) => { let a = 0; for (let k = -4; k <= 4; k++) a += f(t + k * w / 4); return a / 9; };
+    const RES_ = WATER + LIFT, SK = RES_ + 3, hgt = t => t < TD ? SK + (86 - SK) * Math.pow(clamp((3.27 - t) / (3.27 - TB), 0, 1), 1.6) + 7 * sm(TD - 0.13, TD - 0.03, t) : lerp(SK + 7, waterLevel(t, riverZ(t)) + 2.3, sm(0.015, 0.29, t - TD)); // down to the lake and close over its water, a hop over the dam's road, down before its falls, and close over the river's water to the raft
     // through the hub and down a long slant round the drum, always going forward (a plunge straight down to the lake had the eye look along its own up, and
     // the view spun)
-    const at = (a, r, zz) => new T.Vector3(sin(a) * r, -cos(a) * r, zz), hub = [new T.Vector3(0, 0, HW + 52), new T.Vector3(0, 0, HW - 4), at(T0 - 1.2, 13, HW - 27), at(T0 - 1.06, 44, 39), at(T0 - 0.84, 84, 25), at(T0 - 0.6, 118, 14), at(T0 - 0.36, 138, 8), at(T0 - 0.14, 156, 5)], Bp = [];
-    for (let t = T0; t < T1; t += 0.02) {
+    const at = (a, r, zz) => new T.Vector3(sin(a) * r, -cos(a) * r, zz), hub = [new T.Vector3(0, 0, HW + 52), new T.Vector3(0, 0, HW - 4), at(T0 - 1.2, 13, HW - 27), at(T0 - 1.06, 44, 39), at(T0 - 0.84, 84, 29), at(T0 - 0.6, 118, 25), at(T0 - 0.36, 145, 19), at(T0 - 0.2, 163, 12)], Bp = [];
+    for (let t = TB; t < T1; t += 0.02) {
       const k = sm(T1 - 0.2, T1, t);
-      const zz = lerp(avg(riverZ, t, 0.045) + (GINKGO.land ? 0 : 20) * Math.exp(-(((t - 3.1) / 0.11) ** 2)), z, k); /* (giving the great ginkgo a wide berth) */ let gmax = -99; for (let q = -2; q <= 2; q++) gmax = max(gmax, terrain(t + q * 0.012, zz), terrain(t, zz + q * 2));
-      Bp.push(P(t, zz, max(lerp(avg(hgt, t, 0.05), hf + EYE + 1.5, k * k), gmax + 3)));
+      const low = sm(TD + 0.12, TD + 0.3, t), zz = lerp(avg(riverZ, t, 0.045), avg(raftZ, t, 0.015), low); /* (below the dam along the stream itself, round its bends) */ let gmax = -99; for (let q = -2; q <= 2; q++) gmax = max(gmax, terrain(t + q * 0.012 * (1 - 0.8 * low), zz), terrain(t, zz + q * 2 * (1 - 0.6 * low)));
+      Bp.push(P(t, zz, max(lerp(avg(hgt, t, 0.05), hf + EYE, k * k), gmax + lerp(3, 1.4, low))));
     }
     Bp.push(P(th, z, hf + EYE));
     // in flight there is no up: the eye's frame is carried along the route without twist, back from where it stands on the raft, through the hub, out into
@@ -376,7 +384,7 @@ async function main() {
     const upT = carry(new T.CatmullRomCurve3([p0, new T.Vector3(0, 0, HW + 330).addScaledVector(ua, -60), ...hub, ...Bp], false, 'centripetal'), 1200, 1)[0]; // (how the eye is held at the title)
     const cA = new T.CatmullRomCurve3([...A, Bp[0]], false, 'centripetal'), curve = new T.CatmullRomCurve3([...A, ...Bp], false, 'centripetal');
     curve.arcLengthDivisions = 24000; cA.arcLengthDivisions = 8000;
-    const L = curve.getLength(), La = cA.getLength(), Lb = L - La, vB = 11, vH = 56, /* (a rush through space, on through the hub and down the slant, slowing to a glide over the water) */ Lh = (() => { const p = new T.Vector3(); let q = 0; while (q < 0.9 && curve.getPointAt(q, p).z > HW + 30) q += 0.0005; return q * L; })(), tO = 10, tI = (La - Lh) / ((vH + vB) / 2), dA = tO + tI, bump = t => sin(PI * Math.pow(t / tO, 0.7)) ** 2, v0 = t => lerp(14, vH, t / tO), vp = (Lh - (14 + vH) / 2 * tO) / (() => { let q = 0; for (let t = 0.025; t < tO; t += 0.05) q += bump(t) * 0.05; return q; })(), dE = 3.5, vEnd = boatNext ? 3.2 : 0.6, dB = (Lb - (vB + vEnd) / 2 * dE) / vB + dE, dur = dA + dB;
+    const L = curve.getLength(), La = cA.getLength(), Lb = L - La, vB = 11, vH = 56, /* (a rush through space, on through the hub and down the slant, slowing to a glide over the water) */ Lh = (() => { const p = new T.Vector3(); let q = 0; while (q < 0.9 && curve.getPointAt(q, p).z > HW + 30) q += 0.0005; return q * L; })(), tO = 10, tI = (La - Lh) / ((vH + vB) / 2), dA = tO + tI, bump = t => sin(PI * Math.pow(t / tO, 0.7)) ** 2, v0 = t => lerp(14, vH, t / tO), vp = (Lh - (14 + vH) / 2 * tO) / (() => { let q = 0; for (let t = 0.025; t < tO; t += 0.05) q += bump(t) * 0.05; return q; })(), dE = 6, vEnd = boatNext ? 3.2 : 0.6, dB = (Lb - (vB + vEnd) / 2 * dE) / vB + dE, dur = dA + dB;
     const tab = [0]; for (let t = 0, x = 0; t < dur; t += 0.05) { const v = t < tO ? v0(t) + vp * bump(t) : t < dA ? lerp(vH, vB, (t - tO) / tI) : t < dur - dE ? vB : lerp(vB, vEnd, (t - (dur - dE)) / dE); x += v * 0.05; tab.push(min(1, x / L)); }
     phi = PHB + (fixed != null ? 0 : turnAt(0));
     cine = { t: fixed != null ? fixed * dur : 0, dur, fixed: fixed != null, curve, tab, L, uA: La / L, q1: walkQuat(new T.Quaternion()), tv: new T.Vector3(), up: new T.Vector3(), tg: new T.Vector3(0, 0, HW - 20) };
@@ -384,7 +392,7 @@ async function main() {
     { // where it looks, over the land: some fifty metres on along its way, but steadied: averaged over a long stretch of the path, so the eye neither nods nor swings with every bend
       const N = 2400, q = new T.Vector3(), w = new T.Vector3(), raw = [], F = []; let i0 = N; for (let i = 0; i <= N; i++) { curve.getPointAt(i / N, q); if (abs(q.z) < HW - 4 && hypot(q.x, q.y) > R - 130) { i0 = i; break; } }
       for (let i = 0; i <= N; i++) { curve.getPointAt(i / N, q); curve.getPointAt(min(1, i / N + 50 / L), w); if (i / N + 50 / L > 1) { curve.getTangentAt(1, w); w.multiplyScalar(50).add(q); } w.sub(q).normalize(); const l = hypot(q.x, q.y) || 1, ux = -q.x / l, uy = -q.y / l; raw.push([w.x * uy - w.y * ux, w.x * ux + w.y * uy, w.z]); } // (in the place's own axes: along, up, across)
-      const sg = 24 / L * N; for (let i = i0; i <= N; i++) { const o = [0, 0, 0]; let ws = 0; for (let k = -Math.round(2.6 * sg); k <= 2.6 * sg; k++) { const j = i + k; if (j < i0 - sg || j > N) continue; const g = Math.exp(-k * k / (2 * sg * sg)), r_ = raw[max(0, j)]; for (let e = 0; e < 3; e++) o[e] += g * r_[e]; ws += g; } F[i] = o.map((x, e) => lerp(raw[i][e], x / ws, sm(0, 1.2 * sg, i - i0))); }
+      const sg = 24 / L * N; for (let i = i0; i <= N; i++) { const o = [0, 0, 0]; let ws = 0; for (let k = -Math.round(2.6 * sg); k <= 2.6 * sg; k++) { const j = i + k; if (j < i0 - sg || j > N) continue; const g = Math.exp(-k * k / (2 * sg * sg)), r_ = raw[max(0, j)]; for (let e = 0; e < 3; e++) o[e] += g * r_[e]; ws += g; } o[1] = o[1] < 0 ? -0.3 * Math.tanh(-o[1] / ws / 0.3) * ws : o[1]; /* (it sinks past the dam with the eyes ahead, not down) */ F[i] = o.map((x, e) => lerp(raw[i][e], x / ws, sm(0, 1.2 * sg, i - i0))); }
       cine.gaze = { F, i0, N }; }
     hud.style.opacity = 0; cine.boat = boatNext; boatNext = false;
   };
@@ -407,14 +415,12 @@ async function main() {
     cine.curve.getPointAt(u, c); cine.curve.getPointAt(min(1, u + 50 / cine.L), cine.tv);
     if (cine.boat) ride(waterLevel(th, z), 0, 1e3); // (the raft waits on the river from the start)
     const x_ = u * 2400, i_ = min(2399, floor(x_)); cine.up.copy(cine.ups[i_]).lerp(cine.ups[i_ + 1], x_ - i_).normalize(); // (the frame carried along the route)
-    // outside look at the hub; inside along the route; at the last look
-    // down at the raft, come to it, stand on it and lift the eyes to the stream ahead
-    const kr = cine.boat ? sm(cine.dur - 9, cine.dur - 5.5, cine.t) : 0, w = cine.boat ? sm(cine.dur - 2.8, cine.dur - 0.05, cine.t) : 0;
+    // outside look at the hub; inside along the route, the raft coming nearer ahead, and on to it
+    const w = cine.boat ? sm(cine.dur - 4, cine.dur - 0.05, cine.t) : 0;
     { const g = cine.gaze, x = u * g.N, i = min(g.N - 1, floor(x)); if (i >= g.i0) { const A = g.F[i], B = g.F[i + 1], f = x - i, l = hypot(c.x, c.y), ux = -c.x / l, uy = -c.y / l, d = [lerp(A[0], B[0], f), lerp(A[1], B[1], f), lerp(A[2], B[2], f)]; cine.tv.set(c.x + 50 * (d[0] * uy + d[1] * ux), c.y + 50 * (-d[0] * ux + d[1] * uy), c.z + 50 * d[2]); cine.up.set(ux, uy, 0); } }
     cine.tv.lerp(cine.tg, sm(HW + 20, HW + 170, c.z));
     { const a = turnAt(cine.t); if (a) { c.applyAxisAngle(AZ, a); cine.tv.applyAxisAngle(AZ, a); cine.up.applyAxisAngle(AZ, a); } }
     v.copy(cine.tv).sub(c);
-    if (kr > 0) v.normalize().lerp(cine.tv.copy(rideT).sub(c).normalize(), kr); // (rideT: the raft's middle)
     cineObj.position.copy(c); cineObj.up.copy(cine.up); cineObj.lookAt(cine.tv.copy(c).add(v)); if (cine.boat) { cineObj.quaternion.slerp(rideQ, w); c.lerp(rideP, w); } else cineObj.quaternion.slerp(cine.q1, sm(0.955, 1, u));
     if (!cine.init || dt <= 0) { cam.quaternion.copy(cineObj.quaternion); cine.init = dt > 0; } else cam.quaternion.slerp(cineObj.quaternion, 1 - Math.exp(-dt / lerp(cine.gaze && u * cine.gaze.N > cine.gaze.i0 ? 0.16 : 0.35, 0.05, w)));
     eyeZ = c.z; if (cine.t >= cine.dur) { if (cine.boat) raft = true; cine = null; hud.style.opacity = ''; }
@@ -429,7 +435,7 @@ async function main() {
   if (Q.has('probe')) setTimeout(enter, qn('probe', 300));
   // the way in: a click swings the eye round till the wheel stands square before it; then one stroke is to be drawn on it, out of the hub and once round the rim.
   // The closed circle turns the station like a dial to the angle from which the flight runs true, and the flight goes on from there without a cut
-  const bells = chime(audio.ctx, audio.out); let flew = 0, title = null, dial = null, open = 1, warm = 0, wt = 0, lock = 0, press = 0; // (open: the hub's door, 0 shut, 1 open; lock: 1 fallen, 2 the petals turn)
+  const bells = chime(audio.ctx, audio.out); eye = !Q.has('dbg') ? null : eyes(cam, bells, { moons, lamps: world.lamps, sight, done: () => {} }); if (Q.has('dbg')) { window.__eye = eye; window.__lamps = world.lamps; } let flew = 0, title = null, dial = null, open = 1, warm = 0, wt = 0, lock = 0, press = 0; // (open: the hub's door, 0 shut, 1 open; lock: 1 fallen, 2 the petals turn)
   const drawn = () => { audio.wake(); setTimeout(() => { const goal = PHB + turnAt(0); let d = (goal - phi) % TAU; while (d < PI * 0.8) d += TAU; dial = { t: 0, dur: 2.2 + d / TAU * 1.3, a: phi, d }; }, 350); };
   const stepDial = dt => { dial.t += dt; const u = min(1, dial.t / dial.dur), e = u * u * u * (u * (6 * u - 15) + 10), w = TAU / DAY * dial.dur; phi = dial.a + (dial.d - w) * e + w * u; setSun(); spinWorlds(tm); /* (the heavens with it, in the same frame: left for the next, the planet shook) */ if (u > 0.62) title?.fadeOut(dial.dur * 0.36); if (u > 0.93 && !lock) { lock = 1; bells.lock(); } if (u >= 1) { dial = null; enter(1); title?.end(); title = null; } }; // (it starts and ends at the station's own speed)
   const toFront = () => { if (swingOn || !cine || !cine.fixed) return; swingOn = true; audio.wake(); setTimeout(() => audio.swing(), 60); cred.hide(); intro.classList.add('draw'); };
@@ -454,14 +460,14 @@ async function main() {
   else if (!Q.has('shot') && !Q.has('nocine') && !Q.has('fly') || Q.has('idle')) { raftPose(); startCine(0); cine.boat = true; } // wait in space, looking at the wheel, until the visitor enters
   let drag = false, lx = 0, ly = 0, pdx = 0, pdy = 0;
   const lockMouse = () => { if (Q.has('nolock') || Q.has('shot') || locked()) return; try { const pr = el.requestPointerLock({ unadjustedMovement: true }); if (pr && pr.catch) pr.catch(() => { try { el.requestPointerLock(); } catch (e) {} }); } catch (e) { try { el.requestPointerLock(); } catch (e2) {} } };
-  el.onmousedown = e => { drag = true; lx = e.clientX; ly = e.clientY; lockMouse(); };
-  addEventListener('mouseup', () => drag = false);
+  el.onmousedown = e => { if (e.button == 0 && eye && (locked() ? eye.hit(innerWidth / 2, innerHeight / 2) : eye.hit(e.clientX, e.clientY))) { eye.begin(); lockMouse(); return; } drag = true; lx = e.clientX; ly = e.clientY; lockMouse(); };
+  addEventListener('mouseup', () => { drag = false; eye?.drop(); });
   addEventListener('keydown', e => { if (e.code == 'KeyL') { if (locked()) document.exitPointerLock(); else el.requestPointerLock(); } });
   addEventListener('mousemove', e => {
     if (locked()) {
       const mx = e.movementX || 0, my = e.movementY || 0;
       if (Math.abs(mx) > 90 + 5 * Math.abs(pdx) || Math.abs(my) > 90 + 5 * Math.abs(pdy)) { pdx = pdy = 30; return; }
-      pdx = mx; pdy = my; look(mx, my);
+      pdx = mx; pdy = my; if (eye?.on) eye.move(mx, my); else look(mx, my);
     } else if (drag) { look(e.clientX - lx, e.clientY - ly); lx = e.clientX; ly = e.clientY; }
   });
   function toggle() {
@@ -507,15 +513,16 @@ async function main() {
 
   let refit = false; // a new render scale is applied at the start of the next frame: resizing the canvas clears it, and doing that after this frame was drawn would show a black frame
   const HZ = Q.has('hz') && { n: 0, js: 0, dr: 0, t: performance.now(), q: 0, w: 0, el: document.body.appendChild(Object.assign(document.createElement('div'), { style: 'position:fixed;left:8px;top:calc(8px + env(safe-area-inset-top));color:#fff;background:#000a;padding:4px 8px;font:13px/1.5 monospace;z-index:9;pointer-events:none;white-space:pre' })) }; // (?hz: how long a frame takes, and where)
+  const STEP = Q.has('step') && 1 / qn('step', 60); // (?step=60: for filming: a frame only when window.__go asks for it, each a sixtieth of a second; window.__shot then places the camera)
   renderer.setAnimationLoop(now => {
-    const hz0 = HZ && performance.now();
+    if (STEP) { if (!window.__go) return; window.__go--; } const hz0 = HZ && performance.now();
     if (refit) { refit = false; const ip = pixRatio(); rescale(min(1, ip / renderer.getPixelRatio())); starMat.uniforms.uPx.value = ip; life.resize(ip, innerHeight); } // (only the passes change size, not the canvas: resizing that too stalled for a moment)
-    const dt = Q.has('freeze') ? 0 : clamp((now - last) / 1e3, 0, 0.05); /* (?freeze: time stands still, for exact picture comparisons) */ last = now; tm += dt;
+    const dt = STEP ? STEP : Q.has('freeze') ? 0 : clamp((now - last) / 1e3, 0, 0.05); /* (?freeze: time stands still, for exact picture comparisons) */ last = now; tm += dt;
     phi += (Q.get('freeze') == 'sway' ? clamp((now - last0) / 1e3, 0, 0.05) : dt) * TAU / DAY * timeScale; setSun(); last0 = now; /* (?freeze=sway: only the sun goes on, to see its shadows move) */
     U.uTime.value = tm; spinWorlds(tm);
     { const w = WALK.value; let k = -1; if (!raft && !fly && !cine) for (let i = 0; i < ROPES.length; i++) { const b = ROPES[i]; if (abs(wrap(th - b.t)) * R < 0.9 && z > b.za && z < b.zb && abs(hf - ground(th, z)) < 0.6) k = i; } if (k >= 0) { const b = ROPES[k]; if (w.x != k) { w.x = k; w.z = 0; } w.y = (z - b.za) / (b.zb - b.za); w.z += (1 - w.z) * min(1, dt * 6); } else w.z *= 1 - min(1, dt * 3); } // (the rope bridge underfoot gives)
-    const f = K('KeyW', 'KeyS') + tMove.y, s = K('KeyD', 'KeyA') + tMove.x, run = keys.ShiftLeft || keys.ShiftRight;
-    look(K('ArrowRight', 'ArrowLeft') * dt * 900, K('ArrowDown', 'ArrowUp') * dt * 600);
+    const hold = eye?.on ? 0 : 1, f = hold * (K('KeyW', 'KeyS') + tMove.y), s = hold * (K('KeyD', 'KeyA') + tMove.x), run = keys.ShiftLeft || keys.ShiftRight;
+    if (hold) look(K('ArrowRight', 'ArrowLeft') * dt * 900, K('ArrowDown', 'ArrowUp') * dt * 600);
     raftBoat.visible = raft || !!(cine && cine.boat);
     if (lockS && !raft) { lockS = null; for (const l of world.locks) { l.done = false; l.idle(); } } // (left in mid-lock: the lock goes back to rest)
     stepWay(dt); if (cine) { stepCine(dt); title?.frame(dt); /* (drawn when the eye has moved: else the line lagged a frame behind the turning wheel) */ }
@@ -552,6 +559,8 @@ async function main() {
       P(th, z, hf + EYE + bob, cam.position);
       cam.quaternion.setFromAxisAngle(AZ, th).multiply(qa.setFromAxisAngle(AY, yaw)).multiply(qa.setFromAxisAngle(AX, pitch));
     }
+    if (window.__shot) window.__shot(cam, { P, R, HW, waterLevel, terrain, riverZ, raftZ });
+    eye?.frame(dt, (entered || Q.has('dbg')) && !cine && !fly);
     const p = cam.position, rr = hypot(p.x, p.y), inside = rr < R + 3 && abs(p.z) < HW + 1, ct = Math.atan2(p.x, -p.y);
     const e = sunAt(ct), camDay = inside ? sm(-0.08, 0.3, e) : 0.5; gE.value += ((inside ? e : 0.5) - gE.value) * min(1, dt * 2);
     U.uCamDay.value = camDay; air.visible = inside; air.material.uniforms.uE.value = e; air.material.uniforms.uUp.value.set(-sin(ct), cos(ct), 0);
@@ -578,7 +587,7 @@ async function main() {
       audio.update(inside, camDay, wn, sm(60, 8, fd), sm(2.74, 2.82, ctn) * (1 - sm(3.44, 3.5, ctn)) * wn, max(sm(3.5, 3.56, ctn) * (1 - sm(3.98, 4.06, ctn)) * sm(45, 6, abs(p.z - riverZ(ct))), 0.7 * sm(28, 5, sd)), sm(22, 3, bd),
         { boat: raft ? 1 : 0, alt: R - rr - ground(ct, p.z), alpine: biome(ct, 'alpine'), bamboo: biome(ct, 'bamboo'), marsh: biome(ct, 'marsh'), under }); }
     wOver.update(renderer, tm, dt);
-    const c0_ = performance.now(); pipe.render();
+    const c0_ = performance.now(); pipe.render(); lookOut();
     if (HZ) { const e_ = performance.now(); HZ.n++; HZ.js += e_ - hz0; HZ.dr += e_ - c0_; if (!HZ.busy) { HZ.busy = 1; renderer.backend.device.queue.onSubmittedWorkDone().then(() => { HZ.busy = 0; HZ.q++; HZ.w += performance.now() - e_; }); }
       if (e_ - HZ.t > 1500) { const k = HZ.n; HZ.el.textContent = `${(k / (e_ - HZ.t) * 1000).toFixed(0)} fps  ${((e_ - HZ.t) / k).toFixed(1)} ms\njs ${(HZ.js / k).toFixed(1)} (draw ${(HZ.dr / k).toFixed(1)})  gpu wait ${(HZ.w / max(1, HZ.q)).toFixed(1)}\nscale ${dynK} x ${renderer.getPixelRatio().toFixed(2)}  ${innerWidth}x${innerHeight}@${devicePixelRatio}  ao ${lite.ao} mist ${lite.mist}\ncalls ${renderer.info.render.drawCalls}  low ${LOW ? 1 : 0}${BIGT ? ' big' : ''}`; if (Q.has('shot')) document.title = 'ready ' + HZ.el.textContent.replace(/\n/g, ' | '); HZ.n = HZ.js = HZ.dr = HZ.q = HZ.w = 0; HZ.t = e_; } }
     if (window.__pf) (window.__pf.cpu ||= []).push(performance.now() - c0_); if (Q.has('gpu')) { const q0 = performance.now(); renderer.resolveTimestampsAsync('render').then(() => (window.__gpu ||= []).push([performance.now(), renderer.info.render.timestamp])); renderer.resolveTimestampsAsync('compute').then(() => (window.__gpuC ||= []).push([performance.now(), renderer.info.compute.timestamp])); renderer.backend.device.queue.onSubmittedWorkDone().then(() => (window.__done ||= []).push(performance.now() - q0)); }

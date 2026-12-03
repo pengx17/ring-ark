@@ -1,11 +1,12 @@
 import { build } from 'esbuild';
 import fs from 'fs';
+import path from 'path';
 import crypto from 'crypto';
 // every bare 'three' import, ours and the addons', is the WebGPU build, so there is one set of classes
 const gpuThree = { name: 'gpu-three', setup(b) { b.onResolve({ filter: /^three$/ }, () => ({ path: fs.realpathSync('node_modules/three/build/three.webgpu.js') })); } };
 // heavy assets that the first frame does not need (sound) ship as separate files next to the page and are fetched later
 fs.rmSync('a', { recursive: true, force: true }); fs.mkdirSync('a');
-const ext = { name: 'ext-asset', setup(b) { b.onLoad({ filter: /\.mp3$/ }, a => { const d = fs.readFileSync(a.path), h = crypto.createHash('sha1').update(d).digest('hex').slice(0, 10), n = a.path.split('/').pop().replace(/(\.\w+)$/, '-' + h + '$1');
+const ext = { name: 'ext-asset', setup(b) { b.onLoad({ filter: /\.mp3$/ }, a => { const d = fs.readFileSync(a.path), h = crypto.createHash('sha1').update(d).digest('hex').slice(0, 10), n = path.basename(a.path).replace(/(\.\w+)$/, '-' + h + '$1');
   fs.writeFileSync('a/' + n, d); return { contents: 'export default ' + JSON.stringify('a/' + n), loader: 'js' }; }); } };
 // most surface textures are read only for their tone, so the bundle carries 256px copies (tex_lite/); the bronze hull and water keep full size
 const lite = { name: 'tex-lite', setup(b) { if (process.env.FULLTEX) return; b.onResolve({ filter: /\/tex\/[^/]+\.webp$/ }, a => { const n = a.path.split('/').pop(), p = a.resolveDir + '/../tex_lite/' + n; return fs.existsSync(p) ? { path: fs.realpathSync(p) } : undefined; }); } };

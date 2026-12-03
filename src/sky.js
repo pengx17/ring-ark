@@ -79,6 +79,6 @@ export function buildSky(scene, tex) {
     const Y = new T.Vector3(0, 1, 0), v = pdir.clone().negate(); planet.quaternion.setFromUnitVectors(Y, n.clone().normalize().negate()); v.applyQuaternion(planet.quaternion.clone().invert()); planet.quaternion.multiply(new T.Quaternion().setFromAxisAngle(Y, Math.atan2(v.x, v.z) - Math.atan2(-cos(1.955), sin(1.955)) + 0.5)); home.copy(planet.quaternion); };
   // the giant turns on its pole, once in five minutes: slow, but its clouds are seen to go by
   const home = planet.quaternion.clone(), qs = new T.Quaternion(), Yp = new T.Vector3(0, 1, 0), spin = t => { planet.quaternion.copy(home).multiply(qs.setFromAxisAngle(Yp, t * TAU / 300)); };
-  return { sky, sun, starMat, sunDir, face, spin };
+  return { sky, sun, starMat, sunDir, face, spin, moons: [{ mesh: sun, r: 130 }] };
 }
 const GN = new T.Vector3(0.45, 0.8, 0.4).normalize();
