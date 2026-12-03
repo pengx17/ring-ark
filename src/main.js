@@ -40,7 +40,7 @@ async function main() {
   let dynK = qn('rs', kept || 1); // render scale chosen at run time from the measured frame time
   // render at the screen's real resolution (up to 2x and 4K worth of pixels); the adaptive scale below lowers it only when frames run long
   // the canvas is as fine as the screen (up to 2x and 4K worth of pixels; on a touch screen 2.6 million); the scene is drawn at that or smaller and enlarged by FSR (rescale, below)
-  const AREA = () => innerWidth * innerHeight, basePR = () => min(devicePixelRatio, qn('dpr', 2), Math.sqrt((LOW ? 2.6e6 : 8.3e6) / AREA())), pixRatio = () => max(0.5 * basePR(), dynK * min(basePR(), Math.sqrt(qn('maxpx', BIGT ? 1.4e6 : LOW ? 0.95e6 : 8.3e6) / AREA())));
+  const AREA = () => innerWidth * innerHeight, basePR = () => min(devicePixelRatio, qn('dpr', 2), Math.sqrt((LOW ? 2.6e6 : 8.3e6) / AREA())), pixRatio = () => max(0.5 * basePR(), dynK * min(basePR(), Math.sqrt(qn('maxpx', BIGT ? 1.2e6 : LOW ? 0.95e6 : 8.3e6) / AREA())));
   renderer.setPixelRatio(basePR()); // (the canvas stays at full resolution: when the scale is lowered the scene is drawn smaller and stretched by the post chain, see fit)
   if (Q.has('stats')) renderer.info.autoReset = false;
   renderer.shadowMap.enabled = true; renderer.shadowMap.type = T.PCFShadowMap;
@@ -585,6 +585,10 @@ async function main() {
     await scenePass.compileAsync(renderer);
     if (Q.has('dbg')) console.log('TICK ' + (performance.now() / 1000).toFixed(1) + ' passes compiled');
     if (LOW) {
+      // once for real, a tenth of the things at a time: what is only asked for in advance is not all made (a thing drawn in two passes, the shadow's own), and made
+      // on the way it stopped the flight for seconds at a time; all of it in one picture takes more memory than a phone gives
+      for (let b = 0, n = 10; b < n; b++) { all.forEach(([o], i) => { o.visible = i % n == b; o.frustumCulled = false; }); wOver.update(renderer, 0, 0.016); sh.full = sh.busy = sh.bake = true; sun.shadow.needsUpdate = true; pipe.render(); await renderer.backend.device.queue.onSubmittedWorkDone(); await new Promise(r => setTimeout(r, 0)); }
+      sh.ready = false;
       for (const [o, v, f] of all) { o.visible = v; o.frustumCulled = f; }
       cam.position.copy(p0); cam.quaternion.copy(q0); cam.updateMatrixWorld();
       U.uEye.value.copy(cam.position);
@@ -622,10 +626,11 @@ async function main() {
   let refit = false; // a new render scale is applied at the start of the next frame: resizing the canvas clears it, and doing that after this frame was drawn would show a black frame
   const HZ = Q.has('hz') && { n: 0, js: 0, dr: 0, t: performance.now(), q: 0, w: 0, el: document.body.appendChild(Object.assign(document.createElement('div'), { style: 'position:fixed;left:8px;top:calc(8px + env(safe-area-inset-top));color:#fff;background:#000a;padding:4px 8px;font:13px/1.5 monospace;z-index:9;pointer-events:none;white-space:pre' })) }; // (?hz: how long a frame takes, and where)
   const STEP = Q.has('step') && 1 / qn('step', 60), SHSEP = LOW && qn('shsep', 1);
-  let inShadow = false, gpuInFlight = false, gpuGen = 0;
+  let inShadow = false, gpuInFlight = false, gpuGen = 0, drawnAt = -1e9, slowN = 0, half = (() => { try { return Date.now() - (+localStorage.getItem('ring-ark-half') || 0) < 2.6e8; } catch (e) { return false; } })();
   renderer.setAnimationLoop(now => {
     if (inShadow) return;
     if (STEP) { if (!window.__go) return; window.__go--; }
+    if (LOW && !STEP && !Q.has('free')) { if (now - drawnAt < (half || cine?.fixed && !swingOn && !title?.on ? 30 : 14)) return; drawnAt = now; } // (a phone that cannot keep up draws every other time, evenly, rather than now and then a frame late, and stays cooler; so does the title, which hardly moves. Never above 60 a second)
     const hz0 = HZ && performance.now();
     if (refitAll) { refitAll = refit = false; fit(); } if (refit) { refit = false; const ip = pixRatio(); rescale(min(1, ip / renderer.getPixelRatio())); starMat.uniforms.uPx.value = ip; life.resize(ip, innerHeight); } // (only the passes change size, not the canvas: resizing that too stalled for a moment)
     const dt = STEP ? STEP : Q.has('freeze') ? 0 : clamp((now - last) / 1e3, 0, 0.05); /* (?freeze: time stands still, for exact picture comparisons) */ last = now; tm += dt;
@@ -707,8 +712,8 @@ async function main() {
       if (Q.has('auto')) { window.__fc = (window.__fc || 0) + 1; window.__scale = () => ({ dynK, ao: lite.ao, mist: lite.mist, pr: renderer.getPixelRatio() }); } // (to watch the choice being made)
       if (!Q.has('shot') && !Q.has('dpr') && !document.hidden && (entered && !cine || LOW)) { // the picture's size, chosen from how long frames take (scaler.js). On a touch screen from the title on, and in the arrival too when that runs badly
         const ad = window.__ad || (window.__ad = Object.assign(scaler(dynK, LOW), { sum: 0, n: 0, t: tm + (LOW ? 1.5 : 0) })); if (tm > ad.t) { ad.sum += min(dt, 0.1); ad.n++; }
-        if (tm - ad.t > (entered ? 2.5 : 1.5)) { const ms = ad.sum / max(1, ad.n) * 1000; ad.sum = ad.n = 0; ad.t = tm;
-          if ((!cine || ms > 24) && ad.feed(ms, tm)) { if (dynK != ad.k) { dynK = ad.k; refit = true; try { localStorage.setItem(KEEP, dynK); } catch (e) {} } if (lite.ao != ad.ao || lite.mist != ad.mist) { lite.ao = ad.ao; lite.mist = ad.mist; lite.set.forEach(f => f()); } } } }
+        if (tm - ad.t > (entered ? 2.5 : 1.5)) { const ms = ad.sum / max(1, ad.n) * 1000; ad.sum = ad.n = 0; ad.t = tm; if (LOW && entered && !half) { slowN = ms > 20.5 ? slowN + 1 : 0; if (slowN > 2) { half = true; try { localStorage.setItem('ring-ark-half', Date.now()); } catch (e) {} } }
+          if (!half && entered && (!cine || ms > 24) && ad.feed(ms, tm)) { if (dynK != ad.k) { dynK = ad.k; refit = true; try { localStorage.setItem(KEEP, dynK); } catch (e) {} } if (lite.ao != ad.ao || lite.mist != ad.mist) { lite.ao = ad.ao; lite.mist = ad.mist; lite.set.forEach(f => f()); } } } }
       if (Q.has('dbg')) { window.__cam = cam; window.__door = door; window.__pose = (a, b, c, d, up = 0) => { fly = false; th = a; z = b; yaw = c; pitch = d; hf = ground(th, z) + up; }; window.__fly = (a, b, h, c, d) => { fly = true; P(a, b, h, cam.position); fq.setFromAxisAngle(AZ, a).multiply(qa.setFromAxisAngle(AY, c)).multiply(qa.setFromAxisAngle(AX, d)); }; window.__life = life; window.__land = { terrain, waterLevel, riverZ, riverW, raftZ, R, ORBS }; window.__scene = scene; window.__sun = sun; window.__sh = sh; window.__dynK = dynK; }
       if (++frames == 3) document.title = 'ready';
       if (Q.has('hide') && frames < 30) { const hs = Q.get('hide').split(','); scene.traverse(o => { if (o.isMesh && o.material && o.material.name) { const k = o.material.name; if (hs.some(h => k.startsWith(h))) o.material.visible = false; } }); } // (profiling: hide materials by key)
