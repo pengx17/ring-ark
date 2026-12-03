@@ -81,7 +81,7 @@ export function makeAudio() {
     swing() { once('swing', 0.8); }, fly() { once('fly', 0.9); },
     titleEnd() { if (!tg || ended) return; ended = true; tg._off(); const t = ac.currentTime; tg.gain.setTargetAtTime(0, t, 1.6); for (const s of [tg._s, ...(tg._h || [])]) s?.stop(t + 10); },
     // decode the ambience, one-shots and arrival cue while the page loads (the context stays suspended until the first click)
-    preload() {
+    preload(after) { // (after: on a phone, what to wait for before decoding, so that it does not fall together with the first frame, when the page's memory is at its height)
       try { ac = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { return Promise.resolve(); }
       const lim = ac.createDynamicsCompressor(); // safety limiter on the sum
       lim.threshold.value = -3; lim.knee.value = 3; lim.ratio.value = 10; lim.attack.value = 0.004; lim.release.value = 0.3;
@@ -90,7 +90,7 @@ export function makeAudio() {
       musicBus.connect(master); ambBus.connect(master); master.connect(lp).connect(lim).connect(ac.destination);
       const all = { ...LOOPS, ...SHOTS }, names = Object.keys(all);
       // a file that fails to decode only loses its own layer; a late start skips the arrival cue once the flight is well under way
-      return Promise.all([...names.map(k => decodeUrl(all[k]).catch(() => null)), music('arrival').catch(() => null)]).then(list => { names.forEach((k, i) => buf[k] = list[i]); ready = true; if (startAsked != null) api.start(startAsked && performance.now() - askedAt < 8000); });
+      return Promise.resolve(after).then(() => Promise.all([...names.map(k => decodeUrl(all[k]).catch(() => null)), music('arrival').catch(() => null)])).then(list => { names.forEach((k, i) => buf[k] = list[i]); ready = true; if (startAsked != null) api.start(startAsked && performance.now() - askedAt < 8000); });
     },
     start(playArrival) {
       if (!ac || g) return; ac.resume(); api.titleEnd();

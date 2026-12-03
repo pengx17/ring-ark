@@ -28,7 +28,7 @@ import { clumpCardMat } from './trees.js';
 const Q = new URLSearchParams(location.search), qn = (k, d) => Q.has(k) ? parseFloat(Q.get(k)) : d;
 const hud = document.getElementById('hud'), intro = document.getElementById('intro'), prog = document.getElementById('prog');
 let stage = 0;
-const tick = s => new Promise(r => { if (Q.has('dbg')) console.log('TICK ' + (performance.now() / 1000).toFixed(1) + ' ' + s); prog.textContent = s; window.__load?.(...(LOADS[stage++] || [0.97, 4])); setTimeout(r, document.hidden ? 30 : 400); requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(r, 0)))); }); // (the light's next move is on its way to the screen before the page is busy again; a hidden tab has no frames, hence the clock too)
+const tick = s => new Promise(r => { if (Q.has('dbg')) console.log('TICK ' + (performance.now() / 1000).toFixed(1) + ' ' + s); prog.textContent = s; window.__load?.(...(LOADS[stage++] || [0.97, 4])); setTimeout(r, document.hidden ? 30 : 400); const fr = k => requestAnimationFrame(() => k ? fr(k - 1) : setTimeout(r, 0)); fr(4); }); // (the light's next move is on its way to the screen before the page is busy again; a hidden tab has no frames, hence the clock too)
 const LOADS = [[0.44, 0.5], [0.57, 1.8], [0.67, 1.4], [0.79, 1.7], [0.81, 0.4], [0.83, 0.4], [0.97, 4.5], [0.98, 2]]; // (how far each stage brings the bar, and about how long it takes)
 
 async function main() {
@@ -38,7 +38,7 @@ async function main() {
   let dynK = qn('rs', kept || 1); // render scale chosen at run time from the measured frame time
   // render at the screen's real resolution (up to 2x and 4K worth of pixels); the adaptive scale below lowers it only when frames run long
   // the canvas is as fine as the screen (up to 2x and 4K worth of pixels; on a touch screen 2.6 million); the scene is drawn at that or smaller and enlarged by FSR (rescale, below)
-  const AREA = () => innerWidth * innerHeight, basePR = () => min(devicePixelRatio, qn('dpr', 2), Math.sqrt((LOW ? 2.6e6 : 8.3e6) / AREA())), pixRatio = () => max(0.5 * basePR(), dynK * min(basePR(), Math.sqrt(qn('maxpx', BIGT ? 1.5e6 : LOW ? 1.0e6 : 8.3e6) / AREA())));
+  const AREA = () => innerWidth * innerHeight, basePR = () => min(devicePixelRatio, qn('dpr', 2), Math.sqrt((LOW ? 2.6e6 : 8.3e6) / AREA())), pixRatio = () => max(0.5 * basePR(), dynK * min(basePR(), Math.sqrt(qn('maxpx', BIGT ? 1.4e6 : LOW ? 0.95e6 : 8.3e6) / AREA())));
   renderer.setPixelRatio(basePR()); // (the canvas stays at full resolution: when the scale is lowered the scene is drawn smaller and stretched by the post chain, see fit)
   if (Q.has('stats')) renderer.info.autoReset = false;
   renderer.shadowMap.enabled = true; renderer.shadowMap.type = T.PCFShadowMap;
@@ -50,7 +50,7 @@ async function main() {
   await tick('载入贴图');
   const loader = new T.TextureLoader(), tex = {}, aniso = renderer.getMaxAnisotropy();
   await Promise.all(Object.entries(TX).map(async ([k, url]) => {
-    const t = await loader.loadAsync(url); t.wrapS = t.wrapT = T.RepeatWrapping; t.anisotropy = min(8, aniso);
+    const t = await loader.loadAsync(url); if (LOW && t.image.width > 2048) { const c = document.createElement('canvas'); c.width = t.image.width >> 1; c.height = t.image.height >> 1; c.getContext('2d').drawImage(t.image, 0, 0, c.width, c.height); t.image = c; } t.wrapS = t.wrapT = T.RepeatWrapping; t.anisotropy = min(8, aniso);
     if (k.endsWith('_c')) t.colorSpace = T.SRGBColorSpace; tex[k] = t;
   }));
 
@@ -204,11 +204,11 @@ async function main() {
   const scenePass = pass(scene, cam, { samples: qn('msaa', 4) });
   T.Material.prototype.aoK = 1; Object.defineProperty(T.Material.prototype, 'aoW', { get() { return this.transparent && !this.depthWrite ? 0 : 1; }, configurable: true });
   // (aoK is blended by aoW: a veil that writes no depth, such as smoke, glass, a glow, leaves what stands behind it as it was)
-  { const w = materialReference('aoW', 'float'); // (the material's own blending, so only veils blend: blending on every material's pixels turned off the GPU's hidden-surface removal and cost 16 ms a frame)
-    scenePass.setMRT(mrt({ output, aoK: vec4(vec3(materialReference('aoK', 'float').mul(aoShare.mul(0.5).add(0.5)), normalView.xy.mul(0.5).add(0.5)).mul(w), w) }).setBlendMode('aoK', new T.BlendMode(T.MaterialBlending))); } { const t = scenePass.getTexture('aoK'); t.type = T.UnsignedByteType; t.format = T.RGBAFormat; t.colorSpace = T.NoColorSpace; } // (aoK: in r, 0 where the contact shade does not belong: leaf cards, grass, water, glass; see toNode; in gb the view normal)
+  const AO = qn('ao', LOW ? 0 : 1); if (AO) { const w = materialReference('aoW', 'float'); // (the material's own blending, so only veils blend: blending on every material's pixels turned off the GPU's hidden-surface removal and cost 16 ms a frame)
+    scenePass.setMRT(mrt({ output, aoK: vec4(vec3(materialReference('aoK', 'float').mul(aoShare.mul(0.5).add(0.5)), normalView.xy.mul(0.5).add(0.5)).mul(w), w) }).setBlendMode('aoK', new T.BlendMode(T.MaterialBlending))); } if (AO) { const t = scenePass.getTexture('aoK'); t.type = T.UnsignedByteType; t.format = T.RGBAFormat; t.colorSpace = T.NoColorSpace; } // (aoK: in r, 0 where the contact shade does not belong: leaf cards, grass, water, glass; see toNode; in gb the view normal)
   const lite = { ao: 1, mist: 1, set: [] }, aoU = uniform(1); // (on a machine that cannot keep up even with the picture drawn small, the contact shade and then the mist are left out)
   const parts = []; // (every step of the picture, with its size as a part of the whole: all are drawn smaller together when the scale is lowered, see rescale)
-  const sCol = scenePass.getTextureNode('output'), sDep = scenePass.getTextureNode('depth'), sAoK = scenePass.getTextureNode('aoK');
+  const sCol = scenePass.getTextureNode('output'), sDep = scenePass.getTextureNode('depth'), sAoK = AO ? scenePass.getTextureNode('aoK') : null, LDR = LOW ? T.UnsignedByteType : T.HalfFloatType; // (a phone: the finished picture in bytes, not in half floats)
   let hdr = sCol.rgb.max(0).min(64); // (a stray negative or huge pixel would otherwise be smeared across the screen by the bloom)
   // the water in a pass of its own, over the finished land: its shader reads the scene's resolved colour and depth (contact foam, reflections)
   const wOver = waterOver(water, scene, cam, scenePass); hdr = hdr.mul(wOver.tex.a.oneMinus()).add(wOver.tex.rgb.max(0).min(64));
@@ -219,7 +219,7 @@ async function main() {
   const lookOut = () => { if (!ask) return; const a = ask, keep = renderer.getRenderTarget(); ask = null; renderer.setRenderTarget(spotRT); spotQ.render(renderer); renderer.setRenderTarget(keep);
     renderer.readRenderTargetPixelsAsync(spotRT, 0, 0, SN, 1).then(d => { const o = [], n = cam.near, f = cam.far; for (let i = 0; i * 2 < a.xy.length; i++) { const x = (a.xy[2 * i] / a.w * 2 - 1) * a.tn * a.w / a.h, y = (a.xy[2 * i + 1] / a.h * 2 - 1) * a.tn; o.push(n * f / (d[i * 4] * (f - n) + n) * Math.sqrt(1 + x * x + y * y)); } a.ok(o); }, () => a.ok(null)); };
   const onceRtt = r => { const s = r.setup, p = Object.getPrototypeOf(Object.getPrototypeOf(r)).setup; r.setup = function (b) { return this._quadMesh.material.fragmentNode === this.node ? p.call(this, b) : s.call(this, b); }; return r; };
-  if (qn('ao', LOW ? 0 : 1)) {
+  if (AO) {
     // (the AO's own depth, at half size: where a leaf card, a blade of grass, water or glass stands, as far as the sky, so they neither take
     // the contact shade nor cast it; then a small blur that stays within one surface, for the few taps' noise)
     const half = { format: T.RedFormat, minFilter: T.NearestFilter, magFilter: T.NearestFilter, depthBuffer: false, resolutionScale: 0.5 };
@@ -260,9 +260,9 @@ async function main() {
     return vec4(c, 1); });
   const graded = gradeF(ldr);
   // the finished picture, smoothed, is enlarged to the screen by FSR 1 when it was drawn smaller; at full size it is shown as it is
-  const gradedT = onceRtt(rtt(graded, null, null, { type: T.HalfFloatType, depthBuffer: false })); parts.push([gradedT, 1]); let fin = gradedT;
-  if (qn('smaa', 1)) { const sn = smaa(gradedT), ss = sn.setSize.bind(sn); sn.sK = 1; sn.setSize = (w, h) => ss(max(1, floor(w * sn.sK)), max(1, floor(h * sn.sK))); parts.push([{ setResolutionScale: v => { sn.sK = v; } }, 1]); fin = sn.getTextureNode(); }
-  const big = fsr1(fin, float(qn('sharp', 0.7))), outs = [fin, big.getTextureNode()]; let outK = -1;
+  const gradedT = onceRtt(rtt(graded, null, null, { type: LDR, depthBuffer: false })); parts.push([gradedT, 1]); let fin = gradedT;
+  if (qn('smaa', 1)) { const sn = smaa(gradedT); if (LOW) for (const k of ['_renderTargetEdges', '_renderTargetWeights', '_renderTargetBlend']) sn[k].texture.type = LDR; const ss = sn.setSize.bind(sn); sn.sK = 1; sn.setSize = (w, h) => ss(max(1, floor(w * sn.sK)), max(1, floor(h * sn.sK))); parts.push([{ setResolutionScale: v => { sn.sK = v; } }, 1]); fin = sn.getTextureNode(); }
+  const big = fsr1(fin, float(qn('sharp', 0.7))); if (LOW) for (const k of ['_easuRT', '_rcasRT']) big[k].texture.type = LDR; const outs = [fin, big.getTextureNode()]; let outK = -1;
   const rescale = K_ => { for (const p of [scenePass, wOver.pass]) p.setResolutionScale(K_); for (const [p, k] of parts) p.setResolutionScale(k * K_); const o = K_ < 0.995 && qn('fsr', 1) ? 1 : 0; if (o != outK) { outK = o; pipe.outputNode = outs[o]; pipe.needsUpdate = true; } };
   const fit = () => { const ip = pixRatio(); renderer.setPixelRatio(basePR()); rescale(min(1, ip / renderer.getPixelRatio())); renderer.setSize(innerWidth, innerHeight); cam.aspect = innerWidth / innerHeight; cam.updateProjectionMatrix(); starMat.uniforms.uPx.value = ip; life.resize(ip, innerHeight); };
   let refitAll = false; addEventListener('resize', () => { refitAll = true; }); fit(); // (done at the head of the next frame: a canvas set to a size is cleared, and after this frame was drawn that showed as a black one)
@@ -426,7 +426,7 @@ async function main() {
     eyeZ = c.z; if (cine.t >= cine.dur) { if (cine.boat) raft = true; cine = null; hud.style.opacity = ''; }
   };
   const audio = makeAudio();
-  audio.preload(); // (the sound comes in when it is ready; the picture does not wait for it)
+  let up = null; audio.preload(LOW ? new Promise(r => { up = r; }) : 0); // (the sound comes in when it is ready; the picture does not wait for it)
   await tick('准备画面');
   let entered = false;
   const cred = credits();
@@ -505,7 +505,7 @@ async function main() {
     cam.position.copy(p0); cam.quaternion.copy(q0); cam.updateMatrixWorld(); sh.at = [1e9, 1e9]; sh.ready = false; shadowDirty = true; } // (that drew the shadow map from another spot: draw it again)
   if (LOW || Q.has('slim')) scene.traverse(q => { const g = q.geometry; if (!g || g.userData?.keepCPU) return; for (const a of [...Object.values(g.attributes), g.index]) if (a && a.usage == T.StaticDrawUsage && !a.isInterleavedBufferAttribute && a.array.length > 600 && renderer.backend.has(a) && renderer.backend.get(a).buffer) { if (a == g.attributes.position) { g.boundingSphere || g.computeBoundingSphere(); } a.array = new a.array.constructor(0); } }); // (and the copies the page itself kept of what the GPU now holds are let go)
   frames = 0; expo = 1;
-  window.__load?.(1, 1.2); intro.classList.add('ready'); prog.textContent = LOW ? '点击进入' : '点击 或 按回车 进入';
+  if (up) setTimeout(up, 1500); window.__load?.(1, 1.2); intro.classList.add('ready'); prog.textContent = LOW ? '点击进入' : '点击 或 按回车 进入';
   if (Q.has('shot')) { intro.style.display = 'none'; hud.style.display = 'none'; } else if (!entered) cred.show();
   shut();
   if (cine && cine.fixed && !Q.has('probe') && !Q.has('shot')) audio.title();
