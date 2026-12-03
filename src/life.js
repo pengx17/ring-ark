@@ -375,12 +375,12 @@ export function buildLife(scene, smokes) {
         const ok = probeOval(t, z, rx, rz, 2.4);
         if (!ok) continue;
         const isKoi = fishSchools.length % 2 === 0;
-        const sub = isKoi ? 0.95 + rf() * 0.75 : 1.45 + rf() * 1.05;
+        const sub = 1.5 + rf() * 1.5;
         const swimH = max(ok.maxBed + 0.45, ok.wl - sub);
         fishSchools.push({
           kind: isKoi ? 'lake_koi' : 'lake_trout', t, z, rx, rz, wl: ok.wl, swimH, maxBed: ok.maxBed,
-          count: 18 + floor(rf() * 9), speed: (rf() < 0.5 ? 1 : -1) * (0.20 + rf() * 0.14),
-          scale0: isKoi ? 0.62 : 0.54, scale1: isKoi ? 1.02 : 0.86, scatR: 2.6,
+          count: 9 + floor(rf() * 12), speed: 0.10 + rf() * 0.06,
+          scale0: 0.26, scale1: 0.52, scatR: 2.6,
         });
       }
     }
@@ -400,7 +400,7 @@ export function buildLife(scene, smokes) {
         fishSchools.push({
           kind: 'marsh', t, z, rx, rz, wl: ok.wl, swimH, maxBed: ok.maxBed,
           count: 14 + floor(rf() * 6), speed: (rf() < 0.5 ? 1 : -1) * (0.28 + rf() * 0.18),
-          scale0: 0.26, scale1: 0.46, scatR: 1.6,
+          scale0: 0.16, scale1: 0.30, scatR: 1.6,
         });
         nMarsh++; break;
       }
@@ -420,7 +420,7 @@ export function buildLife(scene, smokes) {
       fishSchools.push({
         kind: 'river', t, z, rx, rz, wl: ok.wl, swimH, maxBed: ok.maxBed,
         count: 10 + floor(rf() * 6), speed: (rf() < 0.5 ? 1 : -1) * (0.26 + rf() * 0.18),
-        scale0: 0.30, scale1: 0.56, scatR: 1.8,
+        scale0: 0.20, scale1: 0.40, scatR: 1.8,
       });
       nRiv++;
     }
@@ -434,7 +434,7 @@ export function buildLife(scene, smokes) {
         kind: 'pool', t: p.t, z: p.z, rx: p.rx * 0.38, rz: p.rz * 0.36, wl: p.lv,
         swimH: p.lv - 0.42, maxBed: p.lv - 0.95, count: 6 + floor(rf() * 4),
         speed: (k % 4 === 0 ? 1 : -1) * (0.32 + rf() * 0.14),
-        scale0: 0.22, scale1: 0.36, scatR: 0.9,
+        scale0: 0.18, scale1: 0.28, scatR: 0.9,
       });
     }
 
@@ -453,7 +453,7 @@ export function buildLife(scene, smokes) {
         fishSchools.push({
           kind: 'gorge', t, z, rx, rz, wl: ok.wl, swimH, maxBed: ok.maxBed,
           count: 8 + floor(rf() * 5), speed: (rf() < 0.5 ? 1 : -1) * (0.28 + rf() * 0.16),
-          scale0: 0.32, scale1: 0.54, scatR: 1.4,
+          scale0: 0.20, scale1: 0.38, scatR: 1.4,
         });
         nGorge++;
       }
@@ -462,25 +462,21 @@ export function buildLife(scene, smokes) {
     const NF = fishSchools.reduce((a, s) => a + s.count, 0);
     if (!NF) return null;
     const cArr = new Float32Array(NF * 4), axArr = new Float32Array(NF * 4), ofArr = new Float32Array(NF * 4), clArr = new Float32Array(NF * 4);
-    const KOI_PAL = [[0.82, 0.14, 0.02], [0.88, 0.36, 0.03], [0.86, 0.82, 0.72], [0.76, 0.22, 0.03], [0.88, 0.58, 0.08]];
-    const TROUT_PAL = [[0.20, 0.42, 0.40], [0.16, 0.32, 0.38], [0.34, 0.50, 0.46], [0.46, 0.42, 0.22]];
-    const MARSH_PAL = [[0.62, 0.34, 0.06], [0.36, 0.38, 0.14], [0.74, 0.20, 0.04], [0.26, 0.34, 0.16]];
-    const RIV_PAL = [[0.24, 0.38, 0.34], [0.38, 0.34, 0.16], [0.68, 0.28, 0.05], [0.18, 0.30, 0.30]];
+    // backs the colour of the water's own bed, so that from above they are a stir in the water rather than things laid on it; only in the stone bowls a few muted koi
+    const KOI_PAL = [[0.42, 0.13, 0.05], [0.36, 0.30, 0.22], [0.30, 0.16, 0.06], [0.10, 0.11, 0.09]], LAKE_PAL = [[0.045, 0.095, 0.10], [0.055, 0.11, 0.105], [0.04, 0.08, 0.09], [0.075, 0.12, 0.10]];
+    const MARSH_PAL = [[0.09, 0.10, 0.045], [0.07, 0.085, 0.04], [0.11, 0.10, 0.05]], RIV_PAL = [[0.07, 0.115, 0.10], [0.095, 0.105, 0.06], [0.055, 0.09, 0.085]];
     const cp0 = new T.Vector3();
     let fi = 0;
     for (const s of fishSchools) {
       P(s.t, s.z, s.swimH, cp0);
-      const pal = (s.kind == 'lake_koi' || s.kind == 'pool') ? KOI_PAL : s.kind == 'lake_trout' ? TROUT_PAL : s.kind == 'marsh' ? MARSH_PAL : RIV_PAL;
+      const pal = s.kind == 'pool' ? KOI_PAL : s.kind.startsWith('lake') ? LAKE_PAL : s.kind == 'marsh' ? MARSH_PAL : RIV_PAL;
       const basePh = rf() * TAU, diveRoom = max(0.05, min(0.55, s.swimH - (s.maxBed + 0.22)));
       for (let k = 0; k < s.count; k++) {
         cArr.set([cp0.x, cp0.y, cp0.z, s.scatR], fi * 4);
         axArr.set([s.rx, s.rz, s.speed, basePh], fi * 4);
-        const u = (k + 0.5) / s.count - 0.5;
-        const dR = (((k * 0.618034) % 1) - 0.5) * min(3.0, s.rz * 0.84);
         const dY = (rf() - 0.5) * min(0.48, max(0.08, (s.wl - 0.32 - (s.maxBed + 0.24)) * 0.48));
-        const dPh = u * 1.45 + (rf() - 0.5) * 0.22;
-        const sc = lerp(s.scale0, s.scale1, rf());
-        ofArr.set([dR, min(s.wl - 0.28 - s.swimH, max(-(s.swimH - s.maxBed - 0.22), dY)), dPh, sc], fi * 4);
+        const sc = lerp(s.scale0, s.scale1, Math.pow(rf(), 1.6)), lag = (rf() - 0.5) * 9; // (most of them small, a few large; each a while behind or ahead of the others on the school's way)
+        ofArr.set([rf(), min(s.wl - 0.28 - s.swimH, max(-(s.swimH - s.maxBed - 0.22), dY)), lag, sc], fi * 4);
         const pc = pal[floor(rf() * pal.length)], jit = 0.88 + rf() * 0.22;
         clArr.set([min(1, pc[0] * jit), min(1, pc[1] * jit), min(1, pc[2] * jit), diveRoom], fi * 4);
         fi++;
@@ -492,19 +488,19 @@ export function buildLife(scene, smokes) {
     const fishPos = Fn(() => {
       const ctr = aFCtr.xyz, scatR = aFCtr.w, diveR = aFCol.w, ax = aFAxes, off = aFOff, tm = U.uTime;
       const camD = length(ctr.sub(cameraPosition));
-      const vis = sstep(84.0, 62.0, camD);
+      const vis = sstep(70.0, 46.0, camD);
       const upW = normalize(vec3(ctr.x.negate(), ctr.y.negate(), 0)).toVar();
       const fwdW = normalize(cross(upW, vec3(0, 0, 1))).toVar();
       const latW = vec3(0, 0, 1);
 
-      const ang = tm.mul(ax.z).add(ax.w).add(off.z);
-      const rx_ = ax.x.add(off.x), rz_ = ax.y.add(off.x.mul(0.65));
-      const lx = tCos(ang).mul(rx_).add(tSin(ang.mul(2.0).add(off.z.mul(3.0))).mul(0.28));
-      const lz = tSin(ang).mul(rz_).add(tCos(ang.mul(1.7).add(off.z.mul(4.0))).mul(0.20));
-      const ly = off.y.add(tSin(tm.mul(1.1).add(off.z.mul(7.0))).mul(0.06));
-      const baseP = ctr.add(fwdW.mul(lx)).add(latW.mul(lz)).add(upW.mul(ly)).toVar();
-      const dirSign = ax.z.greaterThanEqual(0).select(float(1), float(-1));
-      const orbDir = normalize(fwdW.mul(tSin(ang).negate().mul(rx_).mul(dirSign)).add(latW.mul(tCos(ang).mul(rz_).mul(dirSign)))).toVar();
+      // the school wanders about its water on a way that never quite closes; each fish goes the same way a little before or after, at a place of its own in the crowd,
+      // and drifts about that place. Its nose points where it is going
+      const sd = off.x, way = q => vec3(tSin(q).mul(0.5).add(tSin(q.mul(1.73).add(ax.w.mul(1.3))).mul(0.26)), tCos(q.mul(0.81).add(ax.w)).mul(0.5).add(tSin(q.mul(1.37).add(ax.w.mul(2.1))).mul(0.26)), tSin(q.mul(0.9).add(ax.w.mul(0.7)))).mul(vec3(ax.x, ax.y, 0.22));
+      const q0 = tm.mul(ax.z).add(ax.w).add(off.z.mul(ax.z)), a0 = sd.mul(39.7), r0_ = fract(sd.mul(13.71)).sqrt(), w1 = fract(sd.mul(7.13)).mul(0.4).add(0.25), w2 = fract(sd.mul(3.77)).mul(0.35).add(0.2);
+      const own = q => vec3(tCos(a0).mul(r0_).mul(ax.x.mul(0.22).add(0.35)).add(tSin(tm.add(q).mul(w1).add(sd.mul(50))).mul(0.45)), tSin(a0).mul(r0_).mul(ax.y.mul(0.22).add(0.3)).add(tSin(tm.add(q).mul(w2).add(sd.mul(80))).mul(0.4)), tSin(tm.add(q).mul(0.6).add(sd.mul(30))).mul(0.09));
+      const L0 = way(q0).add(own(0)).toVar(), L1 = way(q0.add(ax.z.mul(0.5))).add(own(0.5)).toVar();
+      const baseP = ctr.add(fwdW.mul(L0.x)).add(latW.mul(L0.y)).add(upW.mul(L0.z.add(off.y))).toVar(), dL = L1.sub(L0).toVar(), spd = length(dL.xy).mul(2);
+      const orbDir = normalize(fwdW.mul(dL.x).add(latW.mul(dL.y)).add(upW.mul(dL.z.mul(0.6))).add(fwdW.mul(1e-4))).toVar();
 
       const flee = vec3(0).toVar(), panic = float(0).toVar();
       Loop(MAX_THREAT, ({ i }) => {
@@ -526,8 +522,8 @@ export function buildLife(scene, smokes) {
 
       const pLoc = positionGeometry;
       const tailW = sstep(0.32, -0.72, pLoc.z);
-      const wPh = tm.mul(float(6.8).add(panic.mul(11.0))).add(off.z.mul(17.0)).add(pLoc.z.mul(7.2));
-      const sway = tSin(wPh).mul(tailW).mul(float(0.115).add(panic.mul(0.065)));
+      const wPh = tm.mul(float(5.2).add(panic.mul(11.0))).add(sd.mul(91.0)).add(pLoc.z.mul(7.2));
+      const sway = tSin(wPh).mul(tailW).mul(float(0.04).add(tMin(spd, 1.2).mul(0.09)).add(panic.mul(0.065)));
       const lp = vec3(pLoc.x.add(sway), pLoc.y, pLoc.z).mul(off.w).mul(vis);
 
       const ng = normalGeometry;

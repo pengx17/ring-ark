@@ -1,6 +1,5 @@
 import { build } from 'esbuild';
 import fs from 'fs';
-const audioPrev = { name: 'audio-prev', setup(b) { if (process.env.AUDIO_PREV) b.onResolve({ filter: /^\.\/audio\.js$/ }, a => ({ path: a.resolveDir + '/audio_prev.js' })); } };
 import crypto from 'crypto';
 // every bare 'three' import, ours and the addons', is the WebGPU build, so there is one set of classes
 const gpuThree = { name: 'gpu-three', setup(b) { b.onResolve({ filter: /^three$/ }, () => ({ path: fs.realpathSync('node_modules/three/build/three.webgpu.js') })); } };
@@ -10,7 +9,7 @@ const ext = { name: 'ext-asset', setup(b) { b.onLoad({ filter: /\.mp3$/ }, a => 
   fs.writeFileSync('a/' + n, d); return { contents: 'export default ' + JSON.stringify('a/' + n), loader: 'js' }; }); } };
 // most surface textures are read only for their tone, so the bundle carries 256px copies (tex_lite/); the bronze hull and water keep full size
 const lite = { name: 'tex-lite', setup(b) { if (process.env.FULLTEX) return; b.onResolve({ filter: /\/tex\/[^/]+\.webp$/ }, a => { const n = a.path.split('/').pop(), p = a.resolveDir + '/../tex_lite/' + n; return fs.existsSync(p) ? { path: fs.realpathSync(p) } : undefined; }); } };
-const r = await build({ plugins: [gpuThree, audioPrev, ext, lite], entryPoints: ['src/main.js'], bundle: true, minify: !process.env.NOMIN, format: 'iife', write: false, loader: { '.webp': 'dataurl' }, target: 'es2022', legalComments: 'none' });
+const r = await build({ plugins: [gpuThree, ext, lite], entryPoints: ['src/main.js'], bundle: true, minify: !process.env.NOMIN, format: 'iife', write: false, loader: { '.webp': 'dataurl' }, target: 'es2022', legalComments: 'none' });
 const js = r.outputFiles[0].text.replaceAll('</script', '<\\/script');
 const open = fs.readFileSync('tex/open.webp'), openN = 'a/open-' + crypto.createHash('sha1').update(open).digest('hex').slice(0, 10) + '.webp'; fs.writeFileSync(openN, open); // (the opening picture, taken from the title itself: mkopen.sh)
 const intro = fs.readFileSync('src/intro.html', 'utf8').replace('%OPEN%', openN);

@@ -6,12 +6,11 @@ import { smaa } from 'three/addons/tsl/display/SMAANode.js';
 import { fsr1 } from 'three/addons/tsl/display/FSR1Node.js';
 import { BIGT, sunAtP, LEAN, LOW, R, HW, WATER, EYE, PI, TAU, ALPHA, sin, cos, abs, max, min, hypot, floor, sm, lerp, clamp, wrap, P, AX, AY, AZ, U, patch, frame } from './common.js';
 import { terrainCheck, reportText } from './check.js';
-import { buildWonder } from './wonder.js';
 import { buildRopes, ROPES, WALK } from './ropes.js';
 import { LIFT, raftLane, GINKGO, TRAILS, buildTerrain, buildWater, foamTex, waterLevel, biome, terrain, ground, pathZ, riverZ, riverW, TD, STEPS, riverLift, gorgeM, raftZ } from './terrain.js';
 import { waterOver } from './tsl_terrain.js';
 import { mist } from './mist.js';
-import { sunDir, unroll, aoShare, brass, inlay, oldBrass } from './tsl.js';
+import { sunDir, unroll, aoShare, brass, inlay, oldBrass, fire } from './tsl.js';
 import { scaler } from './scaler.js';
 import { credits } from './credits.js';
 import { stroke, wheelFigure } from './stroke.js';
@@ -105,7 +104,6 @@ async function main() {
   const world = buildWorld(scene, mats);
   buildRopes(scene);
   const door = hatch(scene, S({ roughness: 1, side: T.DoubleSide }, { tsl: hatchPaint() }));
-  buildWonder(scene, mats, world.lamps, world.smokes);
   if (world.meshes.glass) world.meshes.glass.renderOrder = 3;
   await tick('种植植被');
   const initTh = Q.has('th') ? qn('th', 4.1) : (!Q.has('shot') && !Q.has('nocine') && !Q.has('fly') || Q.has('raft') || Q.has('idle')) ? 4.02 : 4.1;
@@ -433,10 +431,10 @@ async function main() {
   // The closed circle turns the station like a dial to the angle from which the flight runs true, and the flight goes on from there without a cut
   const bells = chime(); let title = null, dial = null, open = 1, warm = 0, wt = 0, lock = 0, press = 0; // (open: the hub's door, 0 shut, 1 open; lock: 1 fallen, 2 the petals turn)
   const drawn = () => { audio.wake(); setTimeout(() => { const goal = PHB + turnAt(0); let d = (goal - phi) % TAU; while (d < PI * 0.8) d += TAU; dial = { t: 0, dur: 2.2 + d / TAU * 1.3, a: phi, d }; }, 350); };
-  const stepDial = dt => { dial.t += dt; const u = min(1, dial.t / dial.dur), e = u * u * u * (u * (6 * u - 15) + 10), w = TAU / DAY * dial.dur; phi = dial.a + (dial.d - w) * e + w * u; if (u > 0.62) title?.fadeOut(dial.dur * 0.36); if (u > 0.93 && !lock) { lock = 1; bells.lock(); } if (u >= 1) { dial = null; enter(1); title?.end(); title = null; } }; // (it starts and ends at the station's own speed)
+  const stepDial = dt => { dial.t += dt; const u = min(1, dial.t / dial.dur), e = u * u * u * (u * (6 * u - 15) + 10), w = TAU / DAY * dial.dur; phi = dial.a + (dial.d - w) * e + w * u; setSun(); spinWorlds(tm); /* (the heavens with it, in the same frame: left for the next, the planet shook) */ if (u > 0.62) title?.fadeOut(dial.dur * 0.36); if (u > 0.93 && !lock) { lock = 1; bells.lock(); } if (u >= 1) { dial = null; enter(1); title?.end(); title = null; } }; // (it starts and ends at the station's own speed)
   const toFront = () => { if (swingOn || !cine || !cine.fixed) return; swingOn = true; cred.hide(); intro.classList.add('draw'); };
   const shut = () => { if (cine && cine.fixed && !Q.has('probe') && !Q.has('cinecheck')) { open = 0; door.set(0); } };
-  const stepWay = dt => { wt += dt; if (lock == 1 && cine && !cine.fixed && cine.t > 0.1 && eyeZ < HW + 52 + 290) { lock = 2; bells.door(); } if (lock == 2 && open < 1) open = min(1, open + dt / 2.5); { const w = warm + ((lock ? 1.15 * (1 - open) : swingOn ? (title && title.on ? 1 : 0.3 + 0.24 * sin(wt * 1.9) + 0.6 * (title ? title.hover : 0)) : 0.12) - warm) * min(1, dt * 4); press += ((title ? title.press : 0) - press) * min(1, dt * 16); if (w != warm || open < 1) { warm = w; door.set(open, warm, press); } } if (dial) stepDial(dt); if (swingOn && swing >= 1 && !title && !entered && !dial) title = stroke(intro, cam, { ...wheelFigure(33, HW + 52 + 6.2), sound: bells, onDone: drawn, onUp: () => audio.wake() }); if (Q.has('dbg')) window.__title = title; };
+  const stepWay = dt => { wt += dt; if (lock == 1 && cine && !cine.fixed && cine.t > 0.1 && eyeZ < HW + 52 + 290) { lock = 2; bells.door(); } if (lock == 2 && open < 1) open = min(1, open + dt / 2.5); { const w = warm + ((lock ? 1.15 * (1 - open) : swingOn ? (title && title.on ? 1 : 0.3 + 0.24 * sin(wt * 1.9) + 0.6 * (title ? title.hover : 0)) : 0.12) - warm) * min(1, dt * 4); press += ((title ? title.press : 0) - press) * min(1, dt * 16); fire.s.value = title ? title.s : -9; fire.k.value = title ? title.lit : 0; if (w != warm || open < 1) { warm = w; door.set(open, warm, press); } } if (dial) stepDial(dt); if (swingOn && swing >= 1 && !title && !entered && !dial) title = stroke(intro, cam, { ...wheelFigure(33, HW + 52 + 6.2), sound: bells, onDone: drawn, onUp: () => audio.wake() }); if (Q.has('dbg')) { window.__title = title; window.__lock = lock; } };
   addEventListener('keydown', e => { if (cine && !cine.fixed && (e.code == 'Escape' || e.code == 'Enter' || e.code == 'Space')) cine.t = cine.dur; if (e.code == 'KeyM') audio.toggle(); });
   if (Q.has('cinecheck')) { raftPose(); // numeric acceptance test of the arrival flight: clearance, speed and turn rate, sampled at 30 fps
     startCine(0); const dur0 = cine.dur, n = Math.floor(cine.dur * 30) - 1, pp = new T.Vector3(), fw = new T.Vector3(), pf = new T.Vector3(); const series = [], qPrev = cam.quaternion.clone(); let maxRoll = 0, rollT = 0, minC = 1e9, minT = 0, maxTurn = 0, turnT = 0, maxAcc = 0, accT = 0, pv = 0;

@@ -1,17 +1,15 @@
 {
-  "name": "ship",
+  "name": "ring-ark",
   "version": "1.0.0",
-  "description": "",
-  "main": "index.js",
-  "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1"
-  },
-  "keywords": [],
-  "author": "",
-  "license": "ISC",
+  "description": "A walkable ring-shaped habitat in space, in three.js on WebGPU",
+  "homepage": "https://pengx17.github.io/ring-ark/",
+  "repository": { "type": "git", "url": "https://github.com/pengx17/ring-ark.git" },
+  "license": "MIT",
+  "private": true,
   "type": "commonjs",
+  "scripts": { "build": "node build.mjs", "start": "node build.mjs && npx --yes http-server -p 8080 ." },
   "dependencies": {
     "esbuild": "^0.28.2",
-    "three": "^0.187.0"
+    "three": "0.187.0"
   }
 }
