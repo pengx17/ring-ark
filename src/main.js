@@ -4,7 +4,7 @@ import { ao } from 'three/addons/tsl/display/GTAONode.js';
 import { bloom } from 'three/addons/tsl/display/BloomNode.js';
 import { smaa } from 'three/addons/tsl/display/SMAANode.js';
 import { fsr1 } from 'three/addons/tsl/display/FSR1Node.js';
-import { ORBS, BIGT, sunAtP, LEAN, LOW, R, HW, WATER, EYE, PI, TAU, ALPHA, sin, cos, abs, max, min, hypot, floor, sm, lerp, clamp, wrap, P, AX, AY, AZ, U, patch, frame } from './common.js';
+import { letGo, ORBS, BIGT, sunAtP, LEAN, LOW, R, HW, WATER, EYE, PI, TAU, ALPHA, sin, cos, abs, max, min, hypot, floor, sm, lerp, clamp, wrap, P, AX, AY, AZ, U, patch, frame } from './common.js';
 import { terrainCheck, reportText } from './check.js';
 import { buildRopes, ROPES, WALK } from './ropes.js';
 import { LIFT, raftLane, GINKGO, TRAILS, buildTerrain, buildWater, foamTex, waterLevel, biome, terrain, ground, pathZ, riverZ, riverW, TD, STEPS, riverLift, gorgeM, raftZ } from './terrain.js';
@@ -15,6 +15,7 @@ import { scaler } from './scaler.js';
 import { credits } from './credits.js';
 import { stroke, wheelFigure } from './stroke.js';
 import { eyes } from './eyes.js';
+import { batchWrites } from './batch.js';
 import { chime } from './chime.js';
 import { hatch, hatchPaint } from './hatch.js';
 import { buildWorld } from './build.js';
@@ -33,6 +34,7 @@ const LOADS = [[0.44, 0.5], [0.57, 1.8], [0.67, 1.4], [0.79, 1.7], [0.81, 0.4], 
 
 async function main() {
   const renderer = new T.WebGPURenderer({ antialias: false, trackTimestamp: Q.has('gpu'), /* (?gpu: the GPU's own time, window.__gpu) */ reversedDepthBuffer: true, powerPreference: 'high-performance' }); await renderer.init();
+  if (qn('batch', /AppleWebKit/.test(navigator.userAgent) && !/Chrome|Chromium/.test(navigator.userAgent) ? 1 : 0) && renderer.backend.device) batchWrites(renderer.backend.device, renderer.backend.bindingUtils);
   if (!renderer.backend.isWebGPUBackend) throw new Error('需要支持 WebGPU 的浏览器'); // (three would fall back to WebGL2, which this scene is not made for)
   const KEEP = 'ring-ark-size', kept = (() => { try { return Q.has('shot') || Q.has('rs') ? 0 : +localStorage.getItem(KEEP) || 0; } catch (e) { return 0; } })(); // (the size this machine settled on last time, to begin with: the arrival flies through the heaviest views before there is time to choose)
   let dynK = qn('rs', kept || 1); // render scale chosen at run time from the measured frame time
@@ -99,7 +101,7 @@ async function main() {
 
   mats.frameNS = mats.frame; // (the same, but casting no shadow: see buildWorld)
   await tick('生成地形');
-  buildTerrain(scene, tex);
+  const landLod = buildTerrain(scene, tex).userData.lod;
   const water = buildWater(scene, tex, foam);
   await tick('建造村落与船体');
   const world = buildWorld(scene, mats);
@@ -204,6 +206,8 @@ async function main() {
   const scenePass = pass(scene, cam, { samples: qn('msaa', 4) });
   T.Material.prototype.aoK = 1; Object.defineProperty(T.Material.prototype, 'aoW', { get() { return this.transparent && !this.depthWrite ? 0 : 1; }, configurable: true });
   // (aoK is blended by aoW: a veil that writes no depth, such as smoke, glass, a glow, leaves what stands behind it as it was)
+  // a phone's GPU has little room for shapes: the small things of the villages, and the lotus, only when near, and none from outside
+  let small = null; if (LOW) { small = []; scene.traverse(m => { if (!m.isMesh) return; const d = { slab: 170, beam: 150, paint: 130, cloth: 130, wood: 150, lampGlow: 200, lotus: 170, lilypad: 220, styF: 1e9, ginkgo: 1e9, fish: 60, ropeBridge: 1e9, clcard7: 1e9 }[m.name || m.material.name]; if (!d || d == 1e9 && m.material.name == 'ginkgo') return; if (m.isInstancedMesh) m.computeBoundingSphere(); else m.geometry.boundingSphere || m.geometry.computeBoundingSphere(); const s = m.isInstancedMesh ? m.boundingSphere : m.geometry.boundingSphere; m.updateMatrixWorld(); small.push({ m, c: s.center.clone().applyMatrix4(m.matrixWorld), r: s.radius, d }); }); }
   const AO = qn('ao', LOW ? 0 : 1); if (AO) { const w = materialReference('aoW', 'float'); // (the material's own blending, so only veils blend: blending on every material's pixels turned off the GPU's hidden-surface removal and cost 16 ms a frame)
     scenePass.setMRT(mrt({ output, aoK: vec4(vec3(materialReference('aoK', 'float').mul(aoShare.mul(0.5).add(0.5)), normalView.xy.mul(0.5).add(0.5)).mul(w), w) }).setBlendMode('aoK', new T.BlendMode(T.MaterialBlending))); } if (AO) { const t = scenePass.getTexture('aoK'); t.type = T.UnsignedByteType; t.format = T.RGBAFormat; t.colorSpace = T.NoColorSpace; } // (aoK: in r, 0 where the contact shade does not belong: leaf cards, grass, water, glass; see toNode; in gb the view normal)
   const lite = { ao: 1, mist: 1, set: [] }, aoU = uniform(1); // (on a machine that cannot keep up even with the picture drawn small, the contact shade and then the mist are left out)
@@ -293,9 +297,10 @@ async function main() {
   setSun();
 
   if (LOW || Q.has('slim')) { // on a phone there is little room: what the vertices carry is packed (normals in bytes, colours in halves)
-    const seen = new Set(), done = new Map(); /* (pieces that share one attribute go on sharing it: a copy each, the land's 32 took more room than was saved) */ scene.traverse(q => { const g = q.geometry; if (!g || seen.has(g) || g.userData?.keepCPU) return; seen.add(g); for (const n of ['normal', 'color', 'uv', 'splat']) { const a = g.attributes[n]; if (done.has(a)) { g.setAttribute(n, done.get(a)); continue; } if (!a || a.isInterleavedBufferAttribute || !(a.array instanceof Float32Array)) continue; const S = a.array, N = S.length; let lo = 0, hi = 0; for (let i = 0; i < N; i++) { const v = S[i]; if (v < lo) lo = v; else if (v > hi) hi = v; }
-      if (n == 'normal') { const o = new Int8Array(N); for (let i = 0; i < N; i++) o[i] = Math.round(clamp(S[i], -1, 1) * 127); g.setAttribute(n, new T.BufferAttribute(o, a.itemSize, true)); done.set(a, g.attributes[n]); }
-      else if (lo >= 0 && hi <= 1) { const o = new Uint16Array(N); for (let i = 0; i < N; i++) o[i] = Math.round(S[i] * 65535); g.setAttribute(n, new T.BufferAttribute(o, a.itemSize, true)); done.set(a, g.attributes[n]); } } }); }
+    const seen = new Set(), done = new Map(), spent = new Set(); /* (pieces that share one attribute go on sharing it: a copy each, the land's 32 took more room than was saved) */ scene.traverse(q => { const g = q.geometry; if (!g || seen.has(g) || g.userData?.keepCPU) return; seen.add(g); for (const n of ['normal', 'color', 'uv', 'splat']) { const a = g.attributes[n]; if (done.has(a)) { g.setAttribute(n, done.get(a)); continue; } if (!a || a.isInterleavedBufferAttribute || !(a.array instanceof Float32Array)) continue; const S = a.array, N = S.length; let lo = 0, hi = 0; for (let i = 0; i < N; i++) { const v = S[i]; if (v < lo) lo = v; else if (v > hi) hi = v; }
+      if (n == 'normal') { const o = new Int8Array(N); for (let i = 0; i < N; i++) o[i] = Math.round(clamp(S[i], -1, 1) * 127); g.setAttribute(n, new T.BufferAttribute(o, a.itemSize, true)); done.set(a, g.attributes[n]); spent.add(S); }
+      else if (lo >= 0 && hi <= 1) { const o = new Uint16Array(N); for (let i = 0; i < N; i++) o[i] = Math.round(S[i] * 65535); g.setAttribute(n, new T.BufferAttribute(o, a.itemSize, true)); done.set(a, g.attributes[n]); spent.add(S); } } });
+    if (LOW) { const used = new Set(); scene.traverse(q => { const g = q.geometry; if (g) for (const a of [...Object.values(g.attributes), g.index]) if (a) used.add((a.array || a.data?.array)?.buffer); }); for (const a of spent) if (!used.has(a.buffer)) letGo(a); } }
   // environment capture (rotates with the sun)
   await tick('采集环境光');
   const phi0 = phi;
@@ -503,7 +508,8 @@ async function main() {
     sh.full = sh.busy = sh.bake = true; sun.shadow.needsUpdate = true; pipe.render(); // (once for real: the shadow map's shaders, and the post chain's)
     for (const [o, v, f] of all) { o.visible = v; o.frustumCulled = f; }
     cam.position.copy(p0); cam.quaternion.copy(q0); cam.updateMatrixWorld(); sh.at = [1e9, 1e9]; sh.ready = false; shadowDirty = true; } // (that drew the shadow map from another spot: draw it again)
-  if (LOW || Q.has('slim')) scene.traverse(q => { const g = q.geometry; if (!g || g.userData?.keepCPU) return; for (const a of [...Object.values(g.attributes), g.index]) if (a && a.usage == T.StaticDrawUsage && !a.isInterleavedBufferAttribute && a.array.length > 600 && renderer.backend.has(a) && renderer.backend.get(a).buffer) { if (a == g.attributes.position) { g.boundingSphere || g.computeBoundingSphere(); } a.array = new a.array.constructor(0); } }); // (and the copies the page itself kept of what the GPU now holds are let go)
+  const drop = new Set(); if (LOW || Q.has('slim')) scene.traverse(q => { const g = q.geometry; if (!g || g.userData?.keepCPU) return; for (const a of [...Object.values(g.attributes), g.index]) if (a && a.usage == T.StaticDrawUsage && !a.isInterleavedBufferAttribute && a.array.length > 600 && renderer.backend.has(a) && renderer.backend.get(a).buffer) { if (a == g.attributes.position) { g.boundingSphere || g.computeBoundingSphere(); } drop.add(a.array); a.array = new a.array.constructor(0); } }); // (and the copies the page itself kept of what the GPU now holds are let go)
+  if (drop.size) { const used = new Set(); scene.traverse(q => { const g = q.geometry; if (g) for (const a of [...Object.values(g.attributes), g.index]) if (a) used.add((a.array || a.data?.array)?.buffer); }); for (const a of drop) if (!used.has(a.buffer)) letGo(a); drop.clear(); }
   frames = 0; expo = 1;
   if (up) setTimeout(up, 1500); window.__load?.(1, 1.2); intro.classList.add('ready'); prog.textContent = LOW ? '点击进入' : '点击 或 按回车 进入';
   if (Q.has('shot')) { intro.style.display = 'none'; hud.style.display = 'none'; } else if (!entered) cred.show();
@@ -578,6 +584,8 @@ async function main() {
     expo += ((inside ? lerp(1.4, 1.2, camDay) : 1.0) - expo) * min(1, dt * 1.5);
     renderer.toneMappingExposure = expo * EXK;
     starMat.uniforms.uB.value = inside ? lerp(1.3, 0.9, camDay) : 1.2;
+    if (landLod) for (const q of landLod) { const n = q.c.distanceTo(p) < 130; q.near.visible = n; q.far.visible = !n; }
+    if (small) { const o = rr > R + 8 || abs(p.z) > HW + 40; for (const q of small) q.m.visible = !o && q.c.distanceTo(p) - q.r < q.d; }
     for (const a of world.anim) a(tm);
     life.update(tm, phi, raftBoat.visible ? { t: th + 1.5 / R, z } : null, cam.position);
     if (updateGrass(cam)) shadowDirty = true; // (a detail switch changes what casts: redrawn with the next rate-limited redraw, not at once)

@@ -1,7 +1,7 @@
 import * as T from 'three';
 import { ConvexGeometry } from 'three/examples/jsm/geometries/ConvexGeometry.js';
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
-import { PI, TAU, sin, cos, max, min, hypot, floor, sm, lerp, noise, rng, merge, crease, patch } from './common.js';
+import { LOW, PI, TAU, sin, cos, max, min, hypot, floor, sm, lerp, noise, rng, merge, crease, patch } from './common.js';
 import { clumpHooks } from './tsl_foliage.js';
 import { woodSkin } from './wood.js';
 
@@ -124,7 +124,7 @@ function clumpCardTex(kind = 0) {
 export function clumpCardMat(kind = 0) {
   // the normal is the clump sphere's, worked out per pixel (the offset from the clump's centre is linear across a card, so it interpolates
   // exactly): every clump shades as one smooth ball, with no seams where its cards overlap
-  return CLMAT[kind] ??= patch(new T.MeshStandardMaterial({ map: clumpCardTex(kind == 7 ? 6 : kind), alphaTest: kind == 4 ? 0.3 : 0.08, alphaToCoverage: true, vertexColors: true, side: T.DoubleSide, roughness: 0.95 }), { key: 'clcard' + kind, translucent: 1.05, /* (strong: looking up into a crown against the sun, the leaves glow: never an ink-black lump) */
+  return CLMAT[kind] ??= patch(new T.MeshStandardMaterial({ map: clumpCardTex(kind == 7 ? 6 : kind), alphaTest: kind == 4 ? 0.3 : 0.08, alphaToCoverage: true, vertexColors: true, side: LOW ? T.FrontSide : T.DoubleSide, /* (a phone draws only the cards that face it: half as many, and the crown looks the same) */ roughness: 0.95 }), { key: 'clcard' + kind, translucent: 1.05, /* (strong: looking up into a crown against the sun, the leaves glow: never an ink-black lump) */
     sway: kind != 7 && [0.0011, 4], /* (kind 7: kind 6 on merged world-space geometry, which must not sway) */
     ...clumpHooks() }); } // (the cards' look, their normals, light and shadow: tsl_foliage.js)
 // a pine: a straight tapering trunk and tiers of drooping limbs, each limb clothed in flat sprays of needles that lie along it,
@@ -214,7 +214,7 @@ export function branchTree(seed, form, tint, lo = false) {
       sub.push([c.x, cy + rad * fl * 0.15, c.z, rad * (lo ? 0.62 : 0.5)]);
       for (let q = 0; q < n; q++) { const zz = (0.85 - 1.45 * (q + 0.5) / n) * (F.pads ? 0.45 : 1), az = ph + q * 2.39996, sq = Math.sqrt(max(0, 1 - zz * zz)), d = rad * (lo ? 0.5 : TP ? 0.45 : 0.62 + 0.14 * rc()) * (F.pads ? 1.12 : 1); /* (pads: the clumps spread in a flat layer) */
         sub.push([c.x + sq * cos(az) * d, cy + zz * d * fl, c.z + sq * sin(az) * d, rad * (lo ? 0.42 + 0.14 * rc() : TP ? 0.46 + 0.06 * rc() : 0.3 + 0.12 * rc())]); } });
-    for (const [x, y, z, r_] of sub) { const depth = sm(0.2, 1.05, hypot((x - cC.x) / cA.x, (y - cC.y) / cA.y, (z - cC.z) / cA.z)), dk = (0.72 + 0.28 * depth) * (0.96 + 0.08 * rc()), nk = lo ? 4 : 5, ph = rc() * TAU; /* (five cards a clump: as full a ball, a third less overdraw) */
+    for (const [x, y, z, r_] of sub) { const depth = sm(0.2, 1.05, hypot((x - cC.x) / cA.x, (y - cC.y) / cA.y, (z - cC.z) / cA.z)), dk = (0.72 + 0.28 * depth) * (0.96 + 0.08 * rc()), nk = lo ? (LOW ? 3 : 4) : 5, ph = rc() * TAU; /* (five cards a clump: as full a ball, a third less overdraw) */
       for (let q = 0; q < nk; q++) { const zz = 1 - 2 * (q + 0.5) / nk, az = ph + q * 2.39996, sq = Math.sqrt(max(0, 1 - zz * zz)); Nn.set(sq * cos(az), zz, sq * sin(az));
         B.set(x, y, z).addScaledVector(Nn, r_ * 0.55); Sx.set(Nn.z, 0, -Nn.x); if (Sx.lengthSq() < 1e-4) Sx.set(1, 0, 0); Sx.normalize(); Ux.crossVectors(Nn, Sx); const sz = r_ * 1.25, rot = rc() * TAU, cR = cos(rot) * sz, sR = sin(rot) * sz, b0 = cd.pos.length / 3;
         for (const [aa, bb, u, v] of [[-1, 1, 0, 1], [1, 1, 1, 1], [1, -1, 1, 0], [-1, -1, 0, 0]]) { const px = B.x + (Sx.x * cR + Ux.x * sR) * aa + (Ux.x * cR - Sx.x * sR) * bb, py = B.y + (Sx.y * cR + Ux.y * sR) * aa + (Ux.y * cR - Sx.y * sR) * bb, pz = B.z + (Sx.z * cR + Ux.z * sR) * aa + (Ux.z * cR - Sx.z * sR) * bb;

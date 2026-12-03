@@ -1,5 +1,5 @@
 import * as T from 'three';
-import { liftTex, R, HW, W, PI, TAU, WATER, sin, cos, abs, max, min, hypot, floor, sm, lerp, clamp, wrap, memo, noise, fbm, P, patch } from './common.js';
+import { LOW, liftTex, R, HW, W, PI, TAU, WATER, sin, cos, abs, max, min, hypot, floor, sm, lerp, clamp, wrap, memo, noise, fbm, P, patch } from './common.js';
 import { terrainTSL, waterTSL } from './tsl_terrain.js';
 
 const NT = 1920, NZ = 208, UN = 542;
@@ -49,14 +49,26 @@ function riverLift0(t) {
   if (tt >= G0 && tt < TD) { const q = (tt - G0) / (G1 - 0.02 - G0) * 8, k = floor(q); return q >= 8 ? LIFT : GH - (GH - LIFT) * (k + lerp(q - k, sm(0.34, 0.66, q - k), 0.9)) / 8; }
   const s = norm(tt - TD); let v = lerp(LIFT, MID, sm(0, 0.005, s)); /* (within the dam's own thickness) */
   for (let i = 0; i < 5; i++) { const c = 0.3 + i * 0.045; v -= (MID - GORGE) / 5 * sm(c - 0.005, c + 0.005, s); }
-  for (const [c, d] of STEPS) { const sc = norm(c - TD); v -= d * sm(sc - 0.006, sc + 0.006, s); }
+  for (const [c, d] of STEPS) { const sc = norm(c - TD); v -= d * sm(sc - 0.015, sc + 0.015, s); }
   v += GH * ramp01((s - 0.75) / (norm(G0 - TD) - 0.75));
   return v;
 }
 const chute = memo(t => min(1, abs(riverLift(t + 0.008) - riverLift(t - 0.008)) * 1.5));
 // the land rises and falls gently; where it stands above the river, the banks become cliffs
 export const DAMZ = -8, sag = z => min(26, 13 * ((z - DAMZ) / 46) ** 2); // (metres downstream of TD at which the dam stands, z off its middle)
-const warp = (t, z) => { const d = wrap(t - TD); return d > -0.02 && d < 0.16 ? t - min(sag(z) / R, max(0, d + 0.02)) * (1 - sm(0.12, 0.16, d)) : t; };
+export const stepArc = (t, z) => {
+  let a = 0;
+  for (const [c] of STEPS) {
+    const dt = wrap(t - c);
+    if (abs(dt) < 0.052) {
+      const e = 1 - sm(0.018, 0.052, abs(dt));
+      const u = clamp((z - riverZ(c)) / max(riverW(c), 5), -1.3, 1.3);
+      a += (1.9 * (0.45 - u * u) + 1.0 * sin(u * 2.3 + c * 3.1) + 0.45 * cos(u * 4.2 - c * 1.7)) * e;
+    }
+  }
+  return a;
+};
+const warp = (t, z) => { const d = wrap(t - TD); return d > -0.02 && d < 0.16 ? t - min(sag(z) / R, max(0, d + 0.02)) * (1 - sm(0.12, 0.16, d)) : t - stepArc(t, z) / R; };
 export const riverLvl = (t, z) => riverLift(warp(t, z));
 const meanLift = memo(tt => { let sr = 0; for (let k = -4; k <= 4; k++) sr += riverLift(tt + k * 0.03); return sr / 9; });
 function lift(t, z) {
@@ -185,7 +197,7 @@ function rawH(t, z, noTrib, noGrade) {
   if (lake(t) < 0.05) { // a real channel: the deep line swings to the outside of each bend, which is cut steep; the inside of the bend shoals into a gravel bar
     const kap = (riverZ(t + 0.004) - 2 * rz + riverZ(t - 0.004)) / Math.pow(0.004 * R, 2), sgn = Math.sign(kap) || 1, bend = sm(0.002, 0.012, abs(kap)), o = -sgn * bend * w * 0.42;
     const q = z - rz - o, outer = Math.sign(q) == -sgn, hw = outer ? w + 1.6 - abs(o) : min(w + 3.2, w + 1.6 + abs(o)), u = abs(q) / (hw * (1 + 0.16 * noise(x * 0.07 + (q > 0 ? 11 : 37), y * 0.07, z * 0.02) + 0.06 * noise(x * 0.25, y * 0.25 + 5, 3))), D = 4.2 - 1.2 * biome(t, 'marsh'); // ragged banks: each side wanders on its own
-    const prof = outer ? 1 - Math.pow(min(1, u), 3.2) : 1 - Math.pow(min(1, u), 1.8);
+    const prof = 1 - Math.pow(min(1, u), lerp(2.4, outer ? 3.2 : 1.8, bend));
     h -= D * max(0, prof) * (u < 1 ? 1 : 0); if (!outer && bend > 0.4 && u > 0.7 && u < 1.1) h = max(h, WATER - 0.45 + 0.6 * sm(0.7, 1.0, u)); }
   else h -= (3.5 + 4.5 * lake(t) - 1.2 * biome(t, 'marsh')) * (1 - sm(w * 0.3, w + 2.2, d));
   // the reservoir: a drowned valley. The valley sides run down into the water at an even grade, roughened so the shoreline follows
@@ -463,6 +475,9 @@ export function buildTerrain(scene, tex) {
     cg.setIndex(new T.BufferAttribute(new Uint32Array(idx.slice(k * per * NZ * 6, (k + 1) * per * NZ * 6)), 1));
     P((k + 0.5) / NC * TAU, 0, 18, c); cg.boundingSphere = new T.Sphere(c.clone(), 125);
     const mesh = new T.Mesh(cg, mat); mesh.receiveShadow = true; mesh.castShadow = true; group.add(mesh);
+    if (LOW) { // (a phone draws the far land with a quarter of the triangles, over the same points)
+      const fg = new T.BufferGeometry(), fi = []; for (const n in g.attributes) fg.setAttribute(n, g.attributes[n]); fg.boundingSphere = cg.boundingSphere; for (let i = k * per; i < (k + 1) * per; i += 2) for (let j = 0; j < NZ; j += 2) { const a = i * N1 + j, b = a + 2 * N1; fi.push(a, a + 2, b, a + 2, b + 2, b); }
+      fg.setIndex(new T.BufferAttribute(new Uint32Array(fi), 1)); const far = new T.Mesh(fg, mat); far.receiveShadow = true; far.visible = false; group.add(far); (group.userData.lod ||= []).push({ near: mesh, far, c: cg.boundingSphere.center }); }
   }
   { // end faces of the soil bed: from the land surface down to the drum floor, so the ground never shows as a shell through the glazed end walls
     const pos = [], idx = [], col = [], v = new T.Vector3(), n = NT / 4;
@@ -502,7 +517,7 @@ export function buildWater(scene, tex, foam) {
   };
   for (let i = 0; i <= n; i++) for (let j = 0; j <= m; j++) {
     const t = i / n * TAU, w0 = riverW(t), w = w0 + 3.5 + 20 * lake(t) + 22 * basin(t), q = j / m * 2 - 1; // over the reservoir the water sheet runs wide and the hillsides decide where the shore is
-    const zq_ = riverZ(t) + q * w, tq = t + min(14, sag(zq_)) / R * sm(TD - 0.14, TD - 0.03, t) * (1 - sm(TD + 0.05, TD + 0.26, t)); // (by the dam the rows of the sheet follow its arc, so the drop falls between two of them)
+    const zq_ = riverZ(t) + q * w, tq = t + min(14, sag(zq_)) / R * sm(TD - 0.14, TD - 0.03, t) * (1 - sm(TD + 0.05, TD + 0.26, t)) + stepArc(t, zq_) / R; // (by the dam the rows of the sheet follow its arc, so the drop falls between two of them)
     push(tq, zq_, i / n * 272, q * w / 6, (0.25 + 1.5 / w0 + min(3.2, abs(riverLift(t + 0.006) - riverLift(t - 0.006)) * 3.2) + 1.5 * gorgeM(t) + 0.9 * basin(t) + 0.45 * fjw(t) * lake(t)) * (1 - 0.75 * q * q));
     const dD = wrap(t - TD) * R, zq = riverZ(t) + q * w; // no river surface inside the pump wall, nor inside the dam's lock chamber (it has its own water)
     if (i < n && j < m && !((i + 1) / n * TAU > G0 - 0.02 && t < G1 + 0.012) /* (the gorge's slots have their own) */ && !(t <= TD + 0.004 && (i + 1) / n * TAU > TD) /* (no sheet across the dam's drop) */ && !(wrap(tq - TD) * R - sag(LOCKDZ) - 1 > -8 && wrap(tq - TD) * R - sag(LOCKDZ) - 1 < 8 && abs(zq - LOCKDZ) < 4.4)) { const a = i * (m + 1) + j, c = a + m + 1; idx.push(a, a + 1, c, a + 1, c + 1, c); }
@@ -528,7 +543,8 @@ export function buildWater(scene, tex, foam) {
   g.setAttribute('aDepth', new T.Float32BufferAttribute(dep, 1));
   g.setAttribute('aFlow', new T.Float32BufferAttribute(flow, 1));
   g.setIndex(idx); g.computeVertexNormals();
-  const mat = patch(new T.MeshStandardMaterial({ transparent: true, roughness: 0.04, metalness: 0, side: T.DoubleSide, depthWrite: false }), { key: 'water', noMist: true, tsl: waterTSL(tex, foam) }); // (its paint, foam and mirror: tsl_terrain.js)
+  const stepDefs = STEPS.map(([c, d]) => [c, riverZ(c), riverW(c), d]);
+  const mat = patch(new T.MeshStandardMaterial({ transparent: true, roughness: 0.04, metalness: 0, side: T.DoubleSide, depthWrite: false }), { key: 'water', noMist: true, tsl: waterTSL(tex, foam, stepDefs) }); // (its paint, foam and mirror: tsl_terrain.js)
   const mesh = new T.Mesh(g, mat); mesh.receiveShadow = true; mesh.renderOrder = 2; scene.add(mesh);
   return mesh;
 }

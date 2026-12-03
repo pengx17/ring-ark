@@ -79,13 +79,15 @@ export function setColor(g, c) {
 }
 // smooth shading with creases: curved surfaces, edges kept only where faces meet at a real angle
 export const crease = (g, deg = 48) => toCreasedNormals(g, deg / 57.3);
-export function merge(list) {
+// (an array done with gives its room back at once: left to the browser's own collecting, a phone's page grew to 1.9 GB while loading)
+export const letGo = a => { try { if (a?.buffer?.byteLength) a.buffer.transfer?.(0); } catch (e) {} };
+export function merge(list, spent = false) {
   const out = list.map(g => {
     if (g.index) g = g.toNonIndexed();
     for (const k of Object.keys(g.attributes)) if (!['position', 'normal', 'uv', 'color'].includes(k)) g.deleteAttribute(k);
     return g;
   });
-  return mergeGeometries(out, false);
+  const all = mergeGeometries(out, false); if (spent) for (const g of [...out, ...list]) { for (const k in g.attributes) letGo(g.attributes[k].array); letGo(g.index?.array); } return all;
 }
 
 // trees that the villages plant (a corner fruit tree, the old tree, shrubs at a wall's foot), handed to the woods (veg.js) to be drawn
@@ -162,7 +164,7 @@ export class Builder {
   finish(scene, mats, noShadow = []) {
     const out = {};
     for (const k in this.parts) {
-      const mesh = new T.Mesh(merge(this.parts[k]), mats[k]); this.parts[k] = null; // (the pieces are let go: kept, they took as much room again as all that is drawn)
+      const mesh = new T.Mesh(merge(this.parts[k], LOW), mats[k]); this.parts[k] = null; mesh.name = k; // (the pieces are let go: kept, they took as much room again as all that is drawn)
       mesh.castShadow = !noShadow.includes(k); mesh.receiveShadow = true;
       scene.add(mesh); out[k] = mesh;
     }

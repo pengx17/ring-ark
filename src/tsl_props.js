@@ -44,14 +44,14 @@ const fallPos = Fn(() => {
   const vcR = vertexColor().r, t = U.uTime, p = positionLocal;
   const upW = vec3(normalize(p.xy.negate()), 0);
   const isCloud = smoothstep(0.74, 0.78, vcR).mul(sstep(0.86, 0.82, vcR));
-  const surge = sin(u.y.mul(14.0).add(t.mul(12.5)).add(p.z.mul(0.35)))
-    .add(sin(u.y.mul(26.0).add(t.mul(18.0)).sub(p.z.mul(0.55))).mul(0.45));
-  const curAmp = smoothstep(0.04, 0.55, drop).mul(smoothstep(0.0, 0.06, u.x)).mul(smoothstep(0.0, 0.06, float(1.0).sub(u.x))).mul(0.24);
-  const b1 = sin(p.x.mul(1.65).add(t.mul(4.2)).add(p.z.mul(0.9))).mul(0.38);
-  const b2 = sin(p.z.mul(2.15).sub(t.mul(5.4)).add(p.y.mul(1.3))).mul(0.32);
-  const b3 = cos(p.y.mul(2.60).add(t.mul(3.8)).sub(p.x.mul(1.4))).mul(0.24);
+  const surge = sin(u.y.mul(16.0).add(t.mul(14.5)).add(p.z.mul(0.45)))
+    .add(sin(u.y.mul(28.0).add(t.mul(21.0)).sub(p.z.mul(0.65))).mul(0.45));
+  const curAmp = smoothstep(0.04, 0.55, drop).mul(smoothstep(0.0, 0.06, u.x)).mul(smoothstep(0.0, 0.06, float(1.0).sub(u.x))).mul(0.18);
+  const b1 = sin(p.x.mul(1.85).add(t.mul(4.6)).add(p.z.mul(0.9))).mul(0.28);
+  const b2 = sin(p.z.mul(2.35).sub(t.mul(5.8)).add(p.y.mul(1.3))).mul(0.24);
+  const b3 = cos(p.y.mul(2.80).add(t.mul(4.2)).sub(p.x.mul(1.4))).mul(0.18);
   const puff = b1.add(b2).add(b3);
-  const cloudLift = sin(p.z.mul(1.15).add(t.mul(4.8))).mul(0.28).add(0.25);
+  const cloudLift = sin(p.z.mul(1.25).add(t.mul(5.2))).mul(0.18).add(0.14);
   return p.add(normalGeometry.mul(mix(surge.mul(curAmp), puff, isCloud))).add(upW.mul(cloudLift.mul(isCloud)));
 });
 const fallColor = foam => n => Fn(() => {
@@ -61,62 +61,68 @@ const fallColor = foam => n => Fn(() => {
   const nW = normalize(modelWorldMatrix.mul(vec4(normalGeometry, 0)).xyz);
   const isCloud = smoothstep(0.74, 0.78, vcR).mul(sstep(0.86, 0.82, vcR));
   const thF = atan(p.x, p.y.negate()), hF = float(R).sub(length(p.xy));
+  const thP = thF.add(TAU).sub(floor(thF.add(TAU).div(TAU)).mul(TAU));
+  const isDam = smoothstep(3.45, 3.48, thP).mul(sstep(3.64, 3.59, thP)).mul(isCloud.oneMinus());
   const dPool = abs(sin(thF.sub(0.78).mul(0.5))).mul(2.0);
   const isPool = sstep(0.14, 0.05, dPool).mul(sstep(55.0, 38.0, hF));
-  const depthSoft = softDepthFade(mix(float(0.38), float(0.85), isCloud));
+  const depthSoft = softDepthFade(mix(float(0.32), float(0.95), isCloud));
 
   const drop = clamp(float(1.0).sub(u.y), 0.0, 1.15);
-  const topCol = vec3(0.30, 0.78, 0.79);
-  const midCol = vec3(0.15, 0.58, 0.64);
-  const botCol = vec3(0.11, 0.46, 0.56);
+  const nUp = dot(nW, upW), nSun = clamp(dot(nW, sunDirAt(p)), 0.0, 1.0);
+  const V = normalize(cameraPosition.sub(p));
+
+  const topCol = vec3(0.03, 0.48, 0.56);
+  const midCol = vec3(0.02, 0.38, 0.48);
+  const botCol = vec3(0.02, 0.32, 0.44);
   const curCol = mix(mix(topCol, midCol, smoothstep(0.06, 0.52, drop)), botCol, smoothstep(0.45, 0.95, drop)).toVar();
 
-  const sBroad = f(u.y.mul(0.55).add(t.mul(1.25)), u.x.mul(1.85));
-  const sDeep = f(u.y.mul(0.95).add(t.mul(1.65)), u.x.mul(3.20).add(0.37));
-  const mBroad = smoothstep(0.46, 0.62, sBroad).mul(smoothstep(0.04, 0.36, drop));
-  const mDeep = smoothstep(0.56, 0.70, sDeep).mul(smoothstep(0.24, 0.82, drop));
-  curCol.assign(mix(curCol, vec3(0.08, 0.38, 0.49), mBroad.mul(0.46)));
-  curCol.assign(mix(curCol, vec3(0.05, 0.27, 0.40), mDeep.mul(0.55)));
+  const accY = u.y.mul(float(1.20).sub(drop.mul(0.45)));
+  const sFast = f(accY.mul(0.36).add(t.mul(3.6)), u.x.mul(5.2).add(0.61));
+  const sWide = f(accY.mul(0.52).add(t.mul(2.3)), u.x.mul(2.2).add(0.17));
+  const sFine = f(accY.mul(0.26).add(t.mul(4.8)), u.x.mul(9.4).add(0.29));
 
-  const bayWave = sin(u.x.mul(12.566)).mul(0.5).add(0.5);
-  const sWide = f(u.y.mul(0.45).add(t.mul(1.75)), u.x.mul(1.30).add(0.17));
-  const sFast = f(u.y.mul(0.30).add(t.mul(2.95)), u.x.mul(3.60).add(0.61));
-  const mWide = smoothstep(0.42, 0.58, sWide.add(bayWave.mul(0.12)).add(drop.mul(0.16)));
-  const mFast = smoothstep(0.54, 0.68, sFast).mul(smoothstep(0.02, 0.20, drop));
-  const foamW = clamp(mWide.mul(0.64).add(mFast.mul(0.76)), 0.0, 1.0).mul(mix(float(1.0), float(0.62), isPool)).toVar();
+  const bx = fract(u.x.mul(4.0));
+  const bayOpen = smoothstep(0.04, 0.14, bx).mul(sstep(0.96, 0.86, bx));
+  const sWob = sin(u.y.mul(4.5).add(t.mul(2.6)).add(u.x.mul(19.0))).mul(0.05);
+  const ribA = pow(abs(sin(bx.add(sWob.mul(0.35)).mul(TAU))), 1.25);
+  const ribB = pow(abs(sin(bx.sub(sWob.mul(0.25)).mul(TAU * 1.5).add(0.55))), 1.35);
+  const ribPattern = clamp(ribA.mul(0.74).add(ribB.mul(0.36)).mul(bayOpen), 0.0, 1.0);
+  const splitProg = smoothstep(0.02, 0.26, drop);
+  const ribMask = mix(bayOpen.mul(0.55).add(0.45), ribPattern, splitProg).toVar();
+  const strandDetail = smoothstep(0.24, 0.68, sWide.mul(0.52).add(sFast.mul(0.48)));
+  const damStrand = clamp(ribMask.mul(mix(float(0.58), float(1.22), strandDetail)), 0.0, 1.0).toVar();
 
-  const nUp = dot(nW, upW), nSun = clamp(dot(nW, sunDirAt(p)), 0.0, 1.0);
-  const crestRoll = smoothstep(0.0, 0.05, drop).mul(sstep(0.20, 0.04, drop)).mul(smoothstep(0.24, 0.60, sWide.add(0.26))).mul(mix(float(0.86), float(0.30), isPool));
-  const footNoise = vnF(p.mul(0.24).sub(upW.mul(t.mul(1.8)))).mul(0.65).add(sWide.mul(0.35));
-  const footEdge = float(0.82).add(footNoise.sub(0.5).mul(0.26));
-  const footVeil = smoothstep(footEdge.sub(0.22), footEdge.add(0.08), drop);
-  const footRelief = smoothstep(0.18, 0.84, footNoise.mul(0.58).add(sFast.mul(0.42)));
-  const footApron = footVeil.mul(mix(float(0.36), float(0.76), footRelief));
-  foamW.assign(clamp(max(max(foamW, crestRoll), footApron), 0.0, 0.94));
-  const mistTone = mix(vec3(0.68, 0.84, 0.89), vec3(0.97, 0.99, 1.0), mix(float(0.52), float(1.0), footRelief.mul(0.65).add(nSun.mul(0.35))));
+  const damCoreFoam = smoothstep(0.60, 0.90, ribMask.mul(0.66).add(sFine.mul(0.42)).add(drop.mul(0.08)));
+  const damCrest = smoothstep(0.0, 0.04, drop).mul(sstep(0.14, 0.04, drop)).mul(smoothstep(0.24, 0.64, sWide.add(0.22))).mul(0.60);
+  const damSplash = smoothstep(0.80, 0.99, drop).mul(smoothstep(0.28, 0.72, sFast.mul(0.6).add(sFine.mul(0.4)))).mul(0.76);
+  const damFoam = clamp(max(max(damCoreFoam.mul(0.72), damCrest), damSplash), 0.0, 0.84);
+
+  const mWide = smoothstep(0.42, 0.60, sWide.add(drop.mul(0.14)));
+  const mFast = smoothstep(0.54, 0.70, sFast).mul(smoothstep(0.02, 0.20, drop));
+  const otherFoam = clamp(mWide.mul(0.58).add(mFast.mul(0.68)), 0.0, 0.88).mul(mix(float(1.0), float(0.60), isPool));
+  const foamW = mix(otherFoam, damFoam, isDam).toVar();
+
+  const mistTone = mix(vec3(0.58, 0.88, 0.96), vec3(0.88, 0.99, 1.0), mix(float(0.45), float(1.0), nSun.mul(0.55).add(sFine.mul(0.45))));
   curCol.assign(mix(curCol, mistTone, foamW));
 
-  const V = normalize(cameraPosition.sub(p));
   const fres = pow(float(1.0).sub(abs(dot(nW, V))), 2.2);
-  curCol.addAssign(vec3(0.10, 0.26, 0.30).mul(fres.mul(0.30)).mul(smoothstep(-0.05, 0.25, sunE(p))));
+  curCol.addAssign(vec3(0.04, 0.22, 0.28).mul(fres.mul(0.22)).mul(smoothstep(-0.05, 0.25, sunE(p))));
 
-  const edgeN = sFast.mul(0.55).add(footNoise.mul(0.45));
   const rawSide = min(u.x, float(1.0).sub(u.x));
-  const hardBound = smoothstep(0.025, 0.095, rawSide);
-  const edgeSpread = float(0.045).add(drop.mul(0.075));
-  const damEd = smoothstep(0.0, edgeSpread, rawSide.sub(edgeN.mul(float(0.032).add(drop.mul(0.045))))).mul(hardBound);
-  const poolEd = smoothstep(0.18, 0.38, rawSide.sub(edgeN.mul(0.055)));
-  const ed = mix(damEd, poolEd, isPool);
-  const baseCurA = mix(mix(float(0.90), float(0.97), foamW), mix(float(0.36), float(0.74), foamW), isPool);
-  const curAlpha = baseCurA.mul(ed).mul(clamp(vcR.mul(1.18), 0.0, 1.0));
+  const damSide = smoothstep(0.008, 0.036, rawSide);
+  const otherSide = smoothstep(0.06, 0.24, rawSide);
+  const ed = mix(mix(otherSide, smoothstep(0.18, 0.36, rawSide), isPool), damSide, isDam);
+  const damA = mix(float(0.03), mix(float(0.60), float(0.92), damFoam), smoothstep(0.22, 0.72, damStrand));
+  const otherA = mix(mix(float(0.52), float(0.82), foamW), mix(float(0.32), float(0.68), foamW), isPool);
+  const curAlpha = mix(otherA, damA, isDam).mul(ed).mul(clamp(vcR.mul(1.18), 0.0, 1.0));
 
-  const puffA = vnF(p.mul(0.55).sub(upW.mul(t.mul(3.2))));
-  const puffB = vnF(p.mul(1.35).add(vec3(t.mul(1.8), t.mul(-2.4), t.mul(1.5))));
-  const puff = puffA.mul(0.60).add(puffB.mul(0.40));
-  const cloudLit = smoothstep(-0.35, 0.68, nUp.mul(0.48).add(nSun.mul(0.38)).add(puff.mul(0.58)));
-  const cloudCol = mix(vec3(0.68, 0.84, 0.89), vec3(0.98, 0.99, 1.0), cloudLit);
-  const edgeFade = smoothstep(0.12, 0.62, abs(dot(nW, V)).add(puff.sub(0.35).mul(0.68)));
-  const cloudAlpha = edgeFade.mul(smoothstep(0.18, 0.56, puff.add(0.24))).mul(0.92);
+  const puffA = vnF(p.mul(0.62).sub(upW.mul(t.mul(3.6))));
+  const puffB = vnF(p.mul(1.45).add(vec3(t.mul(2.0), t.mul(-2.8), t.mul(1.6))));
+  const puff = puffA.mul(0.58).add(puffB.mul(0.42));
+  const cloudLit = smoothstep(-0.30, 0.65, nUp.mul(0.50).add(nSun.mul(0.38)).add(puff.mul(0.52)));
+  const cloudCol = mix(vec3(0.76, 0.92, 0.96), vec3(0.94, 0.99, 1.0), cloudLit);
+  const edgeFade = pow(smoothstep(0.16, 0.78, abs(dot(nW, V)).add(puff.sub(0.42).mul(0.46))), 1.40);
+  const cloudAlpha = edgeFade.mul(smoothstep(0.20, 0.60, puff.add(0.24))).mul(0.66);
 
   const outCol = mix(curCol, cloudCol, isCloud);
   const outA = mix(curAlpha, cloudAlpha, isCloud).mul(depthSoft);
@@ -288,7 +294,7 @@ export function dressMats(mats) {
     if (o.real) realLight(n); else if (o.macro == 'plain') n.colorNode = plainColor(n);
     if (!o.real && SHEEN.some(k => mats[k] == n)) outsideLight(n);
     if (o.key == 'roof') n.colorNode = roofColor();
-    if (o.key == 'fall') { n.positionNode = fallPos(); n.colorNode = fallColor(n.map)(n); o.indirectK = () => float(1.48); }
+    if (o.key == 'fall') { n.positionNode = fallPos(); n.colorNode = fallColor(n.map)(n); o.indirectK = () => float(0.92); }
     if (o.key == 'glass') o.directK = () => smoothstep(-0.05, 0.25, sunE(vWp)); // (the glazing catches no sun on the night side)
   }
 }

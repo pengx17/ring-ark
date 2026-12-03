@@ -263,11 +263,22 @@ export function buildVeg(scene, tex, colliders, blocked, initTh = 4.02) {
     kinds[floor(r() * nP)].list.push(frame(t, z, h - 0.5, r() * TAU, 0.3 + r() * 0.25).clone()); n++;
   }
   const nearMeshes = [];
-  const inst = (g, m, list, shadow = true, near = 0, NB = 1, NK = LOW ? (near ? 20 : 10) : 24) => { // (on a phone the plants' shapes are most of a frame: what is drawn near in full is cut short)
+  // a far-off copy of a trunk: its points gathered on a coarse grid, what falls flat let go
+  const coarse = (g, cell) => { const p = g.attributes.position, c = g.attributes.color, ix = g.index, n = ix ? ix.count : p.count, at = new Map(), pos = [], col = [], cnt = [], idx = [], id = i => { const k = [p.getX(i), p.getY(i) * 0.4, p.getZ(i)].map(v => Math.round(v / cell)).join(); let v = at.get(k); if (v == null) { at.set(k, v = cnt.length); cnt.push(0); pos.push(0, 0, 0); col.push(0, 0, 0); } cnt[v]++; pos[v * 3] += p.getX(i); pos[v * 3 + 1] += p.getY(i); pos[v * 3 + 2] += p.getZ(i); if (c) { col[v * 3] += c.getX(i); col[v * 3 + 1] += c.getY(i); col[v * 3 + 2] += c.getZ(i); } return v; }, seen = new Set();
+    for (let i = 0; i < n; i += 3) { const t = [0, 1, 2].map(q => id(ix ? ix.getX(i + q) : i + q)); if (t[0] == t[1] || t[1] == t[2] || t[0] == t[2]) continue; const k = t.slice().sort((a, b) => a - b).join(); if (seen.has(k)) continue; seen.add(k); idx.push(...t); } for (let v = 0; v < cnt.length; v++) for (let q = 0; q < 3; q++) { pos[v * 3 + q] /= cnt[v]; col[v * 3 + q] /= cnt[v]; }
+    const o = new T.BufferGeometry(); for (const k in g.attributes) if (k != 'position' && k != 'color' && k != 'normal') { const s = g.attributes[k], a = new Float32Array(cnt.length * s.itemSize); const done = new Uint8Array(cnt.length); for (let i = 0; i < p.count; i++) { const v = at.get([p.getX(i), p.getY(i) * 0.4, p.getZ(i)].map(x => Math.round(x / cell)).join()); if (v == null || done[v]) continue; done[v] = 1; for (let q = 0; q < s.itemSize; q++) a[v * s.itemSize + q] = s.getComponent(i, q); } o.setAttribute(k, new T.BufferAttribute(a, s.itemSize)); }
+    o.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); o.setAttribute('color', new T.Float32BufferAttribute(col, 3)); o.setIndex(idx); o.computeVertexNormals(); return o; };
+  const SHARED = new Map(), shared = g => { if (SHARED.has(g)) return SHARED.get(g); // (points that agree in everything, found by a table of numbers: three's own way makes a string of each)
+    const A = Object.entries(g.attributes), n = g.attributes.position.count, cap = 1 << Math.ceil(Math.log2(n * 2)), head = new Int32Array(cap).fill(-1), next = new Int32Array(n), from = new Int32Array(n), idx = new Uint32Array(n); let m = 0; const P_ = g.attributes.position;
+    const same = (i, j) => { for (const [, a] of A) for (let q = 0; q < a.itemSize; q++) if (abs(a.array[i * a.itemSize + q] - a.array[j * a.itemSize + q]) > 1e-4) return false; return true; };
+    for (let i = 0; i < n; i++) { const h = (Math.imul(Math.round(P_.getX(i) * 4096), 73856093) ^ Math.imul(Math.round(P_.getY(i) * 4096), 19349663) ^ Math.imul(Math.round(P_.getZ(i) * 4096), 83492791)) & (cap - 1); let v = head[h]; while (v >= 0 && !same(from[v], i)) v = next[v]; if (v < 0) { v = m++; from[v] = i; next[v] = head[h]; head[h] = v; } idx[i] = v; }
+    const o = new T.BufferGeometry(); for (const [k, a] of A) { const b = new a.array.constructor(m * a.itemSize); for (let v = 0; v < m; v++) for (let q = 0; q < a.itemSize; q++) b[v * a.itemSize + q] = a.array[from[v] * a.itemSize + q]; o.setAttribute(k, new T.BufferAttribute(b, a.itemSize, a.normalized)); } o.setIndex(new T.BufferAttribute(m < 65535 ? new Uint16Array(idx) : idx, 1)); SHARED.set(g, o); return o; };
+  const inst = (g, m, list, shadow = true, near = 0, NB = 1, max = 1e9, NK = LOW ? (near ? 20 : 10) : 24) => { // (on a phone the plants' shapes are most of a frame: what is drawn near in full is cut short)
     if (!g || !list.length) return;
+    if (!g.index && m != styF) { const u = g.userData; g = shared(g); g.userData = u; } // (points that are the same made one: a third of the work for each triangle)
     const bk = [...Array(NK * NB)].map(() => []); // one mesh per sector of the ring (and, for dense heavy plants, per band across it), so culling and the detail switch work
     for (const mm of list) { const e = mm.elements; bk[(((floor(Math.atan2(e[12], -e[13]) / TAU * NK) % NK) + NK) % NK) * NB + min(NB - 1, floor((e[14] + HW) / (2 * HW) * NB))].push(mm); }
-    bk.forEach((b, k) => { if (!b.length) return; const x = new T.InstancedMesh(g, m, b.length); b.forEach((mm, i) => x.setMatrixAt(i, mm)); x.castShadow = shadow; x.receiveShadow = true; scene.add(x); if (near) nearMeshes.push({ m: x, t: (floor(k / NB) + 0.5) / NK * TAU, z: -HW + (k % NB + 0.5) * 2 * HW / NB, hz: HW / NB, d: near, ha: NK == 24 ? 0 : TAU * R / NK / 2 }); });
+    bk.forEach((b, k) => { if (!b.length) return; const x = new T.InstancedMesh(g, m, b.length); b.forEach((mm, i) => x.setMatrixAt(i, mm)); x.castShadow = shadow; x.receiveShadow = true; scene.add(x); if (near) nearMeshes.push({ m: x, t: (floor(k / NB) + 0.5) / NK * TAU, z: -HW + (k % NB + 0.5) * 2 * HW / NB, hz: HW / NB, d: near, max, ha: NK == 24 ? 0 : TAU * R / NK / 2 }); });
   };
   // two levels of detail per sector: full crowns near the walker, a few large cards beyond
   { // groves on the meadow's knolls and on the marsh hill, with their own random stream (rng 3131), so nothing else in the woods moves
@@ -328,7 +339,7 @@ export function buildVeg(scene, tex, colliders, blocked, initTh = 4.02) {
     if (GKC > 0) { // the heart of each mass, a plain ball of shaded leaves: it fills the crown's depths and lets the GPU skip all that lies behind it
       const g = new T.IcosahedronGeometry(GKC, 2); g.scale(1, +(qs_.get('gky') ?? 0.5), 1); g.translate(0, +(qs_.get('gkd') ?? -0.2), 0); const m = patch(new T.MeshStandardMaterial({ color: new T.Color(0.4, 0.2, 0.012), roughness: 1 }), { key: 'ginkgoHeart' }), L = ls.flat(), x = new T.InstancedMesh(g, m, L.length); L.forEach((mm, i) => x.setMatrixAt(i, mm)); x.receiveShadow = true; x.renderOrder = -2; scene.add(x); hearts = x; }
     vs.forEach(([hi, lo], i) => { inst(hi, clumpCardMat(0), ls[i], true, GKN); inst(lo, clumpCardMat(4), ls[i], true, -GKN); }); }
-  const NR = LOW ? 55 : 90; for (const k of kinds) { inst(k.trunk, styM, k.list, true, NR); inst(k.trunkLo, styM, k.list, true, -NR); inst(k.cards, clumpCardMat(k.ntex || 0), k.list, true, NR); inst(k.loCards, clumpCardMat(4), k.list, true, -NR); }
+  const NR = LOW ? 55 : 90; for (const k of kinds) { inst(k.trunk, styM, k.list, true, NR); inst(coarse(k.trunkLo, 0.3), styM, k.list, true, -NR, 1, LOW ? 200 : 1e9); inst(k.cards, clumpCardMat(k.ntex || 0), k.list, true, NR); inst(k.loCards, clumpCardMat(4), k.list, true, -NR); }
   if (LOW) { // on phones far trees have no shadow (the shadow map reaches some 85 m): beyond it each stands on a soft dark pool of its own
     // shade, a little toward the side away from the sun, so the wood sits on the ground instead of floating over smooth turf
     const L = [], sv = new T.Vector3(); for (const k of kinds) { if (k.form == 'shrub' || k.form == 'bloom') continue; for (const m of k.list) { sv.setFromMatrixScale(m); L.push([m, 2.6 * sv.x * (k.pine ? 0.8 : 1)]); } }
@@ -347,8 +358,8 @@ export function buildVeg(scene, tex, colliders, blocked, initTh = 4.02) {
       const gv_ = fbm(x * 0.03 + 40, y * 0.03, z * 0.03, 2) - (0.16 - 0.3 * bB); if (slopeDeg(t, z) > 26 || r() < 0.25) continue; /* (not on rock faces; gaps let light in) */
       gTZ.push([t, z, gv_]); groves.push(frame(t, z, terrain(t, z) - 0.1, r() * TAU, (0.45 + 0.75 * sm(0, 0.3, gv_)) * (0.85 + 0.3 * r())).clone()); /* a grove rises from low culms at its edge to tall ones within, not a wall */
     }
-    const bm = patch(new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.45, side: T.DoubleSide }), { key: 'lpbamboo', sway: [0.0022, 2] });
-    [[1, 9], [2, 11], [3, 7]].forEach(([sd, nn], i) => { const L = groves.filter((m, j) => j % 3 == i), near = lpBamboo(sd, nn), far = lpBamboo(sd, nn, true); inst(near, bm, L, !LOW, 22, 4); inst(near.userData.body, clumpCardMat(6), L, true, 22, 4); inst(far, bm, L, false, -22, 4); inst(far.userData.body, clumpCardMat(6), L, false, -22, 4); }); // (the canopy's soft body, as the broadleaf crowns: it casts its shade into the grove)
+    const bm = patch(new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.45, side: LOW ? T.FrontSide : T.DoubleSide }), { key: 'lpbamboo', sway: [0.0022, 2] });
+    [[1, 9], [2, 11], [3, 7]].forEach(([sd, nn], i) => { const L = groves.filter((m, j) => j % 3 == i), near = lpBamboo(sd, nn), far = lpBamboo(sd, nn, true); inst(near, bm, L, !LOW, 22, 4); inst(near.userData.body, clumpCardMat(6), L, true, 22, 4); inst(far, bm, L, false, -22, 4, LOW ? 110 : 1e9); inst(far.userData.body, clumpCardMat(6), L, false, -22, 4); }); // (the canopy's soft body, as the broadleaf crowns: it casts its shade into the grove)
     { // the foot of the grove (w07): at the grove's edge a few stones and a dark shrub, so it does not stand in bare turf like a fence
       const r = rng(5151), rk = rocks.map(() => []), sh = [];
       for (const [t, z, gv] of gTZ) { const edge = gv < 0.1;
@@ -513,7 +524,7 @@ export function buildVeg(scene, tex, colliders, blocked, initTh = 4.02) {
       }
     }
     if (hearts) hearts.visible = R - hypot(p.x, p.y) > terrain(GINKGO.t, GINKGO.z) + 24; // (seen only from above: from beneath they would show among the boughs)
-    let ch = false; for (const n of nearMeshes) { const ad = n.ha ? hypot(max(0, abs(wrap(n.t - ct)) * R - n.ha), max(0, abs(p.z - n.z) - n.hz)) : hypot(abs(wrap(n.t - ct)) * R, max(0, abs(p.z - n.z) - n.hz) * (n.hz < HW)) - 35, v = n.d > 0 ? !out && ad < n.d : out || ad >= -n.d; if (v != n.m.visible) { n.m.visible = v; ch = true; } }
+    let ch = false; for (const n of nearMeshes) { const ad = n.ha ? hypot(max(0, abs(wrap(n.t - ct)) * R - n.ha), max(0, abs(p.z - n.z) - n.hz)) : hypot(abs(wrap(n.t - ct)) * R, max(0, abs(p.z - n.z) - n.hz) * (n.hz < HW)) - 35, v = n.d > 0 ? !out && ad < n.d : (out || ad >= -n.d) && (n.max > 1e8 || !out && ad < n.max); if (v != n.m.visible) { n.m.visible = v; ch = true; } }
     for (const s of sectors) { if (!s.built) continue; const da = abs(wrap(s.t - ct)) * R; for (const q of s.meshes) q.m.visible = !out && da < 44 && hypot(max(0, da - 5.5), max(0, abs(p.z - q.zc) - q.hz)) < 41; }
     return ch;
   }, { sectors, nearMeshes, kinds, bushes, rocks, warm, warmAll });

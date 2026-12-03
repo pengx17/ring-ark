@@ -12,7 +12,7 @@ import { ginkgoForm } from './ginkgo.js';
 import { buildVillages, waterTown } from './village.js';
 import { WAY } from './stroke.js';
 import { buildBeetle } from './beetle.js';
-import { terrain, sites, bridges, decks, LIFT, MID, TD, STEPS, TRAILS, waterLevel, riverLift, riverZ, riverW, pathZ, LOCKZ, LOCKDZ, DAMZ, SPLASH, sag, GINKGO, raftZ, pools, poolR, falls, fallC, G0, G1, chZ, chW, gorgeD, inGorge, rim, TIERS } from './terrain.js';
+import { terrain, sites, bridges, decks, LIFT, MID, TD, STEPS, stepArc, TRAILS, waterLevel, riverLift, riverZ, riverW, pathZ, LOCKZ, LOCKDZ, DAMZ, SPLASH, sag, GINKGO, raftZ, pools, poolR, falls, fallC, G0, G1, chZ, chW, gorgeD, inGorge, rim, TIERS } from './terrain.js';
 
 const DARK = [0.32, 0.25, 0.2];
 // (village houses are built in src/village.js)
@@ -243,15 +243,15 @@ export function buildWorld(scene, mats) {
       // its head, thrown clear of the face and down into the basin; a bank of boiling water along its foot
       const BAYS = 4, at = k => lerp(oz0, oz1, k / BAYS), yawAt = z => PI / 2 + Math.atan(2 * 13 * (z - DAMZ) / 46 / 46);
       for (let k = 0; k <= BAYS; k++) { const z = at(k) + (k == 0 ? 0.3 : k == BAYS ? -0.3 : 0), w = k == 0 || k == BAYS ? 2.2 : 1.5; B.at(frame(TD + sag(z) / R, z, 0, yawAt(z))); const h = top - 0.9 - (sill - 2.2), yc = sill - 2.2 + h / 2; B.box('tower', w, h, 10.2, 0, yc, 1.0, { c: PT }); B.cyl('tower', w / 2, w / 2, h, 0, yc, -4.1, { seg: 16, c: PT }); B.box('tower', w + 0.36, 0.5, 11, 0, top - 1.05, 0.9, { c: PC }); for (const sx of [-1, 1]) B.box('metalDark', 0.06, h - 2.2, 0.34, sx * (w / 2 + 0.01), yc + 0.8, 2.2); }
-      const reach = 8.6, y1 = RES - 0.5, drop = y1 - (LO - 0.6), prof = []; // [off, y]: the sill's smooth back, the lip, the fall
+      const reach = 8.6, y1 = RES - 0.5, drop = y1 - (LO - 0.04), prof = []; // [off, y]: the sill's smooth back, the lip, the fall
       for (let k = 0; k <= 6; k++) { const u = k / 6; prof.push([lerp(-3.4, 4.9, u), RES + 0.04 - 0.62 * u * u]); } for (let k = 1; k <= 30; k++) { const u = k / 30, d = drop * u; prof.push([4.9 + 0.5 * u + reach * Math.sqrt(u * (0.16 + 0.84 * u)) * 0.96, y1 - 0.08 - d * (0.1 * u + 0.9 * u * u)]); }
       const Ls = [0]; for (let k = 1; k < prof.length; k++) Ls.push(Ls[k - 1] + hypot(prof[k][0] - prof[k - 1][0], prof[k][1] - prof[k - 1][1])); const L6 = Ls[6], LT_ = Ls[Ls.length - 1] - L6, m = 72, ps = [], uv = [], id = [], v = new T.Vector3(), cl = [];
       prof.forEach(([o, y], i) => { const f = max(0, (Ls[i] - L6) / LT_); for (let q = 0; q <= m; q++) { const x = q / m, bx = (x * BAYS) % 1, b_ = min(1, q == m ? 1 : bx), swell = sin(PI * (q == m ? 0 : b_)), edge = min(1, min(x, 1 - x) * 18), rd = Math.sqrt(1 - (1 - edge) ** 2), spread = 1.2 + 1.6 * f, z = lerp(oz0 + 1.1 - spread + 1.2, oz1 - 1.1 + spread - 1.2, x), rip = (0.16 * sin(x * 61 + 1.3) + 0.1 * sin(x * 113)) * min(1, f * 4), thick = (0.25 + 1.0 * Math.pow(swell, 0.6) * (1 - 0.55 * f) + 0.5 * f) * min(1, i / 6) * rd; p3(z, o + (i > 5 ? thick + rip - (1 - rd) * (0.6 + 1.4 * f) : 0), y + (i <= 6 ? 0.1 * swell * i / 6 : 0), v); ps.push(v.x, v.y, v.z); uv.push(x, 1 - f); cl.push(1, 1, 1); if (i < prof.length - 1 && q < m) { const e = i * (m + 1) + q; id.push(e, e + 1, e + m + 1, e + 1, e + m + 2, e + m + 1); } } });
       B.at(new T.Matrix4()); { const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(ps, 3)); g.setAttribute('uv', new T.Float32BufferAttribute(uv, 2)); g.setAttribute('color', new T.Float32BufferAttribute(cl, 3)); g.setIndex(id); g.computeVertexNormals(); B.add('fall', g); }
       const foot = prof[prof.length - 1][0] + 0.9, hs = (a, b) => Math.abs(Math.sin(a * 12.9898 + b * 78.233) * 43758.5453) % 1;
-      for (let k = 0; k < 30; k++) { const u = (k + 0.5 * hs(k, 1)) / 29, z = lerp(oz0 - 1.2, oz1 + 1.2, u), row = k % 3, rad = (row == 1 ? 1.9 : 1.35) + 0.9 * hs(k, 2), off = foot + (row - 1) * 1.6 + 0.8 * hs(k, 3); B.at(frame(TD + (sag(z) + off) / R, z, LO - 0.15, hs(k, 4) * 6)); const g = new T.IcosahedronGeometry(rad, 2); g.scale(1.1, 0.72 + 0.25 * hs(k, 5), 1); B.add('fall', g, 0, 0.1 + 0.35 * hs(k, 6), 0, { c: [0.8, 0.8, 0.8] }); }
+      for (let k = 0; k < 30; k++) { const u = (k + 0.5 * hs(k, 1)) / 29, z = lerp(oz0 - 0.6, oz1 + 0.6, u), row = k % 3, rad = (row == 1 ? 1.45 : 1.05) + 0.65 * hs(k, 2), off = foot + (row - 1) * 1.25 + 0.65 * hs(k, 3); B.at(frame(TD + (sag(z) + off) / R, z, LO - 0.22, hs(k, 4) * 6)); const g = new T.IcosahedronGeometry(rad, 2); g.scale(1.15, 0.56 + 0.18 * hs(k, 5), 1); B.add('fall', g, 0, 0.06 + 0.22 * hs(k, 6), 0, { c: [0.8, 0.8, 0.8] }); }
       for (const u of [0.16, 0.5, 0.84]) { const z = lerp(oz0, oz1, u), q = p3(z, foot + 0.6, LO); SPLASH.push({ t: Math.atan2(q.x, -q.y), z: q.z }); }
-      for (let k = 0; k < 8; k++) { const z = lerp(oz0, oz1, (k + 0.5) / 8); smokes.push({ p: p3(z, foot + 1.4 + (k % 2) * 1.6, LO + 0.8), t: TD, mist: 0.4 }); } }
+      for (let k = 0; k < 8; k++) { const z = lerp(oz0, oz1, (k + 0.5) / 8); smokes.push({ p: p3(z, foot + 0.4 + (k % 2) * 0.6, LO + 0.5), t: TD, mist: 0.24 }); } }
     for (let z = DAMZ - 24; z <= DAMZ + 18; z += 7) keepOut.push({ t: TD + (sag(z) + 10) / R, z, r: 7 });
     // the boats' lock, hidden in a plain block at the basin's far edge: only a round-headed mouth shows
     { const LT = TD + (sag(LOCKDZ) + 1) / R; B.at(frame(LT, LOCKDZ, 0, PI / 2)); for (const sx of [-1, 1]) B.box('tower', 2.4, top - bot, 17, sx * 5.3, bot + (top - bot) / 2, 1.4, { c: PC }); portal(6.5, 3.1, bot, top - 3, LO + 8.6, 8.4, 11.4, PC);
@@ -364,10 +364,9 @@ export function buildWorld(scene, mats) {
 
   // ---- spray where the rapids step down through the gorge
   { const rr = rng(77); for (const [st] of STEPS) { const rz = riverZ(st), w = riverW(st); // rock sills: a broken line of boulders across each step
-      for (let k = 0; k < 9; k++) { if (rr() < 0.3) continue; const z = rz + (k / 8 * 2 - 1) * (w + 0.5), sc = 0.6 + rr() * 0.9, g = facetRock(k * 7 + 3).clone(); g.setAttribute("uv", new T.BufferAttribute(new Float32Array(g.attributes.position.count * 2), 2)); g.scale(sc * 1.3, sc * 1.1, sc); B.at(frame(st + (rr() - 0.5) * 1.2 / R, z, WATER + riverLift(st - 0.012) - 0.05, rr() * TAU)); if (abs(z - raftZ(st)) > 2.1 + sc * 1.4) B.add('paint', g, 0, 0, 0); } /* (the middle of the stream left open for the raft) */ /* (vertex-coloured: a normal-mapped stone material needs real uvs) */
+      for (let k = 0; k < 9; k++) { if (rr() < 0.3) continue; const z = rz + (k / 8 * 2 - 1) * (w + 0.5), sc = 0.6 + rr() * 0.9, g = facetRock(k * 7 + 3).clone(); g.setAttribute("uv", new T.BufferAttribute(new Float32Array(g.attributes.position.count * 2), 2)); g.scale(sc * 1.3, sc * 1.1, sc); B.at(frame(st + (stepArc(st, z) + (rr() - 0.5) * 1.2) / R, z, WATER + riverLift(st - 0.017) - 0.05, rr() * TAU)); if (abs(z - raftZ(st)) > 2.1 + sc * 1.4) B.add('paint', g, 0, 0, 0); } /* (the middle of the stream left open for the raft) */ /* (vertex-coloured: a normal-mapped stone material needs real uvs) */
       B.at(new T.Matrix4()); } } // (no puffs of steam over the little weirs: they stood up as white posts)
   { const span = (G1 - 0.02 - G0) / 8; for (let k = 0; k < 8; k++) for (let i = 0; i < 2; i++) { const t = G0 + (k + 0.72) * span; if (k == 0 && i) continue; for (const sd of [-1, 1]) { const z = chZ[i](t) + sd * chW(i, t) * 0.62; smokes.push({ p: P(t, z, waterLevel(t, z) + 0.3, new T.Vector3()), t, mist: 0.36 }); } } } // (spray at the foot of every rapid in the gorge's two ways)
-  for (let i = 0; i < 5; i++) { const t = TD + 0.07 + i * 0.09, rz = riverZ(t); for (let k = -1; k <= 1; k++) smokes.push({ p: P(t + 0.008, rz + k * 2.2, WATER + riverLift(t + 0.02) + 0.5), t, mist: 0.45 }); }
 
   // ---- spoke stations
   for (const s of sites.filter(s => s.k == 's')) {
