@@ -362,6 +362,7 @@ export function buildWorld(scene, mats) {
   { const rr = rng(77); for (const [st] of STEPS) { const rz = riverZ(st), w = riverW(st); // rock sills: a broken line of boulders across each step
       for (let k = 0; k < 9; k++) { if (rr() < 0.3) continue; const z = rz + (k / 8 * 2 - 1) * (w + 0.5), sc = 0.6 + rr() * 0.9, g = facetRock(k * 7 + 3).clone(); g.setAttribute("uv", new T.BufferAttribute(new Float32Array(g.attributes.position.count * 2), 2)); g.scale(sc * 1.3, sc * 1.1, sc); B.at(frame(st + (rr() - 0.5) * 1.2 / R, z, WATER + riverLift(st - 0.012) - 0.05, rr() * TAU)); if (abs(z - raftZ(st)) > 2.1 + sc * 1.4) B.add('paint', g, 0, 0, 0); } /* (the middle of the stream left open for the raft) */ /* (vertex-coloured: a normal-mapped stone material needs real uvs) */
       B.at(new T.Matrix4()); } } // (no puffs of steam over the little weirs: they stood up as white posts)
+  { const span = (G1 - 0.02 - G0) / 8; for (let k = 0; k < 8; k++) for (let i = 0; i < 2; i++) { const t = G0 + (k + 0.72) * span; if (k == 0 && i) continue; for (const sd of [-1, 1]) { const z = chZ[i](t) + sd * chW(i, t) * 0.62; smokes.push({ p: P(t, z, waterLevel(t, z) + 0.3, new T.Vector3()), t, mist: 0.36 }); } } } // (spray at the foot of every rapid in the gorge's two ways)
   for (let i = 0; i < 5; i++) { const t = TD + 0.07 + i * 0.09, rz = riverZ(t); for (let k = -1; k <= 1; k++) smokes.push({ p: P(t + 0.008, rz + k * 2.2, WATER + riverLift(t + 0.02) + 0.5), t, mist: 0.45 }); }
 
   // ---- spoke stations

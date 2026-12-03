@@ -4,15 +4,16 @@ import * as T from 'three';
 import { Fn, float, vec2, vec3, vec4, uniform, texture, screenUV, screenCoordinate, fract, dot, length, normalize, min, max, mix, smoothstep, exp, pow, atan, sin, abs, select, clamp, getViewPosition, textureSize, rtt, texture3D, If, Loop, sqrt } from 'three/tsl';
 import { R, HW, TAU, U, rng, noise, sm, wrap, min as mn, max as mx, abs as ab } from './common.js';
 import { sunDir, unroll } from './tsl.js';
-import { terrain, waterLevel, riverZ, riverW, biome, gorgeM, TD, autumn } from './terrain.js';
+import { inGorge, gorgeD, terrain, waterLevel, riverZ, riverW, biome, gorgeM, TD, autumn } from './terrain.js';
 
 // a map of the land (round the ring by across it): the level the mist lies on, how dense it is at any hour, how dense at dawn and dusk, and how high it reaches
 function mistMap() {
   const w = 768, h = 96, d = new Uint16Array(w * h * 4), hf = T.DataUtils.toHalfFloat;
   for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) { const t = (i + 0.5) / w * TAU, z = -HW + (j + 0.5) / h * 2 * HW, wl = waterLevel(t, z), g = terrain(t, z), rz = riverZ(t), rw = riverW(t), off = ab(z - rz);
     const marsh = biome(t, 'marsh'), gorge = gorgeM(t), bam = biome(t, 'bamboo'), au = autumn(t, z), low = 1 - sm(2, 9, g - wl), river = 1 - sm(rw, rw + 10, off), fall = Math.exp(-((wrap(t - TD - 0.11) * R / 16) ** 2)) * (1 - sm(12, 30, off));
-    const floor = mx(wl, mn(g, wl + 6)), always = 0.003 * marsh * low * (1 - sm(20, 46, off)) + 0.0014 * gorge * (1 - sm(rw + 3, rw + 16, off)) + 0.0016 * fall;
-    const dawn = 0.014 * river * low + 0.016 * marsh * low + 0.010 * mx(bam, au) * (1 - sm(6, 20, g - wl)), hs = 1.8 + 5.5 * gorge + 6 * fall + 2.2 * mx(bam, au) + 0.8 * marsh, k = (j * w + i) * 4;
+    const slot = inGorge(t) ? (1 - sm(-0.5, 3, gorgeD(t, z))) * sm(2.22, 2.3, t) * (1 - sm(2.82, 2.92, t)) : 0; // (over the rapids in the two narrow ways)
+    const floor = mx(wl, mn(g, wl + 6)), always = 0.0052 * slot + 0.003 * marsh * low * (1 - sm(20, 46, off)) + 0.0062 * gorge * (1 - sm(rw + 3, rw + 14, off)) + 0.0016 * fall;
+    const dawn = 0.014 * river * low + 0.016 * marsh * low + 0.010 * mx(bam, au) * (1 - sm(6, 20, g - wl)), hs = 1.8 + 0.4 * slot + 1.6 * gorge + 6 * fall + 2.2 * mx(bam, au) + 0.8 * marsh, k = (j * w + i) * 4;
     d[k] = hf(floor); d[k + 1] = hf(always); d[k + 2] = hf(dawn); d[k + 3] = hf(hs); }
   const tx = new T.DataTexture(d, w, h, T.RGBAFormat, T.HalfFloatType); tx.wrapS = T.RepeatWrapping; tx.magFilter = tx.minFilter = T.LinearFilter; tx.needsUpdate = true; return tx; }
 

@@ -445,10 +445,12 @@ class WaterLighting extends T.LightingModel {
     const optD = clamp(max(mix(gap0, refrGap, refrOk), 0), 0, 28).toVar();
     const bedCol = scn.sample(uvBed).level(0).rgb.max(0).min(10).mul(boatBedSh).toVar();
 
-    // --- projected world-space shallow-only (< 2 m, non-rapid) caustics on the refracted bed/piers/hulls
+    const rayLen = gap0.mul(dd.div(max(positionView.z.negate(), 0.15))).toVar();
+    const vertD = rayLen.mul(max(dot(vW, upW).negate(), 0.05)).toVar();
+    const wetDark = mix(float(1.0), float(0.70), smoothstep(0.006, 0.14, vertD));
     const shallowGate = ss(2.10, 0.35, dp).mul(ss(2.60, 0.55, optD)).mul(ss(1.22, 0.62, fl));
-    const caustEnv = smoothstep(0.015, 0.16, optD).mul(shallowGate).mul(ss(72, 22, dd)).mul(sh).mul(boatBedSh).mul(dk).mul(inn).toVar();
-    const bedLit = bedCol.toVar();
+    const caustEnv = smoothstep(0.22, 0.56, vertD).mul(shallowGate).mul(ss(72, 22, dd)).mul(sh).mul(boatBedSh).mul(dk).mul(inn).toVar();
+    const bedLit = bedCol.mul(wetDark).toVar();
     If(caustEnv.greaterThan(0.015), () => {
       const rayD = min(optD.mul(dd.div(max(positionView.z.negate(), 0.15))), 8.0);
       const pBed = p.add(vW.mul(rayD)).toVar();
@@ -460,15 +462,15 @@ class WaterLighting extends T.LightingModel {
       const net = pow(float(1.0).sub(min(r1, r2)), 4.6).mul(1.02).add(pow(float(1.0).sub(r1.mul(0.5).add(r2.mul(0.5))), 4.2).mul(0.42));
       const cBoost = mix(mix(float(1.12), float(1.55), jzF), float(0.80), msF);
       const cStr = net.mul(caustEnv).mul(cBoost).toVar();
-      bedLit.assign(bedCol.mul(float(1.0).add(cStr.mul(1.25))).add(vec3(0.14, 0.30, 0.28).mul(cStr).mul(0.55)));
+      bedLit.mulAssign(float(1.0).add(cStr.mul(0.32)));
     });
 
     // --- crystal-clear per-channel Beer-Lambert absorption with distinct biome water palettes
-    const sigma = vec3(0.60, 0.155, 0.145).toVar();
-    sigma.assign(mix(sigma, vec3(0.88, 0.11, 0.085), jzF));
-    sigma.assign(mix(sigma, vec3(0.66, 0.175, 0.095), lkF));
-    sigma.assign(mix(sigma, vec3(0.65, 0.20, 0.48), msF));
-    sigma.assign(mix(sigma, vec3(0.42, 0.145, 0.125), alF));
+    const sigma = vec3(0.76, 0.24, 0.20).toVar();
+    sigma.assign(mix(sigma, vec3(0.88, 0.14, 0.105), jzF));
+    sigma.assign(mix(sigma, vec3(0.72, 0.20, 0.115), lkF));
+    sigma.assign(mix(sigma, vec3(0.72, 0.24, 0.50), msF));
+    sigma.assign(mix(sigma, vec3(0.52, 0.18, 0.15), alF));
     const trans = exp(optD.mul(sigma).negate()).toVar();
 
     const shalC = vec3(0.072, 0.42, 0.37).toVar(), deepC = vec3(0.020, 0.180, 0.195).toVar();
@@ -486,18 +488,13 @@ class WaterLighting extends T.LightingModel {
     const waveSculpt = mix(float(1.0), troughShade.mul(faceLit), smoothstep(0.32, 2.00, dp));
     const bodyLit = volBase.mul(mix(vec3(0.52, 0.62, 0.70), sunWarm.mul(1.08), sh)).mul(waveSculpt).mul(mix(0.10, 1.0, dk));
 
-    // --- clean Witness-style contact meniscus, gentle shoreline ribbon, sleek gorge streaks & chunky basin whitewater
-    const objMask = smoothstep(0.10, 0.24, dp).mul(smoothstep(0.04, 0.24, dp.sub(gap0.mul(1.5)))).mul(smoothstep(0.001, 0.020, gap0));
-    const contactW = mix(float(0.16), float(0.34), calm.oneMinus());
-    const contactCore = ss(0.068, 0.006, gap0).mul(mix(smoothstep(0.24, 0.80, lace), float(0.82), 0.55)).mul(0.62);
-    const contactRim = ss(contactW, 0.016, gap0).mul(smoothstep(0.30, 0.84, lace)).mul(0.42);
-    const contactLine = max(contactCore, contactRim).mul(objMask);
-    const lapPh = fract(tm.mul(0.30).add(wob.mul(0.55))).mul(0.32).add(0.14);
-    const lapRing = exp(pow(gap0.sub(lapPh).div(0.056), 2).negate()).mul(mix(smoothstep(0.28, 0.82, lace), float(0.75), 0.28)).mul(mix(0.22, 0.42, calm.oneMinus())).mul(objMask);
-    const surfDepth = smoothstep(0.012, 0.07, optD).mul(ss(mix(0.48, 0.68, lkF), 0.05, optD));
-    const surfPh = optD.mul(7.6).sub(tm.mul(2.15)).add(wob.mul(2.4));
+    const objMask = smoothstep(0.04, 0.16, dp).mul(smoothstep(0.02, 0.14, dp.sub(vertD.mul(1.15)))).mul(smoothstep(0.001, 0.010, vertD));
+    const contactLine = ss(mix(float(0.065), float(0.11), calm.oneMinus()), 0.003, vertD).mul(smoothstep(0.001, 0.010, vertD)).mul(mix(smoothstep(0.24, 0.78, lace), float(0.88), 0.52)).mul(mix(float(0.42), float(0.78), objMask));
+    const shoreMask = ss(0.28, 0.05, dp).mul(objMask.oneMinus());
+    const surfDepth = smoothstep(0.008, 0.035, vertD).mul(ss(mix(float(0.09), float(0.20), lkF), 0.022, vertD)).mul(shoreMask);
+    const surfPh = vertD.mul(18.0).sub(tm.mul(2.15)).add(wob.mul(2.4));
     const surfCrest = pow(sin(surfPh).mul(0.5).add(0.5), 3.0);
-    const shoreFoam = surfDepth.mul(mix(float(0.55), lace, 0.45)).mul(mix(0.14, 0.68, surfCrest)).mul(mix(0.44, 0.74, lkF.add(calm.oneMinus()).min(1.0))).mul(msF.mul(0.55).oneMinus());
+    const shoreFoam = surfDepth.mul(mix(float(0.42), lace, 0.58)).mul(mix(0.10, 0.46, surfCrest)).mul(mix(0.26, 0.56, lkF.add(calm.oneMinus()).min(1.0))).mul(msF.mul(0.55).oneMinus());
 
     const crestFoam = float(0).toVar();
     if (this.fft) {
@@ -513,7 +510,7 @@ class WaterLighting extends T.LightingModel {
     const gorgePatch = clamp(ribBody.mul(0.55).add(ribFast.mul(0.52)).add(ribSurge.mul(0.36)), 0.0, 0.86);
     const basinChunk = pow(smoothstep(0.46, 0.78, bWisp), 1.4).mul(ss(68.0, 14.0, dd).mul(0.85).add(0.15)).mul(0.38);
     const rapidFoam = strRib.add(rapidF.mul(mix(gorgePatch, basinChunk, bsF))).mul(smoothstep(0.14, 0.52, dp));
-    const foamA = clamp(max(contactLine.mul(0.88).add(lapRing.mul(0.48)).add(shoreFoam), max(crestFoam, rapidFoam)).add(wakeFoam), 0, 0.94).mul(step(-0.02, dp)).toVar();
+    const foamA = clamp(max(contactLine.add(shoreFoam), max(crestFoam, rapidFoam)).add(wakeFoam), 0, 0.94).mul(step(-0.02, dp)).toVar();
     const foamCol = mix(vec3(0.74, 0.84, 0.88), vec3(0.98, 1.0, 0.99), sh.mul(ndSun.mul(0.38).add(0.62)).mul(0.75).add(0.25)).mul(mix(0.10, 1.0, dk));
 
     const uwShMask = smoothstep(0.06, 0.42, optD).mul(exp(optD.mul(-0.45))).mul(foamA).mul(sh).mul(dk);
@@ -525,7 +522,7 @@ class WaterLighting extends T.LightingModel {
     const crestLift = smoothstep(0.06, 0.42, vWaveH);
     const backlit = pow(clamp(dot(sunD, vW), 0.0, 1.0), 3.0).mul(pow(dot(sunD, nW).mul(-0.5).add(0.5), 2.0));
     const waveSlope = clamp(length(nOff).mul(1.8), 0, 1);
-    const sssMask = smoothstep(0.06, 0.45, optD).mul(ss(10.0, 1.6, dp).mul(0.65).add(0.35)).mul(sh).mul(dk).mul(inn);
+    const sssMask = smoothstep(0.26, 0.90, vertD).mul(ss(10.0, 1.6, dp).mul(0.65).add(0.35)).mul(sh).mul(dk).mul(inn);
     const sssCol = mix(mix(mix(vec3(0.05, 0.52, 0.45), vec3(0.04, 0.64, 0.62), jzF), vec3(0.09, 0.36, 0.16), msF), vec3(0.14, 0.48, 0.52), alF);
     underCol.addAssign(sssCol.mul(hgLobe.mul(crestLift.mul(0.78).add(0.22)).mul(0.68).add(backlit.mul(crestLift).mul(1.15)).add(crestLift.mul(0.40)).add(waveSlope.mul(0.22)).add(rapidF.mul(0.20))).mul(sssMask));
     const aerateK = clamp(splashAerate, 0.0, 0.85);
@@ -563,7 +560,7 @@ class WaterLighting extends T.LightingModel {
     }
 
     pRc.addAssign(vec3(0.62, 0.76, 0.80).mul(clamp(splashJetRefl, 0.0, 1.0)).mul(mix(0.35, 0.90, sh)).mul(mix(0.10, 1.0, dk)).mul(smoothstep(0.15, 0.85, st).mul(0.55).add(0.45)));
-    const reflW = clamp(fres.mul(mix(float(0.62), float(1.15), pHit)), 0, 0.82).mul(smoothstep(0.03, 0.34, dp)).mul(foamA.oneMinus()).mul(rapidF.mul(0.62).oneMinus()).toVar();
+    const reflW = clamp(fres.mul(mix(float(0.62), float(1.15), pHit)), 0, 0.82).mul(smoothstep(0.03, 0.34, dp)).mul(smoothstep(0.015, 0.22, vertD)).mul(foamA.oneMinus()).mul(rapidF.mul(0.62).oneMinus()).toVar();
     const surfCol = mix(underCol, pRc, reflW).toVar();
     surfCol.assign(mix(surfCol, foamCol, foamA));
     const isBelow = step(0.0, dot(vW, upW));
