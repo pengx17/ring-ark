@@ -4,7 +4,7 @@
 // - o.sway, o.translucent: leaves and grass that move in the wind, leaves that glow against the sun
 // - o.tsl: each material's own hooks ({ color, opacity, position, normal, emissive, setup })
 import * as T from 'three';
-import { fwidth, Fn, If, float, vec3, vec4, mix, smoothstep, clamp, dot, normalize, max, min, abs, pow, sin, cos, atan, fract, floor, length, positionWorld, positionLocal, positionGeometry, positionView, normalView, cameraViewMatrix, diffuseColor, attribute, BRDF_Lambert, texture, materialReference, materialEmissive, normalMap, vertexColor, reference, exp, step, cameraPosition, distance, modelWorldMatrix, referenceAttribute, varyingProperty, property } from 'three/tsl';
+import { fwidth, uniform, Fn, If, float, vec3, vec4, mix, smoothstep, clamp, dot, normalize, max, min, abs, pow, sin, cos, atan, fract, floor, length, positionWorld, positionLocal, positionGeometry, positionView, normalView, cameraViewMatrix, diffuseColor, attribute, BRDF_Lambert, texture, materialReference, materialEmissive, normalMap, vertexColor, reference, exp, step, cameraPosition, distance, modelWorldMatrix, referenceAttribute, varyingProperty, property } from 'three/tsl';
 import { U, R, TAU, LEAN } from './common.js';
 import { WAY } from './stroke.js';
 
@@ -18,7 +18,7 @@ export const vn = Fn(([x]) => { const i = floor(x), f = fract(x), u = f.mul(f).m
 export const insideF = Fn(([p]) => float(length(p.xy).lessThan(R + 1.5)).mul(float(abs(p.z).lessThan(88.605)))).setLayout({ name: 'insideF3', type: 'float', inputs: [{ name: 'p', type: 'vec3' }] });
 // the way to the light from a point, and how high it stands there
 export const sunDir = Fn(([p]) => { const l = p.xy.length().max(1e-3); return normalize(normalize(p.negate()).add(vec3(p.y.negate().div(l), p.x.div(l), 0).mul(LEAN[0])).add(vec3(0, 0, LEAN[1]))); }).setLayout({ name: 'sunDir3', type: 'vec3', inputs: [{ name: 'p', type: 'vec3' }] });
-export const sunE = Fn(() => float(0.8)); // (it is always day)
+const SUN_E = uniform(0.8); export const sunE = () => SUN_E; // (it is always day. A value handed in, never a number written out: Firefox refuses a shader that calls a function on bare numbers alone, as smoothstep(0.0, 0.5, 0.8))
 // the drum unrolled, and slid along the light: a point and its shadow fall on one place of it (x round the ring, y across, in metres; z the height)
 export const unroll = Fn(([p]) => { const h = float(R).sub(p.xy.length()).toVar(); return vec3(atan(p.x, p.y.negate()).mul(R).sub(h.mul(LEAN[0])), p.z.sub(h.mul(float(LEAN[1]).sub(p.z.div(R)))), h); }).setLayout({ name: 'unroll3', type: 'vec3', inputs: [{ name: 'p', type: 'vec3' }] });
 export const dayF = Fn(() => float(1));

@@ -25,8 +25,8 @@ function petal() { // a domed sector, laid from its hinge (x 0) in to the middle
 
 // set(k, warm): k 0 shut to 1 open; warm: how much it glows
 export function hatch(scene, mat) {
-  const G = petal(), hinges = [];
-  for (let k = 0; k < N; k++) { const a = new T.Group(), h = new T.Group(), m = new T.Mesh(G, mat); a.rotation.z = k * TAU / N + HA; h.position.x = RP; h.add(m); a.add(h); a.position.z = HW + 52 + 1.2; scene.add(a); hinges.push(h); m.castShadow = m.receiveShadow = false; }
-  const set = (k, warm = 0) => { glow.value = warm; hinges.forEach((h, i) => { const u = Math.max(0, Math.min(1, k * 1.45 - i / N * 0.45)), e = u * u * (3 - 2 * u), o = e + 0.06 * Math.sin(Math.PI * Math.min(1, u)) * u; h.rotation.y = o * 1.95; }); };
+  const G = petal(), hinges = [], arms = [];
+  for (let k = 0; k < N; k++) { const a = new T.Group(), h = new T.Group(), m = new T.Mesh(G, mat); a.rotation.z = k * TAU / N + HA; h.position.x = RP; h.add(m); a.add(h); a.position.z = HW + 52 + 1.2; scene.add(a); hinges.push(h); arms.push(a); m.castShadow = m.receiveShadow = false; }
+  const set = (k, warm = 0, press = 0) => { glow.value = warm; for (const a of arms) { a.scale.setScalar(1 - 0.07 * press); a.position.z = HW + 53.2 - 3 * press; } /* (pressed, it goes in a little, as a button does) */ hinges.forEach((h, i) => { const u = Math.max(0, Math.min(1, k * 1.45 - i / N * 0.45)), e = u * u * (3 - 2 * u), o = e + 0.06 * Math.sin(Math.PI * Math.min(1, u)) * u; h.rotation.y = o * 1.95; }); };
   set(1); return { set };
 }

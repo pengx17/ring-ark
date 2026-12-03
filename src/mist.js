@@ -3,7 +3,7 @@
 import * as T from 'three';
 import { Fn, float, vec2, vec3, vec4, uniform, texture, screenUV, screenCoordinate, fract, dot, length, normalize, min, max, mix, smoothstep, exp, pow, atan, sin, abs, select, clamp, getViewPosition, textureSize, rtt, texture3D, If, Loop, sqrt } from 'three/tsl';
 import { R, HW, TAU, U, rng, noise, sm, wrap, min as mn, max as mx, abs as ab } from './common.js';
-import { sunDir, unroll } from './tsl.js';
+import { sunDir, unroll, sunE } from './tsl.js';
 import { inGorge, gorgeD, terrain, waterLevel, riverZ, riverW, biome, gorgeM, TD, autumn } from './terrain.js';
 
 // a map of the land (round the ring by across it): the level the mist lies on, how dense it is at any hour, how dense at dawn and dusk, and how high it reaches
@@ -53,7 +53,7 @@ export function mist({ cam, sDep, lit, rev, lz, steps = 18, scale = 0.4, clouds 
   const cloudSpan = (ro, rd, a, b, n, jit, tr, acc) => { If(b.greaterThan(a), () => { const dt = b.sub(a).div(n).toVar(); Loop(n, ({ i }) => { const p = ro.add(rd.mul(a.add(dt.mul(float(i).add(jit))))).toVar(), c = inCloud(p).toVar();
     If(c.greaterThan(0.01).and(tr.greaterThan(0.02)), () => {
       const q0 = vec3(p.x, p.y, p.z.add(U.uTime.mul(0.25))), n1 = texture3D(bil, q0.mul(0.021)).level(0).r, n2 = texture3D(bil, q0.mul(0.062)).level(0).r, den = c.mul(1.75).sub(n1.oneMinus().mul(1.1)).sub(n2.oneMinus().mul(0.55)).clamp(0, 1).mul(0.46).mul(uCK).toVar();
-      If(den.greaterThan(0.001), () => { const e = float(0.8), sd_ = sunDir(p).toVar(), od = inCloud(p.add(sd_.mul(4))).mul(5).add(inCloud(p.add(sd_.mul(10))).mul(7)).add(inCloud(p.add(sd_.mul(19))).mul(9)).mul(0.2).toVar();
+      If(den.greaterThan(0.001), () => { const e = sunE(p), sd_ = sunDir(p).toVar(), od = inCloud(p.add(sd_.mul(4))).mul(5).add(inCloud(p.add(sd_.mul(10))).mul(7)).add(inCloud(p.add(sd_.mul(19))).mul(9)).mul(0.2).toVar();
         const hk = float(R).sub(length(p.xy)).sub(C0).div(C1 - C0).clamp(0, 1), day = smoothstep(-0.12, 0.2, e), sunC = mix(vec3(1, 0.52, 0.3), vec3(1, 0.95, 0.86), smoothstep(0.0, 0.5, e)).mul(day), sky = mix(vec3(0.075, 0.095, 0.15), vec3(0.42, 0.5, 0.62), smoothstep(-0.15, 0.35, e));
         const L_ = sunC.mul(exp(od.mul(-1.15)).mul(0.95).add(exp(od.mul(-0.25)).mul(0.34))).add(sky.mul(hk.mul(0.75).add(0.36))), T_ = exp(den.mul(dt).negate()); acc.addAssign(tr.mul(T_.oneMinus()).mul(L_)); tr.mulAssign(T_); }); }); }); }); };
   const map = mistMap(), uOn = uniform(1), uPI = uniform(cam.projectionMatrixInverse), uCW = uniform(cam.matrixWorld), uK = uniform(1), sg = rev ? 1 : -1, DMAX = 240;
