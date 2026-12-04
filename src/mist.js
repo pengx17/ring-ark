@@ -1,7 +1,7 @@
 // Mist lying in the low and wet places of the land, lit by the sun and cut by its shadows: the gorge, the marsh, the foot of the falls, and at
 // the two ends of the day a thin layer over the river and in the woods. Never a veil over everything: above it, and across the drum, the air is clear
 import * as T from 'three';
-import { Fn, float, vec2, vec3, vec4, uniform, texture, screenUV, screenCoordinate, fract, dot, length, normalize, min, max, mix, smoothstep, exp, pow, atan, sin, abs, select, clamp, getViewPosition, textureSize, rtt, texture3D, If, Loop, sqrt } from 'three/tsl';
+import { Fn, mod, float, vec2, vec3, vec4, uniform, texture, screenUV, screenCoordinate, fract, dot, length, normalize, min, max, mix, smoothstep, exp, pow, atan, sin, abs, select, clamp, getViewPosition, textureSize, rtt, texture3D, If, Loop, sqrt } from 'three/tsl';
 import { R, HW, TAU, U, rng, noise, sm, wrap, min as mn, max as mx, abs as ab } from './common.js';
 import { sunDir, unroll, sunE } from './tsl.js';
 import { inGorge, gorgeD, terrain, waterLevel, riverZ, riverW, biome, gorgeM, TD, autumn } from './terrain.js';
@@ -50,7 +50,9 @@ export function mist({ cam, sDep, lit, rev, lz, steps = 18, scale = 0.4, clouds 
   const cmap = clouds ? cloudMap() : null, bil = clouds ? billow() : null, uCK = uniform(clouds);
   // how deep within a cloud a point lies: 0 outside, 1 a few metres in (without its billows)
   const inCloud = p => { const rr = length(p.xy), h = float(R).sub(rr), q = atan(p.x, p.y.negate()).sub(U.uTime.mul(0.0011)), m = texture(cmap, vec2(q.div(TAU), p.z.add(HW).div(2 * HW))).level(0), up = h.sub(m.g); return min(up.mul(0.8), m.r.mul(17).sub(up).mul(0.26)).mul(smoothstep(0, 0.14, m.r)).clamp(0, 1); };
-  const cloudSpan = (ro, rd, a, b, n, jit, tr, acc) => { If(b.greaterThan(a), () => { const dt = b.sub(a).div(n).toVar(); Loop(n, ({ i }) => { const p = ro.add(rd.mul(a.add(dt.mul(float(i).add(jit))))).toVar(), c = inCloud(p).toVar();
+  // no cloud comes before the figure, as it is seen from its round stone: drifting into that stretch of air they melt away
+  const keep = p => { const t = mod(atan(p.x, p.y.negate()), TAU), lo = mix(float(-32), float(8), smoothstep(3.8, 4.6, t)); return float(1).sub(smoothstep(3.45, 3.6, t).mul(smoothstep(6.28, 6.12, t)).mul(smoothstep(lo.sub(10), lo, p.z)).mul(smoothstep(66, 55, p.z))); };
+  const cloudSpan = (ro, rd, a, b, n, jit, tr, acc) => { If(b.greaterThan(a), () => { const dt = b.sub(a).div(n).toVar(); Loop(n, ({ i }) => { const p = ro.add(rd.mul(a.add(dt.mul(float(i).add(jit))))).toVar(), c = inCloud(p).mul(keep(p)).toVar();
     If(c.greaterThan(0.01).and(tr.greaterThan(0.02)), () => {
       const q0 = vec3(p.x, p.y, p.z.add(U.uTime.mul(0.25))), n1 = texture3D(bil, q0.mul(0.021)).level(0).r, n2 = texture3D(bil, q0.mul(0.062)).level(0).r, den = c.mul(1.75).sub(n1.oneMinus().mul(1.1)).sub(n2.oneMinus().mul(0.55)).clamp(0, 1).mul(0.46).mul(uCK).toVar();
       If(den.greaterThan(0.001), () => { const e = sunE(p), sd_ = sunDir(p).toVar(), od = inCloud(p.add(sd_.mul(4))).mul(5).add(inCloud(p.add(sd_.mul(10))).mul(7)).add(inCloud(p.add(sd_.mul(19))).mul(9)).mul(0.2).toVar();
