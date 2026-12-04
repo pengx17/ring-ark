@@ -538,10 +538,11 @@ export function buildTerrain(scene, tex) {
     const kg = new T.BufferGeometry(); kg.setAttribute('position', new T.BufferAttribute(ps, 3)); for (const k of nm) kg.setAttribute(k, new T.BufferAttribute(A[k], g.attributes[k].itemSize)); kg.setIndex(ix); kg.computeVertexNormals();
     const km = new T.Mesh(kg, mat); km.receiveShadow = km.castShadow = true; group.add(km); KNOLL0 = null; }
   if (LOW) letGo(idx);
-  { // end faces of the soil bed: from the land surface down to the drum floor, so the ground never shows as a shell through the glazed end walls
-    const pos = [], idx = [], col = [], v = new T.Vector3(), n = NT / 4;
+  { // end faces of the soil bed: from the land surface down to the top of the drum's bronze lip (3.2 m), so the ground never shows as a shell
+    // through the glazed end walls. Not lower: the lip lies in the same plane, and the two drawn over each other flickered from afar
+    const pos = [], idx = [], col = [], v = new T.Vector3(), n = NT / 4, LIP = 3.2;
     for (const sz of [-1, 1]) { const b0 = pos.length / 3;
-      for (let i = 0; i <= n; i++) { const t = i / n * TAU, h = terrain(t, sz * HW); for (const [hh, c] of [[h, [0.3, 0.22, 0.14]], [h - 2.5, [0.22, 0.16, 0.1]], [-4.5, [0.12, 0.09, 0.07]]]) { P(t, sz * HW, hh, v); pos.push(v.x, v.y, v.z); col.push(...c); }
+      for (let i = 0; i <= n; i++) { const t = i / n * TAU, h = Math.max(LIP, terrain(t, sz * HW)); for (const [hh, c] of [[h, [0.3, 0.22, 0.14]], [Math.max(LIP, h - 2.5), [0.22, 0.16, 0.1]], [LIP, [0.12, 0.09, 0.07]]]) { P(t, sz * HW, hh, v); pos.push(v.x, v.y, v.z); col.push(...c); }
         if (i < n) for (let k = 0; k < 2; k++) { const a = b0 + i * 3 + k, b = a + 3; sz > 0 ? idx.push(a, a + 1, b, b, a + 1, b + 1) : idx.push(a, b, a + 1, b, b + 1, a + 1); } } }
     const eg = new T.BufferGeometry(); eg.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); eg.setAttribute('color', new T.Float32BufferAttribute(col, 3)); eg.setIndex(idx); eg.computeVertexNormals();
     const em = new T.Mesh(eg, patch(new T.MeshStandardMaterial({ vertexColors: true, roughness: 1, side: T.DoubleSide }), { key: 'soilEnd' })); em.receiveShadow = true; group.add(em);
@@ -578,8 +579,9 @@ export function buildWater(scene, tex, foam) {
     const t = i / n * TAU, w0 = riverW(t), w = w0 + 3.5 + 20 * lake(t) + 22 * basin(t), q = j / m * 2 - 1; // over the reservoir the water sheet runs wide and the hillsides decide where the shore is
     const zq_ = riverZ(t) + q * w, tq = t + min(14, sag(zq_)) / R * sm(TD - 0.14, TD - 0.03, t) * (1 - sm(TD + 0.05, TD + 0.26, t)) + stepArc(t, zq_) / R; // (by the dam the rows of the sheet follow its arc, so the drop falls between two of them)
     push(tq, zq_, i / n * 272, q * w / 6, (0.25 + 1.5 / w0 + min(3.2, abs(riverLift(t + 0.006) - riverLift(t - 0.006)) * 3.2) + 1.5 * gorgeM(t) + 0.9 * basin(t) + 0.45 * fjw(t) * lake(t)) * (1 - 0.75 * q * q));
-    const dD = wrap(t - TD) * R, zq = riverZ(t) + q * w; // no river surface inside the pump wall, nor inside the dam's lock chamber (it has its own water)
-    if (i < n && j < m && !((i + 1) / n * TAU > G0 - 0.02 && t < G1 + 0.012) /* (the gorge's slots have their own) */ && !(t <= TD + 0.004 && (i + 1) / n * TAU > TD) /* (no sheet across the dam's drop) */ && !(wrap(tq - TD) * R - sag(LOCKDZ) - 1 > -8 && wrap(tq - TD) * R - sag(LOCKDZ) - 1 < 8 && abs(zq - LOCKDZ) < 4.4)) { const a = i * (m + 1) + j, c = a + m + 1; idx.push(a, a + 1, c, a + 1, c + 1, c); }
+    const dD = wrap(t - TD) * R, zq = riverZ(t) + q * w; // (over the dam's lock chamber the sheet is cut in its shader, to the chamber's walls: skipping whole cells left
+    // triangles of the lake standing in the chamber above a raft let down)
+    if (i < n && j < m && !((i + 1) / n * TAU > G0 - 0.02 && t < G1 + 0.012) /* (the gorge's slots have their own) */ && !(t <= TD + 0.004 && (i + 1) / n * TAU > TD) /* (no sheet across the dam's drop) */) { const a = i * (m + 1) + j, c = a + m + 1; idx.push(a, a + 1, c, a + 1, c + 1, c); }
   }
   for (const f of falls) {
     const [zs, z0] = tribSpan(f), z1 = f === falls[0] ? pools()[0].z - 3.4 : riverZ(f.t) - riverW(f.t) * 0.5, base = pos.length / 3, nz = Math.ceil((z1 - zs) / 0.5), mm = 6;

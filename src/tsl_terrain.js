@@ -1,7 +1,7 @@
 // The land and the water as node materials
 import * as T from 'three';
 import { Fn, If, Loop, Break, Discard, pass, float, vec2, vec3, vec4, mix, smoothstep, step, clamp, dot, cross, normalize, max, min, abs, pow, sqrt, sin, cos, atan, fract, floor, length, reflect, mod, log2, exp, exp2, fwidth, uniformArray, positionWorld, positionLocal, positionView, positionViewDirection, normalGeometry, normalView, normalMap, uv, varying, varyingProperty, attribute, vertexColor, diffuseColor, roughness, texture, cameraPosition, cameraViewMatrix, cameraProjectionMatrix, cameraNear, cameraFar, screenUV, screenSize, perspectiveDepthToViewZ, BRDF_GGX, EnvironmentBRDF } from 'three/tsl';
-import { POOL, VIEW } from './terrain.js';
+import { POOL, VIEW, TD, LOCKDZ, sag } from './terrain.js';
 import { BIGT, liftTex, U, R, HW, WATER, TAU, PI, LOW } from './common.js';
 import { sunE, sunDir, insideF, dayF, lampGate } from './tsl.js';
 const sunDirAt = p => sunDir(p);
@@ -767,6 +767,8 @@ export const waterTSL = (tex, foam, steps = []) => ({
   position: () => waterPos(),
   setup(n) {
     n.vertexColors = false; n.setupLightingModel = () => new WaterLighting(foam, steps);
+    { const LT = TD + (sag(LOCKDZ) + 1) / R, p = positionWorld, e = mod(atan(p.x, p.y.negate()), TAU).sub(LT).mul(R); // the dam's lock chamber has water of its own (flow -1): the river's is cut away there, out to inside its walls
+      n.maskNode = aFl.lessThan(-0.5).or(e.lessThan(-5.3)).or(e.greaterThan(7.3)).or(abs(p.z.sub(LOCKDZ)).greaterThan(3.6)); }
     const uvW = uv(), dd = length(positionWorld.sub(cameraPosition));
     const shoreCalm = smoothstep(0.0, 0.25, aDp).mul(0.55).add(0.45);
     const nLite = mix(

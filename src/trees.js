@@ -125,7 +125,7 @@ export function clumpCardMat(kind = 0, lod = null) {
   const ck = lod ? kind + '_' + lod[0] + '_' + lod[1] : kind;
   return CLMAT[ck] ??= patch(new T.MeshStandardMaterial({ map: clumpCardTex(kind == 7 ? 6 : kind), alphaTest: kind == 4 ? 0.3 : 0.08, alphaToCoverage: true, vertexColors: true, side: LOW ? T.FrontSide : T.DoubleSide, roughness: 0.95 }), { key: 'clcard' + kind, translucent: 1.05,
     sway: kind != 7 && [0.0011, 4], lod,
-    ...clumpHooks(kind != 5) }); } // (the cards' look, their normals, light and shadow: tsl_foliage.js)
+    ...clumpHooks(kind < 5) }); } // (the cards' look, their normals, light and shadow: tsl_foliage.js; 5 the shrubs, 6 and 7 the bamboo keep their green when the trees turn)
 // a pine: a straight tapering trunk and tiers of drooping limbs, each limb clothed in flat sprays of needles that lie along it,
 // longest at the bottom tier and short at the top, so the tree reads as a layered cone with gaps between the tiers
 function needlePine(seed, tint, lo = false) {

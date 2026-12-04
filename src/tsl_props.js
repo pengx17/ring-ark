@@ -1,7 +1,7 @@
 // Props of the painted scene as node materials: points drawn as camera-facing quads (stars, fireflies, pollen, chimney
 // smoke), the thin air around the planets, the bow in the spray, and the hooks of the village's plain surfaces (main.js mats)
 import * as T from 'three';
-import { Fn, float, vec2, vec3, vec4, mix, smoothstep, clamp, dot, normalize, max, min, abs, pow, sin, cos, atan, floor, fract, length, texture, uv, cameraPosition, cameraViewMatrix, positionLocal, positionWorld, modelWorldMatrix, normalGeometry, normalView, screenDPR, vertexStage, varying, instancedBufferAttribute, materialRoughness, materialReference, normalMap, vertexColor, diffuseColor } from 'three/tsl';
+import { Fn, float, sqrt, vec2, vec3, vec4, mix, smoothstep, clamp, dot, normalize, max, min, abs, pow, sin, cos, atan, floor, fract, length, texture, uv, cameraPosition, cameraViewMatrix, positionLocal, positionWorld, modelWorldMatrix, normalGeometry, normalView, screenDPR, vertexStage, varying, instancedBufferAttribute, materialRoughness, materialReference, normalMap, vertexColor, diffuseColor } from 'three/tsl';
 import { U, R, TAU, WATER, liftTex } from './common.js';
 import { vn, vWp, sunE, sunDir, insideF, macroK, baseColor, lampGate, setShare } from './tsl.js';
 const sunDirAt = p => sunDir(p);
@@ -39,19 +39,22 @@ const roofColor = Fn(() => {
 });
 // Layered opaque-core waterfall curtain & sculpted cloud-foam spheres
 // Adapted from CaptainProton42/GodotWaterfallShader (MIT); the layering of streaks is an idea seen in abenoharukas/waterfall (no code taken: it carries no licence)
+// seconds since the water left the lip, at a point `drop` of the way down (a unit of uv is 40 m): it leaves at 2 m/s and falls freely, so
+// whatever rides on it moves slowly at the top and fast below, and stretches as it goes, as real water does (at a fixed speed it ran ten times too fast)
+const tauAt = drop => sqrt(drop.mul(2 * 9.8 * 40).add(4)).sub(2).div(9.8);
 const fallPos = Fn(() => {
-  const u = uv(), drop = clamp(float(1.0).sub(u.y), 0.0, 1.15);
+  const u = uv(), drop = clamp(float(1.0).sub(u.y), 0.0, 1.15), ride = tauAt(drop).sub(U.uTime);
   const vcR = vertexColor().r, t = U.uTime, p = positionLocal;
   const upW = vec3(normalize(p.xy.negate()), 0);
   const isCloud = smoothstep(0.74, 0.78, vcR).mul(sstep(0.86, 0.82, vcR));
-  const surge = sin(u.y.mul(16.0).add(t.mul(14.5)).add(p.z.mul(0.45)))
-    .add(sin(u.y.mul(28.0).add(t.mul(21.0)).sub(p.z.mul(0.65))).mul(0.45));
+  const surge = sin(ride.mul(5.0).add(p.z.mul(0.45)))
+    .add(sin(ride.mul(8.0).sub(p.z.mul(0.65))).mul(0.45));
   const curAmp = smoothstep(0.04, 0.55, drop).mul(smoothstep(0.0, 0.06, u.x)).mul(smoothstep(0.0, 0.06, float(1.0).sub(u.x))).mul(0.18);
-  const b1 = sin(p.x.mul(1.85).add(t.mul(4.6)).add(p.z.mul(0.9))).mul(0.28);
-  const b2 = sin(p.z.mul(2.35).sub(t.mul(5.8)).add(p.y.mul(1.3))).mul(0.24);
-  const b3 = cos(p.y.mul(2.80).add(t.mul(4.2)).sub(p.x.mul(1.4))).mul(0.18);
+  const b1 = sin(p.x.mul(1.85).add(t.mul(2.3)).add(p.z.mul(0.9))).mul(0.28);
+  const b2 = sin(p.z.mul(2.35).sub(t.mul(2.9)).add(p.y.mul(1.3))).mul(0.24);
+  const b3 = cos(p.y.mul(2.80).add(t.mul(2.1)).sub(p.x.mul(1.4))).mul(0.18);
   const puff = b1.add(b2).add(b3);
-  const cloudLift = sin(p.z.mul(1.25).add(t.mul(5.2))).mul(0.18).add(0.14);
+  const cloudLift = sin(p.z.mul(1.25).add(t.mul(2.6))).mul(0.18).add(0.14);
   return p.add(normalGeometry.mul(mix(surge.mul(curAmp), puff, isCloud))).add(upW.mul(cloudLift.mul(isCloud)));
 });
 const fallColor = foam => n => Fn(() => {
@@ -76,14 +79,14 @@ const fallColor = foam => n => Fn(() => {
   const botCol = vec3(0.02, 0.32, 0.44);
   const curCol = mix(mix(topCol, midCol, smoothstep(0.06, 0.52, drop)), botCol, smoothstep(0.45, 0.95, drop)).toVar();
 
-  const accY = u.y.mul(float(1.20).sub(drop.mul(0.45)));
-  const sFast = f(accY.mul(0.36).add(t.mul(3.6)), u.x.mul(5.2).add(0.61));
-  const sWide = f(accY.mul(0.52).add(t.mul(2.3)), u.x.mul(2.2).add(0.17));
-  const sFine = f(accY.mul(0.26).add(t.mul(4.8)), u.x.mul(9.4).add(0.29));
+  const ride = tauAt(drop).sub(t); // (what rides on the water, by when it left the lip)
+  const sFast = f(ride.mul(-0.34), u.x.mul(5.2).add(0.61));
+  const sWide = f(ride.mul(-0.22), u.x.mul(2.2).add(0.17));
+  const sFine = f(ride.mul(-0.5), u.x.mul(9.4).add(0.29));
 
   const bx = fract(u.x.mul(4.0));
   const bayOpen = smoothstep(0.04, 0.14, bx).mul(sstep(0.96, 0.86, bx));
-  const sWob = sin(u.y.mul(4.5).add(t.mul(2.6)).add(u.x.mul(19.0))).mul(0.05);
+  const sWob = sin(ride.mul(-2.2).add(u.x.mul(19.0))).mul(0.05);
   const ribA = pow(abs(sin(bx.add(sWob.mul(0.35)).mul(TAU))), 1.25);
   const ribB = pow(abs(sin(bx.sub(sWob.mul(0.25)).mul(TAU * 1.5).add(0.55))), 1.35);
   const ribPattern = clamp(ribA.mul(0.74).add(ribB.mul(0.36)).mul(bayOpen), 0.0, 1.0);
@@ -116,8 +119,8 @@ const fallColor = foam => n => Fn(() => {
   const otherA = mix(mix(float(0.52), float(0.82), foamW), mix(float(0.32), float(0.68), foamW), isPool);
   const curAlpha = mix(otherA, damA, isDam).mul(ed).mul(clamp(vcR.mul(1.18), 0.0, 1.0));
 
-  const puffA = vnF(p.mul(0.62).sub(upW.mul(t.mul(3.6))));
-  const puffB = vnF(p.mul(1.45).add(vec3(t.mul(2.0), t.mul(-2.8), t.mul(1.6))));
+  const puffA = vnF(p.mul(0.62).sub(upW.mul(t.mul(1.6))));
+  const puffB = vnF(p.mul(1.45).add(vec3(t.mul(1.0), t.mul(-1.4), t.mul(0.8))));
   const puff = puffA.mul(0.58).add(puffB.mul(0.42));
   const cloudLit = smoothstep(-0.30, 0.65, nUp.mul(0.50).add(nSun.mul(0.38)).add(puff.mul(0.52)));
   const cloudCol = mix(vec3(0.76, 0.92, 0.96), vec3(0.94, 0.99, 1.0), cloudLit);

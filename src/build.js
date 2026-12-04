@@ -45,11 +45,18 @@ function lockAt(B, scene, mats, t, zl, lo, hi, crest) {
   for (const sx of [-1, 1]) for (const zz of [-5.2, 7.2]) B.box('metalDark', 0.5, H + 1.6, 0.5, sx * 3.1, bot + (H + 1.6) / 2, zz).box('metalDark', 0.3, 0.3, 6.6, 0, crest + 1.2, zz);
   B.at(new T.Matrix4());
   const M = new T.Matrix4(), mk = (g, m) => { const o = new T.Mesh(g, m); o.matrixAutoUpdate = false; o.castShadow = true; scene.add(o); return o; };
-  const water = mk(new T.PlaneGeometry(6, 12.6).rotateX(-PI / 2), new T.MeshStandardMaterial({ color: 0x1b5560, roughness: 1, metalness: 0 })); water.castShadow = false;
+  // the chamber's water: a patch drawn as the river's own sheet is (its shader reads world positions, so the patch is laid out in world space and
+  // moved by rewriting its vertices); flow -1 marks it, so the river's sheet, cut away over the chamber, keeps it (tsl_terrain.js, waterTSL)
+  const NX = 6, NZ = 12, wv = new T.Vector3(), wl = [], wg = new T.BufferGeometry(), wuv = [], wc = [], wid = [];
+  for (let i = 0; i <= NZ; i++) for (let j = 0; j <= NX; j++) { const x = -3 + 6 * j / NX, zz = 1 - 6.3 + 12.6 * i / NZ; wl.push(x, zz); wv.set(x, lo, zz).applyMatrix4(base); const a0 = Math.atan2(wv.x, -wv.y), tt = a0 < 0 ? a0 + TAU : a0; wuv.push(tt / TAU * 272, (wv.z - riverZ(tt)) / 6); wc.push(0.015, 0.09, 0.09, 0.85); if (i < NZ && j < NX) { const a = i * (NX + 1) + j, c = a + NX + 1; wid.push(a, c, a + 1, a + 1, c, c + 1); } }
+  wg.setAttribute('position', new T.Float32BufferAttribute(new Float32Array(wl.length / 2 * 3), 3)); wg.setAttribute('uv', new T.Float32BufferAttribute(wuv, 2)); wg.setAttribute('color', new T.Float32BufferAttribute(wc, 4));
+  wg.setAttribute('aDepth', new T.Float32BufferAttribute(new Float32Array(wl.length / 2).fill(4), 1)); wg.setAttribute('aFlow', new T.Float32BufferAttribute(new Float32Array(wl.length / 2).fill(-1), 1)); wg.setIndex(wid);
+  const sheet = level => { const pa = wg.attributes.position; for (let k = 0; k < wl.length / 2; k++) { wv.set(wl[2 * k], level, wl[2 * k + 1]).applyMatrix4(base); pa.setXYZ(k, wv.x, wv.y, wv.z); } pa.needsUpdate = true; wg.computeVertexNormals(); };
+  sheet(lo); const water = new T.Mesh(wg, mats.waterSheet); water.frustumCulled = false; water.receiveShadow = true; water.userData.waterOver = true; scene.add(water);
   const gm = new T.MeshStandardMaterial({ color: 0x5a4632, roughness: 0.9 }), gH = hi - lo + 3.5, gate = () => { const p = [new T.BoxGeometry(6, gH, 0.4)]; for (let y = 1.2; y < gH; y += 2.6) p.push(new T.BoxGeometry(6, 0.45, 0.8).translate(0, y - gH / 2, 0)); for (const x of [-2.8, -1, 1, 2.8]) p.push(new T.BoxGeometry(0.3, gH, 0.66).translate(x, 0, 0)); return mergeGeometries(p); }, gU = mk(gate(), gm), gD = mk(gate(), gm); // (a frame of timbers, ribs every few metres)
   const L = { t, z: zl, lo, hi, level: lo, up: 1, dn: 0, base, water, gU, gD }, pD = new T.Vector3(0, 0, 7.2).applyMatrix4(base), zU = wrap(Math.atan2(pD.x, -pD.y) - t) > 0 ? -5.2 : 7.2, zD = 2 - zU; // zU: the gate the boat meets first
   L.set = (level, up, dn) => { L.level = level; L.up = up; L.dn = dn;
-    water.matrix.copy(base).multiply(M.makeTranslation(0, level, 1)); water.matrixWorldNeedsUpdate = true;
+    if (level != L.drawn) { sheet(level); L.drawn = level; }
     gU.matrix.copy(base).multiply(M.makeTranslation(0, lo - 3 + gH / 2 - up * (gH - 0.4), zU)); gU.matrixWorldNeedsUpdate = true;
     gD.matrix.copy(base).multiply(M.makeTranslation(0, lo - 3 + gH / 2 - dn * (gH - 0.4), zD)); gD.matrixWorldNeedsUpdate = true; };
   L.idle = () => L.set(abs(wrap(t - TD)) < 0.1 ? hi : lo, 1, 0); L.idle(); // gates are open when sunk into the sill

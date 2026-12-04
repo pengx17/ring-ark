@@ -112,7 +112,7 @@ async function main() {
     try { const b = new ArrayBuffer(600e6); let x = []; for (let i = 0; i < 2000; i++) x.push({}); x = null; b.transfer?.(0); } catch (e) {}
     await new Promise(r => setTimeout(r, ms));
   };
-  const water = buildWater(scene, tex, foam);
+  const water = buildWater(scene, tex, foam); mats.waterSheet = water.material; // (the lock chamber's water is drawn as the river's)
   await gcHint(250);
   await tick(tr('建造村落与船体', 'Building the hull and villages'));
   const world = buildWorld(scene, mats);
@@ -216,7 +216,7 @@ async function main() {
   // size from the scene's own depth, its normals rebuilt from that depth: no second pass over the geometry), the glow off the brightest
   // light, tone mapping, the grade, and SMAA (for the edges MSAA does not reach: leaves and grass cut by alpha)
   const pipe = new T.RenderPipeline(renderer); pipe.outputColorTransform = false; // (tone mapping and sRGB are applied in the chain, before the grade)
-  const scenePass = pass(scene, cam, { samples: qn('msaa', 4) });
+  const scenePass = pass(scene, cam, { samples: qn('msaa', 4), depthTexture: Object.assign(new T.DepthTexture(), { type: T.FloatType }) }); // (a float depth on every GPU: the reversed depth wants one, and where depth24plus is 24 bits, as off Apple, faces a hand apart fought from out in space)
   T.Material.prototype.aoK = 1; Object.defineProperty(T.Material.prototype, 'aoW', { get() { return this.transparent && !this.depthWrite ? 0 : 1; }, configurable: true });
   // (aoK is blended by aoW: a veil that writes no depth, such as smoke, glass, a glow, leaves what stands behind it as it was)
   // a phone's GPU has little room for shapes: the small things of the villages, and the lotus, only when near, and none from outside

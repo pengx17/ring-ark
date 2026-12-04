@@ -6,11 +6,11 @@ import { figs, N, AT } from './figs.js';
 import { riverZ } from './terrain.js';
 import { stroke } from './stroke.js';
 
-const KEY = 'ring-ark-eyes';
+const KEY = 'ring-ark-figure'; // (not 'ring-ark-eyes': that held the six figures of before, and one of them drawn turned this world red unasked)
 // sight(xy): how far off what is drawn stands at each point of the screen (a promise); done(): it is drawn
 export function eyes(cam, sound, { sight, done }) {
   const host = Object.assign(document.createElement('div'), { id: 'eyes' }); host.style.cssText = 'position:fixed;inset:0;pointer-events:none;z-index:4'; document.body.append(host);
-  const found = new Set((() => { try { return JSON.parse(localStorage.getItem(KEY)) || []; } catch (e) { return []; } })()), L = figs(), v = new T.Vector3(), w = new T.Vector3(), F = U.uFill.value;
+  const L = figs(), found = new Set((() => { try { return [].concat(JSON.parse(localStorage.getItem(KEY)) || []).filter(id => L.some(l => l.id == id)); } catch (e) { return []; } })()), v = new T.Vector3(), w = new T.Vector3(), F = U.uFill.value;
   const scr = p => { v.copy(p).project(cam); return { x: (v.x + 1) / 2 * innerWidth, y: (1 - v.y) / 2 * innerHeight, z: v.z }; }, px = (r, d) => r * innerHeight / (2 * d * Math.tan(cam.fov * PI / 360)), inside = s => s.z < 1 && s.x > 0 && s.y > 0 && s.x < innerWidth && s.y < innerHeight;
   let cur = null, st = null, seen = '', asked = 0, busy = 0, gone = 0, mx = -1, my = -1, held = false, t = 0, bright = 0;
   addEventListener('mousemove', e => { mx = e.clientX; my = e.clientY; }); addEventListener('blur', () => st?.drop());

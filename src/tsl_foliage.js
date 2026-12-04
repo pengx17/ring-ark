@@ -48,7 +48,7 @@ const blossom = n => Fn((_, b) => { const t = texture(n.map), c = vec4(t.rgb.mul
   const k = clamp(log2(max(vc.r, max(vc.g, vc.b)).div(0.03)).div(4.4), 0, 1), to = mix(mix(U.uB0, U.uB1, smoothstep(0, 0.55, k)), U.uB2, smoothstep(0.5, 1, k));
   return vec4(c.rgb.mul(mix(vec3(1), to.mul(redTone()).div(vc), blossomK())), c.a); })();
 export const clumpHooks = (bl = true) => ({
-  directK: () => vec3(1.3, 1.22, 0.92), indirectK: () => mix(vec3(0.7, 0.8, 0.76), vec3(0.86, 0.66, 0.5), smoothstep(0, 0.3, diffuseColor.r.sub(diffuseColor.g))).mul(mix(vec3(1), U.uBS, U.uBloom)), // soft, creamy crowns: a light sage shade that never goes inky, a sunlit side that does not glare
+  directK: () => vec3(1.3, 1.22, 0.92), indirectK: () => mix(vec3(0.7, 0.8, 0.76), vec3(0.86, 0.66, 0.5), smoothstep(0, 0.3, diffuseColor.r.sub(diffuseColor.g))).mul(bl ? mix(vec3(1), U.uBS, U.uBloom) : vec3(1)), // soft, creamy crowns: a light sage shade that never goes inky, a sunlit side that does not glare
   tsl: { ...(bl ? { color: blossom } : {}), opacity: cardOpacity, normal: clumpNormal, emissive: () => diffuseColor.rgb.mul(vec3(0.16, 0.18, 0.13)), setup: n => { n.receivedShadowPositionNode = clumpShadowPos(); } } });
 // the trunks (styM): the birch's black marks over the plain colour
 // (dark bark: a little less of the sun, which turns it to caramel, and a warmer, fuller shade, so it is a deep brown in the shade, not ink)
