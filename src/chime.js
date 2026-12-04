@@ -6,7 +6,8 @@ import burn from '../audio/n/v6/burn.mp3';
 import ignite from '../audio/n/v6/ignite.mp3';
 import out from '../audio/n/v6/out.mp3';
 import flare from '../audio/n/v6/flare.mp3';
-const FILES = { bell, bolt, gate, burn, ignite, out, flare };
+import boomS from '../audio/n/v9/boom.mp3';
+const FILES = { bell, bolt, gate, burn, ignite, out, flare, boom: boomS };
 export function chime(ctx, out) { // (out: where it is heard, with the rest of the sound)
   let ac = ctx || null, bus = null; const raw = {}, buf = {};
   const got = Promise.all(Object.entries(FILES).map(([k, u]) => fetch(u).then(r => r.arrayBuffer()).then(b => { raw[k] = b; }).catch(() => {})));
@@ -29,8 +30,11 @@ export function chime(ctx, out) { // (out: where it is heard, with the rest of t
     flare: on(t => { if (fl) { fl.g.gain.setTargetAtTime(2.0, t, 0.06); fl.f.frequency.setTargetAtTime(14000, t, 0.05); } kill(1.0, 0.35, t); play('flare', t, 0.6); }),
     stop: on(t => play('bolt', t, 0.16, 1.5)),
     done: on(t => play('bell', t + 0.25, 0.85, 0.82)), // (one low bronze bell as the fire flares)
-    // the blossom: a breath, and small bells climbing
-    bloom: on(t => { play('flare', t, 0.4, 0.55); [1, 1.125, 1.25, 1.5, 1.667, 2, 2.25, 2.5].forEach((r, i) => play('bell', t + 0.25 + i * 0.19, 0.15 - 0.008 * i, r * 1.5, (i % 2 ? 1 : -1) * 0.5)); }),
+    // the figure in the land, drawn: the fire bursts. The flare as it is and an octave down, and a low thump of noise under them; then the embers die away
+    boom: on(t => { kill(0.04, 0, t); play('boom', t, 1.0); play('flare', t + 0.03, 0.35); // (the burst: a sound of its own, ElevenLabs)
+      if (buf.burn) { const e = ac.createBufferSource(), eg = ac.createGain(), ef = ac.createBiquadFilter(); e.buffer = looped ||= seamless(buf.burn); e.loop = true; ef.type = 'lowpass'; ef.frequency.value = 2400; eg.gain.setValueAtTime(0, t); eg.gain.linearRampToValueAtTime(0.7, t + 0.4); eg.gain.setTargetAtTime(0, t + 0.9, 1.1); e.connect(ef).connect(eg).connect(bus); e.start(t, Math.random() * 4); e.stop(t + 7); } }),
+    // the world turning red: one low breath of air
+    bloom: on(t => { play('flare', t, 0.32, 0.45); }),
     lock: on(t => play('bolt', t, 1.0)),
     door: on(t => { play('gate', t, 1.0); play('bolt', t + 2.35, 0.35, 0.8); }),
   };

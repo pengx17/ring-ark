@@ -1,7 +1,7 @@
 // The land and the water as node materials
 import * as T from 'three';
 import { Fn, If, Loop, Break, Discard, pass, float, vec2, vec3, vec4, mix, smoothstep, step, clamp, dot, cross, normalize, max, min, abs, pow, sqrt, sin, cos, atan, fract, floor, length, reflect, mod, log2, exp, exp2, fwidth, uniformArray, positionWorld, positionLocal, positionView, positionViewDirection, normalGeometry, normalView, normalMap, uv, varying, varyingProperty, attribute, vertexColor, diffuseColor, roughness, texture, cameraPosition, cameraViewMatrix, cameraProjectionMatrix, cameraNear, cameraFar, screenUV, screenSize, perspectiveDepthToViewZ, BRDF_GGX, EnvironmentBRDF } from 'three/tsl';
-import { POOL } from './terrain.js';
+import { POOL, VIEW } from './terrain.js';
 import { BIGT, liftTex, U, R, HW, WATER, TAU, PI, LOW } from './common.js';
 import { sunE, sunDir, insideF, dayF, lampGate } from './tsl.js';
 const sunDirAt = p => sunDir(p);
@@ -90,7 +90,7 @@ const terrainRGB = Fn(() => {
   If(alp.greaterThan(0), () => { // snow lies on every face it can hold on above the snow line, and caps the summits
     const hs = vn(p.mul(0.12).add(7)).toVar();
     const line = mix(float(1e3), hs.sub(0.5).mul(6).add(21).add(vn(p.mul(0.03)).mul(6)).add(vn(p.mul(0.21).add(13)).sub(0.5).mul(5)), alp).toVar(); // (a ragged edge: no smooth cream contour)
-    const snow = smoothstep(line.sub(0.8), line.add(0.8), hgw).mul(smoothstep(0.3, 0.38, up.add(step(line.add(14), hgw).mul(0.25)))).mul(gR);
+    const snow = smoothstep(line.sub(0.8), line.add(0.8), hgw).mul(smoothstep(0.3, 0.38, up.add(step(line.add(14), hgw).mul(0.25)))).mul(gR).mul(smoothstep(3.7, 5.4, length(vec2(mod(atan(positionWorld.x, positionWorld.y.negate()), TAU).sub(VIEW.t).mul(R - 50.7), positionWorld.z.sub(VIEW.z))))); // (none where one stands to see the figure)
     out.assign(mix(out, vec3(0.7, 0.74, 0.8).mul(hs.mul(0.06).add(0.94)).div(vcN), snow)); }); // (snow a soft blue-white, below paper white: it no longer glares as a flat sheet from across the drum)
   out.mulAssign(smoothstep(0.18, 0.45, spl.x).mul(smoothstep(0.62, 0.92, spl.x).oneMinus()).mul(-0.3).add(1)); // the path's edge: a band of darker, damp, trodden earth where it meets the grass
   out.assign(mix(out, vec3(0.42, 0.44, 0.47), smoothstep(1.5, 1.85, vc.y))); // (the snow painted into the vertex colours)
@@ -125,7 +125,7 @@ const terrainRGB = Fn(() => {
 // the patch() hook. The colour goes in after three's own diffuse (white x vertex colour), not through colorNode: the shadow pass would
 // take colorNode along (for its alpha) and paint the whole land once more into the shadow map
 export const terrainTSL = { setup(n) {
-  n.setupDiffuseColor = function (b) { T.MeshStandardNodeMaterial.prototype.setupDiffuseColor.call(this, b); const c = diffuseColor.rgb.mul(terrainRGB()).toVar(), leaf = smoothstep(0.80, 0.62, c.g.div(c.r.max(1e-3))).mul(smoothstep(0.30, 0.14, c.b.div(c.r.max(1e-3)))).mul(U.uBloom); /* (in blossom the floor of red and gold leaves is one of petals) */ diffuseColor.assign(vec4(mix(c, vec3(0.80, 0.40, 0.44).mul(c.r.mul(0.6).add(0.4)), leaf), 1)); };
+  n.setupDiffuseColor = function (b) { T.MeshStandardNodeMaterial.prototype.setupDiffuseColor.call(this, b); const c = diffuseColor.rgb.mul(terrainRGB()).toVar(), leaf = smoothstep(0.80, 0.62, c.g.div(c.r.max(1e-3))).mul(smoothstep(0.30, 0.14, c.b.div(c.r.max(1e-3)))).mul(U.uBloom); /* (in blossom the floor of red and gold leaves is one of petals) */ diffuseColor.assign(vec4(mix(c, U.uBL.mul(c.r.mul(0.6).add(0.4)), leaf), 1)); };
   n.setupEnvironment = () => null; // (its light has no use for the environment map)
 } };
 

@@ -41,12 +41,14 @@ const birchMarks = () => Fn(() => { const vc = vertexColor(), c = vc.rgb, hh = f
 // the clump card
 // in blossom: it goes out from the pool both ways round the ring like a gust of wind, and meets itself on the far side; what was dark green is deep rose, what was light or gold is pale
 const fromPool = o => abs(mod(atan(o.x, o.y.negate()).sub(POOL.t).add(Math.PI), 2 * Math.PI).sub(Math.PI)).div(Math.PI);
+// (no two trees quite the same red: crimson, vermilion, a few near orange)
+const redTone = () => varying(Fn(() => { const o = instOrigin(), h = fract(sin(o.x.mul(39.3).add(o.y.mul(11.1)).add(o.z.mul(83.2))).mul(24634.6)); return mix(mix(vec3(0.66, 0.6, 0.8), vec3(1), smoothstep(0, 0.45, h)), vec3(1.15, 2.1, 1.2), smoothstep(0.72, 1, h)); })());
 export const blossomK = () => varying(Fn(() => { const o = instOrigin(), d = fract(sin(o.x.mul(12.9).add(o.y.mul(78.2)).add(o.z.mul(37.7))).mul(43758.5)).mul(0.1).add(fromPool(o).mul(0.68)); return smoothstep(d, d.add(0.22), U.uBloom); })());
 const blossom = n => Fn((_, b) => { const t = texture(n.map), c = vec4(t.rgb.mul(materialReference('color', 'color', n)), t.a), vc = (b.object?.instanceColor ? vertexColor().rgb.mul(varyingProperty('vec3', 'vInstanceColor')) : vertexColor().rgb).max(0.002).toVar();
-  const k = clamp(log2(max(vc.r, max(vc.g, vc.b)).div(0.03)).div(4.4), 0, 1), to = mix(mix(vec3(0.34, 0.05, 0.12), vec3(0.66, 0.19, 0.31), smoothstep(0, 0.55, k)), vec3(0.76, 0.36, 0.47), smoothstep(0.5, 1, k));
-  return vec4(c.rgb.mul(mix(vec3(1), to.div(vc), blossomK())), c.a); })();
+  const k = clamp(log2(max(vc.r, max(vc.g, vc.b)).div(0.03)).div(4.4), 0, 1), to = mix(mix(U.uB0, U.uB1, smoothstep(0, 0.55, k)), U.uB2, smoothstep(0.5, 1, k));
+  return vec4(c.rgb.mul(mix(vec3(1), to.mul(redTone()).div(vc), blossomK())), c.a); })();
 export const clumpHooks = (bl = true) => ({
-  directK: () => vec3(1.3, 1.22, 0.92), indirectK: () => mix(vec3(0.7, 0.8, 0.76), vec3(0.86, 0.66, 0.5), smoothstep(0, 0.3, diffuseColor.r.sub(diffuseColor.g))).mul(mix(vec3(1), vec3(1.05, 1.1, 1.5), U.uBloom)), // soft, creamy crowns: a light sage shade that never goes inky, a sunlit side that does not glare
+  directK: () => vec3(1.3, 1.22, 0.92), indirectK: () => mix(vec3(0.7, 0.8, 0.76), vec3(0.86, 0.66, 0.5), smoothstep(0, 0.3, diffuseColor.r.sub(diffuseColor.g))).mul(mix(vec3(1), U.uBS, U.uBloom)), // soft, creamy crowns: a light sage shade that never goes inky, a sunlit side that does not glare
   tsl: { ...(bl ? { color: blossom } : {}), opacity: cardOpacity, normal: clumpNormal, emissive: () => diffuseColor.rgb.mul(vec3(0.16, 0.18, 0.13)), setup: n => { n.receivedShadowPositionNode = clumpShadowPos(); } } });
 // the trunks (styM): the birch's black marks over the plain colour
 // (dark bark: a little less of the sun, which turns it to caramel, and a warmer, fuller shade, so it is a deep brown in the shade, not ink)

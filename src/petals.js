@@ -6,8 +6,8 @@ import { R, HW, LOW, U, rng } from './common.js';
 import { POOL } from './terrain.js';
 
 export function petals(scene, homes) { // homes: [x, y, z, r], the middle of each crown and how broad it is
-  const r = rng(909), NT = homes.length, per = LOW ? 1 : 11, NO = LOW ? 1500 : 22000, NC = LOW ? 700 : 8000, n = NT * per + NO + NC, g = new T.InstancedBufferGeometry(), base = new T.BufferGeometry(), O = [[0, -1], [0.5, -0.35], [0.6, 0.25], [0.28, 0.92], [0, 0.68], [-0.28, 0.92], [-0.6, 0.25], [-0.5, -0.35]], h = new Float32Array(n * 4), q = new Float32Array(n * 4);
-  base.setAttribute('position', new T.Float32BufferAttribute(O.flatMap(([x, y]) => [x, y, 0]), 3)); base.setIndex(Array.from({ length: 6 }, (_, i) => [0, i + 1, i + 2]).flat()); /* (a petal, its tip cleft) */ g.index = base.index; g.setAttribute('position', base.attributes.position); g.instanceCount = n;
+  const r = rng(909), NT = homes.length, per = LOW ? 1 : 11, NO = LOW ? 1500 : 22000, NC = LOW ? 700 : 8000, n = NT * per + NO + NC, g = new T.InstancedBufferGeometry(), base = new T.BufferGeometry(), O = [[0, -1.1], [0.34, -0.62], [0.5, -0.05], [0.34, 0.5], [0, 1.15], [-0.34, 0.5], [-0.5, -0.05], [-0.34, -0.62]], h = new Float32Array(n * 4), q = new Float32Array(n * 4);
+  base.setAttribute('position', new T.Float32BufferAttribute(O.flatMap(([x, y]) => [x, y, 0]), 3)); base.setIndex(Array.from({ length: 6 }, (_, i) => [0, i + 1, i + 2]).flat()); /* (a leaf) */ g.index = base.index; g.setAttribute('position', base.attributes.position); g.instanceCount = n;
   const I = []; for (let i = 0; i < NO; i++) { const c = homes[Math.floor(r() * NT)], a = r() + r() + r() - 1.5; I.push([c[0], c[1], c[2], -(50 + 17 * a), r(), r(), r(), r()]); } for (let i = 0; i < NC; i++) I.push([0, 0, 0, 1000, r(), r(), r(), r()]);
   const tr = []; for (let i = 0; i < NT * per; i++) { const c = homes[i % NT]; tr.push([c[0], c[1], c[2], c[3], r(), r(), r(), r()]); } const own_ = q => (q[4] * 7.13 + q[5] * 3.7) % 1, few = tr.filter(q => own_(q) < 0.22); I.push(...few, ...tr.filter(q => own_(q) >= 0.22)); const rest = NO + NC + few.length; // (first those that are always there; the others are only of the burst)
   I.forEach((c, i) => { h.set(c.slice(0, 4), i * 4); q.set(c.slice(4), i * 4); });
@@ -34,7 +34,7 @@ export function petals(scene, homes) { // homes: [x, y, z, r], the middle of eac
     const X = vec3(cameraViewMatrix[0].x, cameraViewMatrix[1].x, cameraViewMatrix[2].x), Y = vec3(cameraViewMatrix[0].y, cameraViewMatrix[1].y, cameraViewMatrix[2].y);
     return p.add(X.mul(gx.mul(ca).sub(gy.mul(sa))).mul(size)).add(Y.mul(gx.mul(sa).add(gy.mul(ca))).mul(size)); });
   m.positionNode = place();
-  m.colorNode = Fn(() => { const k = varying(attribute('q', 'vec4')); return vec4(mix(vec3(0.80, 0.30, 0.43), vec3(0.98, 0.66, 0.75), k.z).mul(k.w.mul(0.25).add(0.85)), 1); })();
+  m.colorNode = Fn(() => { const k = varying(attribute('q', 'vec4')); return vec4(mix(U.uP0, U.uP1, k.z).mul(k.w.mul(0.25).add(0.85)), 1); })();
   const mesh = new T.Mesh(g, m); mesh.frustumCulled = false; mesh.matrixAutoUpdate = false; scene.add(mesh);
   return { mesh, n, set(t) { uT.value = t; mesh.visible = t > -0.2; g.instanceCount = t > 45 ? rest : n; } };
 }

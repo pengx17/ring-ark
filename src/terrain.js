@@ -16,7 +16,7 @@ const fjw = memo(t => sm(3.1, 3.21, t)), fjp = memo(t => sm(3.1, 3.2, t) * (1 - 
 const basin = memo(t => sm(3.45, 3.505, t) * (1 - sm(3.7, 3.79, t))); // (the broad pool below the dam)
 // the round pool the dam's water gathers in, rimmed with pale stone, and the river that goes out of it, of one width for a long way
 export const VIEW = { t: 6.08, z: 53 }; // (where one stands to see it)
-export const POOL = { t: 3.69, z: -8, r: 23, w: 9.5, end: 5.25, h: 5 };
+export const POOL = { t: 3.69, z: -8, r: 23, w: 9.5, end: 5.265, h: 5 };
 const poolW = t => { const d = (t - POOL.t) * (R - POOL.h); return abs(d) < POOL.r ? Math.sqrt(POOL.r * POOL.r - d * d) : 0; };
 export const poolD = (t, z) => hypot(wrap(t - POOL.t) * (R - POOL.h), z - POOL.z);
 const jz = t => { const tt = ((t % TAU) + TAU) % TAU; return sm(3.53, 3.6, tt) * (1 - sm(3.97, 4.03, tt)); }; // the stepped colour pools below the dam
@@ -48,7 +48,7 @@ const norm = t => ((t % TAU) + TAU) % TAU;
 // water surface height along the river: lake level between pump and dam, then a staircase of rapids through the gorge
 // the river's water level all round the ring: the lake (highest) behind the dam, a big drop at the dam, rapids down the gorge,
 // then calm reaches broken by low rock sills, each dropping a little, down to the marsh; the pump station lifts it back into the lake
-export const STEPS = [[4.45, 1], [5.25, 1], [6.2, 1], [0.65, 1], [1.15, 0.8], [1.75, 1.2]]; const GORGE = 6, FJ = 12;
+export const STEPS = [[4.45, 1], [5.36, 1], [6.2, 1], [0.65, 1], [1.15, 0.8], [1.75, 1.2]]; const GORGE = 6, FJ = 12;
 export const riverLift = memo(riverLift0);
 function riverLift0(t) {
   const tt = norm(t);
@@ -163,6 +163,17 @@ function pathGrade(t) {
 // steeper on its downhill side), so the long meadow slope is broken into rises that hide what lies beyond and swales between them
 export const KNOLLS = [[1.30, -42, 30, 20, 6.5, 0.4], [1.47, -60, 22, 15, 4.5, -0.3], [1.57, -26, 15, 11, 3.2, 0.7], [1.2, -66, 18, 13, 3.6, 0.1]];
 function meadowKnolls(t, z) { let h = 0; for (const [kt, kz, a, b, H, rot] of KNOLLS) { const du = wrap(t - kt) * R, dz = z - kz, u = du * cos(rot) + dz * sin(rot), v = -du * sin(rot) + dz * cos(rot), q = Math.hypot(u / a, v / (v > 0 ? b * 1.25 : b)); if (q < 1) h += H * Math.pow(Math.cos(q * PI / 2), 2); } return h; }
+// the figure's end. Seen from its round stone the river goes out of sight behind a knoll, whose crest dips there in a half round, so that the line has a round end.
+// capH: how high the ground may stand at (t, z) and leave all of that in sight
+export const CAP = { t: 5.185, r: 9.9, b: 0.9, f: 2.15, eye: 52.4 }; // (f: how much longer than wide it is laid on the ground, to look round from there)
+let CE = null; const capE = () => { if (!CE) { const r = R - CAP.eye, e = 0.06, s = (riverZ(CAP.t + e) - riverZ(CAP.t - e)) / (2 * e * (R - 14)), l = Math.sqrt(1 + s * s); CE = { x: r * sin(VIEW.t), y: -r * cos(VIEW.t), z: 52.46, c: 1 / l, s: s / l, zc: riverZ(CAP.t) }; } return CE; };
+// where the line of sight through (t, z, h) comes down to the river's level: [metres past the end's middle down the river, metres across it]
+let KNOLL0 = null;
+export const capAt = (t, z, h) => { const E = capE(), r = R - h, dx = r * sin(t) - E.x, dy = -r * cos(t) - E.y, dz = z - E.z, a = dx * dx + dy * dy, b = E.x * dx + E.y * dy, rw = R - 13.2, u = (-b + Math.sqrt(max(0, b * b - a * (E.x * E.x + E.y * E.y - rw * rw)))) / a, A = wrap(Math.atan2(E.x + dx * u, -(E.y + dy * u)) - CAP.t) * (R - 14), B = E.z + dz * u - E.zc - CAP.b; return [A * E.c + B * E.s, B * E.c - A * E.s]; };
+// (round 0: a plain level crest across the line's end; 1: with the round dip in it)
+export const capH = (t, z, round = 1) => { let lo = 30, hi = 76; for (let i = 0; i < 22; i++) { const m = (lo + hi) / 2, [A, B] = capAt(t, z, m); if (A < 0 || round && A * A / (CAP.f * CAP.f) + B * B < CAP.r * CAP.r) hi = m; else lo = m; } return hi; };
+const VIEWH = 50.72; // (how high the ground is laid where one stands)
+export const viewD = (t, z) => hypot(wrap(t - VIEW.t) * (R - VIEWH), z - VIEW.z);
 function rawH(t, z, noTrib, noGrade) {
   const x = R * cos(t), y = R * sin(t);
   let h = 1.3 * fbm(x * 0.02, y * 0.02, z * 0.02, 4) + 0.22 * noise(x * 0.11, y * 0.11, z * 0.11);
@@ -414,6 +425,15 @@ export function buildTerrain(scene, tex) {
       if (!isF(ci, cj) || (iE && !isF(ci - 1, cj)) || (jE && !isF(ci, cj - 1)) || (iE && jE && !isF(ci - 1, cj - 1))) continue;
       const i0 = ci * S, j0 = cj * S, u = (i - i0) / S, v = (j - j0) / S, h00 = at(i0, j0), h10 = at(i0 + S, j0), h01 = at(i0, j0 + S), h11 = at(i0 + S, j0 + S), A = u + v <= 1;
       HF[i * N1 + j] = A ? h00 + (h10 - h00) * u + (h01 - h00) * v : h11 + (h01 - h11) * (1 - u) + (h10 - h11) * (1 - v); FACETN[i * N1 + j] = (ci * NCJ + cj) * 2 + (A ? 0 : 1); } FACETN.S = S; FACETN.NCJ = NCJ; }
+  { // the knoll's crest, laid level across the figure's end and eased; then the round dip cut into it (the fine patch of ground there has it exactly: see below). And the
+    // ground made level where one stands
+    const wz = j => -HW + j / NZ * W, i0 = floor(5.76 / TAU * NT), i1 = Math.ceil(5.985 / TAU * NT), C = new Map(), K = new Map();
+    for (let i = i0; i <= i1; i++) for (let j = 0; j <= NZ; j++) { const t = i / NT * TAU, z = wz(j); if (z < 14 || z > 70) continue; const a = i * N1 + j, g = HF[a], B = capAt(t, z, max(g, 50))[1], k = sm(64, 34, abs(B)) * sm(5.765, 5.83, t) * (1 - sm(5.905, 5.98, t)); if (k <= 0) continue; C.set(a, capH(t, z, 0) - 0.12); K.set(a, k); }
+    for (const [a, c] of C) { const g = HF[a]; HF[a] = min(g + (min(g + 8, c) - g) * K.get(a), g > c ? lerp(g, c, sm(0, 0.35, K.get(a))) : 1e9); }
+    for (let pass = 0; pass < 10; pass++) { const O = Float32Array.from(HF); for (const [a, c] of C) { const m = (O[a - 1] + O[a + 1] + O[a - N1] + O[a + N1]) / 4; HF[a] = min(lerp(O[a], m, 0.7 * min(1, K.get(a) * 2)), lerp(O[a] + 9, c, min(1, K.get(a) * 3))); if (FACETN) FACETN[a] = -1; } }
+    KNOLL0 = { i0: 1e9, i1: -1, j0: 1e9, j1: -1, H: Float32Array.from(HF) };
+    for (const a of C.keys()) { const i = floor(a / N1), j = a % N1, t = i / NT * TAU, z = wz(j), c = capH(t, z); if (HF[a] > c - 0.6) { const q = KNOLL0; q.i0 = min(q.i0, i - 2); q.i1 = max(q.i1, i + 2); q.j0 = min(q.j0, j - 2); q.j1 = max(q.j1, j + 2); } if (HF[a] > c) HF[a] = c; }
+    for (let i = floor(6.03 / TAU * NT); i < 6.14 / TAU * NT; i++) for (let j = 0; j <= NZ; j++) { const t = i / NT * TAU, z = wz(j), d = viewD(t, z); if (d < 7) { const a = i * N1 + j; HF[a] = lerp(HF[a], VIEWH, 1 - sm(3.3, 7, d)); if (FACETN) FACETN[a] = -1; } } }
   { // baked sky visibility: from each vertex look out along 8 directions for the highest horizon (the floor of the drum rises away
     // from any point by d^2/2R, which counts too); valleys, the feet of slopes and gullies see less sky and take less sky light
     const dI = TAU * R / NT, dJ = W / NZ, steps = [1, 2, 4, 7, 12, 20, 32], dirs = [[1, 0], [1, 1], [0, 1], [-1, 1], [-1, 0], [-1, -1], [0, -1], [1, -1]];
@@ -438,21 +458,22 @@ export function buildTerrain(scene, tex) {
     const wl = waterLevel(t, z);
     dirt = max(dirt, (1 - sm(wl + 0.05, wl + 0.4, h + 0.1 * n1)) * (1 - sm(0.75, 1.1, slope))); /* grass runs nearly to the water, as on the banks of The Witness */ /* (a cliff goes straight into the water: no strip of earth, which on a steep face only shows as a row of yellow teeth) */
     let rock = sm(1.15, 1.6, slope + 0.15 * n1) * (1 - biome(t, 'bamboo') * 0.3); // (the marsh and lake reach: grass on its slopes, bare rock only on true cliffs; as the fragment's mar_) // Li River hills stay clothed in green, with bare limestone only in patches
+    const yard = t > 6 && t < 6.16 ? 1 - sm(3.5, 4.8, viewD(t, z) + 0.5 * n1) : 0; dirt *= 1 - yard; rock *= 1 - yard; // (turf where one stands to see the figure)
     dirt *= 1 - pave; rock *= 1 - pave; rock *= 1 - dirt * (h < wl + 0.6 ? 0.3 : 1);
     const lkR = lake(t); // the reservoir's drawdown band: bare pale rock a couple of metres up from the waterline, as round any working reservoir
     if (lkR > 0.3) { const band = (1 - sm(wl + 1.1, wl + 1.6, h + 0.25 * n1)) * sm(wl - 0.6, wl - 0.1, h) * sm(0.12, 0.3, slope); dirt *= 1 - band; rock = max(rock, band); }
     const sum = pave + dirt + rock; if (sum > 1) { pave /= sum; dirt /= sum; rock /= sum; }
     SP[a * 3] = dirt; SP[a * 3 + 1] = rock; SP[a * 3 + 2] = pave; AUT[a] = autumn(t, z) * sm(wl + 0.02, wl + 0.35, h) * sm(18, 11, h - wl) * sm(1.5, 1.0, slope); /* only the valley floor and the lower slopes, where the maples stand */ /* the wood's floor, not the mountain tops (steep faces turn to rock in the shader anyway) */
-    GM[a] = h < wl + 0.3 ? 0 : max(0, 1 - 1.6 * (pave + dirt + rock)) * (sm(wl + 0.3, wl + 1.0, h) * 0.6 + 0.4); /* grass thins towards the water, not cut off a step short of it */
+    GM[a] = h < wl + 0.3 ? 0 : max(0, 1 - 1.6 * (pave + dirt + rock)) * (sm(wl + 0.3, wl + 1.0, h) * 0.6 + 0.4) * (yard ? sm(2.7, 3.1, viewD(t, z)) : 1) * (1 - (1 - yard) * sm(0.8, 0.45, abs(wrap(t - 0.22))) * sm(15, 19, h - (wl - WATER))); /* (no grass on the snow of the snowy range) */ /* grass thins towards the water, not cut off a step short of it */
     const b = 0.86 + 0.5 * n2 + 0.06 * n1, wet = 1 - 0.45 * (1 - sm(wl - 0.2, wl + 0.5, h));
     { const hh = h - lift(t, z), bA = biome(t, 'alpine'), bF = biome(t, 'meadow'), bB = biome(t, 'bamboo'), bMp = biome(t, 'maple'), bMs = biome(t, 'marsh');
-      const sn = bA * sm(30, 40, hh + 9 * n2 + 3 * n1) * (1 - sm(1.2, 1.9, slope));
+      const sn = bA * sm(30, 40, hh + 9 * n2 + 3 * n1) * (1 - sm(1.2, 1.9, slope)) * (1 - yard);
       if (sn > 0.5) { col[a * 3] = 1.9; col[a * 3 + 1] = 1.95; col[a * 3 + 2] = 2.05; }
       else { const tv = jz(t) * (1 - sm(0.2, 2.2, h - wl));
         col[a * 3] = b * wet * (0.9 + 0.2 * bF - 0.1 * bB + 0.06 * bMp - 0.08 * bMs - 0.1 * bA) * (1 + 0.75 * tv);
         col[a * 3 + 1] = b * wet * (0.98 + 0.12 * bF - 0.04 * bB - 0.02 * bMp - 0.12 * bMs - 0.08 * bA) * (1 + 0.6 * tv);
         col[a * 3 + 2] = b * wet * (0.88 - 0.2 * bF - 0.08 * bB - 0.08 * bMp - 0.25 * bMs + 0.06 * bA) * (1 + 0.3 * tv); } }
-    if (i < NT && j < NZ) { const c = a + N1; idx[ip++] = a; idx[ip++] = a + 1; idx[ip++] = c; idx[ip++] = a + 1; idx[ip++] = c + 1; idx[ip++] = c; }
+    if (i < NT && j < NZ && !(KNOLL0 && i >= KNOLL0.i0 && i < KNOLL0.i1 && j >= KNOLL0.j0 && j < KNOLL0.j1)) { const c = a + N1; idx[ip++] = a; idx[ip++] = a + 1; idx[ip++] = c; idx[ip++] = a + 1; idx[ip++] = c + 1; idx[ip++] = c; }
   }
   const g = new T.BufferGeometry();
   g.setAttribute('position', new T.BufferAttribute(pos, 3));
@@ -508,6 +529,14 @@ export function buildTerrain(scene, tex) {
       for (let i = k * per; i < (k + 1) * per; i += 2) for (let j = 0; j < NZ; j += 2) { const a = i * N1 + j, b = a + 2 * N1; fi[fp++] = a; fi[fp++] = a + 2; fi[fp++] = b; fi[fp++] = a + 2; fi[fp++] = b + 2; fi[fp++] = b; }
       fg.setIndex(new T.BufferAttribute(fi, 1)); const far = new T.Mesh(fg, mat); far.receiveShadow = true; far.visible = false; group.add(far); (group.userData.lod ||= []).push({ near: mesh, far, c: cg.boundingSphere.center }); }
   }
+  if (KNOLL0) { // the crest where the figure ends, in cells a quarter the size, so that its dip is truly round
+    const q = KNOLL0, S = 4, ni = (q.i1 - q.i0) * S, nj = (q.j1 - q.j0) * S, n = (ni + 1) * (nj + 1), A = {}, ix = [], v = new T.Vector3(), nm = ['uv', 'color', 'splat', 'aut', 'skyv']; for (const k of nm) A[k] = new Float32Array(n * g.attributes[k].itemSize); const ps = new Float32Array(n * 3);
+    for (let i = 0; i <= ni; i++) for (let j = 0; j <= nj; j++) { const a = i * (nj + 1) + j, I = min(q.i1 - 1, q.i0 + floor(i / S)), J = min(q.j1 - 1, q.j0 + floor(j / S)), u = i / S - (I - q.i0), w = j / S - (J - q.j0), c = [I * N1 + J, I * N1 + J + 1, (I + 1) * N1 + J, (I + 1) * N1 + J + 1], W4 = [(1 - u) * (1 - w), (1 - u) * w, u * (1 - w), u * w], bl = (arr, m, o) => c.reduce((x, k, e) => x + arr[k * m + o] * W4[e], 0);
+      const t = (q.i0 + i / S) / NT * TAU, z = -HW + (q.j0 + j / S) / NZ * W, rim = min(i, j, ni - i, nj - j) == 0; let h = bl(q.H, 1, 0); if (!rim) h = min(h, capH(t, z)); P(t, z, h, v); ps[a * 3] = v.x; ps[a * 3 + 1] = v.y; ps[a * 3 + 2] = v.z;
+      for (const k of nm) { const at = k == 'color' ? COL : g.attributes[k].array, m = g.attributes[k].itemSize; for (let o = 0; o < m; o++) A[k][a * m + o] = bl(at, m, o); } A.splat[a * 3 + 1] *= 0.15;
+      if (i < ni && j < nj) { const d = a + nj + 1; ix.push(a, a + 1, d, a + 1, d + 1, d); } }
+    const kg = new T.BufferGeometry(); kg.setAttribute('position', new T.BufferAttribute(ps, 3)); for (const k of nm) kg.setAttribute(k, new T.BufferAttribute(A[k], g.attributes[k].itemSize)); kg.setIndex(ix); kg.computeVertexNormals();
+    const km = new T.Mesh(kg, mat); km.receiveShadow = km.castShadow = true; group.add(km); KNOLL0 = null; }
   if (LOW) letGo(idx);
   { // end faces of the soil bed: from the land surface down to the drum floor, so the ground never shows as a shell through the glazed end walls
     const pos = [], idx = [], col = [], v = new T.Vector3(), n = NT / 4;

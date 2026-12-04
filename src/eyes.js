@@ -23,7 +23,7 @@ export function eyes(cam, sound, { sight, done }) {
     const z = await sight(xy); if (!z) return null; let bad = 0; for (let i = 0; i < lo.length; i++) if (z[i] < lo[i]) bad += i < 13 ? 1 : 1; return bad <= 5; };
   const end = () => { st?.end(); st = cur = null; };
   const take = c => { cur = c; const P = c.l.pts;
-    st = stroke(host, cam, { manual: 1, ink: false, rim: c.l.rim, banks: c.l.banks, sound, nodes: [c.dot, P[N - 1]], edges: [[0, 1, P.slice(1, -1)]], start: 0, r0: c.r0, ring: 1, width: 12, length: 1, measure: (p, e) => p.length > 1 ? 1 : e ? e.q : 0, goal: p => p.length == 2,
+    st = stroke(host, cam, { manual: 1, ink: false, rim: c.l.rim, banks: c.l.banks, sound: Object.assign(Object.create(sound), { flare: () => {}, done: () => sound.boom() }), /* (it ends in a burst of fire, not a bell) */ nodes: [c.dot, P[N - 1]], edges: [[0, 1, P.slice(1, -1)]], start: 0, r0: c.r0, ring: 1, width: 12, length: 1, measure: (p, e) => p.length > 1 ? 1 : e ? e.q : 0, goal: p => p.length == 2,
       onDone: () => { found.add(c.key); try { localStorage.setItem(KEY, JSON.stringify([...found])); } catch (e) {} gone = 6; st.fadeOut(5); done?.(); } }); };
   // (for laying it out: is the whole of a line seen from here)
   const vis = async pts => { const xy = [], lo = []; for (let i = 0; i < 24; i++) { const u = (i + 0.5) / 24 * (pts.length - 1), k = Math.floor(u); w.lerpVectors(pts[k], pts[min(k + 1, pts.length - 1)], u - k); const s = scr(w), D = w.distanceTo(cam.position); if (!inside(s)) return false; xy.push(s.x, s.y); lo.push(D - max(3.5, D * 0.045)); } const z = await sight(xy); return z && lo.filter((l, i) => z[i] < l).length == 0; };

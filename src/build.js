@@ -12,7 +12,8 @@ import { ginkgoForm } from './ginkgo.js';
 import { buildVillages, waterTown } from './village.js';
 import { WAY } from './stroke.js';
 import { buildBeetle } from './beetle.js';
-import { POOL, terrain, sites, bridges, decks, LIFT, MID, TD, STEPS, stepArc, TRAILS, waterLevel, riverLift, riverZ, riverW, pathZ, LOCKZ, LOCKDZ, DAMZ, SPLASH, sag, GINKGO, raftZ, pools, poolR, falls, fallC, G0, G1, chZ, chW, gorgeD, inGorge, rim, TIERS } from './terrain.js';
+import { wreath, posies } from './wreath.js';
+import { trailDist, VIEW, capAt, POOL, terrain, sites, bridges, decks, LIFT, MID, TD, STEPS, stepArc, TRAILS, waterLevel, riverLift, riverZ, riverW, pathZ, LOCKZ, LOCKDZ, DAMZ, SPLASH, sag, GINKGO, raftZ, pools, poolR, falls, fallC, G0, G1, chZ, chW, gorgeD, inGorge, rim, TIERS } from './terrain.js';
 
 const DARK = [0.32, 0.25, 0.2];
 // (village houses are built in src/village.js)
@@ -77,6 +78,9 @@ export function buildWorld(scene, mats) {
   const grid = () => { BG = Array.from({ length: BN * BZ }, () => []); const put = (f, t, hs, z0, z1) => { const s0 = (((t / TAU) % 1) + 1) % 1 * TAU * R; for (let i = Math.floor((s0 - hs) / BC) - 1; i <= Math.floor((s0 + hs) / BC) + 1; i++) for (let j = max(0, Math.floor((z0 + HW) / BC)); j <= min(BZ - 1, Math.floor((z1 + HW) / BC)); j++) BG[(((i % BN) + BN) % BN) * BZ + j].push(f); };
     for (const c of rects) put([0, c.t, c.z, c.rr], c.t, c.rr + BC + 1, c.z - c.rr - BC, c.z + c.rr + BC); for (const c of fixed) put([0, c.t, c.z, c.r], c.t, c.r + BC + 1, c.z - c.r - BC, c.z + c.r + BC); for (const d of decks) put([1, d.t, d.hw, d.z0, d.z1], d.t, d.hw + BC + 2, d.z0 - BC - 1, d.z1 + BC + 1); };
   const blocked = (t, z, rad) => {
+    if (hypot(wrap(t - VIEW.t) * R, z - VIEW.z) < 9) return true; // (nor rocks about the round stone)
+    if (t > 5.82 && t < 6.01 && z > 26 && z < 70 && abs(capAt(t, z, max(50, terrain(t, z)))[1]) < 46) return true; // (nothing on the crest where the figure ends)
+    if (t > 5.14 && t < 5.37 && z < riverZ(t) && z > riverZ(t) - riverW(t) - 13) return true; // (nor trees over the river's edge there)
     if (BG && rad <= BC && abs(z) < HW) { const s0 = (((t / TAU) % 1) + 1) % 1 * TAU * R; for (const c of BG[min(BN - 1, Math.floor(s0 / BC)) * BZ + Math.floor((z + HW) / BC)]) if (c[0] ? abs(wrap(t - c[1])) * R < c[2] + rad + 1 && z > c[3] - rad - 1 && z < c[4] + rad + 1 : hypot(wrap(t - c[1]) * R, z - c[2]) < c[3] + rad) return true; return false; }
     for (const c of rects) if (hypot(wrap(t - c.t) * R, z - c.z) < c.rr + rad) return true;
     for (const c of fixed) if (hypot(wrap(t - c.t) * R, z - c.z) < c.r + rad) return true;
@@ -323,7 +327,7 @@ export function buildWorld(scene, mats) {
   const flag = (w, d, h, sd) => { const q = new T.Shape(), n = 9, hs = k => Math.abs(Math.sin((k + 1) * 12.9898 + sd * 78.233) * 43758.5453) % 1; for (let k = 0; k <= n; k++) { const a = (k % n) / n * TAU + 0.25 * (hs(k % n) - 0.5), r_ = 0.5 * (0.88 + 0.16 * hs(k % n + 20)), c = cos(a), s_ = sin(a), sq = 1 / Math.pow(Math.pow(abs(c), 3.2) + Math.pow(abs(s_), 3.2), 1 / 3.2), x = c * sq * r_ * w, y = s_ * sq * r_ * d; k ? q.lineTo(x, y) : q.moveTo(x, y); } const g = new T.ExtrudeGeometry(q, { depth: h - 0.08, bevelEnabled: true, bevelThickness: 0.04, bevelSize: 0.045, bevelSegments: 1, curveSegments: 1 }); g.rotateX(-PI / 2); g.translate(0, -h + 0.04, 0); g.setAttribute('uv', new T.BufferAttribute(new Float32Array(g.attributes.position.count * 2), 2)); return g; };
   const FLAGC = [[0.78, 0.74, 0.66], [0.72, 0.69, 0.63], [0.82, 0.77, 0.67], [0.7, 0.66, 0.58]];
   for (const tr of TRAILS) { const P_ = tr.pts;
-    for (let n = 1; n < P_.length - 1; n++) { const [t0, z0] = P_[n - 1], [t1, z1] = P_[n + 1], h0 = terrain(t0, z0), h1 = terrain(t1, z1), dS = wrap(t1 - t0) * R, dZ = z1 - z0, L = hypot(dS, dZ), g = abs(h1 - h0) / max(L, 1e-3), yaw = Math.atan2(dS, dZ);
+    for (let n = 1; n < P_.length - (tr.view ? 5 : 1); n++) { const [t0, z0] = P_[n - 1], [t1, z1] = P_[n + 1], h0 = terrain(t0, z0), h1 = terrain(t1, z1), dS = wrap(t1 - t0) * R, dZ = z1 - z0, L = hypot(dS, dZ), g = abs(h1 - h0) / max(L, 1e-3), yaw = Math.atan2(dS, dZ);
       const hs = k => Math.abs(Math.sin((n + 1) * 91.17 + k * 37.7) * 24634.6345) % 1, ch = FLAGC[Math.floor(hs(9) * 4)], hh = terrain(P_[n][0], P_[n][1]);
       if (g > 0.2) { B.at(frame(P_[n][0], P_[n][1], hh + 0.1, yaw + 0.16 * (hs(1) - 0.5))); B.add('slab', flag(2.1 + 0.5 * hs(2), 1.12 + 0.12 * hs(3), 0.42, n), 0.22 * (hs(4) - 0.5), 0, 0, { c: ch }); } // a flight of broad flat stones
       else if (n % 2 == 0) { for (const sx of hs(5) < 0.4 ? [0] : [-1, 1]) { const w = sx ? 0.85 + 0.3 * hs(6 + sx) : 1.5 + 0.4 * hs(7), ox = sx * (0.52 + 0.1 * hs(8 + sx)); B.at(frame(P_[n][0], P_[n][1], hh + 0.05, yaw + 0.5 * (hs(10 + sx) - 0.5))); B.add('slab', flag(w, 0.8 + 0.35 * hs(11 + sx), 0.2, n * 3 + sx), ox, 0, 0.25 * (hs(12 + sx) - 0.5), { c: ch }); } } // stepping stones where it is level
@@ -331,7 +335,7 @@ export function buildWorld(scene, mats) {
       if (n % 26 == 13 && !(tr.view && n > P_.length - 22)) { const sd = n % 52 == 13 ? 1 : -1, ox = cos(yaw) * 1.9 * sd, oz = -sin(yaw) * 1.9 * sd; lamp(B, lamps, P_[n][0] + ox / R, P_[n][1] + oz, yaw); colliders.push({ t: P_[n][0] + ox / R, z: P_[n][1] + oz, r: 0.2 }); } }
     for (const q of tr.rests) { B.at(frame(q[0], q[1], terrain(q[0], q[1]), 0)); B.box('slab', 1.8, 0.45, 0.5, 0, 0.22, 1.6, { c: [0.7, 0.68, 0.62] }).box('slab', 0.4, 0.4, 0.4, -0.6, 0.0, 1.6, { c: [0.6, 0.58, 0.54] }).box('slab', 0.4, 0.4, 0.4, 0.6, 0.0, 1.6, { c: [0.6, 0.58, 0.54] }); lamp(B, lamps, q[0] + 2 / R, q[1] - 1, 0); }
     const sm_ = tr.summit; B.at(frame(sm_[0], sm_[1], terrain(sm_[0], sm_[1]) - 0.1, Math.atan2(wrap(sm_[0] - P_[max(0, P_.length - 12)][0]) * R, sm_[1] - P_[max(0, P_.length - 12)][1])));
-    if (tr.view) { const c = [1.02, 1, 0.95]; B.cyl('slab', 3.1, 3.25, 2.6, 0, -1.13, 0, { seg: 64, c: [0.86, 0.84, 0.79] }).cyl('slab', 2.75, 2.75, 0.08, 0, 0.19, 0, { seg: 64, c }); } // (the round stone one stands on, pale as the pool's rim)
+    if (tr.view) { wreath(B, sm_[0], sm_[1], terrain, 1.35); posies(B, terrain, (t, z) => trailDist(t, z) > 2.2 && abs(terrain(t + 0.004, z) - terrain(t - 0.004, z)) < 1.6); }
     else { B.box('slab', 9, 0.6, 9, 0, -0.2, 0, { c: [0.72, 0.7, 0.64], tile: 2.5 }); pavilion(B, r, 4, 4, 1, lamps); colliders.push({ t: sm_[0], z: sm_[1], r: 3.2 }); }
     B.at(new T.Matrix4()); fixed.push({ t: sm_[0], z: sm_[1], r: 8 }); }
   // landmarks seen from far off, one per reach, so there is always something on the skyline to walk toward

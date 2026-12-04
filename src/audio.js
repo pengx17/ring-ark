@@ -46,7 +46,7 @@ const MUS = 0.37, ARRIVAL = 0.9, MASTER = 1.2; // a typical scene then plays at 
 const sm = (a, b, x) => { const u = Math.min(1, Math.max(0, (x - a) / (b - a))); return u * u * (3 - 2 * u); };
 
 export function makeAudio() {
-  let ac = null, master, lp, musicBus, ambBus, on = true, g = null, buf = {}, nextShot = 0, lastShot = '';
+  let ac = null, master, lp, musicBus, ambBus, hushBus, on = true, g = null, buf = {}, nextShot = 0, lastShot = '';
   let cur = null, nextMusic = 1e9, pending = false, dayTurn = Math.random() < 0.5 ? 1 : 2, ready = false, startAsked = null, askedAt = 0;
   const mbuf = {}, decodeUrl = url => url.startsWith('data:') ? (() => { const b = atob(url.slice(url.indexOf(',') + 1)), a = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) a[i] = b.charCodeAt(i); return ac.decodeAudioData(a.buffer); })() : fetch(url).then(r => { if (!r.ok) throw new Error(url); return r.arrayBuffer(); }).then(b => ac.decodeAudioData(b)); // shipped as separate files, fetched after the page is up
   const music = name => mbuf[name] || (mbuf[name] = decodeUrl(MUSIC[name]).catch(e => { delete mbuf[name]; throw e; })); // decoded on demand, dropped after playing (a decoded piece is tens of MB)
@@ -77,6 +77,7 @@ export function makeAudio() {
       decodeUrl(LOOPS.hum).then(b => { if (ended) return; const P = loopLen(b.duration); for (const [pan, off] of [[-0.6, 0], [0.6, P / 2]]) { const s = ac.createBufferSource(), gn = ac.createGain(); s.buffer = b; s.loop = true; s.loopStart = HEAD; s.loopEnd = HEAD + P; gn.gain.value = 0.28; let n = s.connect(gn); if (ac.createStereoPanner) { const p = ac.createStereoPanner(); p.pan.value = pan; n = n.connect(p); } n.connect(tg); s.start(0, HEAD + off); (tg._h ||= []).push(s); } }).catch(() => {});
       const go = () => { ac.resume().then(rise).catch(() => {}); }; go(); for (const e of ['pointerdown', 'pointerup', 'keydown', 'touchend']) addEventListener(e, go, { capture: true }); tg._off = () => { for (const e of ['pointerdown', 'pointerup', 'keydown', 'touchend']) removeEventListener(e, go, { capture: true }); };
     },
+    hush(v) { if (hushBus && hushBus._v != v) { hushBus._v = v; hushBus.gain.setTargetAtTime(v, ac.currentTime, v < 1 ? 0.25 : 1.6); } }, // (the world's music and air drawn back, while a figure burns)
     duck(v) { if (tg && !ended && tg._v != v) { tg._v = v; tg.gain.setTargetAtTime(v, ac.currentTime, 0.5); } },
     swing() { once('swing', 0.8); }, fly() { once('fly', 0.9); },
     titleEnd() { if (!tg || ended) return; ended = true; tg._off(); const t = ac.currentTime; tg.gain.setTargetAtTime(0, t, 1.6); for (const s of [tg._s, ...(tg._h || [])]) s?.stop(t + 10); },
@@ -86,8 +87,8 @@ export function makeAudio() {
       const lim = ac.createDynamicsCompressor(); // safety limiter on the sum
       lim.threshold.value = -3; lim.knee.value = 3; lim.ratio.value = 10; lim.attack.value = 0.004; lim.release.value = 0.3;
       lp = ac.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = ac.sampleRate / 2 - 100; lp.Q.value = 0.6; lp._v = 1; // closes under water
-      master = ac.createGain(); master.gain.value = MASTER; musicBus = ac.createGain(); ambBus = ac.createGain(); musicBus._v = 1;
-      musicBus.connect(master); ambBus.connect(master); master.connect(lp).connect(lim).connect(ac.destination);
+      master = ac.createGain(); master.gain.value = MASTER; musicBus = ac.createGain(); ambBus = ac.createGain(); hushBus = ac.createGain(); musicBus._v = 1;
+      musicBus.connect(hushBus); ambBus.connect(hushBus); hushBus.connect(master); master.connect(lp).connect(lim).connect(ac.destination);
       const all = { ...LOOPS, ...SHOTS }, names = Object.keys(all);
       // a file that fails to decode only loses its own layer; a late start skips the arrival cue once the flight is well under way
       return Promise.resolve(after).then(() => Promise.all([...names.map(k => decodeUrl(all[k]).catch(() => null)), music('arrival').catch(() => null)])).then(list => { names.forEach((k, i) => buf[k] = list[i]); ready = true; if (startAsked != null) api.start(startAsked && performance.now() - askedAt < 8000); });
