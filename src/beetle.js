@@ -64,6 +64,12 @@ export function buildBeetle(scene, mats, B0, ctx) {
   B.finish(ship, mats, ['lampGlow']);
   // the soft light under the hatch
   { const top = CY - Y, g = new T.CylinderGeometry(0.78, 1.9, top, 28, 1, true); g.translate(0, top / 2, 0.3); const m = new T.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, side: T.DoubleSide, blending: T.AdditiveBlending, fog: false }); m.colorNode = vec4(vec3(1.0, 0.78, 0.32).mul(uv().y.mul(uv().y).mul(0.22).add(0.04)), 1); m.aoK = 0; const q = new T.Mesh(g, m); q.renderOrder = 6; ship.add(q); }
+  // seven small lamps on a line from the mast's head down to the bow, one for each figure drawn: dark glass till then (lamps(n): the first n burn)
+  const N7 = 7, la = H(hp(-0.3, 0.55, 0)).add(V3(0.1, 2.95, -0.1)), lb_ = H(hp(0.98, 0.05, 0.16)), sagAt = u => la.clone().lerp(lb_, u).add(V3(0, -0.55 * 4 * u * (1 - u), 0)), lampG = new T.SphereGeometry(0.15, 14, 10), lampM = new T.MeshBasicNodeMaterial({ fog: false }), bulbs = new T.InstancedMesh(lampG, lampM, N7), lc = new T.Color();
+  { const C7 = new Builder(); for (let i = 0; i < 24; i++) { const a = sagAt(i / 24), b = sagAt((i + 1) / 24), g = new T.CylinderGeometry(0.022, 0.022, a.distanceTo(b), 5); g.applyMatrix4(rodM(a, b)); g.setAttribute('uv', new T.Float32BufferAttribute(new Float32Array(g.attributes.position.count * 2), 2)); C7.add('paint', g, 0, 0, 0, { c: ROPE }); }
+    for (let k = 0; k < N7; k++) { const p = sagAt((k + 0.8) / (N7 + 0.6)), cap = new T.CylinderGeometry(0.05, 0.1, 0.1, 10); cap.translate(p.x, p.y - 0.09, p.z); cap.setAttribute('uv', new T.Float32BufferAttribute(new Float32Array(cap.attributes.position.count * 2), 2)); C7.add('paint', cap, 0, 0, 0, { c: BRONZE }); bulbs.setMatrixAt(k, new T.Matrix4().makeTranslation(p.x, p.y - 0.25, p.z)); }
+    C7.finish(ship, mats); ship.add(bulbs); }
+  const lampsOn = n => { for (let k = 0; k < N7; k++) bulbs.setColorAt(k, k < n ? lc.setRGB(2.6, 1.35, 0.42) : lc.setRGB(0.055, 0.06, 0.065)); bulbs.instanceColor.needsUpdate = true; }; lampsOn(0);
   // ---- the camp
   const C = new Builder(), cx = 6.5, cz = 2.6, cAdd = (g, c) => { if (!g.attributes.uv) g.setAttribute('uv', new T.Float32BufferAttribute(new Float32Array(g.attributes.position.count * 2), 2)); C.add('paint', g, 0, 0, 0, { c }); }, cRod = (a, b, ra, rb, c, seg = 8) => { const g = new T.CylinderGeometry(rb, ra, a.distanceTo(b), seg); g.applyMatrix4(rodM(a, b)); cAdd(g, c); }, cy = gy(cx, cz), pt = (x, y, z) => V3(x, gy(x, z) + y, z);
   C.at(frame(t0, z0, h0, SITE.yaw));
@@ -82,5 +88,5 @@ export function buildBeetle(scene, mats, B0, ctx) {
   for (const [sx, sz] of [[-1, 1], [1, 1], [-1, -1], [1, -1]]) { const [t, z] = at(sx * 3.15, sz * 3.3); ctx.colliders.push({ t, z, r: 0.75 }); }
   for (const z_ of [-1.6, 0, 1.6]) { const [t, z] = at(0, z_); ctx.colliders.push({ t, z, r: 2.5 }); } // (the belly hangs too low to walk under)
   ctx.keepOut.push({ t: t0, z: z0, r: 5.2 });
-  return { ship };
+  return { ship, lamps: lampsOn, h0 };
 }

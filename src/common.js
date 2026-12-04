@@ -66,7 +66,7 @@ export const liftTex = (() => { const t = new T.DataTexture(new Uint16Array(2048
 // the shared uniforms (TSL uniform nodes; .value reads and writes)
 export const U = {
   uSun: uniform(new T.Vector3(1, 0, 0)), uLamps: uniform(0), /* (1 while any lamp burns: see lampGate) */ uSunS: uniform(new T.Vector3(1, 0, 0)), /* (uSunS: the same sun without the steps, for the worlds outside) */ uFogK: uniform(0),
-  uBounce: uniform(typeof location != 'undefined' ? +(new URLSearchParams(location.search).get('bk') ?? 0.34) : 0.34), uTime: uniform(0), uAlp: uniform(0), uCamDay: uniform(1), uFogDay: uniform(new T.Color(0.52, 0.6, 0.6)), uFogNight: uniform(new T.Color(0.012, 0.02, 0.035)), uEye: uniform(new T.Vector3()),
+  uBounce: uniform(typeof location != 'undefined' ? +(new URLSearchParams(location.search).get('bk') ?? 0.34) : 0.34), uTime: uniform(0), uBloom: uniform(0), /* (the blossom: 0 none, 1 on every tree) */ uFill: uniform(new T.Vector4()), uFillZ: uniform(0), /* (the light in the water of the figure: the pool's lit radius, how far down the river (the angle), how bright, the answer to the pointer) */ uAlp: uniform(0), uCamDay: uniform(1), uFogDay: uniform(new T.Color(0.52, 0.6, 0.6)), uFogNight: uniform(new T.Color(0.012, 0.02, 0.035)), uEye: uniform(new T.Vector3()),
 };
 
 // a material with its options, as a node material (tsl.js): key, sky, noRim, night, macro, real, noMist, sway: [k, gust], translucent, directK / indirectK, tsl: { color, opacity, position, normal, emissive, setup }

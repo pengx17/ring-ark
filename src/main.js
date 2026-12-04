@@ -15,6 +15,9 @@ import { scaler } from './scaler.js';
 import { credits } from './credits.js';
 import { stroke, wheelFigure } from './stroke.js';
 import { eyes } from './eyes.js';
+import { makeRide } from './ride.js';
+import { petals } from './petals.js';
+import { SITE as BOAT } from './beetle.js';
 import { batchWrites } from './batch.js';
 import { ZH, tr } from './lang.js';
 import { chime } from './chime.js';
@@ -396,6 +399,7 @@ async function main() {
 
   addEventListener('keydown', e => {
     keys[e.code] = 1;
+    if (trip?.on) return;
     if (e.code == 'KeyF') toggle();
     if (e.code == 'KeyR' && !cine) { raft = false; raftPose(); startCine(); cine.boat = true; }
     if (e.code == 'KeyB' && !cine) { raft = !raft; fly = false; if (!raft) { z = pathZ(th); hf = ground(th, z); } }
@@ -419,9 +423,12 @@ async function main() {
   const fogD0 = U.uFogDay.value.clone(), fogN0 = U.uFogNight.value.clone(), fogUW = new T.Color(0.03, 0.2, 0.19), fogUWn = new T.Color(0.004, 0.02, 0.025), fogB = new T.Color(0.32, 0.5, 0.36), fogMp = new T.Color(0.6, 0.68, 0.7), fogA = new T.Color(0.74, 0.8, 0.88), fogF = new T.Color(0.7, 0.72, 0.56), fogMs = new T.Color(0.5, 0.56, 0.5); let wasUnder = false;
   // touch: left half of the screen is a movement stick, right half drags the view
   const tMove = new T.Vector2(), touches = {};
-  let eye = null; // (the figures in the land)
-  el.addEventListener('touchstart', e => { e.preventDefault(); for (const t of e.changedTouches) if (eye && !eye.on && eye.hit(t.clientX, t.clientY, 1)) { eye.begin(); touches[t.identifier] = { eye: 1, x: t.clientX, y: t.clientY }; } else touches[t.identifier] = { x0: t.clientX, y0: t.clientY, x: t.clientX, y: t.clientY, stick: t.clientX < innerWidth / 2 }; }, { passive: false });
-  el.addEventListener('touchmove', e => { e.preventDefault(); for (const t of e.changedTouches) { const s = touches[t.identifier]; if (!s) continue; if (s.eye) { eye.move((t.clientX - s.x) * 1.2, (t.clientY - s.y) * 1.2); s.x = t.clientX; s.y = t.clientY; continue; } if (s.stick) tMove.set(clamp((t.clientX - s.x0) / 50, -1, 1), clamp((s.y0 - t.clientY) / 50, -1, 1)); else look((t.clientX - s.x) * 2.2, (t.clientY - s.y) * 2.2); s.x = t.clientX; s.y = t.clientY; } }, { passive: false });
+  let bloomT = null; /* (since the figure was drawn, the blossom's own time) */ const pet = petals(scene, updateGrass.homes); let eye = null, trip = null; // (the figures in the land; the ride in the little ship, once all are drawn)
+  const boatAt = P(BOAT.t, BOAT.z, terrain(BOAT.t, BOAT.z) + 2.2), boatV = new T.Vector3(), boardable = () => eye && eye.found.size >= 1 && (entered || Q.has('dbg')) && !cine && !fly && !trip?.on && cam.position.distanceTo(boatAt) < 11;
+  // (a click on the ship, when one stands by it and its seven lamps burn)
+  const board = (x, y) => { if (!boardable()) return false; boatV.copy(boatAt).project(cam); if (boatV.z > 1) return false; const px = (boatV.x + 1) / 2 * innerWidth, py = (1 - boatV.y) / 2 * innerHeight, r = 3 * innerHeight / (2 * cam.position.distanceTo(boatAt) * Math.tan(cam.fov * PI / 360)); if (hypot(px - x, py - y) > r) return false; trip ||= makeRide(scene, cam, world.beetle); trip.start(); raft = false; return true; };
+  el.addEventListener('touchstart', e => { e.preventDefault(); for (const t of e.changedTouches) if (board(t.clientX, t.clientY)) ; else if (eye && !eye.on && !trip?.on && eye.hit(t.clientX, t.clientY, 1)) { eye.begin(); touches[t.identifier] = { eye: 1, x: t.clientX, y: t.clientY }; } else touches[t.identifier] = { x0: t.clientX, y0: t.clientY, x: t.clientX, y: t.clientY, stick: t.clientX < innerWidth / 2 }; }, { passive: false });
+  el.addEventListener('touchmove', e => { e.preventDefault(); for (const t of e.changedTouches) { const s = touches[t.identifier]; if (!s) continue; if (s.eye) { eye.move((t.clientX - s.x) * 1.2, (t.clientY - s.y) * 1.2); s.x = t.clientX; s.y = t.clientY; continue; } if (s.stick) tMove.set(clamp((t.clientX - s.x0) / 50, -1, 1), clamp((s.y0 - t.clientY) / 50, -1, 1)); else (trip?.on ? trip.look : look)((t.clientX - s.x) * 2.2, (t.clientY - s.y) * 2.2); s.x = t.clientX; s.y = t.clientY; } }, { passive: false });
   const tEnd = e => { for (const t of e.changedTouches) { if (touches[t.identifier]?.eye) eye.drop(); if (touches[t.identifier] && touches[t.identifier].stick) tMove.set(0, 0); delete touches[t.identifier]; } };
   el.addEventListener('touchend', tEnd); el.addEventListener('touchcancel', tEnd);
   if (!ZH) hud.textContent = 'WASD move · Mouse / Arrows look (click to lock, Esc/L to unlock) · Space jump · Shift run · F fly · B raft · 1–9 landmarks (1 village, 2 lake, 3 dam, 4 pools, 5 bamboo, 6 stone forest, 7 snow peak, 8 terraces, 9 marsh) · R replay intro · M mute · H hide';
@@ -521,7 +528,7 @@ async function main() {
   if (Q.has('probe')) setTimeout(enter, qn('probe', 300));
   // the way in: a click swings the eye round till the wheel stands square before it; then one stroke is to be drawn on it, out of the hub and once round the rim.
   // The closed circle turns the station like a dial to the angle from which the flight runs true, and the flight goes on from there without a cut
-  const bells = chime(audio.ctx, audio.out); eye = !Q.has('dbg') ? null : eyes(cam, bells, { star: { mesh: sunSprite, r: 130 }, sight, done: () => {} }); if (Q.has('dbg')) { window.__eye = eye; window.__ground = ground; window.__path = pathZ; window.__vis = eye.vis; } let flew = 0, title = null, dial = null, open = 1, warm = 0, wt = 0, lock = 0, press = 0; // (open: the hub's door, 0 shut, 1 open; lock: 1 fallen, 2 the petals turn)
+  const bells = chime(audio.ctx, audio.out); eye = eyes(cam, bells, { sight, done: () => { bloomT = -0.6; } }); if (eye.found.size || Q.has('bloom')) { bloomT = 1e3; world.beetle.lamps(7); } if (Q.has('dbg')) { window.__eye = eye; window.__ground = ground; window.__path = pathZ; window.__vis = eye.vis; window.__board = board; window.__trip = () => trip; window.__bloom = v => { bloomT = v; }; } let flew = 0, title = null, dial = null, open = 1, warm = 0, wt = 0, lock = 0, press = 0; // (open: the hub's door, 0 shut, 1 open; lock: 1 fallen, 2 the petals turn)
   const drawn = () => { audio.wake(); setTimeout(() => { const goal = PHB + turnAt(0); let d = (goal - phi) % TAU; while (d < PI * 0.8) d += TAU; dial = { t: 0, dur: 2.2 + d / TAU * 1.3, a: phi, d }; }, 350); };
   const stepDial = dt => { dial.t += dt; const u = min(1, dial.t / dial.dur), e = u * u * u * (u * (6 * u - 15) + 10), w = TAU / DAY * dial.dur; phi = dial.a + (dial.d - w) * e + w * u; setSun(); spinWorlds(tm); /* (the heavens with it, in the same frame: left for the next, the planet shook) */ if (u > 0.62) title?.fadeOut(dial.dur * 0.36); if (u > 0.93 && !lock) { lock = 1; bells.lock(); } if (u >= 1) { dial = null; enter(1); title?.end(); title = null; } }; // (it starts and ends at the station's own speed)
   const toFront = () => { if (swingOn || !cine || !cine.fixed) return; swingOn = true; audio.wake(); setTimeout(() => audio.swing(), 60); cred.hide(); intro.classList.add('draw'); };
@@ -546,15 +553,15 @@ async function main() {
   else if (!Q.has('shot') && !Q.has('nocine') && !Q.has('fly') || Q.has('idle')) { raftPose(); startCine(0); cine.boat = true; } // wait in space, looking at the wheel, until the visitor enters
   let drag = false, lx = 0, ly = 0, pdx = 0, pdy = 0;
   const lockMouse = () => { if (Q.has('nolock') || Q.has('shot') || locked()) return; try { const pr = el.requestPointerLock({ unadjustedMovement: true }); if (pr && pr.catch) pr.catch(() => { try { el.requestPointerLock(); } catch (e) {} }); } catch (e) { try { el.requestPointerLock(); } catch (e2) {} } };
-  el.onmousedown = e => { if (e.button == 0 && eye && (locked() ? eye.hit(innerWidth / 2, innerHeight / 2) : eye.hit(e.clientX, e.clientY))) { eye.begin(); lockMouse(); return; } drag = true; lx = e.clientX; ly = e.clientY; lockMouse(); };
+  el.onmousedown = e => { if (e.button == 0 && (locked() ? board(innerWidth / 2, innerHeight / 2) : board(e.clientX, e.clientY))) { lockMouse(); return; } if (e.button == 0 && eye && (locked() ? eye.hit(innerWidth / 2, innerHeight / 2) : eye.hit(e.clientX, e.clientY))) { eye.begin(); lockMouse(); return; } drag = true; lx = e.clientX; ly = e.clientY; lockMouse(); };
   addEventListener('mouseup', () => { drag = false; eye?.drop(); });
   addEventListener('keydown', e => { if (e.code == 'KeyL') { if (locked()) document.exitPointerLock(); else el.requestPointerLock(); } });
   addEventListener('mousemove', e => {
     if (locked()) {
       const mx = e.movementX || 0, my = e.movementY || 0;
       if (Math.abs(mx) > 90 + 5 * Math.abs(pdx) || Math.abs(my) > 90 + 5 * Math.abs(pdy)) { pdx = pdy = 30; return; }
-      pdx = mx; pdy = my; if (eye?.on) eye.move(mx, my); else look(mx, my);
-    } else if (drag) { look(e.clientX - lx, e.clientY - ly); lx = e.clientX; ly = e.clientY; }
+      pdx = mx; pdy = my; if (eye?.on) eye.move(mx, my); else if (trip?.on) trip.look(mx, my); else look(mx, my);
+    } else if (drag) { (trip?.on ? trip.look : look)(e.clientX - lx, e.clientY - ly); lx = e.clientX; ly = e.clientY; }
   });
   function toggle() {
     if (!fly) { fly = true; raft = false; fq.copy(cam.quaternion); return; }
@@ -640,10 +647,10 @@ async function main() {
     U.uTime.value = tm; spinWorlds(tm);
     { const w = WALK.value; let k = -1; if (!raft && !fly && !cine) for (let i = 0; i < ROPES.length; i++) { const b = ROPES[i]; if (abs(wrap(th - b.t)) * R < 0.9 && z > b.za && z < b.zb && abs(hf - ground(th, z)) < 0.6) k = i; } if (k >= 0) { const b = ROPES[k]; if (w.x != k) { w.x = k; w.z = 0; } w.y = (z - b.za) / (b.zb - b.za); w.z += (1 - w.z) * min(1, dt * 6); } else w.z *= 1 - min(1, dt * 3); } // (the rope bridge underfoot gives)
     const hold = eye?.on ? 0 : 1, f = hold * (K('KeyW', 'KeyS') + tMove.y), s = hold * (K('KeyD', 'KeyA') + tMove.x), run = keys.ShiftLeft || keys.ShiftRight;
-    if (hold) look(K('ArrowRight', 'ArrowLeft') * dt * 900, K('ArrowDown', 'ArrowUp') * dt * 600);
-    raftBoat.visible = raft || !!(cine && cine.boat);
+    if (hold && !trip?.on) look(K('ArrowRight', 'ArrowLeft') * dt * 900, K('ArrowDown', 'ArrowUp') * dt * 600);
+    raftBoat.visible = (raft || !!(cine && cine.boat)) && !trip?.on;
     if (lockS && !raft) { lockS = null; for (const l of world.locks) { l.done = false; l.idle(); } } // (left in mid-lock: the lock goes back to rest)
-    stepWay(dt); if (cine) { stepCine(dt); title?.frame(dt); /* (drawn when the eye has moved: else the line lagged a frame behind the turning wheel) */ }
+    stepWay(dt); if (trip?.on) { if (trip.step(dt, tm).done) { trip.end(); raft = fly = false; th = BOAT.t - 0.034; z = BOAT.z - 9; hf = ground(th, z); vh = 0; vel.set(0, 0); pitch = 0.06; yaw = Math.atan2(-(BOAT.t - th) * R, -(BOAT.z - z)); } } else if (cine) { stepCine(dt); title?.frame(dt); /* (drawn when the eye has moved: else the line lagged a frame behind the turning wheel) */ }
     else if (raft && !fly) { // drift downstream on the river, free to look around
       // at the dam and the pump station the boat leaves the river for the ship lock beside it: in, gate shut, water down (or up), gate open, out
       let L = null, d = 9; for (const l of world.locks) { const dd = wrap(th - l.t); if (abs(dd) < abs(d)) { d = dd; L = l; } }
@@ -678,7 +685,8 @@ async function main() {
       cam.quaternion.setFromAxisAngle(AZ, th).multiply(qa.setFromAxisAngle(AY, yaw)).multiply(qa.setFromAxisAngle(AX, pitch));
     }
     if (window.__shot) window.__shot(cam, { P, R, HW, waterLevel, terrain, riverZ, raftZ, phi: () => phi, turn: a => { phi = a; setSun(); spinWorlds(tm); } });
-    eye?.frame(dt, (entered || Q.has('dbg')) && !cine && !fly);
+    if (bloomT != null) { const b0 = bloomT; bloomT += dt; if (b0 < 0 && bloomT >= 0) { bells.bloom(); world.beetle.lamps(7); } U.uBloom.value = clamp(bloomT / 3.4, 0, 1); pet.set(bloomT); } else pet.mesh.visible = false;
+    eye?.frame(dt, (entered || Q.has('dbg')) && !cine && !fly && !trip?.on);
     const p = cam.position, rr = hypot(p.x, p.y), inside = rr < R + 3 && abs(p.z) < HW + 1, ct = Math.atan2(p.x, -p.y);
     const e = sunAt(ct), camDay = inside ? sm(-0.08, 0.3, e) : 0.5; gE.value += ((inside ? e : 0.5) - gE.value) * min(1, dt * 2);
     U.uCamDay.value = camDay; air.visible = inside; air.material.uniforms.uE.value = e; air.material.uniforms.uUp.value.set(-sin(ct), cos(ct), 0);
@@ -716,7 +724,7 @@ async function main() {
         const ad = window.__ad || (window.__ad = Object.assign(scaler(dynK, LOW), { sum: 0, n: 0, t: tm + (LOW ? 1.5 : 0) })); if (tm > ad.t) { ad.sum += min(dt, 0.1); ad.n++; }
         if (tm - ad.t > (entered ? 2.5 : 1.5)) { const ms = ad.sum / max(1, ad.n) * 1000; ad.sum = ad.n = 0; ad.t = tm; if (LOW && entered && !half) { slowN = ms > 20.5 ? slowN + 1 : 0; if (slowN > 2) { half = true; try { localStorage.setItem('ring-ark-half', Date.now()); } catch (e) {} } }
           if (!half && entered && (!cine || ms > 24) && ad.feed(ms, tm)) { if (dynK != ad.k) { dynK = ad.k; refit = true; try { localStorage.setItem(KEEP, dynK); } catch (e) {} } if (lite.ao != ad.ao || lite.mist != ad.mist) { lite.ao = ad.ao; lite.mist = ad.mist; lite.set.forEach(f => f()); } } } }
-      if (Q.has('dbg')) { window.__cam = cam; window.__door = door; window.__pose = (a, b, c, d, up = 0) => { fly = false; th = a; z = b; yaw = c; pitch = d; hf = ground(th, z) + up; }; window.__fly = (a, b, h, c, d) => { fly = true; P(a, b, h, cam.position); fq.setFromAxisAngle(AZ, a).multiply(qa.setFromAxisAngle(AY, c)).multiply(qa.setFromAxisAngle(AX, d)); }; window.__life = life; window.__land = { terrain, waterLevel, riverZ, riverW, raftZ, R, ORBS }; window.__scene = scene; window.__sun = sun; window.__sh = sh; window.__dynK = dynK; }
+      if (Q.has('dbg')) { window.__cam = cam; window.__door = door; window.__pose = (a, b, c, d, up = 0) => { fly = false; th = a; z = b; yaw = c; pitch = d; hf = ground(th, z) + up; }; window.__fly = (a, b, h, c, d) => { fly = true; P(a, b, h, cam.position); fq.setFromAxisAngle(AZ, a).multiply(qa.setFromAxisAngle(AY, c)).multiply(qa.setFromAxisAngle(AX, d)); }; window.__life = life; window.__land = { TRAILS, pathZ, terrain, waterLevel, riverZ, riverW, raftZ, R, ORBS }; window.__scene = scene; window.__sun = sun; window.__sh = sh; window.__dynK = dynK; }
       if (++frames == 3) document.title = 'ready';
       if (Q.has('hide') && frames < 30) { const hs = Q.get('hide').split(','); scene.traverse(o => { if (o.isMesh && o.material && o.material.name) { const k = o.material.name; if (hs.some(h => k.startsWith(h))) o.material.visible = false; } }); } // (profiling: hide materials by key)
       if (Q.has('stats') && frames == 12) { const agg = {}; scene.traverse(o => { if (!o.isMesh || !o.visible) return; const g = o.geometry, n = (g.index ? g.index.count : g.attributes.position.count) / 3 * (o.isInstancedMesh ? o.count : 1), k = (o.material.name || o.material.type) + (o.isInstancedMesh ? '*' : ''); agg[k] = (agg[k] || 0) + n; }); window.__top = Object.entries(agg).sort((x, y) => y[1] - x[1]).slice(0, 12).map(([k, n]) => k + '=' + (n / 1e6).toFixed(2) + 'M').join(' '); console.log('TOP ' + Object.entries(agg).sort((x, y) => y[1] - x[1]).slice(0, 9).map(([k, n]) => k + '=' + (n / 1e6).toFixed(2) + 'M').join(' ')); }

@@ -29,6 +29,8 @@ export function chime(ctx, out) { // (out: where it is heard, with the rest of t
     flare: on(t => { if (fl) { fl.g.gain.setTargetAtTime(2.0, t, 0.06); fl.f.frequency.setTargetAtTime(14000, t, 0.05); } kill(1.0, 0.35, t); play('flare', t, 0.6); }),
     stop: on(t => play('bolt', t, 0.16, 1.5)),
     done: on(t => play('bell', t + 0.25, 0.85, 0.82)), // (one low bronze bell as the fire flares)
+    // the blossom: a breath, and small bells climbing
+    bloom: on(t => { play('flare', t, 0.4, 0.55); [1, 1.125, 1.25, 1.5, 1.667, 2, 2.25, 2.5].forEach((r, i) => play('bell', t + 0.25 + i * 0.19, 0.15 - 0.008 * i, r * 1.5, (i % 2 ? 1 : -1) * 0.5)); }),
     lock: on(t => play('bolt', t, 1.0)),
     door: on(t => { play('gate', t, 1.0); play('bolt', t + 2.35, 0.35, 0.8); }),
   };

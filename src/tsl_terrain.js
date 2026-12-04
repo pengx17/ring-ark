@@ -1,6 +1,7 @@
 // The land and the water as node materials
 import * as T from 'three';
 import { Fn, If, Loop, Break, Discard, pass, float, vec2, vec3, vec4, mix, smoothstep, step, clamp, dot, cross, normalize, max, min, abs, pow, sqrt, sin, cos, atan, fract, floor, length, reflect, mod, log2, exp, exp2, fwidth, uniformArray, positionWorld, positionLocal, positionView, positionViewDirection, normalGeometry, normalView, normalMap, uv, varying, varyingProperty, attribute, vertexColor, diffuseColor, roughness, texture, cameraPosition, cameraViewMatrix, cameraProjectionMatrix, cameraNear, cameraFar, screenUV, screenSize, perspectiveDepthToViewZ, BRDF_GGX, EnvironmentBRDF } from 'three/tsl';
+import { POOL } from './terrain.js';
 import { BIGT, liftTex, U, R, HW, WATER, TAU, PI, LOW } from './common.js';
 import { sunE, sunDir, insideF, dayF, lampGate } from './tsl.js';
 const sunDirAt = p => sunDir(p);
@@ -124,7 +125,7 @@ const terrainRGB = Fn(() => {
 // the patch() hook. The colour goes in after three's own diffuse (white x vertex colour), not through colorNode: the shadow pass would
 // take colorNode along (for its alpha) and paint the whole land once more into the shadow map
 export const terrainTSL = { setup(n) {
-  n.setupDiffuseColor = function (b) { T.MeshStandardNodeMaterial.prototype.setupDiffuseColor.call(this, b); diffuseColor.assign(vec4(diffuseColor.rgb.mul(terrainRGB()), 1)); };
+  n.setupDiffuseColor = function (b) { T.MeshStandardNodeMaterial.prototype.setupDiffuseColor.call(this, b); const c = diffuseColor.rgb.mul(terrainRGB()).toVar(), leaf = smoothstep(0.80, 0.62, c.g.div(c.r.max(1e-3))).mul(smoothstep(0.30, 0.14, c.b.div(c.r.max(1e-3)))).mul(U.uBloom); /* (in blossom the floor of red and gold leaves is one of petals) */ diffuseColor.assign(vec4(mix(c, vec3(0.80, 0.40, 0.44).mul(c.r.mul(0.6).add(0.4)), leaf), 1)); };
   n.setupEnvironment = () => null; // (its light has no use for the environment map)
 } };
 
@@ -752,6 +753,11 @@ class WaterLighting extends T.LightingModel {
     rl.directSpecular.mulAssign(foamA.oneMinus().mul(isBelow.oneMinus()).mul(mix(0.2, 1.0, dk)));
     const env = min(radiance, vec3(1.5)).mul(EnvironmentBRDF({ dotNV: nv, specularColor: vec3(0.03), specularF90: float(1), roughness })).mul(mix(0.15, 1.0, dk)).mul(0.05).mul(foamA.oneMinus()).mul(pHit.oneMinus());
     rl.indirectSpecular.assign(env.mul(isBelow.oneMinus()));
+    If(U.uFill.z.add(U.uFill.w).greaterThan(0.001), () => { // the figure: the water itself is lit
+      const th = mod(atan(p.x, p.y.negate()), TAU), dp_ = length(vec2(th.sub(POOL.t).mul(R - POOL.h), p.z.sub(POOL.z))).toVar(), aa = fwidth(dp_).max(0.02);
+      const inP = smoothstep(U.uFill.x.sub(aa), U.uFill.x, dp_).oneMinus(), inR = step(POOL.t + 0.04, th).mul(step(th, U.uFill.y.add(sqrt(max(float(POOL.w * POOL.w).sub(p.z.sub(U.uFillZ).pow(2)), 0)).div(R)))) /* (its end is round) */, lit = max(inP, inR).mul(U.uFill.z), hov = smoothstep(POOL.r - 3.2, POOL.r - 0.2, dp_).mul(step(dp_, POOL.r + 0.3)).mul(U.uFill.w);
+      const glow = mix(vec3(1.5, 1.02, 0.42), vec3(1.75, 1.5, 0.95), sin(th.mul(90).sub(U.uTime.mul(3))).mul(0.5).add(0.5).mul(0.6));
+      const hd = smoothstep(0.22, 0.0, U.uFill.y.sub(th)).mul(inR), lw = rl.indirectDiffuse.mul(1.3).add(vec3(0.13, 0.145, 0.115)), wet = mix(lw, glow, hd.mul(0.85).add(0.07)); /* (it stays water, only lit; brightest where the hand is) */ rl.indirectDiffuse.assign(mix(mix(rl.indirectDiffuse, glow, hov.mul(0.7)), wet, lit)); });
     const edgeA = smoothstep(0.015, 0.08, gap0).mul(smoothstep(0.0, 0.04, dp));
     const outA = max(edgeA, foamA.mul(smoothstep(0.02, 0.07, gap0)).mul(smoothstep(0.0, 0.03, dp)));
     diffuseColor.a.assign(mix(outA, float(1.0), isBelow).mul(step(0.002, outA.add(isBelow))));

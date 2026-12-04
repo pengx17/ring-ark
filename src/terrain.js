@@ -9,15 +9,21 @@ const BIO = { bamboo: [4.52, 0.46], maple: [5.5, 0.5], alpine: [0.22, 0.6], mead
 const BIOM = Object.fromEntries(Object.entries(BIO).map(([k, [c, hw]]) => [k, memo(t => sm(hw + 0.17, hw - 0.17, abs(wrap(t - c))))]));
 export const biome = (t, k) => BIOM[k](t);
 const rawZ = t => 30 * sin(2 * t - 0.317) + 12 * sin(5 * t - 0.79) + 9 * sin(9 * t - 1.43) + 5 * sin(16 * t - 1.6);
-const lin = t => lerp(2, -8 + (t - 3.5) * 24, sm(3.28, 3.46, t)); // (the river's line through the dam: all but straight for the length of the basin below it)
+const lin = t => lerp(2, -8, sm(3.28, 3.46, t)); // (the river's line through the dam: all but straight for the length of the basin below it)
 export const riverZ = memo(t => { const tt = ((t % TAU) + TAU) % TAU; return lerp(rawZ(t), lin(tt), sm(2.0, 2.24, tt) * (1 - sm(3.76, 4.06, tt))); }); // wide meanders; phases chosen so the lake sits mid-valley
 const lake = memo(t => sm(2.84, 2.9, t) * (1 - sm(3.47, 3.515, t)));
 const fjw = memo(t => sm(3.1, 3.21, t)), fjp = memo(t => sm(3.1, 3.2, t) * (1 - sm(TD - 0.05, TD + 0.0, t))); // (the lake's last reach, a fjord: narrower, between cliffs)
-const basin = memo(t => sm(3.45, 3.505, t) * (1 - sm(3.73, 3.86, t))); // (the broad pool below the dam)
+const basin = memo(t => sm(3.45, 3.505, t) * (1 - sm(3.7, 3.79, t))); // (the broad pool below the dam)
+// the round pool the dam's water gathers in, rimmed with pale stone, and the river that goes out of it, of one width for a long way
+export const VIEW = { t: 6.08, z: 53 }; // (where one stands to see it)
+export const POOL = { t: 3.69, z: -8, r: 23, w: 9.5, end: 5.25, h: 5 };
+const poolW = t => { const d = (t - POOL.t) * (R - POOL.h); return abs(d) < POOL.r ? Math.sqrt(POOL.r * POOL.r - d * d) : 0; };
+export const poolD = (t, z) => hypot(wrap(t - POOL.t) * (R - POOL.h), z - POOL.z);
 const jz = t => { const tt = ((t % TAU) + TAU) % TAU; return sm(3.53, 3.6, tt) * (1 - sm(3.97, 4.03, tt)); }; // the stepped colour pools below the dam
-export const riverW = memo(t => max(4.8, 8 + 1.5 * sin(7 * t) + 0.8 * sin(17 * t) + (1.6 * sin(11 * t + 1) + 1.1 * sin(29 * t + 2)) - 1.5 * chute(t)) + (46 + 5 * sin(23 * t) + 3 * sin(41 * t + 1)) * lake(t) * (1 - 0.2 * fjw(t)) + 6 * biome(t, 'marsh') + 6 * biome(t, 'bamboo') + 20 * basin(t) + (-1.2 * gorgeM(t)));
+const evenW = (w, t) => { const tt = ((t % TAU) + TAU) % TAU; if (tt >= G0 - 0.06 && tt < 3.63) return lerp(w, POOL.w + 2 * biome(tt, 'marsh'), tt < 3 ? 1 - sm(G0 - 0.06, G0, tt) : 0); return lerp(w, max(poolW(tt) + 1, POOL.w + 2 * biome(tt, 'marsh')), tt < 3 ? 1 : sm(3.63, POOL.t - 0.01, tt)); }; // (below the pool the river keeps one width, all the way round to the gorge)
+export const riverW = memo(t => evenW(max(4.8, 8 + 1.5 * sin(7 * t) + 0.8 * sin(17 * t) + (1.6 * sin(11 * t + 1) + 1.1 * sin(29 * t + 2)) - 1.5 * chute(t)) + (46 + 5 * sin(23 * t) + 3 * sin(41 * t + 1)) * lake(t) * (1 - 0.2 * fjw(t)) + 6 * biome(t, 'marsh') + 6 * biome(t, 'bamboo') + 20 * basin(t) + (-1.2 * gorgeM(t)), t));
 export const gorgeM = memo(t => { const tt = ((t % TAU) + TAU) % TAU; return sm(TD + 0.03, TD + 0.06, tt) * (1 - sm(TD + 0.44, TD + 0.5, tt)); });
-const pathZ0 = t => min(HW - 10, riverZ(t) + max(riverW(t), riverW(t - 0.035) * (1 - fjp(t))) + lerp(14 + 6 * lake(t) + 3.5 * sin(3 * t + 1) + 1.5 * sin(9 * t) + 1 * sin(23 * t), 4.2, fjp(t)));
+const pathZ0 = t => min(HW - 10, 15 * sm(3.6, 3.68, t) * (1 - sm(3.86, 3.98, t)) + riverZ(t) + max(riverW(t), riverW(t - 0.035) * (1 - fjp(t))) + lerp(14 + 6 * lake(t) + 3.5 * sin(3 * t + 1) + 1.5 * sin(9 * t) + 1 * sin(23 * t), 4.2, fjp(t)));
 export const pathZ = memo(t => lerp(pathZ0(t), 58, sm(1.98, 2.24, t) * (1 - sm(2.88, 3.0, t)))); // (round the gorge's tableland by its near foot)
 // the autumn wood: in the maple reach the far bank, away from the path, is one block of colour (orange and red crowns over a floor of
 // fallen leaves and bracken), the way a region of a painted landscape holds one hue; the path side stays green meadow
@@ -29,7 +35,7 @@ export const sites = [
   { t: 0.42, r: 15, k: 'v' }, { t: 1.72, r: 14, k: 'v' }, { t: 2.95, r: 15, k: 'v' }, { t: 4.2, r: 14, k: 'v' }, { t: 5.42, r: 15, k: 'v' }, { t: 2.0, r: 13, k: 'v' }, { t: 4.84, r: 14, k: 'v' }, { t: 3.69, r: 13, k: 'v' }, { t: 6.0, r: 13, k: 'v' },
   { t: 0.35, r: 13, k: 's' }, { t: 0.35 + TAU / 3, r: 13, k: 's' }, { t: 0.35 + 2 * TAU / 3, r: 13, k: 's' }, // the three spoke towers stand in the plane of the sun, 120° apart, and meet at its hoop
 ];
-export const bridges = [0.05, 1.38, 2.06, 4.8, 5.8].map(t => ({ t }));
+export const bridges = [0.05, 1.38, 2.06, 5.56, 5.8].map(t => ({ t }));
 export const falls = [0.78, 1.58, 1.88, 3.95, 5.05].map(t => ({ t }));
 export const fallC = (f, z) => 5 * sin(z * 0.13 + f.t * 7) * sm(-HW, -HW + 14, z);
 export const LIFT = 46, MID = 8, TD = 3.5; // the dam at TD drops the lake into a gorge
@@ -88,7 +94,7 @@ export const waterLevel = (t, z) => WATER + riverLvl(t, z);
 // At the dam it turns aside early, through the gap in the line of floats, and lies straight from well before the first gate till well past the last
 export const SPLASH = []; // (where the dam's jets come down, {t, z}; filled as it is built)
 export const LOCKZ = [], LOCKDZ = DAMZ - 21; // (where the lock stands, at the basin's far edge)
-const lane = d => sm(-0.185, -0.045, d) * (1 - sm(0.1, 0.34, d));
+const lane = d => sm(-0.185, -0.045, d) * (1 - sm(0.07, 0.24, d));
 // the gorge's four slots: the river forks, and forks again, and each goes its own way to the lake. [t, z] along each
 const CHN = [[[2.2, 0], [2.27, -2], [2.35, -13], [2.46, -31], [2.58, -38], [2.7, -27], [2.8, -25], [2.92, -22]], [[2.2, 0], [2.27, 0], [2.35, 7], [2.45, 21], [2.57, 25], [2.69, 13], [2.8, 15], [2.92, 20]]];
 export const chZ = CHN.map(c => memo(t => { const n = c.length - 1; let k = 0; while (k < n - 1 && t > c[k + 1][0]) k++; const [t0, z0] = c[k], [t1, z1] = c[k + 1], a = c[max(0, k - 1)], b = c[min(n, k + 2)], dt = t1 - t0, u = clamp((t - t0) / dt, 0, 1), m0 = (z1 - a[1]) / (t1 - a[0] || 1) * dt, m1 = (b[1] - z0) / (b[0] - t0 || 1) * dt; return (2 * u ** 3 - 3 * u * u + 1) * z0 + (u ** 3 - 2 * u * u + u) * m0 + (3 * u * u - 2 * u ** 3) * z1 + (u ** 3 - u * u) * m1; }));
@@ -225,6 +231,10 @@ function rawH(t, z, noTrib, noGrade) {
     let q = base; for (let k = 0; k < 4; k++) { const f = k ? sm(RIM0, RIM1, e[k]) : sm(-1, 11, e[0]); if (f > 0) q = max(q, lerp(q, benchH(k, t, z, n1), f)); } /* (the lowest a green bank, the others sheer) */ const on = sm(2.22, 2.25, t) * (1 - sm(2.89, 2.93, t));
     if (d < RIM1 && on > 0) { const c = d < RIM0 ? L - 1.5 - 0.9 * clamp(-d / 3, 0, 1) : lerp(L - 1.5, q, sm(RIM0, RIM1, d)); q = lerp(q, min(q, c), on); }
     h = q - lift(t, z); }
+  { const d = poolD(t, z), dt = wrap(t - POOL.t); if (d < POOL.r + 30) { const wl = waterLevel(POOL.t, POOL.z), g = h + lift(t, z), ch = abs(z - riverZ(t)); if (d < POOL.r + 0.6) return min(g, wl - 3);
+      const side = sm(-0.05, 0.01, dt), out = dt > 0.06 ? sm(POOL.w + 1, POOL.w + 3, ch) : 1; // (its bank keeps to its rim and opens like a bowl, so the whole round of it is seen from across the drum)
+      if (side > 0) { const rise = wl + 0.5 + 1.7 * max(0, d - POOL.r - 3.4), q = min(max(g, d < POOL.r + 5 ? wl + 0.5 : -1e9), max(rise, dt > 0.06 && ch < POOL.w + 3 ? g : -1e9)); h = lerp(g, lerp(q, g, sm(POOL.r + 22, POOL.r + 30, d)), side * out) - lift(t, z); } } }
+  { const k = sm(3.97, 4.0, t) * (1 - sm(4.13, 4.18, t)), d = z - rz - w; if (k > 0 && d > 0) { const g = h + lift(t, z), c = WATER + riverLvl(t, z) + 0.4 + 1.05 * max(0, d - 2.5); if (g > c) h = lerp(g, c, k) - lift(t, z); } } // (where the flight sets one down the bank stands back, so the view is open)
   if (!noGrade) { const dp = abs(z - pathZ(t)); if (dp < 13) return lerp(pathGrade(t), h + lift(t, z), sm(3, lerp(13, 5, fjp(t)), dp)) - 0.13 * (1 - sm(0.7, 1.9, dp)); } /* (the path is worn a hand's depth into the ground) */ // a wide, gentle bank either side of the path, never a narrow step
   return h + lift(t, z);
 }
@@ -239,7 +249,8 @@ function carveTrails() {
   const S = 2, ni = NT / S, nj = floor(NZ / S) + 1, ds = TAU * R / NT * S, dzc = W / NZ * S, H = (i, j) => HF[((((i * S) % NT) + NT) % NT) * N1 + min(NZ, j * S)];
   const wl = (i, j) => waterLevel(((i * S) % NT) / NT * TAU, -HW + j * S / NZ * W);
   const starts = [];
-  for (const b of bridges) starts.push({ t: b.t, z: riverZ(b.t) - riverW(b.t) - 4.5, side: -1 });
+  for (const b of bridges) { const t = b.t == 0.05 ? 0.04 : b.t; starts.push({ t, z: riverZ(t) - riverW(t) - (b.t == 0.05 ? 7 : 4.5), side: -1 }); }
+  starts.push({ t: 6.18, z: pathZ(6.18) + 3, side: 1, to: [VIEW.t, VIEW.z] }); // (the way up to the place from which the pool and the river are one figure)
   for (let k = 0; k < 8; k++) { const t = (k + 0.5) / 8 * TAU; if (sites.some(s => abs(wrap(t - s.t)) * R < 30) || inGorge(t) || abs(wrap(t - TD)) * R < 40) continue; starts.push({ t, z: pathZ(t) + 3, side: 1 }); }
   TRD = new Float32Array((NT + 1) * N1).fill(99); const TH = new Float32Array((NT + 1) * N1);
   for (const st of starts) {
@@ -257,6 +268,7 @@ function carveTrails() {
         const h2 = H(i2, j2); if (h2 < wl(i2, j2) + 0.4) continue;
         const L = hypot(a * ds, b * dzc), g = abs(h2 - h) / L, c = L * (1 + 6 * g * g + (g > 0.62 ? 40 * (g - 0.62) : 0)), k2 = key(i2, j2);
         if (d + c < dist[k2]) { dist[k2] = d + c; prev[k2] = k; push(k2, d + c); } } }
+    if (st.to) { best = key(Math.round(st.to[0] / TAU * ni), Math.round((st.to[1] + HW) / W * NZ / S)); bestH = 1e9; if (!isFinite(dist[best])) continue; }
     if (bestH - h0 < 8 || dist[best] < 40) continue;
     // walk back, resample at 0.8 m, smooth, grade
     let pts = []; for (let k = best; k >= 0; k = prev[k]) pts.push([(ilo + floor(k / nj)) * S / NT * TAU, -HW + (k % nj) * S / NZ * W]); pts.reverse();
@@ -265,8 +277,8 @@ function carveTrails() {
     const hs = res.map(([t, z]) => sample(HF, t, z)), mx = Math.tan(29 / 57.3) * 0.8;
     for (let pass = 0; pass < 40; pass++) for (let n = 1; n < hs.length; n++) { if (hs[n] - hs[n - 1] > mx) hs[n] = hs[n - 1] + mx; if (hs[n - 1] - hs[n] > mx) hs[n - 1] = hs[n] + mx; }
     for (let n = hs.length - 2; n >= 0; n--) if (hs[n] - hs[n + 1] > mx) hs[n] = hs[n + 1] + mx;
-    { let cut = 0; for (let n = 0; n < res.length; n++) cut = max(cut, sample(HF, res[n][0], res[n][1]) - hs[n]); if (cut > 4) continue; } // a footpath follows the ground; one that would need a slot cut through a ridge is not a path
-    const tr = { pts: res.map((p, n) => [p[0], p[1], hs[n]]), summit: [...res[res.length - 1], hs[hs.length - 1]], rests: [], side: st.side };
+    { let cut = 0; for (let n = 0; n < res.length; n++) cut = max(cut, sample(HF, res[n][0], res[n][1]) - hs[n]); if (cut > (st.to ? 6 : 4)) continue; } // a footpath follows the ground; one that would need a slot cut through a ridge is not a path
+    const tr = { pts: res.map((p, n) => [p[0], p[1], hs[n]]), summit: [...res[res.length - 1], hs[hs.length - 1]], rests: [], side: st.side, view: !!st.to };
     for (let n = 75; n < res.length - 40; n += 75) tr.rests.push([...res[n], hs[n]]);
     TRAILS.push(tr);
     const stamp_ = (t, z, h, rad, edge) => { const ci = t / TAU * NT, cj = (z + HW) / W * NZ, ri = Math.ceil((rad + edge) / (TAU * R / NT)), rj = Math.ceil((rad + edge) / (W / NZ));

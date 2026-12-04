@@ -12,7 +12,7 @@ import { ginkgoForm } from './ginkgo.js';
 import { buildVillages, waterTown } from './village.js';
 import { WAY } from './stroke.js';
 import { buildBeetle } from './beetle.js';
-import { terrain, sites, bridges, decks, LIFT, MID, TD, STEPS, stepArc, TRAILS, waterLevel, riverLift, riverZ, riverW, pathZ, LOCKZ, LOCKDZ, DAMZ, SPLASH, sag, GINKGO, raftZ, pools, poolR, falls, fallC, G0, G1, chZ, chW, gorgeD, inGorge, rim, TIERS } from './terrain.js';
+import { POOL, terrain, sites, bridges, decks, LIFT, MID, TD, STEPS, stepArc, TRAILS, waterLevel, riverLift, riverZ, riverW, pathZ, LOCKZ, LOCKDZ, DAMZ, SPLASH, sag, GINKGO, raftZ, pools, poolR, falls, fallC, G0, G1, chZ, chW, gorgeD, inGorge, rim, TIERS } from './terrain.js';
 
 const DARK = [0.32, 0.25, 0.2];
 // (village houses are built in src/village.js)
@@ -58,7 +58,7 @@ function lockAt(B, scene, mats, t, zl, lo, hi, crest) {
 export function buildWorld(scene, mats) {
   dressMats(mats);
   const locks = [];
-  const B = new Builder(), r = rng(7), colliders = [], lamps = [], anim = [], smokes = [];
+  let beetle = null; const B = new Builder(), r = rng(7), colliders = [], lamps = [], anim = [], smokes = [];
   { // material routing: structural timber gets its own grain-aligned beam material, painted parts become tinted planks
     const box0 = B.box.bind(B), cyl0 = B.cyl.bind(B), rr = rng(31);
     const route = (mat, o) => {
@@ -117,6 +117,10 @@ export function buildWorld(scene, mats) {
     }
   }
 
+  { // the rim of the round pool below the dam: pale stone, its top a hand over the water, open where the boats come in and where the river goes out
+    const wl = waterLevel(POOL.t, POOL.z), n = 120, K = R - POOL.h, c = [1.02, 1, 0.95], pt = (a, r) => [POOL.t + Math.cos(a) * r / K, POOL.z + sin(a) * r]; B.at(new T.Matrix4());
+    for (let i = 0; i < n; i++) { const a = (i + 0.5) / n * TAU, [t, z] = pt(a, POOL.r + 0.8); if (abs(z - raftZ(t)) < (t > POOL.t ? POOL.w + 0.4 : 5)) continue; B.at(frame(t, z, 0, Math.atan2(-Math.cos(a), -sin(a)))); B.box('slab', (POOL.r + 1.6) * TAU / n + 0.03, 4, 1.6, 0, wl + 0.42 - 2, 0, { c }); }
+  }
   // ---- bridges and dock
   const deck = (t, z0, z1, hw, h0, h1, arch, rail) => {
     decks.push({ t, hw: hw + 0.1, z0, z1, h0, h1, arch });
@@ -281,7 +285,7 @@ export function buildWorld(scene, mats) {
       const topAt = (i, sd, t) => Math.max(...[6, 7, 8].map(q => terrain(t, chZ[i](t) + sd * (chW(i, t) + q)))) + 0.1, wl = t => waterLevel(t, chZ[0](t));
       plank(-1, 2.43, 2.815, u => lerp(topAt(1, -1, 2.43), wl(2.8) + 1.3, min(1, u / 0.93)), 1.7, t => chZ[1](t)); // (from the tops down to the lake)
       for (const [tc, i] of [[2.46, 1], [2.55, 1], [2.64, 1], [2.48, 0], [2.6, 0]]) { let best = null; for (let t = tc - 0.04; t <= tc + 0.04; t += 0.004) { const zc = chZ[i](t), hw = chW(i, t) + 8; let za = zc - hw, zb = zc + hw; const h0 = terrain(t, za), h1 = terrain(t, zb); if (min(h0, h1) < wl(t) + 12) continue; while (terrain(t, za + 0.4) > h0 - 2 && za < zc) za += 0.4; while (terrain(t, zb - 0.4) > h1 - 2 && zb > zc) zb -= 0.4; const sc = abs(h0 - h1) + 0.15 * (zb - za) + 20 * abs(t - tc); if (abs(h0 - h1) < 5 && zb - za < 46 && !ROPES.some(o => abs(o.t - t) * R < 14 && (o.i == i)) && (!best || sc < best.sc)) best = { sc, i, t, za: za - 0.6, zb: zb + 0.6, h0: terrain(t, za - 0.8) + 0.08, h1: terrain(t, zb + 0.8) + 0.08 }; } if (best) ROPES.push(best); } // (slung where the two rims stand level and near)
-      buildCliffHouses(B, { colliders, keepOut, ROPES }); buildBeetle(scene, mats, B, { colliders, keepOut, smokes });
+      buildCliffHouses(B, { colliders, keepOut, ROPES }); beetle = buildBeetle(scene, mats, B, { colliders, keepOut, smokes });
       for (const r_ of ROPES) { decks.push({ t: r_.t, hw: 0.8, z0: r_.za, z1: r_.zb, h0: r_.h0, h1: r_.h1, arch: -SAG * (r_.zb - r_.za), rope: 1 }); lamp2(r_.t + 1.9 / R, r_.za - 0.6, terrain(r_.t + 1.9 / R, r_.za - 0.6)); keepOut.push({ t: r_.t, z: r_.za, r: 3 }, { t: r_.t, z: r_.zb, r: 3 }); }
       for (let i = 0; i < 2; i++) for (let k = 0; k < 7; k++) { const t = 2.36 + i * 0.02 + k * 0.062, sd = (k + i) % 2 ? 1 : -1; if (t > 2.8) continue; let z = chZ[i](t) + sd * 2; while (rim(t, z) < 0.1 && abs(z - chZ[i](t)) < 16) z += sd * 0.2; if (abs(z - chZ[i](t)) > 15) continue; const h = waterLevel(t, z) + 4.2; // lanterns on brackets out of the slots' walls, for the rafts below
         B.at(frame(t, z - sd * 0.5, h, 0)); B.box('beam', 0.12, 0.12, 1.8, 0, 0, 0, { c: DARK }).box('beam', 0.09, 0.09, 0.8, 0, -0.35, sd * 0.3, { rx: sd * 0.8, c: DARK }).box('beam', 0.04, 0.4, 0.04, 0, -0.22, -sd * 0.75, { c: DARK }).box('beam', 0.4, 0.06, 0.4, 0, -0.42, -sd * 0.75, { c: DARK }).box('lampGlow', 0.28, 0.4, 0.28, 0, -0.66, -sd * 0.75); lamps.push({ p: new T.Vector3(0, -0.9, -sd * 0.75).applyMatrix4(B.base), t }); }
@@ -324,10 +328,11 @@ export function buildWorld(scene, mats) {
       if (g > 0.2) { B.at(frame(P_[n][0], P_[n][1], hh + 0.1, yaw + 0.16 * (hs(1) - 0.5))); B.add('slab', flag(2.1 + 0.5 * hs(2), 1.12 + 0.12 * hs(3), 0.42, n), 0.22 * (hs(4) - 0.5), 0, 0, { c: ch }); } // a flight of broad flat stones
       else if (n % 2 == 0) { for (const sx of hs(5) < 0.4 ? [0] : [-1, 1]) { const w = sx ? 0.85 + 0.3 * hs(6 + sx) : 1.5 + 0.4 * hs(7), ox = sx * (0.52 + 0.1 * hs(8 + sx)); B.at(frame(P_[n][0], P_[n][1], hh + 0.05, yaw + 0.5 * (hs(10 + sx) - 0.5))); B.add('slab', flag(w, 0.8 + 0.35 * hs(11 + sx), 0.2, n * 3 + sx), ox, 0, 0.25 * (hs(12 + sx) - 0.5), { c: ch }); } } // stepping stones where it is level
       if (n > 6 && n < P_.length - 7 && n % 5 == 0) { const [ta, za] = P_[n - 5], [tb, zb] = P_[n + 5], d1 = Math.atan2(wrap(P_[n][0] - ta) * R, P_[n][1] - za), d2 = Math.atan2(wrap(tb - P_[n][0]) * R, zb - P_[n][1]), dt_ = wrap(d2 - d1); if (abs(dt_) > 0.5) { const sd = dt_ > 0 ? -1 : 1, ox = cos(yaw) * 2.2 * sd, oz = -sin(yaw) * 2.2 * sd, tt = P_[n][0] + ox / R, zz = P_[n][1] + oz; B.at(frame(tt, zz, terrain(tt, zz) - 0.35, hs(13) * 6)); const g_ = new T.IcosahedronGeometry(0.85 + 0.35 * hs(14), 1); g_.scale(1.2, 0.85, 0.95); g_.setAttribute('uv', new T.BufferAttribute(new Float32Array(g_.attributes.position.count * 2), 2)); B.add('slab', g_, 0, 0.35, 0, { c: FLAGC[3] }); colliders.push({ t: tt, z: zz, r: 0.9 }); } } // a round stone on the outside of every bend
-      if (n % 26 == 13) { const sd = n % 52 == 13 ? 1 : -1, ox = cos(yaw) * 1.9 * sd, oz = -sin(yaw) * 1.9 * sd; lamp(B, lamps, P_[n][0] + ox / R, P_[n][1] + oz, yaw); colliders.push({ t: P_[n][0] + ox / R, z: P_[n][1] + oz, r: 0.2 }); } }
+      if (n % 26 == 13 && !(tr.view && n > P_.length - 22)) { const sd = n % 52 == 13 ? 1 : -1, ox = cos(yaw) * 1.9 * sd, oz = -sin(yaw) * 1.9 * sd; lamp(B, lamps, P_[n][0] + ox / R, P_[n][1] + oz, yaw); colliders.push({ t: P_[n][0] + ox / R, z: P_[n][1] + oz, r: 0.2 }); } }
     for (const q of tr.rests) { B.at(frame(q[0], q[1], terrain(q[0], q[1]), 0)); B.box('slab', 1.8, 0.45, 0.5, 0, 0.22, 1.6, { c: [0.7, 0.68, 0.62] }).box('slab', 0.4, 0.4, 0.4, -0.6, 0.0, 1.6, { c: [0.6, 0.58, 0.54] }).box('slab', 0.4, 0.4, 0.4, 0.6, 0.0, 1.6, { c: [0.6, 0.58, 0.54] }); lamp(B, lamps, q[0] + 2 / R, q[1] - 1, 0); }
     const sm_ = tr.summit; B.at(frame(sm_[0], sm_[1], terrain(sm_[0], sm_[1]) - 0.1, Math.atan2(wrap(sm_[0] - P_[max(0, P_.length - 12)][0]) * R, sm_[1] - P_[max(0, P_.length - 12)][1])));
-    B.box('slab', 9, 0.6, 9, 0, -0.2, 0, { c: [0.72, 0.7, 0.64], tile: 2.5 }); pavilion(B, r, 4, 4, 1, lamps); colliders.push({ t: sm_[0], z: sm_[1], r: 3.2 });
+    if (tr.view) { const c = [1.02, 1, 0.95]; B.cyl('slab', 3.1, 3.25, 2.6, 0, -1.13, 0, { seg: 64, c: [0.86, 0.84, 0.79] }).cyl('slab', 2.75, 2.75, 0.08, 0, 0.19, 0, { seg: 64, c }); } // (the round stone one stands on, pale as the pool's rim)
+    else { B.box('slab', 9, 0.6, 9, 0, -0.2, 0, { c: [0.72, 0.7, 0.64], tile: 2.5 }); pavilion(B, r, 4, 4, 1, lamps); colliders.push({ t: sm_[0], z: sm_[1], r: 3.2 }); }
     B.at(new T.Matrix4()); fixed.push({ t: sm_[0], z: sm_[1], r: 8 }); }
   // landmarks seen from far off, one per reach, so there is always something on the skyline to walk toward
   const LANDMARKS = [];
@@ -469,5 +474,5 @@ export function buildWorld(scene, mats) {
     mk(disc(0.42, 0.0, 0.22), leafMat, pads); mk(flower(9, 0.13, 0.035, 0.0), flMat, lilies); mk(leafUp, leafMat, lotusL, 1); mk(flower(12, 0.17, 0.06, 0.62), flMat, lotusF, 1);
   }
   fixed = colliders.filter(c => c.r).concat(keepOut); grid();
-  return { colliders, lamps, anim, blocked, meshes, smokes, locks, LANDMARKS };
+  return { beetle, colliders, lamps, anim, blocked, meshes, smokes, locks, LANDMARKS };
 }

@@ -1,5 +1,6 @@
 import * as T from 'three';
-import { LOW, R, HW, PI, TAU, sin, cos, abs, max, min, hypot, floor, sm, lerp, wrap, noise, fbm, rng, P, frame, patch, TREESPOTS } from './common.js';
+import { mix, vec3, vec4 } from 'three/tsl';
+import { LOW, U, R, HW, PI, TAU, sin, cos, abs, max, min, hypot, floor, sm, lerp, wrap, noise, fbm, rng, P, frame, patch, TREESPOTS } from './common.js';
 import { birchHooks, grassHooks, blobNodes } from './tsl_foliage.js';
 import { cliffHooks } from './tsl_props.js';
 import { buildCliffs } from './cliffs.js';
@@ -317,7 +318,7 @@ export function buildVeg(scene, tex, colliders, blocked, initTh = 4.02) {
       P(tt, zz, h0, pA); P(tt + 1.5 / R, zz, terrain(tt + 1.5 / R, zz), pB); P(tt, zz + 1.5, terrain(tt, zz + 1.5), pC); u.set(-pA.x, -pA.y, 0).normalize();
       n.crossVectors(pB.sub(pA), pC.sub(pA)).normalize(); if (n.dot(u) < 0) n.negate(); ub.copy(u).lerp(n, 0.65).normalize(); // (bedded mostly along the slope: a boulder leans on the face, it does not jut out of it)
       qf.setFromAxisAngle(AZ_, tt).multiply(qy.setFromAxisAngle(AY_, r3 * TAU)); qt.setFromUnitVectors(u, ub); qf.premultiply(qt);
-      P(tt, zz, h0 - 0.24 * sc, sv); lists[i].push([new T.Matrix4().compose(sv, qf.clone(), new T.Vector3(sc, sc * (1.35 + 0.4 * r4), sc)), r4, biome(tt, 'alpine')]); colliders.push({ t: tt, z: zz, r: sc * 0.5 }); }
+      if (wrap(tt - 4.02) * R > -6 && wrap(tt - 4.02) * R < 34 && abs(zz - riverZ(tt)) < riverW(tt) + 4.2) continue; /* (none close by the place where the flight sets one down: the view is open) */ P(tt, zz, h0 - 0.24 * sc, sv); lists[i].push([new T.Matrix4().compose(sv, qf.clone(), new T.Vector3(sc, sc * (1.35 + 0.4 * r4), sc)), r4, biome(tt, 'alpine')]); colliders.push({ t: tt, z: zz, r: sc * 0.5 }); }
     const C_ = new T.Color();
     KG.forEach((kg, i) => { const L = lists[i]; if (!L.length) return; const x = new T.InstancedMesh(kg, rocks[0].mat, L.length); L.forEach(([m, v, al], j) => { const f = 0.9 + 0.2 * v; x.setMatrixAt(j, m); x.setColorAt(j, C_.setRGB(lerp(1.28, 0.62, al) * f, lerp(1.02, 0.66, al) * f, lerp(0.66, 0.74, al) * f)); }); /* (slate in the snowy range) */ x.castShadow = x.receiveShadow = true; scene.add(x); EXROCK.push(...L.map(([m]) => [m, i])); kg.computeBoundingBox(); HEAP.push(...L.map(([m]) => [m, kg.boundingBox])); }); for (const k of bushes.filter(b => b.list === bushes[0].list)) inst(k.leaf, k.mat, tops, true, 150); { const b = branchTree(27, 'shrub', [0.1, 0.19, 0.035]); b.trunk.scale(0.75, 0.75, 0.75); scaleCards(b.cards, 0.75); inst(b.trunk, styM, tops2, true, 150); inst(b.cards, clumpCardMat(5), tops2, true, 150); } /* (half the crest's shrubs a warm sunlit yellow-green, as w10's, half the deep green) */ // (a warm buff limestone, as w10, against the grey of the river stones)
     }
@@ -337,7 +338,7 @@ export function buildVeg(scene, tex, colliders, blocked, initTh = 4.02) {
       const D = [...Array(48)].map((_, i) => { const e = Math.asin((i + 0.5) / 24 - 1), a = i * 2.39996; return [cos(a) * cos(e), Math.sin(e) * 0.86, sin(a) * cos(e)]; }), cy = 1.9 * f.K; for (const c of CR.slice().sort((a, b) => hypot(a.x, a.y - cy, a.z) - hypot(b.x, b.y - cy, b.z))) { let out = 0; for (const [dx, dy, dz] of D) { const x = c.x + dx * c.r * 0.8, y = c.y + dy * c.r * 0.8, z = c.z + dz * c.r * 0.8; if (!CR.some(o => o !== c && o.on && ((x - o.x) ** 2 + ((y - o.y) / 0.86) ** 2 + (z - o.z) ** 2) < (o.r * 0.86) ** 2)) out++; } if (out < GKX) c.on = false; } if (typeof window != 'undefined') window.__gk = [CR.length, CR.filter(c => c.on).length, ...vs.map(([g]) => { g.computeBoundingBox(); return g.boundingBox.min.y.toFixed(2) + '..' + g.boundingBox.max.y.toFixed(2); })]; }
     for (const { p, s } of CR.filter(c => c.on)) { const k = s * 5.4; ls[floor(rg() * vs.length)].push(M0.clone().multiply(T1.makeTranslation(p.x * f.K, p.y * f.K, p.z * f.K)).multiply(R1.makeRotationY(rg() * TAU)).multiply(S1.makeScale(k, k * 0.86, k))); }
     if (GKC > 0) { // the heart of each mass, a plain ball of shaded leaves: it fills the crown's depths and lets the GPU skip all that lies behind it
-      const g = new T.IcosahedronGeometry(GKC, 2); g.scale(1, +(qs_.get('gky') ?? 0.5), 1); g.translate(0, +(qs_.get('gkd') ?? -0.2), 0); const m = patch(new T.MeshStandardMaterial({ color: new T.Color(0.4, 0.2, 0.012), roughness: 1 }), { key: 'ginkgoHeart' }), L = ls.flat(), x = new T.InstancedMesh(g, m, L.length); L.forEach((mm, i) => x.setMatrixAt(i, mm)); x.receiveShadow = true; x.renderOrder = -2; scene.add(x); hearts = x; }
+      const g = new T.IcosahedronGeometry(GKC, 2); g.scale(1, +(qs_.get('gky') ?? 0.5), 1); g.translate(0, +(qs_.get('gkd') ?? -0.2), 0); const m = patch(new T.MeshStandardMaterial({ color: new T.Color(0.4, 0.2, 0.012), roughness: 1 }), { key: 'ginkgoHeart', tsl: { color: () => vec4(mix(vec3(0.4, 0.2, 0.012), vec3(0.42, 0.10, 0.19), U.uBloom), 1) } }), L = ls.flat(), x = new T.InstancedMesh(g, m, L.length); L.forEach((mm, i) => x.setMatrixAt(i, mm)); x.receiveShadow = true; x.renderOrder = -2; scene.add(x); hearts = x; }
     vs.forEach(([hi, lo], i) => { inst(hi, clumpCardMat(0), ls[i], true, GKN); inst(lo, clumpCardMat(4), ls[i], true, -GKN); }); }
   const NR = LOW ? 55 : 90;
   if (!LOW) {
@@ -549,6 +550,8 @@ export function buildVeg(scene, tex, colliders, blocked, initTh = 4.02) {
   const warmAll = () => { for (let s = 0; s < NS; s++) buildSector(s); };
   warm(initTh, 56);
   if (!hasFlower) buildSector(floor(1.42 / TAU * NS) % NS); // ensure flower shader variant (!hasBt) compiles during startup compileAsync
+  const homes = []; { const c = new T.Vector3(); for (const k of kinds) { if (k.form == 'shrub') continue; const g = k.cards || k.loCards; if (!g) continue; g.computeBoundingBox(); const b = g.boundingBox; for (const m of k.list) { b.getCenter(c).applyMatrix4(m); homes.push([c.x, c.y, c.z, (b.max.x - b.min.x) * 0.42 * m.getMaxScaleOnAxis()]); } } } // (where the petals come from: the middle of each crown)
+  { const G_ = GINKGO, a = P(G_.t, G_.z, terrain(G_.t, G_.z) + 15); for (let k = 0; k < (LOW ? 60 : 220); k++) { const w = k * 2.39996, d = 11 * Math.sqrt((k % 55 + 0.5) / 55); homes.push([a.x + cos(G_.t) * cos(w) * d, a.y + sin(G_.t) * cos(w) * d, a.z + sin(w) * d, 3.4]); } }
   if (LOW) { for (const k of [...kinds, ...bushes, ...rocks, ...ledges]) k.list = []; HEAP.length = EXROCK.length = 0; } // (on a phone: the plants stand; the lists they were set out from are let go)
   const freezeQ = typeof location != 'undefined' && new URLSearchParams(location.search).has('freeze');
   return Object.assign(cam => {
@@ -567,5 +570,5 @@ export function buildVeg(scene, tex, colliders, blocked, initTh = 4.02) {
     let ch = false; for (const n of nearMeshes) { const ad = n.ha ? hypot(max(0, abs(wrap(n.t - ct)) * R - n.ha), max(0, abs(p.z - n.z) - n.hz)) : hypot(abs(wrap(n.t - ct)) * R, max(0, abs(p.z - n.z) - n.hz) * (n.hz < HW)) - 35, v = n.farOnly ? (!out && ad < n.max) : n.d > 0 ? !out && ad < n.d : (out || ad >= -n.d) && (n.max > 1e8 || !out && ad < n.max); if (v != n.m.visible) { n.m.visible = v; if (n.m.castShadow) ch = true; } }
     for (const s of sectors) { if (!s.built) continue; const da = abs(wrap(s.t - ct)) * R; for (const q of s.meshes) q.m.visible = !out && da < 44 && hypot(max(0, da - 5.5), max(0, abs(p.z - q.zc) - q.hz)) < 41; }
     return ch;
-  }, { sectors, nearMeshes, kinds, bushes, rocks, warm, warmAll });
+  }, { homes, sectors, nearMeshes, kinds, bushes, rocks, warm, warmAll });
 }

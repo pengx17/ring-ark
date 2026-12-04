@@ -1,8 +1,9 @@
 // Foliage in TSL: what trees.js and veg.js share on top of tsl.js: the card's alpha, its normals, the clump card's ball and shadow lookup,
 // the grass' sway in its own frame, birch marks. Nodes are made inside functions (common.js and tsl.js
 // import each other: U is not there yet at load)
-import { Fn, float, vec2, vec3, vec4, mix, smoothstep, clamp, max, pow, atan, dot, length, distance, normalize, log2, sqrt, select, uv, attribute, varying, positionGeometry, normalViewGeometry, cameraPosition, modelWorldMatrix, modelViewMatrix, diffuseColor, vertexColor, materialOpacity, materialReference } from 'three/tsl';
+import { Fn, sin, abs, mod, fract, texture, varyingProperty, float, vec2, vec3, vec4, mix, smoothstep, clamp, max, pow, atan, dot, length, distance, normalize, log2, sqrt, select, uv, attribute, varying, positionGeometry, normalViewGeometry, cameraPosition, modelWorldMatrix, modelViewMatrix, diffuseColor, vertexColor, materialOpacity, materialReference } from 'three/tsl';
 import { U, R, LOW } from './common.js';
+import { POOL } from './terrain.js';
 import { sunDir, vWp, vn, edgeFade, IM, instM, instOrigin, localSway } from './tsl.js';
 
 // ---- leaf cards -------------------------------------------------------------------------------------------------------------------
@@ -38,9 +39,15 @@ const birchMarks = () => Fn(() => { const vc = vertexColor(), c = vc.rgb, hh = f
 
 // ---- the materials' hooks (patch options: spread into a patch() call) ------------------------------------------------------------------
 // the clump card
-export const clumpHooks = () => ({
-  directK: () => vec3(1.3, 1.22, 0.92), indirectK: () => mix(vec3(0.7, 0.8, 0.76), vec3(0.86, 0.66, 0.5), smoothstep(0, 0.3, diffuseColor.r.sub(diffuseColor.g))), // soft, creamy crowns: a light sage shade that never goes inky, a sunlit side that does not glare
-  tsl: { opacity: cardOpacity, normal: clumpNormal, emissive: () => diffuseColor.rgb.mul(vec3(0.16, 0.18, 0.13)), setup: n => { n.receivedShadowPositionNode = clumpShadowPos(); } } });
+// in blossom: it goes out from the pool both ways round the ring like a gust of wind, and meets itself on the far side; what was dark green is deep rose, what was light or gold is pale
+const fromPool = o => abs(mod(atan(o.x, o.y.negate()).sub(POOL.t).add(Math.PI), 2 * Math.PI).sub(Math.PI)).div(Math.PI);
+export const blossomK = () => varying(Fn(() => { const o = instOrigin(), d = fract(sin(o.x.mul(12.9).add(o.y.mul(78.2)).add(o.z.mul(37.7))).mul(43758.5)).mul(0.1).add(fromPool(o).mul(0.68)); return smoothstep(d, d.add(0.22), U.uBloom); })());
+const blossom = n => Fn((_, b) => { const t = texture(n.map), c = vec4(t.rgb.mul(materialReference('color', 'color', n)), t.a), vc = (b.object?.instanceColor ? vertexColor().rgb.mul(varyingProperty('vec3', 'vInstanceColor')) : vertexColor().rgb).max(0.002).toVar();
+  const k = clamp(log2(max(vc.r, max(vc.g, vc.b)).div(0.03)).div(4.4), 0, 1), to = mix(mix(vec3(0.34, 0.05, 0.12), vec3(0.66, 0.19, 0.31), smoothstep(0, 0.55, k)), vec3(0.76, 0.36, 0.47), smoothstep(0.5, 1, k));
+  return vec4(c.rgb.mul(mix(vec3(1), to.div(vc), blossomK())), c.a); })();
+export const clumpHooks = (bl = true) => ({
+  directK: () => vec3(1.3, 1.22, 0.92), indirectK: () => mix(vec3(0.7, 0.8, 0.76), vec3(0.86, 0.66, 0.5), smoothstep(0, 0.3, diffuseColor.r.sub(diffuseColor.g))).mul(mix(vec3(1), vec3(1.05, 1.1, 1.5), U.uBloom)), // soft, creamy crowns: a light sage shade that never goes inky, a sunlit side that does not glare
+  tsl: { ...(bl ? { color: blossom } : {}), opacity: cardOpacity, normal: clumpNormal, emissive: () => diffuseColor.rgb.mul(vec3(0.16, 0.18, 0.13)), setup: n => { n.receivedShadowPositionNode = clumpShadowPos(); } } });
 // the trunks (styM): the birch's black marks over the plain colour
 // (dark bark: a little less of the sun, which turns it to caramel, and a warmer, fuller shade, so it is a deep brown in the shade, not ink)
 const pale = () => smoothstep(0.14, 0.4, diffuseColor.g);
